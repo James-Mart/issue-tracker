@@ -1,12 +1,13 @@
-import { existsSync, readdirSync, readFileSync, statSync, type BigIntStats } from "fs";
-import { join } from "path";
+import { existsSync, readFileSync, statSync, type BigIntStats } from "fs";
 import { issuesDir } from "../config.js";
 import type { Issue, Problem } from "../schemas.js";
+import { effortJsonPath } from "./effort-store.js";
 import {
   commentsJsonPath,
   issueJsonPath,
   missingIssueJson,
   parseIssueText,
+  storeDirectoryNames,
   type ParsedIssue,
 } from "./issues-file.js";
 import { splitCommentLog } from "./thread-state.js";
@@ -57,18 +58,6 @@ let cache:
     }
   | undefined;
 let nextVersion = 1;
-
-function scanIds(): string[] {
-  if (!existsSync(issuesDir)) return [];
-  return readdirSync(issuesDir, { withFileTypes: true })
-    .filter(
-      (entry) =>
-        entry.isDirectory() ||
-        (entry.isSymbolicLink() &&
-          statSync(join(issuesDir, entry.name)).isDirectory()),
-    )
-    .map((entry) => entry.name);
-}
 
 function deepFreeze<T>(value: T): T {
   if (value !== null && typeof value === "object" && !Object.isFrozen(value)) {
@@ -185,7 +174,15 @@ export function readSnapshot(): IssueSnapshot {
   // Captured before any stat so a write racing this scan reads as recent.
   const nowMs = Date.now();
   const prior = cache?.dir === issuesDir ? cache : undefined;
-  const ids = scanIds();
+  const ids: string[] = [];
+  const issueStats = new Map<string, BigIntStats | undefined>();
+  for (const id of storeDirectoryNames()) {
+    const stats = statSync(issueJsonPath(id), { bigint: true, throwIfNoEntry: false });
+    // effort.json occupies the directory. It is not an issue missing issue.json.
+    if (!stats && existsSync(effortJsonPath(id))) continue;
+    ids.push(id);
+    issueStats.set(id, stats ?? undefined);
+  }
   const idsChanged =
     !prior ||
     ids.length !== prior.ids.length ||
@@ -197,7 +194,7 @@ export function readSnapshot(): IssueSnapshot {
   let commentsChanged = !prior;
   for (const id of ids) {
     const priorEntry = prior?.entries.get(id);
-    const stats = statSync(issueJsonPath(id), { bigint: true, throwIfNoEntry: false });
+    const stats = issueStats.get(id);
     const entry = stats ? revalidate(id, stats, priorEntry, nowMs) : undefined;
     if (entry?.parsed !== priorEntry?.parsed) issuesChanged = true;
     entries.set(id, entry);

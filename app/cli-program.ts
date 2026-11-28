@@ -41,6 +41,7 @@ import { CHIP_UNSET } from "./server/services/merge-base.js";
 import { formatSummary, summarize } from "./server/services/summary.js";
 import { hasAttention } from "./server/kind.js";
 import { registerKindAdd } from "./cli-create.js";
+import { registerEffortCommands } from "./cli-effort.js";
 import { bindCliStdin, readCliFileArg } from "./cli-io.js";
 import {
   askReviewQuestion,
@@ -554,6 +555,7 @@ function createIssueProgram(run: Run): Command {
     }
   }
 
+  registerEffortCommands(program, run);
   registerBareIdOps(program, run);
 
   program

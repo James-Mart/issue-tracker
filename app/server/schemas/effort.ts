@@ -1,0 +1,69 @@
+import { z } from "zod";
+import { MERGE_POLICIES } from "../issue-constants.js";
+import { executionGateSchema, formatZodError } from "./issue.js";
+
+const nonEmpty = z.string().min(1);
+
+// Plan settings live once, on the Effort. Defaults match an Idea's gates.
+export const effortSchema = z
+  .object({
+    id: nonEmpty,
+    title: nonEmpty,
+    partOf: nonEmpty,
+    archived: z.boolean().default(false),
+    labels: z.array(nonEmpty).optional(),
+    stakeholder: nonEmpty.optional(),
+    needsAttention: z.boolean().default(false),
+    attentionReason: z.string().nullable().default(null),
+    decompositionGate: z.boolean().default(false),
+    executionGate: executionGateSchema.default("auto"),
+    codeApprovalRequired: z.boolean().optional(),
+    outOfBand: z.boolean().default(false),
+    mergeBase: nonEmpty.optional(),
+    mergePolicy: z.enum(MERGE_POLICIES).optional(),
+    planQueuedAt: nonEmpty.optional(),
+    concludedAt: nonEmpty.optional(),
+  })
+  .strict();
+
+export type Effort = z.infer<typeof effortSchema>;
+
+export type EffortParseResult =
+  | { ok: true; effort: Effort }
+  | { ok: false; message: string };
+
+export function parseEffort(raw: unknown): EffortParseResult {
+  const result = effortSchema.safeParse(raw);
+  if (result.success) return { ok: true, effort: result.data };
+  return { ok: false, message: formatZodError(result.error, "invalid effort.json") };
+}
+
+export const effortCreateBodySchema = z
+  .object({
+    kind: z.literal("effort"),
+    title: z.string().trim().min(1),
+    partOf: nonEmpty,
+    description: z.string().optional(),
+    decompositionGate: z.boolean().optional(),
+    executionGate: executionGateSchema.optional(),
+    codeApprovalRequired: z.boolean().optional(),
+    outOfBand: z.boolean().optional(),
+    mergeBase: nonEmpty.optional(),
+    mergePolicy: z.enum(MERGE_POLICIES).optional(),
+  })
+  .strict();
+
+export type EffortCreateBody = z.infer<typeof effortCreateBodySchema>;
+
+export const effortPlanPatchSchema = z
+  .object({
+    decompositionGate: z.boolean().optional(),
+    executionGate: executionGateSchema.optional(),
+    codeApprovalRequired: z.boolean().optional(),
+    outOfBand: z.boolean().optional(),
+    mergeBase: nonEmpty.nullable().optional(),
+    mergePolicy: z.enum(MERGE_POLICIES).nullable().optional(),
+  })
+  .strict();
+
+export type EffortPlanPatch = z.infer<typeof effortPlanPatchSchema>;

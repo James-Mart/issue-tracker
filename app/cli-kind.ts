@@ -722,7 +722,7 @@ export function coerceSetPatch(
   }
 }
 
-function formatGetValue(value: unknown): string | null {
+export function formatGetValue(value: unknown): string | null {
   if (value === undefined || value === null) return null;
   if (typeof value === "string") return value === "" ? null : value;
   if (typeof value === "number" || typeof value === "boolean") {

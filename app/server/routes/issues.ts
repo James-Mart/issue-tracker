@@ -31,6 +31,14 @@ import {
   listAgentRunEvents,
   listAgentRunsForIssue,
 } from "../services/agent-runs.js";
+import { isEffortDirectory } from "../services/effort-store.js";
+import {
+  createEffort,
+  effortCreateInput,
+  effortPlanPatchFromBody,
+  readEffortDetail,
+  setEffortPlan,
+} from "../services/efforts.js";
 import {
   appendComment,
   create,
@@ -161,6 +169,10 @@ export function createIssuesRouter(
   router.get(
     "/:id",
     asyncRoute((req, res) => {
+      if (isEffortDirectory(req.params.id)) {
+        res.json(readEffortDetail(req.params.id));
+        return;
+      }
       res.json(read(req.params.id));
     }),
   );
@@ -525,6 +537,11 @@ export function createIssuesRouter(
   router.post(
     "/",
     asyncRoute(async (req, res) => {
+      const effort = effortCreateInput(req.body);
+      if (effort) {
+        res.status(201).json(await createEffort(effort));
+        return;
+      }
       const record = await create(req.body as CreateInput);
       res.status(201).json(record);
     }),
@@ -705,6 +722,10 @@ export function createIssuesRouter(
   router.patch(
     "/:id",
     asyncRoute(async (req, res) => {
+      if (isEffortDirectory(req.params.id)) {
+        res.json(await setEffortPlan(req.params.id, effortPlanPatchFromBody(req.body)));
+        return;
+      }
       const record = await patchIssue(req.params.id, req.body as IssuePatch);
       res.json(record);
     }),

@@ -53,7 +53,9 @@ import { formatPersonasLine } from "./server/services/personas.js";
 import { formatRuntimeLine } from "./server/services/runtime.js";
 import { formatSupportingDocsLine } from "./server/services/supporting-docs.js";
 import { coerceEnum, coercePositiveInt } from "./cli-coerce.js";
+import { printEffortField, printEffortView } from "./cli-effort.js";
 import { assertKind, kindGetValue, resolveIssueKind } from "./cli-kind.js";
+import { isEffortDirectory } from "./server/services/effort-store.js";
 import { parsePrUrl, runGh } from "./server/services/delivery.js";
 import {
   assertGuestAllowsOutwardEffect,
@@ -773,6 +775,10 @@ export function registerBareIdOps(program: Command, run: Run): void {
     .option("--comments", "also print the comment log")
     .action((id: string, opts: ViewOptions) =>
       run(async () => {
+        if (isEffortDirectory(id)) {
+          printEffortView(id);
+          return;
+        }
         resolveIssueKind(id);
         await printIssueView(id, opts);
       }),
@@ -784,6 +790,10 @@ export function registerBareIdOps(program: Command, run: Run): void {
     .argument("<field>", "field name (camelCase)")
     .action((id: string, field: string) =>
       run(async () => {
+        if (isEffortDirectory(id)) {
+          printEffortField(id, field);
+          return;
+        }
         const kind = resolveIssueKind(id);
         const value = await kindGetValue(kind, id, field);
         if (value === null) return;

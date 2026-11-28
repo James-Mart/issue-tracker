@@ -94,6 +94,7 @@ import {
   toIssueDetail,
   versionOf,
 } from "./issues-detail.js";
+import { assertIssueNotEffort, idsOccupyingStore } from "./effort-store.js";
 import { issueJsonPath, readIssueFile } from "./issues-file.js";
 import { readSnapshot } from "./issues-snapshot.js";
 
@@ -205,6 +206,7 @@ export function read(id: string): IssueDetail {
     if (!existsSync(dirOf(id))) {
       throw new IssueError("not_found", `unknown issue "${id}"`);
     }
+    assertIssueNotEffort(id);
     const { issue, problem, text } = readIssueFile(id);
     if (!issue || text === undefined) {
       throw new IssueError("validation", problem?.message ?? `invalid issue "${id}"`);
@@ -217,6 +219,7 @@ export function readIssueOrThrow(id: string): Issue {
   if (!existsSync(dirOf(id))) {
     throw new IssueError("not_found", `unknown issue "${id}"`);
   }
+  assertIssueNotEffort(id);
   const { issue, problem } = readIssueFile(id);
   if (!issue) {
     throw new IssueError("validation", problem?.message ?? `invalid issue "${id}"`);
@@ -359,7 +362,7 @@ export function create(
     const { issues } = readAll();
     const id = uniqueSlug(
       title,
-      issues.map((issue) => issue.id),
+      idsOccupyingStore(issues.map((issue) => issue.id)),
     );
     const now = new Date().toISOString();
 
