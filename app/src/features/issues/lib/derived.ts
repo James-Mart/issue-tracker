@@ -240,10 +240,10 @@ export function epicEveryUnmergedChildReadyToLand(
 
 /**
  * True when a work root's loop is finished: a Story merged or Ready to land,
- * an Epic done or with every unmerged child Story Ready to land.
+ * an Epic or work root done or with every unmerged child Story Ready to land.
  */
 export function isWorkRootFinished(
-  issue: IssueRecord & { kind: "epic" | "story" },
+  issue: IssueRecord & { kind: "epic" | "root" | "story" },
   issues: IssueRecord[],
   derived: Record<string, DerivedState>,
 ): boolean {

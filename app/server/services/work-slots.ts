@@ -4,10 +4,11 @@ import { listIndexedConversationMetas } from "./conversation-meta-index.js";
 import { IssueError } from "./errors.js";
 import { isImplementingWorkRootIssue } from "./implementing-launch.js";
 import { projectContaining } from "./subtree.js";
+import { isWorkRootKind } from "../kind.js";
 
-export type WorkRoot = Extract<Issue, { kind: "epic" | "story" }>;
+export type WorkRoot = Extract<Issue, { kind: "epic" | "root" | "story" }>;
 
-/** Epic or project-level Story work root, if `issue` is one. */
+/** Epic, Effort work root, or project-level Story work root, if `issue` is one. */
 export function implementingWorkRootFromIssue(
   issue: Issue,
   byId: Map<string, Issue>,
@@ -38,7 +39,7 @@ function openSessions(byId: Map<string, Issue>): OpenSession[] {
   for (const meta of listIndexedConversationMetas()) {
     if (!isOpenImplementingMeta(meta) || !meta.issueId) continue;
     const root = byId.get(meta.issueId);
-    if (root?.kind !== "epic" && root?.kind !== "story") continue;
+    if (!isWorkRootKind(root)) continue;
     open.push({ conversationId: meta.id, root });
   }
   return open;
@@ -69,7 +70,7 @@ export function slotHoldingRootIds(
   const openByRoot = new Set(openSessions(byId).map(({ root }) => root.id));
   const held = new Set<string>();
   for (const issue of issues) {
-    if (issue.kind !== "epic" && issue.kind !== "story") continue;
+    if (!isWorkRootKind(issue)) continue;
     if (issue.workParkedAt) continue;
     const queuedAttention = Boolean(issue.workQueuedAt) && issue.needsAttention;
     if (!openByRoot.has(issue.id) && !queuedAttention) continue;

@@ -2,19 +2,11 @@ import { MERGE_POLICY_RANK } from "../fields.js";
 import type { Issue, MergePolicy } from "../schemas.js";
 import {
   effectiveMergePolicy,
+  isMergePolicyNode,
   mergePolicyCeiling,
   mergePolicyDescendantIds,
+  type MergePolicyNode,
 } from "./merge-policy.js";
-
-type MergePolicyNode = Extract<Issue, { kind: "project" | "epic" | "story" }>;
-
-function isMergePolicyNode(issue: Issue | undefined): issue is MergePolicyNode {
-  return (
-    issue?.kind === "project" ||
-    issue?.kind === "epic" ||
-    issue?.kind === "story"
-  );
-}
 
 function effectiveAboveManual(
   id: string,

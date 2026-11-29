@@ -12,7 +12,7 @@ export const WORK_LOOP_COORDINATOR_MODEL = COMPOSER_25_MODEL_ID;
 
 export type ImplementingWorkRoot = Extract<
   IssueDetail,
-  { kind: "epic" | "story" }
+  { kind: "epic" | "root" | "story" }
 >;
 
 /** Session title for an implementing run on an Epic or project-level Story. */
@@ -62,12 +62,12 @@ export function implementingLaunchCopy(): ImplementingLaunchCopy {
   };
 }
 
-/** Epic, or a Story whose parent is a Project. */
+/** Epic, work root, or a Story whose parent is a Project. */
 export function isImplementingWorkRootIssue(
   kind: string,
   parentKind: string | undefined,
 ): boolean {
-  return kind === "epic" || (kind === "story" && parentKind === "project");
+  return kind === "epic" || kind === "root" || (kind === "story" && parentKind === "project");
 }
 
 /** True when this issue offers the implementing channel as a work root. */

@@ -70,8 +70,8 @@ Every issue has a `kind`, one of:
   *root* project-level Stories share one Project-child sibling `order` space.
   There is no separate Idea Board kind — the "board" is the Project's board
   children in the tree/CLI/UI.
-- **Story** — a unit of work that contains Tasks. Is `partOf` an **Epic** or a
-  **Project** (required). A Story under a Project (no Epic) is a
+- **Story** — a unit of work that contains Tasks. Is `partOf` an **Epic**, a
+  **work root**, or a **Project** (required). A Story under a Project (no Epic) is a
   *project-level Story* — use it when the plan is a single Story plus its
   Tasks. Prefer wrapping in an Epic when you need sibling root Stories,
   stacking, or Epic `blockedBy`. Carries `branchName`, `stackedOn`,
@@ -117,6 +117,19 @@ Every issue has a `kind`, one of:
   limited to the [outline mockup](#outline-mockups) names. Sibling `order` is its
   own per-Project group, separate from the board, and `issue tree` does not
   render outlines.
+- **Work root** (kind `root`) — the lean Effort child that holds Stories, so a
+  Story stack has a single work root. Its id is its title, and it has no
+  description, comments, or attachments. In the graph it is `partOf` its
+  Effort's Project and carries `effort`, its Effort's id. It stores an
+  optional `mergeBase` (`mergeBaseOverride` in the graph) and `mergePolicy`,
+  both stamped from the Effort when the root is minted
+  (`createWorkRoot(effortId, { id })` returns `{ id, mergeBase, mergePolicy }`),
+  plus `releasedAt`, the work-queue fields, `needsAttention`, `archived`, and
+  its sibling `order` (its own per-Project group). It holds the implementing
+  queue slot as an Epic does. Derived `merged` is true once it holds a Story
+  and every Story it holds is merged; derived `epicStatus` reads as an Epic's
+  does. Kind-scoped `add` does not create one; a decomposer mints it by
+  applying a tree into the Effort. `title` and `partOf` are fixed.
 
 ### Relationships
 
@@ -710,13 +723,16 @@ issue apply|tree|summary|list
   (`summary`'s `Workspace:` line remains the bootstrap contract for
   [Project workspace](#project-workspace) resolution.)
 - **`tree [id]`** — optional positional `[id]` scopes the subtree (no title
-  lookup). Omitted = all projects; project / epic / story scopes the subtree;
+  lookup). Omitted = all projects; project / epic / work root / story scopes the subtree;
   idea / task / outline refused. Under a Project, `tree` interleaves Epics, Ideas, and
   *root* project-level Stories by shared sibling `order` (stacked
-  project-level Stories nest under their fork point).
+  project-level Stories nest under their fork point). An Effort id prints an
+  `effort <id>  <title>` line, then each of its work roots in `order` as
+  `root <id>  [chips]` (`mergeBase`, `mergePolicy`, `merged`, `released`,
+  `queued`) with its Stories and Tasks beneath.
 - **`list [kind] [--in <containerId>]`** — optional kind positional filters
-  output to one issue kind (`project` | `epic` | `idea` | `story` | `task` | `review` | `outline`);
-  `--in` scopes to a project / epic / story subtree (idea / task / outline refused;
+  output to one issue kind (`project` | `epic` | `idea` | `root` | `story` | `task` | `review` | `outline`);
+  `--in` scopes to a project / Effort / epic / work root / story subtree (idea / task / outline refused;
   omitted = all projects). Both are optional and combinable. JSON shape
   `issues` / `derived` / `problems`, filtered to the same visible id set.
   `--show-archived` unchanged. Label chips / no CLI label filter: see
@@ -775,6 +791,12 @@ Prefer `issue <kind> get <id> <field>` for scalar reads — do not parse
 | story | `title`, `needsAttention`, `archived`, `partOf`, `branchName`, `stackedOn`, `sourceIdea`, `sourceOutline`, `mergeBase`, `mergePolicy`, `prUrl`, `merged`, `needsRebase`, `review`, `reviewedTasks`, `retro`, `labels`, `description` |
 | task | `title`, `assignee`, `needsAttention`, `archived`, `partOf`, `status`, `commits`, `noDiff`, `sourceIdea`, `sourceOutline`, `description` |
 | outline | `title`, `archived`, `partOf`, `sourceIdea`, `executionGate`, `codeApprovalRequired`, `outOfBand`, `description` |
+| root | `needsAttention`, `archived`, `mergeBase`, `mergePolicy` |
+
+`issue root get <id>` reads `mergeBase` (the stored override), `mergePolicy`
+(effective), `merged`, `releasedAt`, `effort`, `mergeSettingsLock`, and the
+work-queue fields. Work root `mergeBase` and `mergePolicy` sets go through the
+same root merge-settings guard an Epic's do.
 
 `issue task add-commit <taskId> <sha>` appends one full sha to Task `commits`
 and refuses a sha already present on that Task. Whole-series replace uses
@@ -865,6 +887,24 @@ issues/<id>/
 
   An id is never *only* a title-slug: once written it is a stable handle
   decoupled from the title, whatever produced it.
+
+An Effort is a directory beside the issue directories. Its work roots,
+Stories, and Tasks live inside it and are still addressed by bare id; a
+bare id resolves to its nested directory. Each item directory holds the same
+files as a top-level issue directory.
+
+```
+issues/<effortId>/
+  effort.json                 # the Effort record
+  idea.md, idea/, outline/    # idea text, idea files, outline versions
+  roots/<rootId>/root.json    # one work root
+  items/<id>/issue.json       # a Story or Task in this Effort, plus its description.md, comments.jsonl, attachments/
+```
+
+A new Story or Task whose parent lives in an Effort is written under that
+Effort's `items/`. Two directories holding one id are a store problem
+(`duplicate issue id "<id>" at <path>`), and the later one is left out of the
+graph. Deleting an Effort deletes its roots and items with it.
 
 ## `issue.json` schema
 
@@ -1240,6 +1280,8 @@ After conclude, the server refuses planning on the archived Idea. `createIssueCh
 
 - When `codeApprovalRequired` is true, the root and any descendant whose effective merge policy ranks above `manual` are lowered to `manual` (see [Code-gate lowering](#code-gate-lowering)). This holds whatever the execution gate says.
 - When the execution gate says start (`false`, or `auto` with `codeApprovalRequired` not true), the root joins the back of its Project's [work queue](#work-queue). A root that manual enqueue would refuse (archived, finished, already queued or parked, holding a slot, or `blockedBy` a root that is neither queued nor finished) is released and left unqueued, with no `needsAttention`. `true`, or `auto` with `codeApprovalRequired` true, leaves the root unqueued for a human start.
+
+On a work root (kind `root`), release reads `executionGate` and `codeApprovalRequired` from the root's Effort instead, and applies them the same way.
 
 The launcher picks up a queued root on its next pass. A root that already carries `releasedAt` is left as it is: a second release changes neither the queue nor merge policy, and prints the stored `releasedAt`. Release refuses a Story inside an Epic, a root with no `sourceOutline`, and an outline with no `executionGate` (its Idea has not concluded). A zero exit prints `releasedAt`.
 

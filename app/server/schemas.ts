@@ -5,6 +5,7 @@ export type {
   SupportingDocKey,
 } from "./issue-constants.js";
 export * from "./schemas/issue.js";
+export * from "./schemas/derived-state.js";
 export * from "./schemas/conversation.js";
 export * from "./schemas/app-config.js";
 export * from "./schemas/review.js";

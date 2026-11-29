@@ -68,6 +68,7 @@ import { refuseArchivedIdeaPlanning } from "./archived-idea-planning.js";
 import { queueDeparturePatch } from "./work-queue.js";
 import { uniqueSlug } from "./slug.js";
 import { refuseIfNoFreeSlot } from "./work-slots.js";
+import { isWorkRootKind } from "../kind.js";
 
 let writeChain: Promise<unknown> = Promise.resolve();
 
@@ -397,7 +398,7 @@ export function refuseIfChannelBusy(
 /** Drop a work root's queue fields once an implementing start has taken its slot. */
 export async function clearWorkQueueFields(issueId: string): Promise<void> {
   const issue = readIssueOrThrow(issueId);
-  if (issue.kind !== "epic" && issue.kind !== "story") return;
+  if (!isWorkRootKind(issue)) return;
   if (
     !issue.workQueuedAt &&
     issue.workQueuePosition === undefined &&

@@ -1,9 +1,28 @@
 import type { ConversationChannel, Issue, IssueKind } from "./schemas.js";
 
+/**
+ * Epic, work root, or Story: the kinds that can be a work root and carry the
+ * work-queue and merge-setting fields. A Story is a work root only at Project
+ * level.
+ */
+export function isWorkRootKind<T extends { kind: IssueKind }>(
+  issue: T | undefined,
+): issue is Extract<T, { kind: "epic" | "root" | "story" }> {
+  return issue?.kind === "epic" || issue?.kind === "root" || issue?.kind === "story";
+}
+
+/** Epic or work root: the kinds that hold Stories directly. */
+export function isStoryContainer<T extends { kind: IssueKind }>(
+  issue: T | undefined,
+): issue is Extract<T, { kind: "epic" | "root" }> {
+  return issue?.kind === "epic" || issue?.kind === "root";
+}
+
 export const KIND_LABEL: Record<IssueKind, string> = {
   project: "Project",
   epic: "Epic",
   idea: "Idea",
+  root: "Work root",
   story: "Story",
   task: "Task",
   review: "Review",
@@ -51,6 +70,19 @@ export const KIND_CAPABILITIES = {
     detailAttachments: true,
     comments: true,
     comment: true,
+    worktree: false,
+  },
+  // A work root's spec is its Effort's outline.
+  root: {
+    partOf: true,
+    detailPartOf: false,
+    archived: true,
+    assignee: false,
+    attention: true,
+    attachments: false,
+    detailAttachments: false,
+    comments: false,
+    comment: false,
     worktree: false,
   },
   story: {
@@ -135,6 +167,7 @@ export function channelForIssue(
     case "outline":
       return "planning";
     case "epic":
+    case "root":
       return "implementing";
     case "story":
       return parentKind === "project" ? "implementing" : undefined;
@@ -158,11 +191,11 @@ export function offersReviewChannel(issue: Issue): boolean {
 
 export type AttentionIssue = Extract<
   Issue,
-  { kind: "epic" | "story" | "task" }
+  { kind: "epic" | "root" | "story" | "task" }
 >;
 export type ArchivableIssue = Extract<
   Issue,
-  { kind: "epic" | "idea" | "story" | "task" | "review" | "outline" }
+  { kind: "epic" | "idea" | "root" | "story" | "task" | "review" | "outline" }
 >;
 export type AssigneeIssue = Extract<Issue, { kind: "task" }>;
 

@@ -1,4 +1,5 @@
 import type { Issue } from "../schemas.js";
+import { readEffort } from "./effort-store.js";
 import { IssueError } from "./errors.js";
 import {
   ensureMigrations,
@@ -10,12 +11,13 @@ import { commitWithPlanGates, type PlanGates } from "./plan-gates.js";
 import { implementingWorkRootFromIssue, type WorkRoot } from "./work-slots.js";
 
 /**
- * Mark a work root's plan final from its source outline's settings: set
- * `releasedAt`, lower the root to `manual` when code approval is required,
- * and queue it when the execution gate starts it. A root its queue checks
+ * Mark a work root's plan final from its plan settings — a work root's
+ * Effort, else an Epic's or Story's source outline: set `releasedAt`, lower
+ * the root to `manual` when code approval is required, and queue it when the
+ * execution gate starts it. A root its queue checks
  * refuse (blocked, already queued, holding a slot) stays unqueued. A root
  * that already carries `releasedAt` is left as it is unless `again` is set,
- * which reapplies the outline's current gates and keeps the stored timestamp.
+ * which reapplies the current gates and keeps the stored timestamp.
  * Resolves to the root's `releasedAt`.
  */
 export function releaseWorkRoot(
@@ -31,7 +33,7 @@ export function releaseWorkRoot(
     if (!root) {
       throw new IssueError(
         "validation",
-        `issue "${id}" is not an Epic or project-level Story`,
+        `issue "${id}" is not an Epic, work root, or project-level Story`,
       );
     }
     if (root.releasedAt && options?.again !== true) return root.releasedAt;
@@ -42,14 +44,22 @@ export function releaseWorkRoot(
       byId,
       [{ ...root, releasedAt, updatedAt: now }],
       { lowerId: root.id, rootId: root.id },
-      outlineGatesOf(root, byId),
+      root.kind === "root" ? effortGatesOf(root.effort) : outlineGatesOf(root, byId),
       now,
     );
     return releasedAt;
   });
 }
 
-function outlineGatesOf(root: WorkRoot, byId: Map<string, Issue>): PlanGates {
+function effortGatesOf(effortId: string): PlanGates {
+  const { executionGate, codeApprovalRequired } = readEffort(effortId);
+  return { executionGate, codeApprovalRequired };
+}
+
+function outlineGatesOf(
+  root: Exclude<WorkRoot, { kind: "root" }>,
+  byId: Map<string, Issue>,
+): PlanGates {
   if (!root.sourceOutline) {
     throw new IssueError(
       "validation",

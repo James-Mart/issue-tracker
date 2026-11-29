@@ -3,8 +3,8 @@ import { join } from "path";
 import { issuesDir } from "../config.js";
 import { parseEffort, type Effort } from "../schemas/effort.js";
 import { IssueError } from "./errors.js";
-import { issueJsonPath, storeDirectoryNames } from "./issues-file.js";
 import { replaceFileAtomically } from "./issues-store-lock.js";
+import { storeDirectoryNames } from "./store-directories.js";
 import { assertStoreWritable } from "./store-read-only.js";
 
 export function effortDir(id: string): string {
@@ -36,9 +36,19 @@ export function ideaFilePath(id: string, name: string): string {
   return join(ideaFilesDir(id), name);
 }
 
+/** Work roots of one Effort, one directory per root holding `root.json`. */
+export function effortRootsDir(id: string): string {
+  return join(effortDir(id), "roots");
+}
+
+/** Stories and Tasks of one Effort, one directory per item holding `issue.json`. */
+export function effortItemsDir(id: string): string {
+  return join(effortDir(id), "items");
+}
+
 /** A store directory that holds an Effort rather than an issue.json record. */
 export function isEffortDirectory(id: string): boolean {
-  return existsSync(effortJsonPath(id)) && !existsSync(issueJsonPath(id));
+  return existsSync(effortJsonPath(id)) && !existsSync(join(effortDir(id), "issue.json"));
 }
 
 export function assertIssueNotEffort(id: string): void {

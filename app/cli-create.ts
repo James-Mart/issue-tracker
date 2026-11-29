@@ -73,6 +73,8 @@ export function registerKindAdd(
   kind: IssueKind,
   run: Run,
 ): void {
+  // A work root is minted by applying a tree into its Effort.
+  if (kind === "root") return;
   if (kind === "review") {
     kindCmd
       .command("add")

@@ -1,4 +1,5 @@
 import type { Issue } from "./schemas.js";
+import { isStoryContainer } from "./kind.js";
 
 type Story = Extract<Issue, { kind: "story" }>;
 
@@ -14,14 +15,14 @@ function issueById(issues: Issue[]): Map<string, Issue> {
   return new Map(issues.map((issue) => [issue.id, issue]));
 }
 
-/** Unstacked Story: root override, else Epic override, else trunk. */
+/** Unstacked Story: its Epic's or work root's override, else its own, else trunk. */
 function unstackedMergeBase(
   story: Story,
   byId: Map<string, Issue>,
   trunk: string,
 ): string {
   const parent = byId.get(story.partOf);
-  if (parent?.kind === "epic") {
+  if (isStoryContainer(parent)) {
     return parent.mergeBaseOverride ?? trunk;
   }
   return story.mergeBaseOverride ?? trunk;
@@ -47,7 +48,7 @@ function resolveMergeBaseInner(
 
 /**
  * Derive a Story's `mergeBase` from topology + optional overrides:
- * root/unstacked → `mergeBaseOverride` (Story or parent Epic) else `trunk`;
+ * root/unstacked → `mergeBaseOverride` (Story, or parent Epic or work root) else `trunk`;
  * stacked on a merged parent → `resolve(parent)`; else parent's `branchName`
  * when set; else unset. Pure — safe for client bundles.
  *

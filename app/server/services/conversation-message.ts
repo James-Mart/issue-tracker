@@ -15,6 +15,7 @@ import {
 } from "./guest-agent-launch.js";
 import { readIssueOrThrow } from "./issues.js";
 import { refuseWorkQueueConflict } from "./work-queue.js";
+import { isWorkRootKind } from "../kind.js";
 
 const MESSAGE_ROOT_PARKED = "parked";
 
@@ -37,7 +38,7 @@ function refuseTurnOnParkedRoot(conversationId: string): void {
   const meta = readConversationMeta(conversationId);
   if (meta.channel !== "implementing" || !meta.issueId) return;
   const root = readIssueOrThrow(meta.issueId);
-  if (root.kind !== "epic" && root.kind !== "story") return;
+  if (!isWorkRootKind(root)) return;
   if (!root.workParkedAt) return;
   refuseWorkQueueConflict(
     MESSAGE_ROOT_PARKED,

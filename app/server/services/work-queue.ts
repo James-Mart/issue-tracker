@@ -8,6 +8,7 @@ import { forEachOnDiskIssue } from "./scan-disk.js";
 import { projectContaining } from "./subtree.js";
 import { IssueError } from "./errors.js";
 import { slotHoldingRootIds, type WorkRoot } from "./work-slots.js";
+import { isWorkRootKind } from "../kind.js";
 
 export function refuseWorkQueueConflict(reason: string, message: string): never {
   throw new IssueError("conflict", message, { reason });
@@ -47,7 +48,7 @@ export function nextQueuePosition(
 ): number {
   let max = 0;
   for (const issue of issues) {
-    if (issue.kind !== "epic" && issue.kind !== "story") continue;
+    if (!isWorkRootKind(issue)) continue;
     if (projectContaining(issue, byId) !== projectId) continue;
     if (
       issue.workQueuePosition !== undefined &&
@@ -72,7 +73,7 @@ function blockerAllowsEnqueue(
   slotHolders: Set<string>,
 ): boolean {
   const blocker = byId.get(blockerId);
-  if (blocker?.kind !== "epic" && blocker?.kind !== "story") return false;
+  if (!isWorkRootKind(blocker)) return false;
   if (blocker.workQueuedAt || blocker.workParkedAt || slotHolders.has(blocker.id)) {
     return true;
   }
@@ -97,10 +98,7 @@ export function firstBlockingEnqueueBlocker(
       continue;
     }
     const blocker = byId.get(blockerId);
-    const title =
-      blocker?.kind === "epic" || blocker?.kind === "story"
-        ? blocker.title
-        : blockerId;
+    const title = isWorkRootKind(blocker) ? blocker.title : blockerId;
     return { id: blockerId, title };
   }
   return undefined;
@@ -205,7 +203,7 @@ export function ensureWorkQueuePositionsBackfilled(
   const missingByProject = new Map<string, WorkRoot[]>();
   for (const { id, issue } of onDisk) {
     if (issue.id !== id) continue;
-    if (issue.kind !== "epic" && issue.kind !== "story") continue;
+    if (!isWorkRootKind(issue)) continue;
     if (!issue.workQueuedAt || issue.workQueuePosition !== undefined) continue;
     const projectId = projectContaining(issue, byId);
     if (!projectId) continue;

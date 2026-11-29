@@ -1,4 +1,13 @@
-export const KINDS = ["project", "epic", "idea", "story", "task", "review", "outline"] as const;
+export const KINDS = [
+  "project",
+  "epic",
+  "idea",
+  "root",
+  "story",
+  "task",
+  "review",
+  "outline",
+] as const;
 export type IssueKind = (typeof KINDS)[number];
 
 export const MERGE_POLICIES = [
@@ -42,7 +51,8 @@ export const PARENT_KINDS: Record<IssueKind, readonly IssueKind[]> = {
   project: [],
   epic: ["project"],
   idea: ["project"],
-  story: ["project", "epic"],
+  root: ["project"],
+  story: ["project", "epic", "root"],
   task: ["story"],
   review: ["project"],
   outline: ["project"],
@@ -58,6 +68,7 @@ export const CHILD_KIND: Record<IssueKind, IssueKind | null> = {
   project: "epic",
   epic: "story",
   idea: null,
+  root: "story",
   story: "task",
   task: null,
   review: null,

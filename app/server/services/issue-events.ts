@@ -11,10 +11,15 @@ export const ISSUES_TOPIC = "issues";
 
 let watcher: FSWatcher | null = null;
 
+// Only an Effort directory holds `roots/` and `items/`; a path under either
+// belongs to the work root or item named by the next segment.
+const EFFORT_CHILD_DIRS = new Set(["roots", "items"]);
+
 export function issueIdFromPath(baseDir: string, filePath: string): string | null {
   const rel = relative(baseDir, filePath);
   if (!rel || rel.startsWith("..")) return null;
-  const [id] = rel.split(sep);
+  const [id, child, nestedId] = rel.split(sep);
+  if (child && nestedId && EFFORT_CHILD_DIRS.has(child)) return nestedId;
   return id || null;
 }
 

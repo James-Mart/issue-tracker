@@ -6,10 +6,11 @@ import type {
   MergePolicy,
   Problem,
 } from "../schemas.js";
+import { isStoryContainer } from "../kind.js";
 import { bySequence, bySequenceThenId } from "../order.js";
 import { resolveMergeBase } from "../resolve-merge-base.js";
 import { checkIntegrity } from "./integrity.js";
-import { effectiveMergePolicy } from "./merge-policy.js";
+import { effectiveMergePolicy, isMergePolicyNode } from "./merge-policy.js";
 import { mergeSettingsLockFor } from "./merge-settings-lock.js";
 import {
   decomposeRootOf,
@@ -168,28 +169,26 @@ export function derive(issues: Issue[]): DeriveResult {
   }
 
   const epics = issues.filter((i) => i.kind === "epic");
-  for (const epic of epics) {
-    const stories = storiesOf.get(epic.id) ?? [];
-    const started = stories.filter(
-      (s) => state[s.id]?.storyStatus !== "not-started",
-    );
+  for (const container of issues) {
+    if (!isStoryContainer(container)) continue;
+    const stories = storiesOf.get(container.id) ?? [];
+    const started = stories.some((s) => state[s.id]?.storyStatus !== "not-started");
     const epicStatus: EpicStatus =
       stories.length > 0 && stories.every((s) => s.merged)
         ? "done"
-        : started.length > 0
+        : started
           ? "in-progress"
           : "todo";
-    const mergeSettingsLock = mergeSettingsLockFor(
-      epic,
-      issues,
-      byId,
-      storiesOf.get(epic.id) ?? [],
-    );
-    state[epic.id] = {
+    const mergeSettingsLock = mergeSettingsLockFor(container, issues, byId, stories);
+    state[container.id] = {
       blocked: false,
       epicStatus,
-      planNotFinal: planNotFinalOf(epic, byId),
-      behind: stampOlderThanLatest(epic, byId) && epicStatus !== "done",
+      ...(container.kind === "epic"
+        ? {
+            planNotFinal: planNotFinalOf(container, byId),
+            behind: stampOlderThanLatest(container, byId) && epicStatus !== "done",
+          }
+        : { merged: epicStatus === "done" }),
       ...(mergeSettingsLock ? { mergeSettingsLock } : {}),
     };
   }
@@ -203,9 +202,7 @@ export function derive(issues: Issue[]): DeriveResult {
   }
 
   for (const issue of issues) {
-    if (issue.kind !== "project" && issue.kind !== "epic" && issue.kind !== "story") {
-      continue;
-    }
+    if (!isMergePolicyNode(issue)) continue;
     const mergePolicy = effectiveMergePolicy(issue.id, byId, effectivePolicyCache);
     const prior = state[issue.id];
     if (prior) {

@@ -9,6 +9,7 @@ import { resolveMergeBase } from "../resolve-merge-base.js";
 import type { Issue, IssuePatch, MergeSettingsLock } from "../schemas.js";
 import { IssueError } from "./errors.js";
 import { projectTrunk } from "./subtree.js";
+import { isStoryContainer, isWorkRootKind } from "../kind.js";
 
 type Story = Extract<Issue, { kind: "story" }>;
 
@@ -68,24 +69,25 @@ function storyLockReason(
 }
 
 /**
- * Lock for an Epic or project-level root Story. Other issues return
- * `undefined` so their payloads omit the field. `epicChildren` is the
- * Epic's `partOf` stories when the caller already grouped them.
+ * Lock for an Epic, work root, or project-level root Story. Other issues
+ * return `undefined` so their payloads omit the field. `containedStories` is
+ * the Epic's or work root's `partOf` stories when the caller already grouped
+ * them.
  */
 export function mergeSettingsLockFor(
   issue: Issue,
   issues: Issue[],
   byId: Map<string, Issue> = new Map(issues.map((item) => [item.id, item])),
-  epicChildren?: readonly Story[],
+  containedStories?: readonly Story[],
 ): MergeSettingsLock | undefined {
   if (issue.kind === "story") {
     if (!isProjectLevelRootStory(issue, byId.get(issue.partOf)?.kind)) return undefined;
     const reason = storyLockReason(issue, issues, byId, "self");
     return reason ? { locked: true, reason } : { locked: false };
   }
-  if (issue.kind !== "epic") return undefined;
+  if (!isStoryContainer(issue)) return undefined;
   const children = (
-    epicChildren ??
+    containedStories ??
     issues.filter((item): item is Story => item.kind === "story" && item.partOf === issue.id)
   ).slice().sort(bySequence);
   for (const child of children) {
@@ -150,7 +152,9 @@ export function guardRootMergeSettingsPatch(
   mode: RootMergeSettingsMode,
   byId: Map<string, Issue>,
 ): IssuePatch {
-  if (existing.kind !== "epic" && existing.kind !== "story") return patch;
+  if (!isWorkRootKind(existing)) {
+    return patch;
+  }
   if (!("mergeBaseOverride" in patch) && !("mergePolicy" in patch)) return patch;
 
   const normalized = {

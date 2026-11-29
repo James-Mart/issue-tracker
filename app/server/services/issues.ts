@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, rmSync } from "fs";
-import { join } from "path";
+import { dirname, join } from "path";
 import { issuesDir } from "../config.js";
 import {
   kindCapabilityRefusal,
@@ -61,6 +61,7 @@ import {
   validateNonClearablePatch,
   validateSourceIdeaPatch,
   validateSystemWrittenPatch,
+  validateWorkRootPatch,
 } from "./patch.js";
 import { validateCommitsPatch } from "./commit-sha.js";
 import { validateMergePolicyPatch } from "./merge-policy.js";
@@ -94,9 +95,10 @@ import {
   toIssueDetail,
   versionOf,
 } from "./issues-detail.js";
-import { assertIssueNotEffort, idsOccupyingStore } from "./effort-store.js";
-import { issueJsonPath, readIssueFile } from "./issues-file.js";
+import { assertIssueNotEffort, effortItemsDir, idsOccupyingStore } from "./effort-store.js";
+import { issueDir, locateIssue, readIssueFile, recordPathForWrite } from "./issues-file.js";
 import { readSnapshot } from "./issues-snapshot.js";
+import { workRootRecordText } from "./work-root-record.js";
 
 export { commentsJsonPath as commentsPathOf } from "./issues-file.js";
 export { onDiskHasUnknownKeys, readDescription, versionOf } from "./issues-detail.js";
@@ -134,12 +136,14 @@ export function serialize<T>(fn: () => T): Promise<T> {
   return run;
 }
 
-function dirOf(id: string): string {
-  return join(issuesDir, id);
+function legacyChatPathOf(id: string): string {
+  return join(issueDir(id), "chat.jsonl");
 }
 
-function legacyChatPathOf(id: string): string {
-  return join(dirOf(id), "chat.jsonl");
+function requireIssueLocated(id: string): void {
+  if (!locateIssue(id)) {
+    throw new IssueError("not_found", `unknown issue "${id}"`);
+  }
 }
 
 function toRecord(issue: Issue): IssueRecord {
@@ -203,10 +207,8 @@ export function read(id: string): IssueDetail {
   return withIssuesStoreLock(() => {
     // Surface post-migration fields on show/detail without requiring a prior list.
     ensureMigrations();
-    if (!existsSync(dirOf(id))) {
-      throw new IssueError("not_found", `unknown issue "${id}"`);
-    }
     assertIssueNotEffort(id);
+    requireIssueLocated(id);
     const { issue, problem, text } = readIssueFile(id);
     if (!issue || text === undefined) {
       throw new IssueError("validation", problem?.message ?? `invalid issue "${id}"`);
@@ -216,10 +218,8 @@ export function read(id: string): IssueDetail {
 }
 
 export function readIssueOrThrow(id: string): Issue {
-  if (!existsSync(dirOf(id))) {
-    throw new IssueError("not_found", `unknown issue "${id}"`);
-  }
   assertIssueNotEffort(id);
+  requireIssueLocated(id);
   const { issue, problem } = readIssueFile(id);
   if (!issue) {
     throw new IssueError("validation", problem?.message ?? `invalid issue "${id}"`);
@@ -294,15 +294,18 @@ export function requireKindCapability(
   return issue;
 }
 
+/** The text of an issue's record file: `root.json` for a work root, else `issue.json`. */
 function serializeIssue(issue: Issue): string {
+  if (issue.kind === "root") return workRootRecordText(issue);
   return `${JSON.stringify(issue, null, 2)}\n`;
 }
 
+
 function persist(issue: Issue, jsonText: string): void {
   assertStoreWritable();
-  const dir = dirOf(issue.id);
-  mkdirSync(dir, { recursive: true });
-  replaceFileAtomically(issueJsonPath(issue.id), jsonText);
+  const path = recordPathForWrite(issue);
+  mkdirSync(dirname(path), { recursive: true });
+  replaceFileAtomically(path, jsonText);
 }
 
 // A single issue to (re)write: its parsed record plus, when provided, the
@@ -316,7 +319,7 @@ export interface IssueWrite {
 // Commit a validated batch of issue writes and directory deletions in one shot.
 // This keeps the raw filesystem layout (issue.json / description.md paths and
 // recursive directory removal) private to this module, so sibling writers like
-// `apply` stay off the low-level `persist`/`dirOf`/`rmSync` primitives and there
+// `apply` stay off the low-level `persist`/`rmSync` primitives and there
 // is still exactly one place that touches issue storage. Callers must run this
 // inside `serialize`, and only after the whole prospective set has passed
 // `checkIntegrity` — this function performs no validation of its own.
@@ -326,13 +329,16 @@ export function commitIssueBatch(writes: IssueWrite[], deletes: string[]): void 
     if (description !== undefined && issue.kind === "outline") {
       recordOutlineBody(issue, description);
     }
+    if (description !== undefined && issue.kind === "root") {
+      throw new IssueError("validation", `work root "${issue.id}" has no description`);
+    }
     persist(issue, serializeIssue(issue));
     if (description !== undefined) {
-      replaceFileAtomically(join(dirOf(issue.id), "description.md"), description);
+      replaceFileAtomically(join(issueDir(issue.id), "description.md"), description);
     }
   }
   for (const id of deletes) {
-    rmSync(dirOf(id), { recursive: true, force: true });
+    rmSync(issueDir(id), { recursive: true, force: true });
   }
 }
 
@@ -355,6 +361,9 @@ export function create(
     ensureMigrations();
     if (input.kind === "review") {
       throw new IssueError("validation", "a review is started from its Story");
+    }
+    if (input.kind === "root") {
+      throw new IssueError("validation", "a work root is minted in its Effort");
     }
     const title = input.title?.trim();
     if (!title) throw new IssueError("validation", "title is required");
@@ -611,6 +620,7 @@ export function update(
     validateNonClearablePatch(existing, jsonPatch);
     validateMergePolicyPatch(existing, jsonPatch, issues);
     validateSourceIdeaPatch(existing, jsonPatch, issues);
+    validateWorkRootPatch(existing, jsonPatch);
     if (
       existing.kind === "idea" &&
       "stakeholder" in jsonPatch &&
@@ -867,9 +877,7 @@ export function linkableTaskStatuses(
 // prospective surviving set is validated before anything is written, so a
 // deletion that could not leave the graph valid is refused without side effects.
 export async function remove(id: string): Promise<DeletionResult> {
-  if (!existsSync(dirOf(id))) {
-    throw new IssueError("not_found", `unknown issue "${id}"`);
-  }
+  requireIssueLocated(id);
 
   const graph = readAll().issues;
   const preview = planDeletion(graph, id);
@@ -878,9 +886,7 @@ export async function remove(id: string): Promise<DeletionResult> {
 
   const run = () => serialize(() => {
     assertStoreWritable();
-    if (!existsSync(dirOf(id))) {
-      throw new IssueError("not_found", `unknown issue "${id}"`);
-    }
+    requireIssueLocated(id);
 
     const { issues } = readAll();
     const plan = planDeletion(issues, id);

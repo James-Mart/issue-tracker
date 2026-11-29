@@ -1,16 +1,12 @@
 import { createHash } from "crypto";
 import { existsSync, readFileSync } from "fs";
 import { join } from "path";
-import { issuesDir } from "../config.js";
 import type { Issue, IssueDetail, IssueRecord } from "../schemas.js";
+import { issueDir, issueJsonPath } from "./issues-file.js";
 import { readOutlineDraft } from "./outline-draft-store.js";
 
 export function descriptionPath(id: string): string {
-  return join(issuesDir, id, "description.md");
-}
-
-function jsonPath(id: string): string {
-  return join(issuesDir, id, "issue.json");
+  return join(issueDir(id), "description.md");
 }
 
 export function readDescription(id: string): string {
@@ -19,7 +15,7 @@ export function readDescription(id: string): string {
 }
 
 export function onDiskHasUnknownKeys(issue: Issue): boolean {
-  const path = jsonPath(issue.id);
+  const path = issueJsonPath(issue.id);
   if (!existsSync(path)) return false;
   let raw: unknown;
   try {

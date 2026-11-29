@@ -19,6 +19,7 @@ import {
   slotHoldingRootIds,
   type WorkRoot,
 } from "./work-slots.js";
+import { isWorkRootKind } from "../kind.js";
 
 export interface QueuePositionResult {
   /** Waiting root ids in this Project, in `workQueuePosition` order. */
@@ -149,7 +150,7 @@ export function waitingRoots(
 ): WorkRoot[] {
   const waiting: WorkRoot[] = [];
   for (const issue of issues) {
-    if (issue.kind !== "epic" && issue.kind !== "story") continue;
+    if (!isWorkRootKind(issue)) continue;
     if (projectContaining(issue, byId) !== projectId) continue;
     if (slots.has(issue.id)) continue;
     if (queueStage(issue, derived[issue.id], issues, derived, byId) !== "waiting") {

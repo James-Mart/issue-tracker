@@ -1,6 +1,7 @@
 import type { ConversationMeta, DerivedState, Issue } from "../schemas.js";
 import { listConversations } from "./conversations.js";
 import { isRunLive } from "./run-live.js";
+import { isStoryContainer } from "../kind.js";
 
 export type ImplementingPresence = { live: boolean };
 
@@ -112,7 +113,7 @@ export function mergeImplementingOverlay(
   }
 
   for (const issue of issues) {
-    if (issue.kind === "epic") {
+    if (isStoryContainer(issue)) {
       if (!hasLiveRun(implementingSessions.get(issue.id))) continue;
       const state = derived[issue.id];
       if (!state || state.epicStatus === "done") continue;
