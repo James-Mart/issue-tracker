@@ -4,6 +4,7 @@ import { tabTitleEntityName, useTabTitle } from "@/lib/tab-title/use-tab-title";
 import { ArrowLeft } from "lucide-react";
 import { isArchived } from "@server/services/archived-visibility";
 import type { IssueDetail, IssueKind, ProjectLabel } from "@server/schemas";
+import type { EffortDetail } from "@server/services/efforts";
 import { ApiError } from "@/lib/api/errors";
 import {
   ShellFaultDetail,
@@ -15,7 +16,7 @@ import { PageShell } from "@/components/page-shell";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils/cn";
 import { useOutlineMockupStackQuery } from "../api/outline-mockups";
-import { useChannelSessionsQuery, useIssueDetailQuery } from "../api/queries";
+import { useChannelSessionsQuery, useIssueDetailQuery, useIssuesQuery } from "../api/queries";
 import { useIssuesWithArchived } from "../hooks/use-issues-with-archived";
 import {
   MissingIssueRecords,
@@ -27,7 +28,7 @@ import {
   type UploadAttachmentMutation,
 } from "../hooks/use-issue-detail-file-upload";
 import { kindHasOwnFlow } from "../lib/own-flow";
-import { issueBelongsToProject } from "../lib/build-tree";
+import { issueBelongsToProject, issuesById } from "../lib/build-tree";
 import {
   channelTabForIssue,
   issueDetailTabNeedsBoundedShell,
@@ -64,6 +65,8 @@ import { DeletePartialPlanDetailAction } from "./delete-partial-plan-control";
 import { OverviewIconToolbar } from "./overview-icon-toolbar";
 import { PlanningOverviewLaunch } from "./planning-launch-control";
 import { supportsAttachments } from "../lib/attachments";
+import { isEffortDetail } from "../lib/effort-detail";
+import { EffortPage } from "./effort-page";
 
 /** Match Agents: subtract the app top bar (3rem), not raw 100svh. */
 const BOUNDED_DETAIL_SHELL_CLASS =
@@ -294,16 +297,133 @@ function useIssueDetailShellFlags(
   }, [issue, isMobile, tabParam, tabs]);
 }
 
-export function IssueDetailPage() {
-  const { projectId = "", id = "" } = useParams();
+function IssueBackLink({ projectId }: { projectId: string }) {
   const location = useLocation();
-
-  const { data: issue, isLoading, error } = useIssueDetailQuery(id);
-  const { data: list } = useIssuesWithArchived(
-    Boolean(issue && isArchived(issue)),
+  const issueBackStack = (location.state as IssueBackLocationState | null)
+    ?.issueBackStack;
+  const backEntry = peekIssueBack(issueBackStack);
+  const backTo = backEntry ? issueBackTo(backEntry) : projectPath(projectId);
+  return (
+    <Link
+      to={backTo}
+      state={{ issueBackStack: popIssueBack(issueBackStack) }}
+      className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+    >
+      <ArrowLeft className="h-4 w-4" />
+      Back
+    </Link>
   );
+}
+
+function DetailPending({
+  id,
+  projectId,
+  isLoading,
+  error,
+}: {
+  id: string;
+  projectId: string;
+  isLoading: boolean;
+  error: Error | null;
+}) {
+  const missing = error instanceof ApiError && error.status === 404;
+  useTabTitle(tabTitleEntityName(undefined, id));
+  return (
+    <PageShell>
+      <div data-testid="issue-detail-back">
+        <IssueBackLink projectId={projectId} />
+      </div>
+      {error && !missing ? (
+        <ShellInlineFault
+          message={error.message}
+          hint="Check the server, then reload."
+        />
+      ) : null}
+      {isLoading ? <ShellLoadingState label="Loading issue…" /> : null}
+      {missing && !isLoading ? (
+        <ShellState
+          tone="blocked"
+          eyebrow="Missing"
+          title="No issue with that id."
+          detail={
+            <ShellFaultDetail
+              message={id}
+              hint="Check the id, or pick the issue from the project tree."
+            />
+          }
+        />
+      ) : null}
+    </PageShell>
+  );
+}
+
+function IssueNotInProject({
+  id,
+  projectId,
+}: {
+  id: string;
+  projectId: string;
+}) {
+  return (
+    <ShellState
+      tone="blocked"
+      eyebrow="Missing"
+      title="That issue lives elsewhere."
+      detail={
+        <ShellFaultDetail
+          message={`${id} is not under ${projectId}`}
+          hint="Open it from its own project, or check the id."
+        />
+      }
+    />
+  );
+}
+
+function useProjectCatalog(projectId: string): ProjectLabel[] {
+  const { data } = useIssuesQuery();
+  return useMemo(
+    () => projectCatalogLabels(issuesById(data?.issues ?? []), projectId),
+    [data?.issues, projectId],
+  );
+}
+
+function EffortDetailRoute({
+  projectId,
+  effort,
+}: {
+  projectId: string;
+  effort: EffortDetail;
+}) {
+  const catalog = useProjectCatalog(projectId);
+  useTabTitle(tabTitleEntityName(effort.title, effort.id));
+  return (
+    <PageShell>
+      <div data-testid="issue-detail-back">
+        <IssueBackLink projectId={projectId} />
+      </div>
+      {effort.partOf !== projectId ? (
+        <IssueNotInProject id={effort.id} projectId={projectId} />
+      ) : (
+        <EffortPage effort={effort} catalog={catalog} />
+      )}
+    </PageShell>
+  );
+}
+
+function IssueDetailLoaded({
+  projectId,
+  id,
+  issue,
+  error,
+}: {
+  projectId: string;
+  id: string;
+  issue: IssueDetail;
+  error: Error | null;
+}) {
+  const { data: list } = useIssuesWithArchived(isArchived(issue));
   const { byId, missingIds, accept, reject } = useSupplementedById(
-    issue ? [issue.id] : [],
+    [issue.id],
     issue,
     list?.issues,
     true,
@@ -315,17 +435,16 @@ export function IssueDetailPage() {
   );
 
   const parentKind = useMemo(
-    () => (issue ? parentKindForIssue(issue, projectId, byId) : undefined),
+    () => parentKindForIssue(issue, projectId, byId),
     [issue, projectId, byId],
   );
 
   const [searchParams] = useSearchParams();
   const tabParam = searchParams.get("tab");
   const mockupStack = useOutlineMockupStackQuery(
-    issue?.kind === "outline" ? issue.id : undefined,
+    issue.kind === "outline" ? issue.id : undefined,
   );
   const detailTabs = useMemo(() => {
-    if (!issue) return [];
     // Keep a Mockups deep link mounted until status loads, then drop it when
     // this outline has neither a forked session nor anything to restore.
     const showMockups =
@@ -341,35 +460,15 @@ export function IssueDetailPage() {
     tabParam,
   );
   useTabTitle(
-    tabTitleEntityName(issue?.title, id),
+    tabTitleEntityName(issue.title, id),
     id === projectId
       ? projectHomeTitleSuffix(tabParam)
-      : issueDetailTabTitleSuffix(tabParam, issue ? detailTabs : undefined),
+      : issueDetailTabTitleSuffix(tabParam, detailTabs),
   );
 
-  const missing = error instanceof ApiError && error.status === 404;
   const wrongProject =
-    Boolean(list) && Boolean(issue) && !issueBelongsToProject(id, projectId, byId);
-  const showScopeError = missing || wrongProject;
-  // Gate only on the detail query. Waiting on the issues list kept hard
-  // navigations on bare skeletons until the slower list settled.
-  const loading = isLoading && !issue;
-
-  const issueBackStack = (location.state as IssueBackLocationState | null)
-    ?.issueBackStack;
-  const backEntry = peekIssueBack(issueBackStack);
-  const backTo = backEntry ? issueBackTo(backEntry) : projectPath(projectId);
-
-  const backLink = (
-    <Link
-      to={backTo}
-      state={{ issueBackStack: popIssueBack(issueBackStack) }}
-      className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-    >
-      <ArrowLeft className="h-4 w-4" />
-      Back
-    </Link>
-  );
+    Boolean(list) && !issueBelongsToProject(id, projectId, byId);
+  const backLink = <IssueBackLink projectId={projectId} />;
 
   const ancestorReads =
     missingIds.length > 0 ? (
@@ -380,11 +479,11 @@ export function IssueDetailPage() {
       />
     ) : null;
 
-  if (issue?.kind === "review" && !showScopeError) {
+  if (issue.kind === "review" && !wrongProject) {
     return <Navigate to={reviewIssuePath(projectId, issue.id)} replace />;
   }
 
-  if (issue && !showScopeError && supportsAttachments(issue.kind)) {
+  if (!wrongProject && supportsAttachments(issue.kind)) {
     return (
       <>
       {ancestorReads}
@@ -415,39 +514,16 @@ export function IssueDetailPage() {
         <div data-testid="issue-detail-back">{backLink}</div>
       )}
 
-      {error && !missing ? (
+      {error ? (
         <ShellInlineFault
           message={error.message}
           hint="Check the server, then reload."
         />
       ) : null}
 
-      {loading ? <ShellLoadingState label="Loading issue…" /> : null}
-
-      {showScopeError && !loading ? (
-        <ShellState
-          tone="blocked"
-          eyebrow="Missing"
-          title={
-            missing ? "No issue with that id." : "That issue lives elsewhere."
-          }
-          detail={
-            missing ? (
-              <ShellFaultDetail
-                message={id}
-                hint="Check the id, or pick the issue from the project tree."
-              />
-            ) : (
-              <ShellFaultDetail
-                message={`${id} is not under ${projectId}`}
-                hint="Open it from its own project, or check the id."
-              />
-            )
-          }
-        />
-      ) : null}
-
-      {issue && !showScopeError ? (
+      {wrongProject ? (
+        <IssueNotInProject id={id} projectId={projectId} />
+      ) : (
         <IssueDetailBody
           issue={issue}
           catalog={catalog}
@@ -456,8 +532,35 @@ export function IssueDetailPage() {
           tabs={detailTabs}
           compactChannelChrome={compactChannelChrome}
         />
-      ) : null}
+      )}
     </PageShell>
     </>
+  );
+}
+
+export function IssueDetailPage() {
+  const { projectId = "", id = "" } = useParams();
+  const { data: issue, isLoading, error } = useIssueDetailQuery(id);
+
+  if (!issue) {
+    return (
+      <DetailPending
+        id={id}
+        projectId={projectId}
+        isLoading={isLoading}
+        error={error}
+      />
+    );
+  }
+  if (isEffortDetail(issue)) {
+    return <EffortDetailRoute projectId={projectId} effort={issue} />;
+  }
+  return (
+    <IssueDetailLoaded
+      projectId={projectId}
+      id={id}
+      issue={issue}
+      error={error}
+    />
   );
 }

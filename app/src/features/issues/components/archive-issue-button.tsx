@@ -4,17 +4,21 @@ import { isArchived } from "@server/services/archived-visibility";
 import { Button } from "@/components/ui/button";
 import { useUpdateIssue } from "../api/mutations";
 
-export function ArchiveIssueButton({
-  issue,
+/** Archive or unarchive a record by id. Tree rows pass `compact`. */
+export function ArchiveToggleButton({
+  id,
+  archived,
   compact = false,
+  testId,
+  className,
 }: {
-  issue: IssueRecord;
+  id: string;
+  archived: boolean;
   compact?: boolean;
+  testId?: string;
+  className?: string;
 }) {
   const update = useUpdateIssue();
-  if (issue.kind === "project") return null;
-
-  const archived = isArchived(issue);
   const label = archived ? "Unarchive" : "Archive";
 
   return (
@@ -22,11 +26,13 @@ export function ArchiveIssueButton({
       variant={compact ? "ghost" : "outline"}
       size={compact ? "icon-sm" : "sm"}
       title={label}
+      className={className}
+      data-testid={testId}
       disabled={update.isPending}
       onClick={(e) => {
         e.stopPropagation();
         update.mutate({
-          id: issue.id,
+          id,
           patch: { archived: !archived },
         });
       }}
@@ -38,5 +44,22 @@ export function ArchiveIssueButton({
       )}
       {compact ? null : label}
     </Button>
+  );
+}
+
+export function ArchiveIssueButton({
+  issue,
+  compact = false,
+}: {
+  issue: IssueRecord;
+  compact?: boolean;
+}) {
+  if (issue.kind === "project") return null;
+  return (
+    <ArchiveToggleButton
+      id={issue.id}
+      archived={isArchived(issue)}
+      compact={compact}
+    />
   );
 }

@@ -43,7 +43,9 @@ export type CreateEffortInput = {
   mergePolicy?: MergePolicy;
 };
 
+/** Read model for an Effort. `kind` is not stored on `effort.json`. */
 export type EffortDetail = Effort & {
+  kind: "effort";
   ideaText: string;
   artifacts: EffortArtifacts;
 };
@@ -57,6 +59,7 @@ export function parsedEffort(raw: unknown): Effort {
 function detailOf(effort: Effort): EffortDetail {
   return {
     ...effort,
+    kind: "effort",
     ideaText: readIdeaText(effort.id),
     artifacts: effortArtifacts(effort.id),
   };

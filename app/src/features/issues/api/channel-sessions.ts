@@ -139,6 +139,16 @@ export type StartedChannelSession = {
   model: string;
 };
 
+function requestStartPlanningSession(
+  id: string,
+  body: { brief: string; researchStory?: string } | Record<string, never>,
+): Promise<StartedChannelSession> {
+  return request<StartedChannelSession>(
+    `/api/issues/${encodeURIComponent(id)}/planning/sessions`,
+    { method: "POST", body },
+  );
+}
+
 /**
  * Start a planner on an outline. `brief` is required. `researchStory`, when
  * set, is the Story the planner reads.
@@ -147,10 +157,14 @@ export function startOutlinePlanningSession(
   outlineId: string,
   body: { brief: string; researchStory?: string },
 ): Promise<StartedChannelSession> {
-  return request<StartedChannelSession>(
-    `/api/issues/${encodeURIComponent(outlineId)}/planning/sessions`,
-    { method: "POST", body },
-  );
+  return requestStartPlanningSession(outlineId, body);
+}
+
+/** Start the Effort's planning session. An empty body grills its idea. */
+export function startEffortPlanningSession(
+  effortId: string,
+): Promise<StartedChannelSession> {
+  return requestStartPlanningSession(effortId, {});
 }
 
 export function formatSessionStartTime(createdAt: string): string {

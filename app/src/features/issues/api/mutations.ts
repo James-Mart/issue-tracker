@@ -12,6 +12,7 @@ import { request } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
 import {
   createChannelSession,
+  startEffortPlanningSession,
   startOutlinePlanningSession,
   type CreateChannelSessionBody,
   type CreateChannelSessionResult,
@@ -629,6 +630,31 @@ function rememberStartedChannelSession(
   );
 }
 
+/** Cache updates shared by Effort and outline planning starts. */
+function planningSessionCacheHandlers(qc: QueryClient, issueId: string) {
+  return {
+    onError: (err: Error) => toast.error(messageOf(err)),
+    onSuccess: (data: StartedChannelSession) => {
+      rememberStartedChannelSession(qc, issueId, "planning", {
+        ...data,
+        outlineRole: "planner",
+      });
+    },
+    onSettled: () => {
+      invalidateStartedChannelSession(qc, issueId, "planning");
+    },
+  };
+}
+
+/** Start a planning session that grills this Effort's idea. */
+export function useStartEffortPlanningSession(effortId: string) {
+  const qc = useQueryClient();
+  return useMutation<StartedChannelSession, Error, void>({
+    mutationFn: () => startEffortPlanningSession(effortId),
+    ...planningSessionCacheHandlers(qc, effortId),
+  });
+}
+
 /** Start a planner from New planning session. */
 export function useStartOutlinePlanningSession(outlineId: string) {
   const qc = useQueryClient();
@@ -638,16 +664,7 @@ export function useStartOutlinePlanningSession(outlineId: string) {
     { brief: string; researchStory?: string }
   >({
     mutationFn: (body) => startOutlinePlanningSession(outlineId, body),
-    onError: (err) => toast.error(messageOf(err)),
-    onSuccess: (data) => {
-      rememberStartedChannelSession(qc, outlineId, "planning", {
-        ...data,
-        outlineRole: "planner",
-      });
-    },
-    onSettled: () => {
-      invalidateStartedChannelSession(qc, outlineId, "planning");
-    },
+    ...planningSessionCacheHandlers(qc, outlineId),
   });
 }
 

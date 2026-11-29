@@ -1,0 +1,33 @@
+import type { EffortDetail } from "@server/services/efforts";
+import type { IssueDetail } from "@server/schemas";
+import type { RailNodeState } from "./rail-state";
+
+/**
+ * Effort and issue details share `GET /api/issues/:id`. Narrow before
+ * reading issue-only fields.
+ */
+export function isEffortDetail(
+  value: IssueDetail | EffortDetail,
+): value is EffortDetail {
+  return value.kind === "effort";
+}
+
+/**
+ * Header status dot. Attention outranks a live planning run; otherwise the
+ * Effort is ready to plan.
+ */
+export function effortActivityState(
+  effort: { needsAttention: boolean },
+  sessions: readonly { activeRun: boolean }[],
+): RailNodeState {
+  if (effort.needsAttention) return "needs-attention";
+  if (sessions.some((session) => session.activeRun)) return "in-flight";
+  return "ready";
+}
+
+export function effortArtifactPhrase(
+  label: "idea" | "outline" | "work" | "code review",
+  present: boolean,
+): string {
+  return present ? `has ${label}` : `no ${label}`;
+}

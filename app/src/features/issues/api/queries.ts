@@ -12,6 +12,7 @@ import type {
   OutlineDiffResponse,
   ProjectWorktreesResponse,
 } from "@server/schemas";
+import type { EffortDetail } from "@server/services/efforts";
 import type { PlanningWorkRoot } from "@server/services/planning-work-root";
 import type { Attachment } from "@server/services/attachments";
 import type { ProjectPrsResponse } from "@server/services/delivery";
@@ -98,10 +99,10 @@ export function useProjectWorktreesQuery(
 export function useIssueDetailQuery(
   id: string,
   options: { enabled?: boolean } = {},
-): UseQueryResult<IssueDetail, Error> {
+): UseQueryResult<IssueDetail | EffortDetail, Error> {
   return useQuery({
     queryKey: issuesKeys.detail(id),
-    queryFn: () => request<IssueDetail>(`/api/issues/${id}`),
+    queryFn: () => request<IssueDetail | EffortDetail>(`/api/issues/${id}`),
     enabled: Boolean(id) && (options.enabled ?? true),
     retry: (count, error) =>
       !(error instanceof ApiError && error.status === 404) && count < 2,
