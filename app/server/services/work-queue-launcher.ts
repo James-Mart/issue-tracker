@@ -257,7 +257,11 @@ let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
 function isQueueRelevantFrame(frame: ConversationFrame): boolean {
   const scope = (frame.event as { scope?: unknown }).scope;
-  return scope !== "comments" && scope !== "attachments";
+  return (
+    scope !== "comments" &&
+    scope !== "attachments" &&
+    scope !== "validation"
+  );
 }
 
 function scheduleDebouncedDrain(sessions: AgentSessions): void {

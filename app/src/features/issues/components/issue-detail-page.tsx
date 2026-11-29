@@ -56,6 +56,7 @@ import { StoryHumanRequestCard } from "./story-human-request-card";
 import { StoryTaskRail } from "./story-task-rail";
 import { EpicStoryRail } from "./epic-story-rail";
 import { IssueAttachmentsSection } from "./attachments-panel";
+import { IssueValidationSection } from "./validation-captures-panel";
 import { IssueDescriptionField } from "./issue-description-field";
 import { OutlineOverview } from "./outline-overview";
 import { IssueCommentsSection } from "./comments/comments-section";
@@ -142,6 +143,7 @@ function IssueOverviewPanel({
       ) : null}
       <OwnFlowSlot issue={issue} />
       <IssueAttachmentsSection issue={issue} upload={upload} />
+      <IssueValidationSection issue={issue} />
       {issue.kind === "outline" ? (
         <OutlineOverview issue={issue} />
       ) : (

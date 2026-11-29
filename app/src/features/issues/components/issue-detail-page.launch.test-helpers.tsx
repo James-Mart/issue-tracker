@@ -32,6 +32,14 @@ vi.mock("../api/outline-mockups", () => ({
   }),
 }));
 
+vi.mock("../api/validation-captures", () => ({
+  useValidationCapturesQuery: () => ({
+    data: [],
+    isLoading: false,
+    error: null,
+  }),
+}));
+
 vi.mock("../api/queries", () => ({
   useIssueDetailQuery: () => ({
     data: holders.mockState.issue,

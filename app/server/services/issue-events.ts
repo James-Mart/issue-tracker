@@ -23,15 +23,17 @@ export function issueIdFromPath(baseDir: string, filePath: string): string | nul
   return id || null;
 }
 
+function pathInDir(normalized: string, dirName: string): boolean {
+  return (
+    normalized.endsWith(`/${dirName}`) || normalized.includes(`/${dirName}/`)
+  );
+}
+
 export function scopeFromPath(filePath: string): IssueEventScope {
   if (basename(filePath) === "comments.jsonl") return "comments";
   const normalized = filePath.replace(/\\/g, "/");
-  if (
-    normalized.endsWith("/attachments") ||
-    normalized.includes("/attachments/")
-  ) {
-    return "attachments";
-  }
+  if (pathInDir(normalized, "attachments")) return "attachments";
+  if (pathInDir(normalized, "validation")) return "validation";
   return "issue";
 }
 

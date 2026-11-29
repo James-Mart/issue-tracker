@@ -21,12 +21,24 @@ export function formatAttachmentSize(bytes: number): string {
   return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
 }
 
+/** List/upload collection path, or one file when `name` is set. */
+function issueFilesApiPath(
+  id: string,
+  folder: "attachments" | "validation",
+  name?: string,
+): string {
+  const base = `/api/issues/${encodeURIComponent(id)}/${folder}`;
+  return name === undefined ? base : `${base}/${encodeURIComponent(name)}`;
+}
+
 /** List/upload collection path, or one attachment when `name` is set. */
 export function attachmentsApiPath(id: string, name?: string): string {
-  const base = `/api/issues/${encodeURIComponent(id)}/attachments`;
-  return name === undefined
-    ? base
-    : `${base}/${encodeURIComponent(name)}`;
+  return issueFilesApiPath(id, "attachments", name);
+}
+
+/** List path, or one validation capture when `name` is set. */
+export function validationApiPath(id: string, name?: string): string {
+  return issueFilesApiPath(id, "validation", name);
 }
 
 /** Mirrors server `assertSafeBasename` — plain basenames only. */
@@ -88,22 +100,21 @@ export function attachmentLinkHref(
   return attachmentsApiPath(issueId, name);
 }
 
-const attachmentApiPathRe =
-  /^\/api\/(?:issues|conversations)\/[^/]+\/attachments\/[^/]+$/;
+const namedFileApiPathRe =
+  /^\/api\/(?:issues|conversations)\/[^/]+\/(?:attachments|validation)\/[^/]+$/;
 
-/** Encoded attachment basename from an API href, or null when the shape is invalid. */
-function attachmentBasenameFromApiHref(href: string): string | null {
+/** Encoded basename from an attachments or validation API href. */
+function namedFileBasenameFromApiHref(href: string): string | null {
   const path = stripQueryAndFragment(href);
-  if (!attachmentApiPathRe.test(path)) return null;
-  const marker = "/attachments/";
-  const encoded = path.slice(path.indexOf(marker) + marker.length);
+  if (!namedFileApiPathRe.test(path)) return null;
+  const encoded = path.slice(path.lastIndexOf("/") + 1);
   return encoded.length > 0 ? encoded : null;
 }
 
-/** True when `src` is served from an issue or conversation attachment API path. */
+/** True when `src` is an attachments or validation file served by the API. */
 export function isAttachmentApiSrc(src: string | undefined): boolean {
   if (!src?.startsWith("/api/")) return false;
-  return attachmentBasenameFromApiHref(src) !== null;
+  return namedFileBasenameFromApiHref(src) !== null;
 }
 
 /** Native fetch hints for inline attachment images (thumbnails and markdown previews). */
@@ -116,10 +127,10 @@ export function attachmentApiImageProps(src: string | undefined): {
     : { decoding: "async" };
 }
 
-/** Basename for `download=` when `href` is an attachments API URL. */
+/** Basename for `download=` when `href` is an attachments or validation API URL. */
 export function attachmentDownloadName(href: string | undefined): string | null {
   if (!href?.startsWith("/api/issues/")) return null;
-  const encoded = attachmentBasenameFromApiHref(href);
+  const encoded = namedFileBasenameFromApiHref(href);
   if (!encoded) return null;
   try {
     const name = decodeURIComponent(encoded);

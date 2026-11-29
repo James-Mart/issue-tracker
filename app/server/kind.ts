@@ -41,6 +41,7 @@ export const KIND_CAPABILITIES = {
     attachments: true,
     /** Detail UI offers the attachments panel and upload (distinct from storing attachments). */
     detailAttachments: true,
+    validationCaptures: false,
     comments: true,
     // CLI `comment` and detail comments UI are narrower than comments storage
     // (project has comments storage, not comment).
@@ -56,6 +57,7 @@ export const KIND_CAPABILITIES = {
     attention: false,
     attachments: true,
     detailAttachments: true,
+    validationCaptures: false,
     comments: true,
     comment: true,
     worktree: false,
@@ -68,6 +70,7 @@ export const KIND_CAPABILITIES = {
     attention: true,
     attachments: true,
     detailAttachments: true,
+    validationCaptures: false,
     comments: true,
     comment: true,
     worktree: false,
@@ -81,6 +84,7 @@ export const KIND_CAPABILITIES = {
     attention: true,
     attachments: false,
     detailAttachments: false,
+    validationCaptures: false,
     comments: false,
     comment: false,
     worktree: false,
@@ -93,6 +97,7 @@ export const KIND_CAPABILITIES = {
     attention: true,
     attachments: true,
     detailAttachments: true,
+    validationCaptures: true,
     comments: true,
     comment: true,
     worktree: true,
@@ -105,6 +110,7 @@ export const KIND_CAPABILITIES = {
     attention: true,
     attachments: true,
     detailAttachments: true,
+    validationCaptures: true,
     comments: true,
     comment: true,
     worktree: false,
@@ -117,6 +123,7 @@ export const KIND_CAPABILITIES = {
     attention: false,
     attachments: false,
     detailAttachments: false,
+    validationCaptures: false,
     comments: true,
     comment: true,
     worktree: true,
@@ -130,6 +137,7 @@ export const KIND_CAPABILITIES = {
     // Only replay bundles, their backups, and held captures; see `outline-attachments.ts`.
     attachments: true,
     detailAttachments: false,
+    validationCaptures: false,
     comments: false,
     comment: false,
     worktree: false,
@@ -144,6 +152,7 @@ export const KIND_CAPABILITIES = {
     attention: boolean;
     attachments: boolean;
     detailAttachments: boolean;
+    validationCaptures: boolean;
     comments: boolean;
     comment: boolean;
     worktree: boolean;
@@ -212,7 +221,11 @@ export function hasWorktree(issue: Issue): issue is WorktreeIssue {
 }
 
 /** Capabilities that refuse with a user-facing validation error. */
-export type RefuseableCapability = "attachments" | "comments" | "worktree";
+export type RefuseableCapability =
+  | "attachments"
+  | "comments"
+  | "worktree"
+  | "validationCaptures";
 
 export function kindHas(kind: IssueKind, capability: KindCapability): boolean {
   return KIND_CAPABILITIES[kind][capability];
@@ -230,6 +243,8 @@ function capabilitySubject(capability: RefuseableCapability): string {
       return "comments are";
     case "worktree":
       return "worktrees are";
+    case "validationCaptures":
+      return "validation captures are";
   }
 }
 
