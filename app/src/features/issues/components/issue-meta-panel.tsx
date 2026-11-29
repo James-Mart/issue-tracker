@@ -18,6 +18,7 @@ import {
   IssueNeedsAttentionField,
 } from "./issue-attention-fields";
 import { IssueAssigneeField } from "./issue-assignee-field";
+import { IssueLockedField } from "./issue-locked-field";
 import { IssueAssignmentLabelsField } from "./issue-assignment-labels-field";
 import { IssuePartOfField } from "./issue-part-of-field";
 import { IssueGeneratedIssuesField } from "./issue-generated-issues-field";
@@ -183,6 +184,18 @@ function renderOverviewPropertyRow(
                 IssueDetail,
                 { kind: "epic" | "story" | "task" }
               >}
+            />
+          }
+        />
+      );
+    case "locked":
+      return (
+        <MetaRow
+          key="locked"
+          label={FIELD_LABELS.locked}
+          value={
+            <IssueLockedField
+              issue={issue as Extract<IssueDetail, { kind: "story" }>}
             />
           }
         />

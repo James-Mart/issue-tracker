@@ -12,14 +12,16 @@ export type { PlacementAction, PlacementStep };
 const nonEmpty = z.string().min(1);
 
 /**
- * One in-progress placement on an outline. `version` is the outline
- * `bodyVersion` when the chain started; a later save does not move it.
+ * One in-progress placement on an outline or an Effort. `version` is the
+ * latest outline version when the chain started; a later save does not move
+ * it. `from` is the version the root covered then, absent when part of an
+ * Effort root covers no version.
  */
 export const placementChainSchema = z
   .object({
     root: nonEmpty,
     action: z.enum(PLACEMENT_ACTIONS),
-    from: z.number().int().positive(),
+    from: z.number().int().positive().optional(),
     version: z.number().int().positive(),
     step: z.enum(PLACEMENT_STEPS),
   })

@@ -115,7 +115,10 @@ export interface DerivedState {
   planNotFinal?: boolean;
   /**
    * True when `sourceOutline` names a version older than that outline's latest
-   * and the item is unmerged. Epics, Stories, and Tasks.
+   * and the item is unmerged. Epics, Stories, and Tasks. A Story or Task in an
+   * Effort is behind when it is unmerged and its `coversOutlineVersion` is
+   * unset or older than the Effort's latest outline version. A work root is
+   * behind when any open Story in it is.
    */
   behind?: boolean;
   /**

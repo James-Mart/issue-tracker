@@ -19,6 +19,7 @@ export type OverviewPropertyRowId =
   | "outOfBand"
   | "needsAttention"
   | "attentionReason"
+  | "locked"
   | "mergeSettings"
   | "git";
 
@@ -78,6 +79,10 @@ export function overviewPropertyRows(
     if (issue.needsAttention) {
       editable.push("attentionReason");
     }
+  }
+
+  if (issue.kind === "story") {
+    editable.push("locked");
   }
 
   if (issue.kind === "epic" && epicMergeSettings !== "omit") {

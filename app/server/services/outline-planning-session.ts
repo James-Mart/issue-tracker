@@ -2,12 +2,10 @@ import { z } from "zod";
 import {
   outlineCheckSessionMessage,
   outlineDecomposerSessionMessage,
-  outlineDecomposerUpdateSessionMessage,
   outlineNewPlanningSessionMessage,
+  outlinePlacementStepMessage,
   outlinePlanningSessionModel,
   outlinePlanningSessionTitle,
-  outlinePolishSessionMessage,
-  outlineReconcilerSessionMessage,
   resolveExecutionGate,
   type OutlineExecutionGate,
 } from "../../src/features/issues/lib/outline-planning-launch.js";
@@ -25,6 +23,7 @@ import {
 } from "./conversations.js";
 import { IssueError } from "./errors.js";
 import { readIdeaOrThrow, readOutlineOrThrow, readStoryOrThrow } from "./issues.js";
+import { requireNoPlacement } from "./placement-host.js";
 
 type OutlineIssue = Extract<Issue, { kind: "outline" }>;
 type IdeaIssue = Extract<Issue, { kind: "idea" }>;
@@ -69,7 +68,7 @@ export type StartOutlinePolishSession = {
   role: "polish";
   version: number;
   rootId: string;
-  from: number;
+  from?: number;
 };
 
 export type StartOutlineCheckSession = {
@@ -124,20 +123,6 @@ export function parseDecomposeRequest(body: unknown): { from?: number } {
 /** Body of `POST /roots/:rootId/update` and `/reconcile`. Any field is refused. */
 export function assertEmptyPlacementBody(body: unknown): void {
   assertEmptyStartBody(body, "invalid placement body");
-}
-
-/**
- * Refuse a decompose while a per-root placement is stored. The chain
- * advances on any finished decomposer run on the outline, so its own
- * decomposer step must be the only one.
- */
-export function requireNoPlacement(outline: OutlineIssue): void {
-  if (outline.placementChain) {
-    throw new IssueError(
-      "conflict",
-      `outline "${outline.id}" has a placement in progress`,
-    );
-  }
 }
 
 /**
@@ -256,7 +241,7 @@ export async function createOutlinePlanningSession(
   const outline = readOutlineOrThrow(normalized.outlineId);
   const update = isDecomposerUpdate(normalized);
   if (normalized.role === "decomposer" && !update) {
-    requireNoPlacement(outline);
+    requireNoPlacement("outline", outline.id, outline.placementChain);
   }
   const outlineIdea = outline.sourceIdea
     ? readSourceIdeaOrThrow(outline.sourceIdea)
@@ -334,36 +319,16 @@ function sessionMessage(
     });
   }
   requireSavedVersion(input.version, outline);
-  if (input.role === "reconciler") {
-    return outlineReconcilerSessionMessage({
+  if (input.role === "decomposer" && !isDecomposerUpdate(input)) {
+    return outlineDecomposerSessionMessage({
       outlineId: outline.id,
       version: input.version,
-      rootId: input.rootId,
-      storyId: input.storyId,
-    });
-  }
-  if (input.role === "polish") {
-    return outlinePolishSessionMessage({
-      outlineId: outline.id,
-      rootId: input.rootId,
+      executionGate: input.executionGate,
+      mergePolicy: requireMergePolicy(input.mergePolicy),
       from: input.from,
-      version: input.version,
     });
   }
-  if (isDecomposerUpdate(input)) {
-    return outlineDecomposerUpdateSessionMessage({
-      outlineId: outline.id,
-      version: input.version,
-      rootId: input.rootId,
-    });
-  }
-  return outlineDecomposerSessionMessage({
-    outlineId: outline.id,
-    version: input.version,
-    executionGate: input.executionGate,
-    mergePolicy: requireMergePolicy(input.mergePolicy),
-    from: input.from,
-  });
+  return outlinePlacementStepMessage({ outlineId: outline.id }, input);
 }
 
 function requireMergePolicy(mergePolicy: string | undefined): string | undefined {

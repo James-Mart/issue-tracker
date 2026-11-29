@@ -34,6 +34,8 @@ import { subtreeIds } from "./subtree.js";
 import type { Effort } from "../schemas/effort.js";
 import { readEffort } from "./effort-store.js";
 import { stampedWorkRoot } from "./work-roots.js";
+import { latestOutlineVersionIfAny } from "./effort-outline.js";
+import { refuseNewTaskOnLockedStory } from "./append.js";
 
 // What `apply` changed, by id. On an idempotent re-apply all three are empty.
 export interface ApplySummary {
@@ -55,13 +57,15 @@ export interface ApplySummary {
 // and preserved with the other Idea runtime keys. `apply` never reads or writes
 // runtime state beyond preserving it, and never touches comments.jsonl. `updatedAt` is set
 // to `now`; callers revert it when nothing actually changed so re-apply does not churn
-// timestamps.
+// timestamps. A brand-new Story or Task in an Effort covers
+// `coversOutlineVersion`, the Effort's latest outline version.
 function buildIssue(
   desired: DesiredIssue,
   existing: Issue | undefined,
   now: string,
   preserveStackedOn: boolean,
   onDisk: Issue[],
+  coversOutlineVersion: number | undefined,
 ): Issue {
   const draft: Record<string, unknown> = {
     id: desired.id,
@@ -166,6 +170,14 @@ function buildIssue(
         if (prior[key] !== undefined) draft[key] = prior[key];
       }
     }
+  }
+
+  if (
+    (desired.kind === "story" || desired.kind === "task") &&
+    !existing &&
+    coversOutlineVersion !== undefined
+  ) {
+    draft.coversOutlineVersion = coversOutlineVersion;
   }
 
   const parsed = parseIssue(draft);
@@ -369,6 +381,7 @@ export function apply(doc: ApplyDoc): Promise<ApplySummary> {
     const prospective = new Map<string, Issue>();
     // Writes to commit only after integrity passes.
     const writes: IssueWrite[] = [];
+    const coversOutlineVersion = effort ? latestOutlineVersionIfAny(effort.id) : undefined;
 
     if (isEffortDoc(doc)) {
       if (!effort) throw new IssueError("validation", missingEffortApplyError(doc.effort));
@@ -387,7 +400,18 @@ export function apply(doc: ApplyDoc): Promise<ApplySummary> {
         );
       }
 
-      const next = buildIssue(node, existing, now, preserveStackedOn, issues);
+      const parentStory =
+        !existing && node.kind === "task" ? onDiskById.get(node.partOf) : undefined;
+      if (parentStory?.kind === "story") refuseNewTaskOnLockedStory(parentStory);
+
+      const next = buildIssue(
+        node,
+        existing,
+        now,
+        preserveStackedOn,
+        issues,
+        coversOutlineVersion,
+      );
 
       if (!existing) {
         prospective.set(next.id, next);

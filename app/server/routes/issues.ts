@@ -33,6 +33,8 @@ import {
 import { IssueError } from "../services/errors.js";
 import { startRootPlacement } from "../services/placement-chain.js";
 import { PLACEMENT_ACTIONS } from "../schemas/placement-chain.js";
+import type { EffortPlacementAction } from "../../src/features/issues/lib/placement-actions.js";
+import { placeOutline } from "../services/effort-placement.js";
 import {
   findAgentRunsWorkRoot,
   listAgentRunEvents,
@@ -238,10 +240,27 @@ export function createIssuesRouter(
     }),
   );
 
+  const placeEffortOutline =
+    (action: EffortPlacementAction): RequestHandler =>
+    async (req, res) => {
+      const effort = readEffort(req.params.id);
+      assertEmptyPlacementBody(req.body);
+      requireProjectWorkspace(effort.partOf);
+      res
+        .status(201)
+        .json(await placeOutline(effort.id, req.params.rootId, { action }, sessions));
+    };
+
+  router.post("/:id/roots/:rootId/redecompose", asyncRoute(placeEffortOutline("redecompose")));
+
   for (const action of PLACEMENT_ACTIONS) {
     router.post(
       `/:id/roots/:rootId/${action}`,
-      asyncRoute(async (req, res) => {
+      asyncRoute(async (req, res, next) => {
+        if (isEffortDirectory(req.params.id)) {
+          await placeEffortOutline(action)(req, res, next);
+          return;
+        }
         const outline = readOutlineOrThrow(req.params.id);
         assertEmptyPlacementBody(req.body);
         requireProjectWorkspace(outline.partOf);

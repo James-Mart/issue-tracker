@@ -8,10 +8,11 @@ tracker writes stay **single-threaded** through this coordinator. Do
 - **Append-target Story** — when `<rootKind>` = `story` and
   `issue list task --in <rootId>` includes a Task with `appended` true:
   `issue story append <rootId> <file>`.
-- **Otherwise** (Epic or non-append Story): `issue apply <file>`.
+- **Otherwise** (Epic, work root, or non-append Story): `issue apply <file>`.
 
 Write path is the retained apply doc per issue-tracker-authoring
-(declarative apply) — epic-form or story-form per Bootstrap `<rootKind>`.
+(declarative apply) — epic-form, story-form, or effort-form per Bootstrap
+`<rootKind>`.
 
 After all five return:
 
@@ -44,6 +45,9 @@ After all five return:
      `issue story get <rootId> partOf` is an Epic id, include
      `epic: <epicId>` as that existing-epic reference. When `partOf` is
      `<projectId>`, omit the `epic:` key.
+   - **Work root** (`<rootKind>` = `root`) — effort-form:
+     `project: <projectId>` string + `effort: <effortId>` string + `root:`
+     object, where `<effortId>` is `issue get <rootId> effort`.
    - When there are **zero** `error` findings and you are not adopting
      warning fixes, the draft is that same full-state doc of the work root
      as it stands. Warnings that remain

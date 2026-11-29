@@ -19,6 +19,12 @@ import {
 } from "./decompose-readiness.js";
 import { stampedBoardRoots } from "./linked-roots.js";
 import { projectContaining, projectTrunk } from "./subtree.js";
+import {
+  coversOlderOutline,
+  effortOfItem,
+  latestOutlineVersionLookup,
+  rootIsBehind,
+} from "./work-root-coverage.js";
 
 export interface DeriveResult {
   byId: Record<string, DerivedState>;
@@ -84,6 +90,13 @@ export function derive(issues: Issue[]): DeriveResult {
 
   const state: Record<string, DerivedState> = {};
 
+  const latestOutlineOf = latestOutlineVersionLookup();
+  const behindItsOutline = (item: Story | Task): boolean => {
+    if (stampOlderThanLatest(item, byId)) return true;
+    const effortId = effortOfItem(item, byId);
+    return effortId !== undefined && coversOlderOutline(item, latestOutlineOf(effortId));
+  };
+
   // A stacked Story forks its parent's tip, so it is not blocked once the parent's
   // tip exists (it has a `branchName`) and the parent's tasks are all `done`
   // (no merge gate). A parent with no `branchName` is not-started: there is no
@@ -147,7 +160,7 @@ export function derive(issues: Issue[]): DeriveResult {
       storyStatus,
       reviewCurrent: reviewCurrentOf(story),
       planNotFinal: planNotFinalOf(story, byId),
-      behind: stampOlderThanLatest(story, byId) && !story.merged,
+      behind: behindItsOutline(story) && !story.merged,
       ...(mergeBase !== undefined ? { mergeBase } : {}),
       ...(mergeSettingsLock ? { mergeSettingsLock } : {}),
     };
@@ -164,7 +177,7 @@ export function derive(issues: Issue[]): DeriveResult {
     const storyIsMerged = story?.kind === "story" && story.merged;
     state[task.id] = {
       blocked: task.status === "todo" && !(hasStory && earlierDone),
-      behind: stampOlderThanLatest(task, byId) && !storyIsMerged,
+      behind: behindItsOutline(task) && !storyIsMerged,
     };
   }
 
@@ -188,7 +201,10 @@ export function derive(issues: Issue[]): DeriveResult {
             planNotFinal: planNotFinalOf(container, byId),
             behind: stampOlderThanLatest(container, byId) && epicStatus !== "done",
           }
-        : { merged: epicStatus === "done" }),
+        : {
+            merged: epicStatus === "done",
+            behind: rootIsBehind(stories, latestOutlineOf(container.effort)),
+          }),
       ...(mergeSettingsLock ? { mergeSettingsLock } : {}),
     };
   }

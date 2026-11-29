@@ -19,9 +19,12 @@ outline it implements.
 
 ## Inputs (from invoking prompt)
 
-- **Outline** — outline id
+- **Outline** — outline id; or **Effort** — Effort id, whose outline this
+  run reconciles to. With **Effort**, `issue outline view` below runs as
+  `issue effort outline view` with the Effort id, and `<outlineId>` in a
+  command or link is the Effort id.
 - **Version** — the outline version to rewrite descriptions to
-- **Root** — the Epic or project-level Story
+- **Root** — the Epic, project-level Story, or Effort work root
 - **Story** — optional; limits scope to that Story and its root
 
 ## Bootstrap
@@ -49,7 +52,6 @@ outline it implements.
    `issue <kind> set <id> description --file <path>`, following **Reconciler**
    in the authoring skill. Create no Stories or Tasks.
 4. **Stamps.** Follow **Reconciler** in the authoring skill with Version.
-   Stamp that Version even when `issue outline get <outlineId> version`
-   prints a newer body.
+   Stamp that Version even when the outline has a newer version.
 5. Your final message lists each issue whose description was rewritten, one
    id per line, or `none`.

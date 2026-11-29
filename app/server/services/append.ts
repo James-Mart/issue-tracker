@@ -15,6 +15,8 @@ import {
   serialize,
   type IssueWrite,
 } from "./issues.js";
+import { latestOutlineVersionIfAny } from "./effort-outline.js";
+import { effortOfItem } from "./work-root-coverage.js";
 
 export interface AppendSummary {
   created: string[];
@@ -33,12 +35,23 @@ const STORY_FORM_REQUIRED_ERROR = "append requires a story-form apply doc";
 export const MERGED_STORY_APPEND_ERROR = (storyId: string) =>
   `cannot append tasks to merged Story "${storyId}"`;
 
+/** A locked Story takes no new Tasks; new work goes in a new Story in its work root. */
+export function refuseNewTaskOnLockedStory(story: Extract<Issue, { kind: "story" }>): void {
+  if (story.locked) {
+    throw new IssueError(
+      "validation",
+      `cannot add tasks to locked Story "${story.id}"; place new work in a new Story in the same work root`,
+    );
+  }
+}
+
 function buildTask(
   desired: Extract<DesiredIssue, { kind: "task" }>,
   existing: Extract<Issue, { kind: "task" }> | undefined,
   now: string,
   order: number,
   onDisk: Issue[],
+  coversOutlineVersion: number | undefined,
 ): Issue {
   const draft: Record<string, unknown> = {
     id: desired.id,
@@ -61,6 +74,9 @@ function buildTask(
     }
   } else {
     draft.appended = true;
+    if (coversOutlineVersion !== undefined) {
+      draft.coversOutlineVersion = coversOutlineVersion;
+    }
     if (ancestorIsArchived(desired.partOf, onDisk)) {
       draft.archived = true;
     }
@@ -114,6 +130,9 @@ export function appendTasks({
     if (target.merged) {
       throw new IssueError("validation", MERGED_STORY_APPEND_ERROR(storyId));
     }
+    const effortId = effortOfItem(target, onDiskById);
+    const coversOutlineVersion =
+      effortId === undefined ? undefined : latestOutlineVersionIfAny(effortId);
 
     const created: string[] = [];
     const updated: string[] = [];
@@ -133,8 +152,9 @@ export function appendTasks({
       }
 
       const prior = existing && existing.kind === "task" ? existing : undefined;
+      if (!prior) refuseNewTaskOnLockedStory(target);
       const order = prior ? prior.order : nextOrder++;
-      const next = buildTask(node, prior, now, order, issues);
+      const next = buildTask(node, prior, now, order, issues, coversOutlineVersion);
 
       if (!prior) {
         prospective.set(next.id, next);

@@ -1,5 +1,7 @@
 import type { ConversationMessageSessions } from "./conversation-message.js";
 import { readConversationMeta } from "./conversations.js";
+import { isEffortDirectory } from "./effort-store.js";
+import { effortPlacementHost } from "./effort-placement-session.js";
 import { IssueError } from "./errors.js";
 import { checkIntegrity } from "./integrity.js";
 import {
@@ -10,11 +12,12 @@ import {
 } from "./issues.js";
 import { stampedBoardRoots } from "./linked-roots.js";
 import { derive } from "./derive.js";
+import { startOutlinePlanningSession } from "./outline-planning-session.js";
 import {
+  placementStepSession,
   requireNoPlacement,
-  startOutlinePlanningSession,
-  type StartOutlinePlanningSessionInput,
-} from "./outline-planning-session.js";
+  type PlacementHost,
+} from "./placement-host.js";
 import { releaseWorkRoot } from "./release-work-root.js";
 import type { ConversationMeta, Issue } from "../schemas.js";
 import type {
@@ -59,25 +62,71 @@ function writeOutline(outline: OutlineIssue): void {
   commitIssueBatch([{ issue: outline }], []);
 }
 
-function withoutChain(outline: OutlineIssue): OutlineIssue {
-  const { placementChain: _chain, ...rest } = outline;
-  return { ...rest, updatedAt: new Date().toISOString() };
+function outlinePlacementHost(outlineId: string): PlacementHost {
+  return {
+    kind: "outline",
+    id: outlineId,
+    readChain: () => readOutlineOrThrow(outlineId).placementChain,
+    writeChain: (chain) => {
+      const { placementChain: _chain, ...outline } = readOutlineOrThrow(outlineId);
+      writeOutline({
+        ...outline,
+        ...(chain ? { placementChain: chain } : {}),
+        updatedAt: new Date().toISOString(),
+      });
+    },
+    startStep: (chain, sessions) =>
+      startOutlinePlanningSession(
+        { outlineId, ...placementStepSession(chain) },
+        sessions,
+      ),
+  };
 }
 
-/** Drop `expected` when it is still the outline's chain. Caller holds `serialize()`. */
-function clearMatchingChain(outlineId: string, expected: PlacementChain): void {
-  const outline = readOutlineOrThrow(outlineId);
-  if (!samePlacement(outline.placementChain, expected)) return;
-  writeOutline(withoutChain(outline));
+function placementHostFor(anchorId: string): PlacementHost {
+  return isEffortDirectory(anchorId)
+    ? effortPlacementHost(anchorId)
+    : outlinePlacementHost(anchorId);
+}
+
+/** Drop `expected` when it is still the host's chain. Caller holds `serialize()`. */
+function clearMatchingChain(host: PlacementHost, expected: PlacementChain): void {
+  if (!samePlacement(host.readChain(), expected)) return;
+  host.writeChain(undefined);
 }
 
 async function clearMatchingChainLater(
-  outlineId: string,
+  host: PlacementHost,
   expected: PlacementChain,
 ): Promise<void> {
   await serialize(() => {
-    clearMatchingChain(outlineId, expected);
+    clearMatchingChain(host, expected);
   });
+}
+
+/**
+ * Store the chain `prepare` returns on the host, then open its first step's
+ * session. `prepare` runs in the same store write and refuses a root the
+ * action does not apply to. A stored chain or a busy channel is `409`. The
+ * chain is cleared when the session does not start.
+ */
+export async function startPlacementChain(
+  host: PlacementHost,
+  prepare: () => PlacementChain,
+  sessions: ConversationMessageSessions,
+): Promise<ConversationMeta> {
+  const chain = await serialize(() => {
+    requireNoPlacement(host.kind, host.id, host.readChain());
+    const next = prepare();
+    host.writeChain(next);
+    return next;
+  });
+  try {
+    return await host.startStep(chain, sessions);
+  } catch (error) {
+    await clearMatchingChainLater(host, chain);
+    throw error;
+  }
 }
 
 /**
@@ -99,79 +148,31 @@ function requireBehindOpenRoot(outlineId: string, rootId: string): number {
   return root.version;
 }
 
-function stepSession(
-  outlineId: string,
-  chain: PlacementChain,
-): StartOutlinePlanningSessionInput {
-  if (chain.step === "decomposer") {
-    return {
-      outlineId,
-      role: "decomposer",
-      mode: "update",
-      version: chain.version,
-      rootId: chain.root,
-    };
-  }
-  if (chain.step === "reconciler") {
-    return {
-      outlineId,
-      role: "reconciler",
-      version: chain.version,
-      rootId: chain.root,
-    };
-  }
-  return {
-    outlineId,
-    role: "polish",
-    version: chain.version,
-    rootId: chain.root,
-    from: chain.from,
-  };
-}
-
 /**
- * Start Update or Reconcile only on one root: store the chain at the
- * action's first step, then open that session. A stored chain or a busy
- * outline channel is `409`. A root that is not an open behind linked root
- * is refused. The chain is cleared when the session does not start.
+ * Start Update or Reconcile only on one root of an outline. A root that is
+ * not an open behind linked root is refused.
  */
-export async function startRootPlacement(
+export function startRootPlacement(
   outlineId: string,
   rootId: string,
   action: PlacementAction,
   sessions: ConversationMessageSessions,
 ): Promise<ConversationMeta> {
-  const chain = await serialize(() => {
-    const outline = readOutlineOrThrow(outlineId);
-    requireNoPlacement(outline);
-    const from = requireBehindOpenRoot(outlineId, rootId);
-    const next: PlacementChain = {
+  return startPlacementChain(
+    outlinePlacementHost(outlineId),
+    () => ({
       root: rootId,
       action,
-      from,
-      version: outline.bodyVersion,
+      from: requireBehindOpenRoot(outlineId, rootId),
+      version: readOutlineOrThrow(outlineId).bodyVersion,
       step: PLACEMENT_FIRST_STEP[action],
-    };
-    writeOutline({
-      ...outline,
-      placementChain: next,
-      updatedAt: new Date().toISOString(),
-    });
-    return next;
-  });
-  try {
-    return await startOutlinePlanningSession(
-      stepSession(outlineId, chain),
-      sessions,
-    );
-  } catch (error) {
-    await clearMatchingChainLater(outlineId, chain);
-    throw error;
-  }
+    }),
+    sessions,
+  );
 }
 
 /**
- * Advance the outline's placement chain when its current step's run ends.
+ * Advance the host's placement chain when its current step's run ends.
  * `finished` starts the next session, or releases the root after polish.
  * Any other ending clears the chain and leaves the root's stamp as it is.
  * Returns false when this run is not the chain's current step.
@@ -193,12 +194,12 @@ export async function classifyPlacementRun(
     return false;
   }
   if (meta.issueId === undefined) return false;
-  const outline = readOutlineOrThrow(meta.issueId);
-  const chain = outline.placementChain;
+  const host = placementHostFor(meta.issueId);
+  const chain = host.readChain();
   if (!chain || chain.step !== role) return false;
 
   if (outcome.status !== "finished") {
-    await clearMatchingChainLater(outline.id, chain);
+    await clearMatchingChainLater(host, chain);
     return true;
   }
 
@@ -210,39 +211,31 @@ export async function classifyPlacementRun(
       // Placement must not stay live when release fails: the row can start
       // again, and the root's stamp is left as it is.
       console.error(
-        `placement release failed for root ${chain.root} on outline ${outline.id}`,
+        `placement release failed for root ${chain.root} on ${host.kind} ${host.id}`,
         error,
       );
     }
-    await clearMatchingChainLater(outline.id, chain);
+    await clearMatchingChainLater(host, chain);
     return true;
   }
 
   const advanced = await serialize(() => {
-    const current = readOutlineOrThrow(outline.id);
-    if (!samePlacement(current.placementChain, chain)) return false;
-    writeOutline({
-      ...current,
-      placementChain: { ...chain, step: next },
-      updatedAt: new Date().toISOString(),
-    });
+    if (!samePlacement(host.readChain(), chain)) return false;
+    host.writeChain({ ...chain, step: next });
     return true;
   });
   if (!advanced) return true;
 
   try {
-    await startOutlinePlanningSession(
-      stepSession(outline.id, { ...chain, step: next }),
-      sessions,
-    );
+    await host.startStep({ ...chain, step: next }, sessions);
   } catch (error) {
     // A follow-up that does not start must not leave the chain set, or the
     // row cannot be started again.
     console.error(
-      `placement chain on outline ${outline.id} did not start ${next}`,
+      `placement chain on ${host.kind} ${host.id} did not start ${next}`,
       error,
     );
-    await clearMatchingChainLater(outline.id, chain);
+    await clearMatchingChainLater(host, chain);
   }
   return true;
 }

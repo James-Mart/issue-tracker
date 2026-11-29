@@ -419,6 +419,10 @@ export const sourceOutlineSchema = z
   })
   .strict();
 
+// Latest Effort outline version a Story or Task was authored or last
+// reconciled against.
+const coversOutlineVersionField = z.number().int().positive().optional();
+
 export const supportingDocsSchema = z
   .object({
     vision: supportingDocRefSchema.optional(),
@@ -616,6 +620,9 @@ export const storySchema = z.object({
   mergeBaseOverride: z.string().optional(),
   sourceIdea: z.string().optional(),
   sourceOutline: sourceOutlineSchema.optional(),
+  coversOutlineVersion: coversOutlineVersionField,
+  // Absent means unlocked. Placement puts new work in a new Story instead.
+  locked: z.boolean().optional(),
   mergePolicy: z.enum(MERGE_POLICIES).optional(),
   prUrl: z.string().optional(),
   merged: z.boolean().default(false),
@@ -645,6 +652,7 @@ export const taskSchema = z.object({
   noDiff: z.boolean().optional(),
   sourceIdea: z.string().optional(),
   sourceOutline: sourceOutlineSchema.optional(),
+  coversOutlineVersion: coversOutlineVersionField,
   appended: z.boolean().optional(),
   ...taskMutable,
   ...orderField,
