@@ -4,15 +4,16 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import {
   MAX_ATTACHMENT_BYTES,
-  attachmentPath,
   listAttachments,
   putAttachment,
   removeOutlineAttachment,
   replaceAttachment,
   replaceOutlineAttachment,
 } from "./attachments.js";
-import { readOutlineOrThrow, serialize } from "./issues.js";
+import { serialize } from "./issues.js";
 import { mockupScratchDir, sandboxNpmCacheDir } from "./mockup-scratch.js";
+import { requireOutlineArtifact } from "./outline-artifact.js";
+import { outlineMockupFilePath } from "./outline-artifact-paths.js";
 import {
   backupBundleName,
   liveBundleName,
@@ -46,7 +47,7 @@ export class MockupCommandFailure extends Error {
 
 /** The outline's live replay bundles, one per accepted direction. */
 export function listAcceptedDirections(outlineId: string): { directionId: string }[] {
-  readOutlineOrThrow(outlineId);
+  requireOutlineArtifact(outlineId);
   return liveReplayDirectionIds(outlineId).map((directionId) => ({ directionId }));
 }
 
@@ -98,7 +99,7 @@ async function restoreTreeFromBundles(outlineId: string): Promise<string[]> {
     replayTreeDir(outlineId),
     directionIds.map((directionId) => ({
       directionId,
-      path: attachmentPath(outlineId, liveBundleName(directionId)),
+      path: outlineMockupFilePath(outlineId, liveBundleName(directionId)),
     })),
   );
   writeAuthorRunState(outlineId, "clean");
@@ -145,7 +146,7 @@ export async function prepareReplayTreeForServe(outlineId: string): Promise<void
  * Storybook picks the new stories up in place.
  */
 export function restoreOutlineTree(outlineId: string): Promise<{ directionIds: string[] }> {
-  readOutlineOrThrow(outlineId);
+  requireOutlineArtifact(outlineId);
   return withOutlineMockupsLock(outlineId, async () => ({
     directionIds: await restoreTreeFromBundles(outlineId),
   }));
@@ -197,9 +198,9 @@ async function keepPredatedBackups(
   for (const bundle of bundles) {
     if (!predated.has(bundle.directionId)) continue;
     const backupName = backupBundleName(bundle.directionId);
-    const backupPath = attachmentPath(outlineId, backupName);
+    const backupPath = outlineMockupFilePath(outlineId, backupName);
     if (existsSync(backupPath)) continue;
-    const livePath = attachmentPath(outlineId, liveBundleName(bundle.directionId));
+    const livePath = outlineMockupFilePath(outlineId, liveBundleName(bundle.directionId));
     if (!existsSync(livePath)) {
       throw new Error(
         `outline ${JSON.stringify(outlineId)} has no live bundle to back up for direction ${JSON.stringify(bundle.directionId)}`,
@@ -218,7 +219,7 @@ async function keepPredatedBackups(
  * and a direction the draft added has none.
  */
 export function packOutlineTree(outlineId: string): Promise<{ directionIds: string[] }> {
-  readOutlineOrThrow(outlineId);
+  requireOutlineArtifact(outlineId);
   return withOutlineMockupsLock(outlineId, async () => {
     const { predated, liveIds } = await predatedDirectionsForPack(outlineId);
     const directionIds = directionIdsToPack(outlineId, predated, liveIds);
@@ -243,7 +244,7 @@ export function packOutlineTree(outlineId: string): Promise<{ directionIds: stri
  * that same tree — and the planning scratch for `conversationId` otherwise.
  */
 export function authorWorkspace(outlineId: string, conversationId: string): string {
-  readOutlineOrThrow(outlineId);
+  requireOutlineArtifact(outlineId);
   if (liveReplayDirectionIds(outlineId).length > 0) return replayTreeDir(outlineId);
   return mockupScratchDir(conversationId);
 }
@@ -259,7 +260,7 @@ export function acceptOutlineDirection(
   directionId: string,
   issueId: string,
 ): Promise<void> {
-  readOutlineOrThrow(outlineId);
+  requireOutlineArtifact(outlineId);
   const name = requireLiveBundleName(directionId);
   return withOutlineMockupsLock(outlineId, async () => {
     const bytes = packReplayBundle(replayTreeDir(outlineId), directionId);
@@ -283,7 +284,7 @@ export function acceptOutlineDirection(
  * in place.
  */
 export function dropOutlineDirection(outlineId: string, directionId: string): Promise<void> {
-  readOutlineOrThrow(outlineId);
+  requireOutlineArtifact(outlineId);
   const name = requireLiveBundleName(directionId);
   return withOutlineMockupsLock(outlineId, async () => {
     await removeOutlineAttachment(outlineId, name);
@@ -293,6 +294,6 @@ export function dropOutlineDirection(outlineId: string, directionId: string): Pr
 
 /** Record the mockup author's run: `running` while it edits, `failed` when it stops without a pack, `clean` after one. */
 export function noteAuthorRun(outlineId: string, state: AuthorRunState): Promise<void> {
-  readOutlineOrThrow(outlineId);
+  requireOutlineArtifact(outlineId);
   return withOutlineMockupsLock(outlineId, async () => writeAuthorRunState(outlineId, state));
 }

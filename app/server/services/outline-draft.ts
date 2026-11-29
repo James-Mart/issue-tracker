@@ -2,17 +2,11 @@ import { z } from "zod";
 import {
   emptyBodySchema,
   formatZodError,
-  type Issue,
   type OutlinePendingDraft,
 } from "../schemas.js";
 import { IssueError } from "./errors.js";
-import {
-  commitIssueBatch,
-  readDescription,
-  readOutlineOrThrow,
-  serialize,
-  type IssueWrite,
-} from "./issues.js";
+import { serialize } from "./issues.js";
+import { requireOutlineArtifact, saveDraftAsNextVersion } from "./outline-artifact.js";
 import { captureOutlineDirections, type OutlineCapture } from "./outline-captures.js";
 import { liveReplayDirectionIds } from "./outline-attachments.js";
 import { readDraftPredatedDirectionIds } from "./outline-draft-predated.js";
@@ -26,8 +20,6 @@ import {
   removeOutlineDraft,
   writeOutlineDraft,
 } from "./outline-draft-store.js";
-
-type OutlineIssue = Extract<Issue, { kind: "outline" }>;
 
 const draftBodySchema = z
   .object({
@@ -74,13 +66,12 @@ export function rewriteOutlineDraftBody(
 
 /** Drop the pending draft when `not-now` settles the gate. */
 export async function removePendingDraftForNotNow(id: string): Promise<void> {
-  readOutlineOrThrow(id);
+  requireOutlineArtifact(id);
   if (readOutlineDraft(id) === undefined) {
     throw new IssueError("validation", `outline "${id}" has no pending draft`);
   }
   await withOutlineMockupsLock(id, () =>
     serialize(() => {
-      readOutlineOrThrow(id);
       revertDraftMockups(id);
       removeOutlineDraft(id);
     }),
@@ -93,7 +84,7 @@ export function replaceOutlineDraft(
   body: string,
 ): Promise<OutlinePendingDraft> {
   return serialize(() => {
-    readOutlineOrThrow(id);
+    requireOutlineArtifact(id);
     return rewriteOutlineDraftBody(id, body);
   });
 }
@@ -145,7 +136,12 @@ function withDraftPublish<T>(
  */
 export async function saveOutlineDraftVersion(id: string): Promise<number> {
   return withDraftPublish(id, (captures) =>
-    serialize(() => saveDraftAsVersion(readOutlineOrThrow(id), requireDraft(id), captures)),
+    serialize(() => {
+      const draft = requireDraft(id);
+      const version = saveDraftAsNextVersion(id, draft);
+      finishPublishedDraft(id, draft, captures);
+      return version;
+    }),
   );
 }
 
@@ -155,29 +151,4 @@ function requireDraft(id: string): string {
     throw new IssueError("validation", `outline "${id}" has no pending draft`);
   }
   return draft.body;
-}
-
-function draftVersionWrite(
-  outline: OutlineIssue,
-  draft: string,
-): IssueWrite & { issue: OutlineIssue } {
-  if (draft === readDescription(outline.id)) {
-    throw new IssueError(
-      "validation",
-      `outline "${outline.id}" draft matches the saved body`,
-    );
-  }
-  const issue: OutlineIssue = { ...outline, updatedAt: new Date().toISOString() };
-  return { issue, description: draft };
-}
-
-function saveDraftAsVersion(
-  outline: OutlineIssue,
-  draft: string,
-  captures: readonly OutlineCapture[] | undefined,
-): number {
-  const write = draftVersionWrite(outline, draft);
-  commitIssueBatch([write], []);
-  finishPublishedDraft(outline.id, draft, captures);
-  return write.issue.bodyVersion;
 }

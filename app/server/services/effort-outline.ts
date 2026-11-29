@@ -1,15 +1,15 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "fs";
 import { dirname, join } from "path";
 import { IssueError } from "./errors.js";
-import {
-  effortOutlineDir,
-  effortOutlineDraftPath,
-  requireEffortDirectory,
-} from "./effort-store.js";
+import { effortOutlineDir, requireEffortDirectory } from "./effort-store.js";
 import { serialize } from "./issues.js";
 import { replaceFileAtomically, withIssuesStoreLock } from "./issues-store-lock.js";
 import { diffOutlineBodies, parseOutlineVersion } from "./outline-body.js";
-import { assertNoPendingOutlineDraft } from "./outline-draft-store.js";
+import {
+  assertNoPendingOutlineDraft,
+  draftMatchesSavedBody,
+  outlineDraftPath,
+} from "./outline-draft-store.js";
 
 /** Saved outline bodies are `outline/<n>.md`, n a positive integer. */
 const OUTLINE_VERSION_FILE = /^([1-9]\d*)\.md$/;
@@ -53,6 +53,15 @@ export function outlineVersionExists(effortId: string): boolean {
   return savedVersionNumbers(effortId).length > 0;
 }
 
+/** Latest saved version. An Effort with no outline is refused. */
+export function latestOutlineVersion(effortId: string): number {
+  const latest = latestSavedVersion(savedVersionNumbers(effortId));
+  if (latest < 1) {
+    throw new IssueError("not_found", `effort "${effortId}" has no outline`);
+  }
+  return latest;
+}
+
 function readSavedBody(effortId: string, version: number, latest: number): string {
   if (latest < 1) {
     throw new IssueError("not_found", `effort "${effortId}" has no outline`);
@@ -73,10 +82,12 @@ function readSavedBody(effortId: string, version: number, latest: number): strin
   return readFileSync(path, "utf8");
 }
 
-function writeSavedBody(effortId: string, version: number, body: string): void {
+function writeNextVersion(effortId: string, latest: number, body: string): number {
+  const version = latest + 1;
   const path = outlineVersionPath(effortId, version);
   mkdirSync(dirname(path), { recursive: true });
   replaceFileAtomically(path, body);
+  return version;
 }
 
 /** Positive outline version, or a validation error when `raw` is not one. */
@@ -107,7 +118,7 @@ export function saveOutline(
   return serialize(() => {
     requireEffortDirectory(effortId);
     assertNoPendingOutlineDraft(
-      effortOutlineDraftPath(effortId),
+      outlineDraftPath(effortId),
       (draft) =>
         `effort "${effortId}" outline save refused: review "${draft.review}" has an open draft (issue effort outline draft)`,
     );
@@ -116,10 +127,20 @@ export function saveOutline(
     if (latest > 0 && readSavedBody(effortId, latest, latest) === markdown) {
       return { version: latest };
     }
-    const version = latest + 1;
-    writeSavedBody(effortId, version, markdown);
-    return { version };
+    return { version: writeNextVersion(effortId, latest, markdown) };
   });
+}
+
+/**
+ * Save the review-owned draft's body as the next version. A body that
+ * matches the latest saved one is refused. The caller holds the store write.
+ */
+export function saveDraftAsOutlineVersion(effortId: string, draft: string): number {
+  const latest = latestOutlineVersion(effortId);
+  if (readSavedBody(effortId, latest, latest) === draft) {
+    throw draftMatchesSavedBody(effortId);
+  }
+  return writeNextVersion(effortId, latest, draft);
 }
 
 /** Body `issue effort outline view` prints. Omitted version is the latest. */

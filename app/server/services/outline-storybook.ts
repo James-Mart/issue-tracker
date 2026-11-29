@@ -3,9 +3,9 @@ import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { isSlugSafe } from "../slug.js";
 import { ensureChildReaper } from "./child-reaper.js";
-import { readOutlineOrThrow } from "./issues.js";
 import { assertPluginAppManifestClean } from "./mockup-app-manifest.js";
 import { conversationMetaExists } from "./mockup-scratch.js";
+import { requireOutlineArtifact } from "./outline-artifact.js";
 import {
   currentProcessHolder,
   leaseOutlineId,
@@ -153,7 +153,7 @@ async function acquireLease(
  * base URL is the public `/mockups/<conversationId>/` of the bound session.
  */
 export async function acquireViewerLease(outlineId: string): Promise<OutlineLeaseHandle> {
-  readOutlineOrThrow(outlineId);
+  requireOutlineArtifact(outlineId);
   const conversationId = readBoundSession(outlineId);
   if (!conversationId) {
     throw new Error(`outline ${JSON.stringify(outlineId)} has no bound mockup session`);
@@ -168,7 +168,7 @@ export async function acquireViewerLease(outlineId: string): Promise<OutlineLeas
  * URL is the loopback Storybook.
  */
 export async function acquireCaptureLease(outlineId: string): Promise<OutlineLeaseHandle> {
-  readOutlineOrThrow(outlineId);
+  requireOutlineArtifact(outlineId);
   const { leaseId, state } = await acquireLease(outlineId, "capture");
   return { leaseId, baseUrl: state.baseUrl };
 }
@@ -193,7 +193,7 @@ export async function bindMockupSession(
   outlineId: string,
   conversationId: string,
 ): Promise<void> {
-  readOutlineOrThrow(outlineId);
+  requireOutlineArtifact(outlineId);
   if (!isSlugSafe(conversationId) || !conversationMetaExists(conversationId)) {
     throw new Error(`unknown conversation ${JSON.stringify(conversationId)}`);
   }
@@ -219,7 +219,7 @@ export async function bindCreatedMockupSession<T>(
   create: () => Promise<T>,
   sessionOf: (created: T) => string,
 ): Promise<T> {
-  readOutlineOrThrow(outlineId);
+  requireOutlineArtifact(outlineId);
   return withOutlineMockupsLock(outlineId, async () => {
     refuseRebindWhileLive(outlineId);
     const created = await create();

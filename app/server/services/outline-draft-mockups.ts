@@ -1,6 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, rmSync } from "fs";
 import { basename, join } from "path";
-import { attachmentFilenames, attachmentsDir } from "./attachment-paths.js";
+import { attachmentFilenames } from "./attachment-paths.js";
+import { outlineMockupFilesDir } from "./outline-artifact-paths.js";
 import type { OutlineCapture } from "./outline-captures.js";
 import { removeOutlineDraftIfUnchanged } from "./outline-draft-store.js";
 import {
@@ -25,7 +26,7 @@ export function revertDraftMockups(outlineId: string): void {
 }
 
 function restoreBackups(outlineId: string): void {
-  const dir = attachmentsDir(outlineId);
+  const dir = outlineMockupFilesDir(outlineId);
   for (const name of attachmentFilenames(dir)) {
     const directionId = backupBundleDirectionId(name);
     if (directionId === null) continue;
@@ -51,7 +52,7 @@ function finishDraftPublish(
   captures: readonly PublishedCapture[] | undefined,
 ): void {
   if (captures === undefined) return;
-  const dir = attachmentsDir(outlineId);
+  const dir = outlineMockupFilesDir(outlineId);
   mkdirSync(dir, { recursive: true });
   for (const name of attachmentFilenames(dir)) {
     if (backupBundleDirectionId(name) !== null || isHeldCaptureName(name)) {

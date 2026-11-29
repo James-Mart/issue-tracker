@@ -25,6 +25,8 @@ import {
 function usage(): string {
   return `Usage: npm run outline-mockups -- <command> <args...>
 
+<outlineId> names an Outline issue or an Effort.
+
 directions <outlineId>
        Print each accepted direction id, one per line.
 restore <outlineId>

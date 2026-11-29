@@ -14,7 +14,8 @@ import {
   startFirstPrompt,
 } from "./conversations.js";
 import { IssueError } from "./errors.js";
-import { readAll, readOutlineOrThrow, readReviewOrThrow, serialize } from "./issues.js";
+import { readAll, readReviewOrThrow, serialize } from "./issues.js";
+import { currentOutlineVersion, requireOutlineArtifact } from "./outline-artifact.js";
 import { readOutlineDraft, writeOutlineDraft } from "./outline-draft-store.js";
 import {
   removePendingDraftForNotNow,
@@ -202,7 +203,7 @@ export async function recordOutlineCheckVerdict(
         `outline "${outlineId}" has a pending draft — record "proposed", or discard the draft`,
       );
     }
-    next = settledAtVersion(check, readOutlineOrThrow(outlineId).bodyVersion);
+    next = settledAtVersion(check, currentOutlineVersion(outlineId));
   } else if (verdict === "proposed") {
     requirePhase(check, ["checking", "waiting"], verdict);
     if (readOutlineDraft(outlineId) === undefined) {
@@ -215,7 +216,7 @@ export async function recordOutlineCheckVerdict(
   } else {
     requirePhase(check, ["waiting"], verdict);
     await removePendingDraftForNotNow(outlineId);
-    next = settledAtVersion(check, readOutlineOrThrow(outlineId).bodyVersion);
+    next = settledAtVersion(check, currentOutlineVersion(outlineId));
   }
   patchOutlineCheck(projectId, reviewId, submissionId, (current) => {
     if (current.status !== check.status) {
@@ -237,7 +238,7 @@ export function formatOutlineCheckVerdict(check: OutlineCheck): string {
  */
 export function setOutlineDraft(id: string, body: string): Promise<void> {
   return serialize(() => {
-    readOutlineOrThrow(id);
+    requireOutlineArtifact(id);
     if (readOutlineDraft(id)) {
       rewriteOutlineDraftBody(id, body);
       return;
@@ -287,7 +288,7 @@ export async function settleOutlineDraft(
   outlineId: string,
   verdict: "yes" | "not-now",
 ): Promise<OutlineCheck> {
-  readOutlineOrThrow(outlineId);
+  requireOutlineArtifact(outlineId);
   const draft = readOutlineDraft(outlineId);
   if (!draft) {
     throw new IssueError("validation", `outline "${outlineId}" has no pending draft`);

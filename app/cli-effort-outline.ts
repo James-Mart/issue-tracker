@@ -1,5 +1,7 @@
 import type { Command } from "commander";
 import { readCliFileArg } from "./cli-io.js";
+import { registerOutlineDraftCommands } from "./cli-outline-draft.js";
+import { requireEffortDirectory } from "./server/services/effort-store.js";
 import {
   outlineDiff,
   outlineForView,
@@ -71,4 +73,10 @@ export function registerEffortOutlineCommands(effort: Command, run: Run): void {
         );
       }),
     );
+
+  registerOutlineDraftCommands(outline, run, {
+    name: "<effortId>",
+    description: "effort id",
+    require: requireEffortDirectory,
+  });
 }

@@ -24,14 +24,12 @@ export function ideaFilesDir(id: string): string {
   return join(effortDir(id), "idea");
 }
 
-/** Saved outline bodies and the review-owned draft for one Effort. */
+/**
+ * Saved outline bodies, the review-owned draft, and accepted mockup
+ * directions for one Effort.
+ */
 export function effortOutlineDir(id: string): string {
   return join(effortDir(id), "outline");
-}
-
-/** Review-owned pending draft. */
-export function effortOutlineDraftPath(id: string): string {
-  return join(effortOutlineDir(id), "draft.json");
 }
 
 export function ideaFilePath(id: string, name: string): string {

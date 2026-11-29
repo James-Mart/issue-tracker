@@ -7,11 +7,12 @@ import {
 } from "../schemas.js";
 import { IssueError } from "./errors.js";
 import { replaceFileAtomically } from "./issues-store-lock.js";
+import { outlineDraftFilesDir } from "./outline-artifact-paths.js";
 import { removeDraftPredatedDirectionIds } from "./outline-draft-predated.js";
 
 /** A review-owned pending draft. Absent when the outline has none. */
 export function outlineDraftPath(id: string): string {
-  return join(issuesDir, id, "draft.json");
+  return join(outlineDraftFilesDir(id), "draft.json");
 }
 
 /** Body-only draft from before drafts recorded a review owner. */
@@ -42,7 +43,7 @@ export function readPendingOutlineDraft(path: string): OutlinePendingDraft | und
   return parsed.data;
 }
 
-/** Pending draft for an outline issue, or `undefined` when it has none. */
+/** Pending draft for an outline, or `undefined` when it has none. */
 export function readOutlineDraft(id: string): OutlinePendingDraft | undefined {
   return readPendingOutlineDraft(outlineDraftPath(id));
 }
@@ -55,6 +56,11 @@ export function assertNoPendingOutlineDraft(
   const draft = readPendingOutlineDraft(path);
   if (draft === undefined) return;
   throw new IssueError("conflict", message(draft), { review: draft.review });
+}
+
+/** Refusal for publishing a draft whose body is already the latest saved one. */
+export function draftMatchesSavedBody(id: string): IssueError {
+  return new IssueError("validation", `outline "${id}" draft matches the saved body`);
 }
 
 export function writeOutlineDraft(id: string, draft: OutlinePendingDraft): void {

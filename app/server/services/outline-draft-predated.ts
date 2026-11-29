@@ -1,8 +1,8 @@
 import { existsSync, readFileSync, rmSync } from "fs";
 import { join } from "path";
 import { z } from "zod";
-import { issuesDir } from "../config.js";
 import { replaceFileAtomically } from "./issues-store-lock.js";
+import { outlineDraftFilesDir } from "./outline-artifact-paths.js";
 
 const predatedSchema = z
   .object({
@@ -11,7 +11,7 @@ const predatedSchema = z
   .strict();
 
 function predatedPath(outlineId: string): string {
-  return join(issuesDir, outlineId, "draft-predated.json");
+  return join(outlineDraftFilesDir(outlineId), "draft-predated.json");
 }
 
 /**
