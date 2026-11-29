@@ -16,7 +16,7 @@ import {
 import { startImplementingChannelSession } from "./implementing-session.js";
 import { ISSUES_TOPIC, startIssueEventsWatcher } from "./issue-events.js";
 import { list, readAll, update } from "./issues.js";
-import { drainPlanQueue } from "./plan-queue-launcher.js";
+import { drainPlanQueue, queuedPlans } from "./plan-queue-launcher.js";
 import { projectContaining } from "./subtree.js";
 import {
   compareWorkQueuedAtThenId,
@@ -34,14 +34,11 @@ type LauncherSnapshot = SlotSnapshot & {
   attempted: Set<string>;
 };
 
-function hasQueuedWork(issues: Issue[]): boolean {
+function hasQueuedWorkRoot(issues: Issue[]): boolean {
   return issues.some(
     (issue) =>
-      (issue.kind === "idea" &&
-        Boolean(issue.planQueuedAt) &&
-        Boolean(issue.stakeholder)) ||
-      ((issue.kind === "epic" || issue.kind === "story") &&
-        Boolean(issue.workQueuedAt)),
+      (issue.kind === "epic" || issue.kind === "story") &&
+      Boolean(issue.workQueuedAt),
   );
 }
 
@@ -228,8 +225,12 @@ async function runLauncherPass(
   // No HTTP caller. Throwing is caught and written as auto-start failure,
   // which would mutate the copied queue, so guest mode skips the pass.
   if (guestRefusesAgentLaunch()) return;
-  if (!hasQueuedWork(readAll().issues) && !hasOpenImplementingSession()) return;
-  await drainPlanQueue(sessions);
+  const stored = readAll().issues;
+  const plans = queuedPlans(stored);
+  if (plans.length === 0 && !hasQueuedWorkRoot(stored) && !hasOpenImplementingSession()) {
+    return;
+  }
+  await drainPlanQueue(plans, sessions);
   const { issues, derived } = list();
   const snapshot: LauncherSnapshot = {
     issues,

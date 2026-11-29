@@ -7,7 +7,7 @@ import type { Issue } from "../schemas.js";
 import { IssueError } from "./errors.js";
 import { descriptionPath, readDescription } from "./issues-detail.js";
 import { replaceFileAtomically } from "./issues-store-lock.js";
-import { readOutlineDraft } from "./outline-draft-store.js";
+import { assertNoPendingOutlineDraft, outlineDraftPath } from "./outline-draft-store.js";
 
 type OutlineIssue = Extract<Issue, { kind: "outline" }>;
 
@@ -27,12 +27,10 @@ function writeSnapshot(id: string, version: number, body: string): void {
  * come through here.
  */
 export function assertOutlineBodySaveAllowed(id: string): void {
-  const draft = readOutlineDraft(id);
-  if (draft === undefined) return;
-  throw new IssueError(
-    "conflict",
-    `outline "${id}" body save refused: review "${draft.review}" has an open draft`,
-    { review: draft.review },
+  assertNoPendingOutlineDraft(
+    outlineDraftPath(id),
+    (draft) =>
+      `outline "${id}" body save refused: review "${draft.review}" has an open draft`,
   );
 }
 

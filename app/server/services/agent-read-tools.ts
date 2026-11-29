@@ -8,6 +8,7 @@ import { KIND_GET_FIELDS } from "../kind-fields.js";
 import { bySequence } from "../order.js";
 import { attachmentPath, listAttachments } from "./attachments.js";
 import { readComments } from "./comment-append.js";
+import { isEffortDirectory } from "./effort-store.js";
 import { readAll } from "./issues.js";
 import { readDescription } from "./issues-detail.js";
 import { subtreeIds } from "./subtree.js";
@@ -18,7 +19,7 @@ const execFileAsync = promisify(execFile);
 const issueReadSchema = z.strictObject({
   operation: z.enum(["summary", "view", "get", "tree", "list", "attachments"]),
   id: z.string().min(1).optional().describe(
-    "Issue id; required except for list. For list, limits results to this subtree.",
+    "Issue id, or an Effort id for summary; required except for list. For list, limits results to this subtree.",
   ),
   field: z.string().min(1).optional().describe(
     "Required for get: a stored issue field or description.",
@@ -28,6 +29,9 @@ const issueReadSchema = z.strictObject({
 });
 
 function issueRead(input: z.infer<typeof issueReadSchema>): string {
+  if (input.operation === "summary" && input.id !== undefined && isEffortDirectory(input.id)) {
+    return formatSummary(summarize(input.id));
+  }
   // CLI read/get/list can migrate the store or fetch refs. Snapshot reads and
   // stored fields keep this tool independent of those write-capable paths.
   const { issues } = readAll();

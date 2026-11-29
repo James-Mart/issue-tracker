@@ -1,16 +1,11 @@
 import type { Command } from "commander";
 import { linkedRootsForOutline } from "@/features/issues/lib/outline-links";
 import { assertKind } from "./cli-kind.js";
-import { readCliFileArg } from "./cli-io.js";
+import { registerOutlineDraftCommands } from "./cli-outline-draft.js";
 import {
   outlineVersionDiff,
   parseOutlineVersion,
 } from "./server/services/outline-body.js";
-import {
-  formatOutlineCheckVerdict,
-  setOutlineDraft,
-  settleOutlineDraft,
-} from "./server/services/review-outline-check.js";
 import { list } from "./server/services/issues.js";
 
 type Run = (action: () => unknown) => Promise<void>;
@@ -62,32 +57,9 @@ export function registerOutlineCommands(kindCmd: Command, run: Run): void {
       }),
     );
 
-  const draft = kindCmd
-    .command("draft")
-    .description("the outline's one pending body, owned by a review's outline check");
-
-  draft
-    .command("set")
-    .argument("<id>", "outline id")
-    .argument("<file>", "draft body (use - for stdin)")
-    .description("open the outline-check draft, or replace its text")
-    .action((id: string, file: string) =>
-      run(() => setOutlineDraft(id, readCliFileArg(file))),
-    );
-
-  for (const [verdict, name, description] of [
-    ["yes", "approve", "settle the outline-check gate as yes"],
-    ["not-now", "discard", "settle the outline-check gate as not-now"],
-  ] as const) {
-    draft
-      .command(name)
-      .argument("<id>", "outline id")
-      .description(description)
-      .action((id: string) =>
-        run(async () => {
-          const check = await settleOutlineDraft(id, verdict);
-          process.stdout.write(`${formatOutlineCheckVerdict(check)}\n`);
-        }),
-      );
-  }
+  registerOutlineDraftCommands(kindCmd, run, {
+    name: "<id>",
+    description: "outline id",
+    require: (id) => assertKind("outline", id),
+  });
 }

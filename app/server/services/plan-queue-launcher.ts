@@ -1,41 +1,54 @@
 import type { Issue } from "../schemas.js";
+import type { Effort } from "../schemas/effort.js";
 import {
   planningSessionMessage,
   planningSessionModel,
   planningSessionTitle,
 } from "../../src/features/issues/lib/planning-launch.js";
 import type { ConversationMessageSessions } from "./conversation-message.js";
-import {
-  createIssueChannelSession,
-  startFirstPrompt,
-} from "./conversations.js";
-import { appendComment, readAll, update } from "./issues.js";
+import { startIssueChannelSession } from "./conversations.js";
+import { startEffortPlanningSession } from "./effort-planning-session.js";
+import { effortIds, readEffort } from "./effort-store.js";
+import { clearEffortPlanQueuedAt } from "./efforts.js";
+import { IssueError } from "./errors.js";
+import { appendComment, update } from "./issues.js";
 
 type QueuedIdea = Extract<Issue, { kind: "idea" }>;
 
-function queuedIdeas(): QueuedIdea[] {
-  const eligible = readAll().issues.filter(
-    (issue): issue is QueuedIdea =>
-      issue.kind === "idea" &&
-      Boolean(issue.planQueuedAt) &&
-      Boolean(issue.stakeholder),
+/** An Idea or Effort waiting for the launcher to start auto-plan. */
+export type QueuedPlan = {
+  id: string;
+  planQueuedAt: string;
+  start: (sessions: ConversationMessageSessions) => Promise<void>;
+  dequeue: () => Promise<void>;
+};
+
+function isQueuedIdea(issue: Issue): issue is QueuedIdea {
+  return (
+    issue.kind === "idea" &&
+    Boolean(issue.planQueuedAt) &&
+    Boolean(issue.stakeholder)
   );
-  eligible.sort((a, b) => a.planQueuedAt!.localeCompare(b.planQueuedAt!));
-  return eligible;
 }
 
-async function clearPlanQueuedAt(ideaId: string): Promise<void> {
-  await update(ideaId, { planQueuedAt: null });
+function isQueuedEffort(effort: Effort): boolean {
+  return Boolean(effort.planQueuedAt) && Boolean(effort.stakeholder);
 }
 
-async function noteAutoPlanFailure(
-  ideaId: string,
-  message: string,
-): Promise<void> {
-  await clearPlanQueuedAt(ideaId);
-  await appendComment(ideaId, {
-    role: "launcher",
-    body: `Auto-plan failed to start: ${message}`,
+/**
+ * effort.json is hand-editable, so a malformed one is logged and skipped
+ * rather than stalling every Project's queue.
+ */
+function queuedEfforts(): Effort[] {
+  return effortIds().flatMap((id) => {
+    try {
+      const effort = readEffort(id);
+      return isQueuedEffort(effort) ? [effort] : [];
+    } catch (err) {
+      if (!(err instanceof IssueError) || err.code !== "validation") throw err;
+      console.error(`plan queue: skipping effort "${id}": ${err.message}`);
+      return [];
+    }
   });
 }
 
@@ -44,38 +57,65 @@ async function startQueuedIdea(
   sessions: ConversationMessageSessions,
 ): Promise<void> {
   const stakeholder = idea.stakeholder!;
-  const title = planningSessionTitle(idea.title);
-  const model = planningSessionModel(stakeholder, stakeholder);
-  const message = planningSessionMessage(idea.id, stakeholder);
-  const { meta, firstPrompt } = await createIssueChannelSession(
+  await startIssueChannelSession(
     {
       projectId: idea.partOf,
-      title,
-      model,
+      title: planningSessionTitle(idea.title),
+      model: planningSessionModel(stakeholder, stakeholder),
       issueId: idea.id,
       channel: "planning",
-      message,
+      message: planningSessionMessage(idea.id, stakeholder),
     },
     sessions,
   );
-  if (!firstPrompt) return;
-  const started = await startFirstPrompt(meta.id, firstPrompt, sessions);
-  if (!started.ok) {
-    throw new Error(started.message);
-  }
 }
 
-/** Drain Ideas carrying planQueuedAt across all Projects, oldest first. */
+/** Ideas in `issues` and Efforts carrying planQueuedAt, oldest first. */
+export function queuedPlans(issues: Issue[]): QueuedPlan[] {
+  const ideas = issues.filter(isQueuedIdea).map((idea) => ({
+    id: idea.id,
+    planQueuedAt: idea.planQueuedAt!,
+    start: (sessions: ConversationMessageSessions) => startQueuedIdea(idea, sessions),
+    dequeue: async () => {
+      await update(idea.id, { planQueuedAt: null });
+    },
+  }));
+  const efforts = queuedEfforts().map((effort) => ({
+    id: effort.id,
+    planQueuedAt: effort.planQueuedAt!,
+    start: async (sessions: ConversationMessageSessions) => {
+      await startEffortPlanningSession(effort.id, {}, sessions);
+    },
+    dequeue: () => clearEffortPlanQueuedAt(effort.id),
+  }));
+  const queued = [...ideas, ...efforts];
+  queued.sort((a, b) => a.planQueuedAt.localeCompare(b.planQueuedAt));
+  return queued;
+}
+
+async function noteAutoPlanFailure(
+  plan: QueuedPlan,
+  message: string,
+): Promise<void> {
+  await plan.dequeue();
+  await appendComment(plan.id, {
+    role: "launcher",
+    body: `Auto-plan failed to start: ${message}`,
+  });
+}
+
+/** Start each queued plan in order, noting a failed start on its Idea or Effort. */
 export async function drainPlanQueue(
+  plans: QueuedPlan[],
   sessions: ConversationMessageSessions,
 ): Promise<void> {
-  for (const idea of queuedIdeas()) {
+  for (const plan of plans) {
     try {
-      await startQueuedIdea(idea, sessions);
-      await clearPlanQueuedAt(idea.id);
+      await plan.start(sessions);
+      await plan.dequeue();
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      await noteAutoPlanFailure(idea.id, message);
+      await noteAutoPlanFailure(plan, message);
     }
   }
 }

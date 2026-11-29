@@ -10,6 +10,7 @@ import {
   type PromoteMode,
   type PromoteOptions,
 } from "../server/services/mockup-promote.js";
+import { isEffortDirectory } from "../server/services/effort-store.js";
 import { resolveMockupConversationId } from "../server/services/mockup-scratch.js";
 import { attachmentsApiPath } from "../src/features/issues/lib/attachments.js";
 import { conversationAttachmentApiPath } from "../src/features/agents/api/client.js";
@@ -27,7 +28,8 @@ chosen direction's artifacts from one issue to another.
 Modes:
   candidate  Capture both viewports and attach as mockup-candidate-...
   chosen     Capture both viewports, attach PNGs plus archive, replace that
-             direction's prior chosen set, detach candidates
+             direction's prior chosen set, detach candidates; an Effort
+             keeps them with its outline
   copy       Copy chosen PNGs and archive from --from-issue (no stack)
 
 Options:
@@ -126,6 +128,8 @@ async function main(): Promise<void> {
   for (const path of result.capturePaths) {
     process.stdout.write(`${path}\n`);
   }
+  // An Effort's outline files have no attachments route, so its captures post as paths only.
+  if (options.mode === "chosen" && isEffortDirectory(options.issueId!)) return;
   for (const name of result.attached) {
     if (!name.endsWith(".png")) continue;
     if (options.mode === "candidate") {

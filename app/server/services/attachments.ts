@@ -13,6 +13,8 @@ import {
   openNamedFile,
   uniqueAttachmentBasename,
 } from "./named-file-store.js";
+import { requireOutlineArtifact } from "./outline-artifact.js";
+import { outlineMockupFilesDir } from "./outline-artifact-paths.js";
 import { assertOutlineAttachmentName } from "./outline-attachments.js";
 import { assertStoreWritable } from "./store-read-only.js";
 
@@ -119,18 +121,31 @@ export function putAttachment(
   });
 }
 
-/** Create or overwrite an outline attachment at the exact basename. */
+/**
+ * An outline's mockup file op. The outline is an Outline issue or an
+ * Effort, and the name is one an outline holds.
+ */
+function withOutlineMockupFileOp<T>(
+  outlineId: string,
+  name: string,
+  fn: (dir: string) => T,
+): Promise<T> {
+  return serialize(() => {
+    requireOutlineArtifact(outlineId);
+    assertSafeAttachmentName(name);
+    assertOutlineAttachmentName(name);
+    return fn(outlineMockupFilesDir(outlineId));
+  });
+}
+
+/** Create or overwrite an outline's mockup file at the exact basename. */
 export function replaceOutlineAttachment(
   outlineId: string,
   name: string,
   bytes: Uint8Array,
 ): Promise<Attachment> {
-  return withAttachmentOp(outlineId, name, (dir, issue) => {
-    if (issue.kind !== "outline") {
-      throw new IssueError("validation", `issue "${outlineId}" is not an outline`);
-    }
+  return withOutlineMockupFileOp(outlineId, name, (dir) => {
     assertNamedFileBytes(bytes);
-    assertOutlineAttachmentName(name);
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, name), bytes);
     return namedFileMeta(dir, name);
@@ -180,13 +195,9 @@ export function removeAttachment(id: string, name: string): Promise<void> {
   });
 }
 
-/** Delete one outline attachment at the exact basename. */
+/** Delete one of an outline's mockup files at the exact basename. */
 export function removeOutlineAttachment(outlineId: string, name: string): Promise<void> {
-  return withAttachmentOp(outlineId, name, (dir, issue) => {
-    if (issue.kind !== "outline") {
-      throw new IssueError("validation", `issue "${outlineId}" is not an outline`);
-    }
-    assertOutlineAttachmentName(name);
+  return withOutlineMockupFileOp(outlineId, name, (dir) => {
     deleteExistingAttachment(dir, outlineId, name);
   });
 }

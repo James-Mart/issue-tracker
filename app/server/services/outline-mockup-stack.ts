@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { OutlineMockupStackStatus } from "../schemas.js";
 import { IssueError } from "./errors.js";
-import { readOutlineOrThrow } from "./issues.js";
+import { requireOutlineArtifact } from "./outline-artifact.js";
 import {
   liveLeases,
   readAuthorRunState,
@@ -36,7 +36,7 @@ function failureOf(err: unknown): { command?: string; outputTail: string } {
 
 /** Status the Mockups tab reads for one outline. */
 export function readOutlineMockupStack(outlineId: string): OutlineMockupStackStatus {
-  readOutlineOrThrow(outlineId);
+  requireOutlineArtifact(outlineId);
   const directions = listAcceptedDirections(outlineId).map((direction) => direction.directionId);
   const sessionId = readBoundSession(outlineId);
   const live = liveOutlineStorybook(outlineId);
@@ -67,7 +67,7 @@ export function readOutlineMockupStack(outlineId: string): OutlineMockupStackSta
 export async function startOutlineMockupStack(
   outlineId: string,
 ): Promise<OutlineMockupStackStatus> {
-  readOutlineOrThrow(outlineId);
+  requireOutlineArtifact(outlineId);
   if (!readBoundSession(outlineId)) {
     throw new IssueError(
       "validation",
@@ -87,7 +87,7 @@ export async function startOutlineMockupStack(
 export async function stopOutlineMockupStack(
   outlineId: string,
 ): Promise<OutlineMockupStackStatus> {
-  readOutlineOrThrow(outlineId);
+  requireOutlineArtifact(outlineId);
   const viewer = liveLeases(outlineId).find((lease) => lease.kind === "viewer");
   if (viewer) {
     try {

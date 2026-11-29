@@ -17,6 +17,7 @@ import {
   readConversationMeta,
   readDelegations,
 } from "./conversations.js";
+import { isEffortDirectory } from "./effort-store.js";
 import { IssueError } from "./errors.js";
 import { readAll, readIssueOrThrow } from "./issues.js";
 import { attributeUsage } from "./run-sequence-cost.js";
@@ -716,7 +717,7 @@ function projectIdOfIssue(
   return undefined;
 }
 
-/** The Idea or outline a session on an outline channel is anchored to. */
+/** The Idea, outline, or Effort a session on an outline channel is anchored to. */
 function ideaOrOutlineAnchorId(meta: ConversationMeta): string | undefined {
   if (meta.channel !== undefined && isOutlineChannel(meta.channel)) {
     return meta.issueId;
@@ -736,7 +737,8 @@ function resolveRootIssue(
   meta: ConversationMeta,
 ): RunSequenceRootIssue | undefined {
   const issueId = runIssueId(meta, delegations);
-  if (issueId === undefined) return undefined;
+  // An Effort is not an issue kind, so a run on one names no root issue.
+  if (issueId === undefined || isEffortDirectory(issueId)) return undefined;
   try {
     const issue = readIssueOrThrow(issueId);
     const projectId = projectIdOfIssue(issue, issuesById());

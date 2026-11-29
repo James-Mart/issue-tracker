@@ -9,6 +9,7 @@ import {
   type ArraySetOptions,
 } from "./cli-set-helpers.js";
 import { formatGetValue } from "./cli-kind.js";
+import { registerEffortOutlineCommands } from "./cli-effort-outline.js";
 import { readCliFileArg } from "./cli-io.js";
 import { MERGE_POLICIES, type MergePolicy } from "./server/issue-constants.js";
 import type { EffortPatchBody, EffortPlanPatch } from "./server/schemas/effort.js";
@@ -244,12 +245,14 @@ export function registerEffortCommands(program: Command, run: Run): void {
     .requiredOption("--in <projectId>", "parent project id")
     .requiredOption("--title <title>", "effort title")
     .option("--idea-file <path>", "read the idea text from a file (use - for stdin)")
-    .action((opts: { in: string; title: string; ideaFile?: string }) =>
+    .option("--stakeholder <slug>", "planning driver model slug (omit for manual planning)")
+    .action((opts: { in: string; title: string; ideaFile?: string; stakeholder?: string }) =>
       run(() =>
         createEffort({
           projectId: opts.in,
           title: opts.title,
           ideaText: opts.ideaFile ? readCliFileArg(opts.ideaFile) : undefined,
+          stakeholder: opts.stakeholder,
         }),
       ),
     );
@@ -329,4 +332,6 @@ export function registerEffortCommands(program: Command, run: Run): void {
     .argument("<name>", "idea file basename")
     .description("remove one idea file")
     .action((id: string, name: string) => run(() => printIdeaFileRemoved(id, name)));
+
+  registerEffortOutlineCommands(effort, run);
 }

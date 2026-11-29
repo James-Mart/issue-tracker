@@ -3,6 +3,7 @@ import { join } from "path";
 import { assertSlug, SLUG_PATTERN as SLUG } from "../slug.js";
 import { attachmentFilenames, attachmentsDir } from "./attachment-paths.js";
 import { IssueError } from "./errors.js";
+import { outlineMockupFilesDir } from "./outline-artifact-paths.js";
 
 /**
  * An outline holds three attachment shapes and refuses every other name:
@@ -43,9 +44,9 @@ export function isHeldCaptureName(name: string): boolean {
   return HELD_CAPTURE_RE.test(name);
 }
 
-/** Direction ids of the live replay bundles attached to `outlineId`. */
+/** Direction ids of the live replay bundles `outlineId` holds. */
 export function liveReplayDirectionIds(outlineId: string): string[] {
-  return attachmentFilenames(attachmentsDir(outlineId)).flatMap((name) => {
+  return attachmentFilenames(outlineMockupFilesDir(outlineId)).flatMap((name) => {
     const directionId = liveBundleDirectionId(name);
     return directionId === null ? [] : [directionId];
   });

@@ -8,6 +8,7 @@ import {
   type EffortPatchBody,
   type EffortPlanPatch,
 } from "../schemas/effort.js";
+import type { Issue } from "../schemas.js";
 import { formatZodError, type ExecutionGate } from "../schemas/issue.js";
 import { effortArtifacts, type EffortArtifacts } from "./effort-artifacts.js";
 import {
@@ -33,6 +34,7 @@ export type CreateEffortInput = {
   projectId: string;
   title: string;
   ideaText?: string;
+  stakeholder?: string;
   decompositionGate?: boolean;
   executionGate?: ExecutionGate;
   codeApprovalRequired?: boolean;
@@ -66,6 +68,7 @@ export function readEffortDetail(id: string): EffortDetail {
 
 function draftFromCreate(id: string, title: string, projectId: string, input: CreateEffortInput) {
   const draft: Record<string, unknown> = { id, title, partOf: projectId };
+  if (input.stakeholder !== undefined) draft.stakeholder = input.stakeholder;
   if (input.decompositionGate !== undefined) draft.decompositionGate = input.decompositionGate;
   if (input.executionGate !== undefined) draft.executionGate = input.executionGate;
   if (input.outOfBand !== undefined) draft.outOfBand = input.outOfBand;
@@ -75,7 +78,19 @@ function draftFromCreate(id: string, title: string, projectId: string, input: Cr
   return draft;
 }
 
+/** Auto-plan grills the idea, so an Effort with no idea text is not queued. */
+function queuesPlanOnCreate(issues: Issue[], projectId: string, input: CreateEffortInput): boolean {
+  const project = issues.find((issue) => issue.id === projectId);
+  return (
+    project?.kind === "project" &&
+    project.autonomous === true &&
+    input.stakeholder !== undefined &&
+    Boolean(input.ideaText?.trim())
+  );
+}
+
 export function createEffort(input: CreateEffortInput): Promise<{ id: string }> {
+  if (input.stakeholder !== undefined) assertAllowedAgentModelSlug(input.stakeholder);
   return serialize(() => {
     ensureMigrations();
     const title = input.title?.trim();
@@ -86,7 +101,11 @@ export function createEffort(input: CreateEffortInput): Promise<{ id: string }> 
       title,
       idsOccupyingStore(issues.map((issue) => issue.id)),
     );
-    const effort = parsedEffort(draftFromCreate(id, title, projectId, input));
+    const draft = draftFromCreate(id, title, projectId, input);
+    if (queuesPlanOnCreate(issues, projectId, input)) {
+      draft.planQueuedAt = new Date().toISOString();
+    }
+    const effort = parsedEffort(draft);
     // An omitted idea is an empty idea.md. The file is always there; artifacts.idea
     // stays false until the text or idea/ holds something.
     writeEffort(effort, input.ideaText ?? "");
@@ -166,6 +185,14 @@ export function patchEffort(id: string, body: unknown): Promise<EffortDetail> {
   });
 }
 
+/** Take an Effort off the auto-plan queue. */
+export function clearEffortPlanQueuedAt(id: string): Promise<void> {
+  return serialize(() => {
+    const { planQueuedAt, ...effort } = readEffort(id);
+    if (planQueuedAt !== undefined) writeEffort(effort);
+  });
+}
+
 export function setEffortIdea(id: string, ideaText: string): Promise<{ id: string }> {
   return serialize(() => {
     readEffort(id);
@@ -186,6 +213,7 @@ export function effortCreateInput(body: unknown): CreateEffortInput | undefined 
     title,
     partOf,
     description,
+    stakeholder,
     decompositionGate,
     executionGate,
     codeApprovalRequired,
@@ -197,6 +225,7 @@ export function effortCreateInput(body: unknown): CreateEffortInput | undefined 
     projectId: partOf,
     title,
     ideaText: description,
+    stakeholder,
     decompositionGate,
     executionGate,
     codeApprovalRequired,

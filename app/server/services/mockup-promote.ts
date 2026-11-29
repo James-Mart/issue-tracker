@@ -11,13 +11,18 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { attachmentFilenames } from "./attachment-paths.js";
 import {
   MAX_ATTACHMENT_BYTES,
   getAttachment,
   listAttachments,
   putAttachment,
   removeAttachment,
+  removeOutlineAttachment,
+  replaceOutlineAttachment,
+  type Attachment,
 } from "./attachments.js";
+import { isEffortDirectory } from "./effort-store.js";
 import {
   listConversationAttachments,
   putConversationAttachment,
@@ -30,6 +35,7 @@ import {
   resolveMockupConversationId,
 } from "./mockup-scratch.js";
 import type { CaptureResult, ViewportName } from "./mockup-story-capture.js";
+import { outlineMockupFilesDir } from "./outline-artifact-paths.js";
 import { liveBundleName } from "./outline-attachments.js";
 import { STORY_FILE_RE } from "./replay-bundle.js";
 import { slugify } from "./slug.js";
@@ -52,6 +58,32 @@ export interface PromoteResult {
 export interface PendingAttachment {
   name: string;
   bytes: Uint8Array;
+}
+
+/** The files a chosen direction's captures and bundle are written to. */
+interface DirectionFileTarget {
+  names: () => string[];
+  put: (name: string, bytes: Uint8Array) => Promise<Attachment>;
+  remove: (name: string) => Promise<void>;
+}
+
+/**
+ * An Effort keeps a chosen direction with its outline, which stores each
+ * file under its exact name. Any other issue keeps it as attachments.
+ */
+function directionFileTarget(issueId: string): DirectionFileTarget {
+  if (isEffortDirectory(issueId)) {
+    return {
+      names: () => attachmentFilenames(outlineMockupFilesDir(issueId)),
+      put: (name, bytes) => replaceOutlineAttachment(issueId, name, bytes),
+      remove: (name) => removeOutlineAttachment(issueId, name),
+    };
+  }
+  return {
+    names: () => listAttachments(issueId).map((att) => att.name),
+    put: (name, bytes) => putAttachment(issueId, name, bytes),
+    remove: (name) => removeAttachment(issueId, name),
+  };
 }
 
 const CANDIDATE_PREFIX = "mockup-candidate-";
@@ -324,13 +356,13 @@ export function assertAttachmentSizes(files: PendingAttachment[]): void {
 }
 
 async function attachAll(
-  issueId: string,
+  target: DirectionFileTarget,
   files: PendingAttachment[],
 ): Promise<string[]> {
   assertAttachmentSizes(files);
   const attached: string[] = [];
   for (const file of files) {
-    const meta = await putAttachment(issueId, file.name, file.bytes);
+    const meta = await target.put(file.name, file.bytes);
     attached.push(meta.name);
   }
   return attached;
@@ -353,31 +385,31 @@ async function attachAllConversation(
   return attached;
 }
 
-export async function detachChosenPngsForDirection(
-  issueId: string,
+async function detachChosenPngsForDirection(
+  target: DirectionFileTarget,
   directionId: string,
   conversationId: string,
 ): Promise<string[]> {
-  const allNames = listAttachments(issueId).map((att) => att.name);
+  const allNames = target.names();
   const otherDirectionIds = knownDirectionIds(allNames, conversationId);
   const names = allNames.filter((name) =>
     matchesChosenPngForReplace(name, directionId, otherDirectionIds),
   );
   for (const name of names) {
-    await removeAttachment(issueId, name);
+    await target.remove(name);
   }
   return names;
 }
 
-export async function detachChosenArchiveForDirection(
-  issueId: string,
+async function detachChosenArchiveForDirection(
+  target: DirectionFileTarget,
   directionId: string,
 ): Promise<string[]> {
-  const names = listAttachments(issueId)
-    .map((att) => att.name)
+  const names = target
+    .names()
     .filter((name) => matchesChosenArchiveForReplace(name, directionId));
   for (const name of names) {
-    await removeAttachment(issueId, name);
+    await target.remove(name);
   }
   return names;
 }
@@ -438,7 +470,7 @@ export async function attachCapturedDirection(options: {
     return { attached, capturePaths: pending.capturePaths };
   }
 
-  listAttachments(options.issueId!);
+  const target = directionFileTarget(options.issueId!);
 
   const pending = pendingFromCaptures(
     options.mode,
@@ -447,14 +479,11 @@ export async function attachCapturedDirection(options: {
   );
   if (options.mode === "chosen") {
     await detachChosenPngsForDirection(
-      options.issueId!,
+      target,
       options.directionId,
       options.conversationId,
     );
-    await detachChosenArchiveForDirection(
-      options.issueId!,
-      options.directionId,
-    );
+    await detachChosenArchiveForDirection(target, options.directionId);
     const archivePath = createDirectionArchive(
       options.conversationId,
       options.directionId,
@@ -469,7 +498,7 @@ export async function attachCapturedDirection(options: {
     }
   }
 
-  const attached = await attachAll(options.issueId!, pending.files);
+  const attached = await attachAll(target, pending.files);
   return { attached, capturePaths: pending.capturePaths };
 }
 
@@ -504,7 +533,7 @@ export async function copyDirectionArtifacts(options: {
     files.push({ name, bytes });
   }
 
-  const attached = await attachAll(options.issueId, files);
+  const attached = await attachAll(directionFileTarget(options.issueId), files);
   return { attached, capturePaths: [] };
 }
 

@@ -5,6 +5,7 @@ import {
   CONVERSATION_CHANNELS,
   type CommentInput,
   type ConversationChannel,
+  type ConversationMeta,
   type CreateInput,
   formatZodError,
   type IssuePatch,
@@ -39,6 +40,10 @@ import {
 } from "../services/agent-runs.js";
 import { isEffortDirectory, readEffort } from "../services/effort-store.js";
 import { removeEffort } from "../services/effort-lifecycle.js";
+import {
+  parseEffortPlanningSessionRequest,
+  startEffortPlanningSession,
+} from "../services/effort-planning-session.js";
 import {
   createEffort,
   effortCreateInput,
@@ -258,17 +263,24 @@ export function createIssuesRouter(
   router.post(
     "/:id/planning/sessions",
     asyncRoute(async (req, res) => {
-      const outline = readOutlineOrThrow(req.params.id);
-      const request = parsePlanningSessionRequest(req.body);
-      requireProjectWorkspace(outline.partOf);
-      const meta = await startOutlinePlanningSession(
-        {
-          outlineId: outline.id,
-          role: "planner",
-          ...request,
-        },
-        sessions,
-      );
+      let meta: ConversationMeta;
+      if (isEffortDirectory(req.params.id)) {
+        const request = parseEffortPlanningSessionRequest(req.body);
+        requireProjectWorkspace(readEffort(req.params.id).partOf);
+        meta = await startEffortPlanningSession(req.params.id, request, sessions);
+      } else {
+        const outline = readOutlineOrThrow(req.params.id);
+        const request = parsePlanningSessionRequest(req.body);
+        requireProjectWorkspace(outline.partOf);
+        meta = await startOutlinePlanningSession(
+          {
+            outlineId: outline.id,
+            role: "planner",
+            ...request,
+          },
+          sessions,
+        );
+      }
       res.status(201).json({
         id: meta.id,
         title: meta.title,
@@ -442,7 +454,6 @@ export function createIssuesRouter(
     "/:id/channels/:channel/sessions",
     asyncRoute(async (req, res) => {
       const issueId = req.params.id;
-      readIssueOrThrow(issueId);
       const channel = parseChannelParam(req.params.channel);
       const body = req.body as {
         model?: unknown;
