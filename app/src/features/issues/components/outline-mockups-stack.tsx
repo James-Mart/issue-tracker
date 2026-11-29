@@ -38,7 +38,13 @@ function failureLog(status: OutlineMockupStackStatus): string {
   return tail ? `> ${status.command}\n${tail}` : `> ${status.command}`;
 }
 
-function StartDetail({ status }: { status: OutlineMockupStackStatus }) {
+function StartDetail({
+  status,
+  host,
+}: {
+  status: OutlineMockupStackStatus;
+  host: "outline" | "effort";
+}) {
   const session = status.sessionId ? (
     <span className="whitespace-nowrap font-mono text-xs text-foreground/90">
       {status.sessionId}
@@ -47,7 +53,7 @@ function StartDetail({ status }: { status: OutlineMockupStackStatus }) {
   if (status.authorRun === "clean" && session && status.directions.length > 0) {
     return (
       <>
-        Restore this outline&apos;s saved bundle into session {session} and start the stack.
+        Restore this {host}&apos;s saved bundle into session {session} and start the stack.
         Storybook opens on this host — not embedded in the tab.
       </>
     );
@@ -62,18 +68,18 @@ function StartDetail({ status }: { status: OutlineMockupStackStatus }) {
   }
   return (
     <>
-      This outline has saved mockups. Storybook opens on this host once a forked mockup-author
+      This {host} has saved mockups. Storybook opens on this host once a forked mockup-author
       session is bound.
     </>
   );
 }
 
-function EmptyStack() {
+function EmptyStack({ host }: { host: "outline" | "effort" }) {
   return (
     <div data-testid="outline-mockups-empty">
       <ShellState
         className="border-0 bg-transparent px-4 py-8 shadow-none"
-        title="No mockups for this outline."
+        title={`No mockups for this ${host}.`}
         detail={EMPTY_DETAIL}
       />
     </div>
@@ -84,10 +90,12 @@ function StartStack({
   status,
   pending,
   onStart,
+  host,
 }: {
   status: OutlineMockupStackStatus;
   pending: boolean;
   onStart: () => void;
+  host: "outline" | "effort";
 }) {
   return (
     <Card
@@ -96,7 +104,7 @@ function StartStack({
     >
       <h2 className="text-base font-semibold text-foreground">Storybook is not running.</h2>
       <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-        <StartDetail status={status} />
+        <StartDetail status={status} host={host} />
       </p>
       <DirectionsList ids={status.directions} />
       <ButtonRow className="mt-4 shell:mt-6">
@@ -234,11 +242,13 @@ export function OutlineMockupsStack({
   pending,
   onStart,
   onStop,
+  host = "outline",
 }: {
   status: OutlineMockupStackStatus;
   pending: boolean;
   onStart: () => void;
   onStop: () => void;
+  host?: "outline" | "effort";
 }) {
   if (status.phase === "live") {
     return <LiveStack status={status} pending={pending} onStop={onStop} />;
@@ -247,7 +257,9 @@ export function OutlineMockupsStack({
     return <FailureStack status={status} pending={pending} onStart={onStart} />;
   }
   if (status.canRestore) {
-    return <StartStack status={status} pending={pending} onStart={onStart} />;
+    return (
+      <StartStack status={status} pending={pending} onStart={onStart} host={host} />
+    );
   }
-  return <EmptyStack />;
+  return <EmptyStack host={host} />;
 }

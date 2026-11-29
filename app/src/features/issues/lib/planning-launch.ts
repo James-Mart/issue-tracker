@@ -1,3 +1,4 @@
+import { MANUAL_STAKEHOLDER_LABEL } from "@server/fields";
 import type { AgentModel } from "@/features/agents/api/client";
 import { skillPath } from "@/lib/plugin-paths";
 
@@ -41,10 +42,12 @@ export type PlanningLaunchCopy = {
   actionLabel: string;
 };
 
-function stakeholderDisplayName(
-  stakeholder: string,
+/** Catalog display name, the stored slug, or the manual-planning label when unset. */
+export function stakeholderDisplayName(
+  stakeholder: string | undefined,
   models: readonly AgentModel[],
 ): string {
+  if (!stakeholder) return MANUAL_STAKEHOLDER_LABEL;
   return models.find((model) => model.id === stakeholder)?.displayName ?? stakeholder;
 }
 

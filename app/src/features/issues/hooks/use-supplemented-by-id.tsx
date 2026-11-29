@@ -3,6 +3,7 @@ import type { IssueRecord } from "@server/schemas";
 import { ApiError } from "@/lib/api/errors";
 import { useIssueDetailQuery, useIssuesQuery } from "../api/queries";
 import { issuesById } from "../lib/build-tree";
+import { isEffortDetail } from "../lib/effort-detail";
 import { missingChainIds } from "../lib/archived-issue-list";
 
 function MissingIssueRecord({
@@ -16,7 +17,7 @@ function MissingIssueRecord({
 }) {
   const { data, error } = useIssueDetailQuery(id);
   useEffect(() => {
-    if (data) onRecord(data);
+    if (data && !isEffortDetail(data)) onRecord(data);
   }, [data, onRecord]);
   useEffect(() => {
     if (!error) return;

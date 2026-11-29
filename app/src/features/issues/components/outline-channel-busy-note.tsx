@@ -11,11 +11,14 @@ export function OutlineChannelBusyNote({
   issueId,
   channel,
   runTitle,
+  host = "outline",
 }: {
   projectId: string;
   issueId: string;
   channel: "planning" | "decomposition";
   runTitle: string;
+  /** Page the live run belongs to. */
+  host?: "outline" | "effort";
 }) {
   return (
     <p
@@ -29,7 +32,7 @@ export function OutlineChannelBusyNote({
       >
         {runTitle}
       </Link>{" "}
-      is live on this outline.
+      is live on this {host}.
     </p>
   );
 }

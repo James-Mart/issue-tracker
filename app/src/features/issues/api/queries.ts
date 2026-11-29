@@ -12,11 +12,12 @@ import type {
   OutlineDiffResponse,
   ProjectWorktreesResponse,
 } from "@server/schemas";
+import type { EffortDetail } from "@server/services/efforts";
 import type { PlanningWorkRoot } from "@server/services/planning-work-root";
 import type { Attachment } from "@server/services/attachments";
 import type { ProjectPrsResponse } from "@server/services/delivery";
 import { ApiError } from "@/lib/api/errors";
-import { attachmentsApiPath } from "../lib/attachments";
+import { attachmentsApiPath, ideaFilesApiPath } from "../lib/attachments";
 import { storedClientIds, withOutboxComments } from "../lib/comment-outbox";
 import {
   groupCommentThreads,
@@ -98,10 +99,10 @@ export function useProjectWorktreesQuery(
 export function useIssueDetailQuery(
   id: string,
   options: { enabled?: boolean } = {},
-): UseQueryResult<IssueDetail, Error> {
+): UseQueryResult<IssueDetail | EffortDetail, Error> {
   return useQuery({
     queryKey: issuesKeys.detail(id),
-    queryFn: () => request<IssueDetail>(`/api/issues/${id}`),
+    queryFn: () => request<IssueDetail | EffortDetail>(`/api/issues/${id}`),
     enabled: Boolean(id) && (options.enabled ?? true),
     retry: (count, error) =>
       !(error instanceof ApiError && error.status === 404) && count < 2,
@@ -189,6 +190,20 @@ export function useAttachmentsQuery(
     queryKey: issuesKeys.attachments(id),
     queryFn: () => request<Attachment[]>(attachmentsApiPath(id)),
     enabled: Boolean(id),
+    retry: (count, error) =>
+      !(error instanceof ApiError && error.status === 404) && count < 2,
+  });
+}
+
+/** Idea files for an Effort. `enabled` stays false until the surface that shows them is open. */
+export function useIdeaFilesQuery(
+  id: string,
+  enabled: boolean,
+): UseQueryResult<Attachment[], Error> {
+  return useQuery({
+    queryKey: issuesKeys.ideaFiles(id),
+    queryFn: () => request<Attachment[]>(ideaFilesApiPath(id)),
+    enabled: Boolean(id) && enabled,
     retry: (count, error) =>
       !(error instanceof ApiError && error.status === 404) && count < 2,
   });

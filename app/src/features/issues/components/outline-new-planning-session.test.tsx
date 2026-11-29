@@ -14,6 +14,10 @@ vi.mock("../api/mutations", () => ({
     mutate,
     isPending: false,
   }),
+  useStartEffortPlanningSession: () => ({
+    mutate: vi.fn(),
+    isPending: false,
+  }),
 }));
 
 const outline: Extract<IssueDetail, { kind: "outline" }> = {

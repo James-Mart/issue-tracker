@@ -163,10 +163,10 @@ export function isOutlinePlanningDecompositionTabSet(
   );
 }
 
-/** Visible name for an outline channel tab. */
+/** Visible name for a Planning, Decomposition, or Mockups tab. */
 export function issueDetailChannelLabel(
-  channel: "planning" | "decomposition",
-): "Planning" | "Decomposition" {
+  channel: "planning" | "decomposition" | "mockups",
+): "Planning" | "Decomposition" | "Mockups" {
   return ISSUE_DETAIL_TAB_LABELS[channel];
 }
 

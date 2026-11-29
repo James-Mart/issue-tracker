@@ -12,7 +12,10 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils/cn";
 import type { StartedChannelSession } from "../api/channel-sessions";
-import { useStartOutlinePlanningSession } from "../api/mutations";
+import {
+  useStartEffortPlanningSession,
+  useStartOutlinePlanningSession,
+} from "../api/mutations";
 
 type OutlineDetail = Extract<IssueDetail, { kind: "outline" }>;
 
@@ -29,6 +32,7 @@ export function NewPlanningSessionDialog({
   onOpenChange,
   onStarted,
   researchStory,
+  host = "outline",
 }: {
   outlineId: string;
   bodyVersion?: number;
@@ -38,9 +42,13 @@ export function NewPlanningSessionDialog({
   onOpenChange: (open: boolean) => void;
   onStarted: (session: StartedChannelSession) => void;
   researchStory?: string;
+  /** Effort follow-ups post `{ brief }` and refuse `researchStory`. */
+  host?: "outline" | "effort";
 }) {
   const [brief, setBrief] = useState("");
-  const start = useStartOutlinePlanningSession(outlineId);
+  const outlineStart = useStartOutlinePlanningSession(outlineId);
+  const effortStart = useStartEffortPlanningSession(outlineId);
+  const start = host === "effort" ? effortStart : outlineStart;
   const trimmed = brief.trim();
   const ready = bodyVersion !== undefined;
 
@@ -50,14 +58,17 @@ export function NewPlanningSessionDialog({
 
   const submit = () => {
     if (!ready) return;
-    start.mutate(
+    const onSuccess = (session: StartedChannelSession) => {
+      onOpenChange(false);
+      onStarted(session);
+    };
+    if (host === "effort") {
+      effortStart.mutate({ brief: trimmed }, { onSuccess });
+      return;
+    }
+    outlineStart.mutate(
       { brief: trimmed, ...(researchStory ? { researchStory } : {}) },
-      {
-        onSuccess: (session) => {
-          onOpenChange(false);
-          onStarted(session);
-        },
-      },
+      { onSuccess },
     );
   };
 

@@ -54,11 +54,13 @@ export function OutlineMockupsPanel({
   projectId,
   mobileFullViewport = false,
   onBackToOverview,
+  host = "outline",
 }: {
   issueId: string;
   projectId: string;
   mobileFullViewport?: boolean;
   onBackToOverview?: () => void;
+  host?: "outline" | "effort";
 }) {
   const stack = useOutlineMockupStackQuery(issueId, { refetchInterval: 3000 });
   const start = useStartOutlineMockupStack(issueId);
@@ -127,7 +129,7 @@ export function OutlineMockupsPanel({
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
         <ShellInlineFault
           message={errorText(stack.error, "Mockups status failed to load.")}
-          hint="Reload the outline to read the stack again."
+          hint={`Reload the ${host} to read the stack again.`}
         />
       </div>
     );
@@ -142,7 +144,13 @@ export function OutlineMockupsPanel({
   const stackView = (
     <div className="shrink-0 px-1 py-3 shell:px-0">
       {fault}
-      <OutlineMockupsStack status={status} pending={pending} onStart={runStart} onStop={runStop} />
+      <OutlineMockupsStack
+        status={status}
+        pending={pending}
+        onStart={runStart}
+        onStop={runStop}
+        host={host}
+      />
     </div>
   );
 
@@ -195,6 +203,7 @@ export function OutlineMockupsPanel({
                   issueId={issueId}
                   channel={busyChannel}
                   runTitle={busyRun.title}
+                  host={host}
                 />
               ) : undefined
             }
@@ -205,13 +214,13 @@ export function OutlineMockupsPanel({
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
           <ShellInlineFault
             message={errorText(mockups.error, "The mockup author session failed to load.")}
-            hint="Reload the outline to read the session."
+            hint={`Reload the ${host} to read the session.`}
           />
         </div>
       ) : mockups.data ? (
         <p className="px-3 py-2 text-sm text-muted-foreground">
           Session <span className="font-mono text-xs">{status.sessionId}</span> is not on this
-          outline.
+          {host}.
         </p>
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto">

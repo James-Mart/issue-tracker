@@ -38,7 +38,10 @@ import { IssueError } from "../services/errors.js";
 import { startRootPlacement } from "../services/placement-chain.js";
 import { PLACEMENT_ACTIONS } from "../schemas/placement-chain.js";
 import type { EffortPlacementAction } from "../../src/features/issues/lib/placement-actions.js";
-import { placeOutline } from "../services/effort-placement.js";
+import {
+  placeOutline,
+  startEffortOutlineDecompose,
+} from "../services/effort-placement.js";
 import {
   findAgentRunsWorkRoot,
   listAgentRunEvents,
@@ -98,6 +101,7 @@ import {
   outlineVersionDiff,
   parseOutlineVersion,
 } from "../services/outline-body.js";
+import { outlineForView } from "../services/effort-outline.js";
 import {
   concludeEffort,
   parseConcludeEffortRequest,
@@ -202,8 +206,16 @@ export function createIssuesRouter(
   router.get(
     "/:id/outline/body",
     asyncRoute((req, res) => {
-      const issue = readOutlineOrThrow(req.params.id);
       const version = outlineVersionQuery(req.query.version, "version");
+      if (isEffortDirectory(req.params.id)) {
+        try {
+          res.json(outlineForView(req.params.id, version));
+        } catch (error) {
+          outlineServiceError(error);
+        }
+        return;
+      }
+      const issue = readOutlineOrThrow(req.params.id);
       let body: string;
       try {
         body = outlineVersionBody(issue.id, issue.bodyVersion, version);
@@ -233,6 +245,18 @@ export function createIssuesRouter(
   router.post(
     "/:id/outline/decompose",
     asyncRoute(async (req, res) => {
+      if (isEffortDirectory(req.params.id)) {
+        const effort = readEffort(req.params.id);
+        const { from } = parseDecomposeRequest(req.body);
+        requireProjectWorkspace(effort.partOf);
+        const meta = await startEffortOutlineDecompose(effort.id, from, sessions);
+        res.status(201).json({
+          id: meta.id,
+          title: meta.title,
+          model: meta.model,
+        });
+        return;
+      }
       const outline = readOutlineOrThrow(req.params.id);
       const { from } = parseDecomposeRequest(req.body);
       requireProjectWorkspace(outline.partOf);

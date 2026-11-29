@@ -5,6 +5,7 @@ import type {
   IssueDetail,
   IssueKind,
 } from "@server/schemas";
+import type { EffortDetail } from "@server/services/efforts";
 import {
   ShellFaultDetail,
   ShellInlineFault,
@@ -22,7 +23,10 @@ import {
   type StartedChannelSession,
 } from "../api/channel-sessions";
 import { issueDetailChannelLabel } from "../lib/issue-detail-tabs";
-import { otherOutlineChannel } from "../lib/outline-session-role";
+import {
+  isOutlineChannel,
+  otherOutlineChannel,
+} from "../lib/outline-session-role";
 import { useChannelSessionsQuery } from "../api/queries";
 import {
   cockpitLaunchOverlayForIssue,
@@ -57,6 +61,11 @@ import { OutlineReviewDraftNote } from "./outline-review-draft-note";
 import { OutlineDecompositionEmptyState } from "./outline-decomposition-empty";
 import { OutlineNewPlanningSessionControl } from "./outline-new-planning-session";
 import {
+  EffortDecompositionEmptyState,
+  EffortNewPlanningSessionControl,
+  EffortPlanningChannelEmptyState,
+} from "./effort-channel-actions";
+import {
   PlanningConcludedBanner,
   PlanningReadOnlyBadge,
   useConcludedPlanningOutline,
@@ -83,6 +92,20 @@ function outlineOnChannel(
     return undefined;
   }
   return { issue, channel };
+}
+
+function effortOnChannel(
+  channel: ConversationChannel,
+  effort: EffortDetail | undefined,
+): { effort: EffortDetail; channel: "planning" | "decomposition" } | undefined {
+  if (
+    effort === undefined ||
+    !isOutlineChannel(channel) ||
+    channel === "mockups"
+  ) {
+    return undefined;
+  }
+  return { effort, channel };
 }
 
 function OutlinePlanningChannelEmptyState({
@@ -168,6 +191,7 @@ function ChannelPanelFrame({
 export function ChannelTranscriptPanel({
   issueId,
   issue,
+  effort,
   channel,
   label,
   projectId,
@@ -177,6 +201,8 @@ export function ChannelTranscriptPanel({
 }: {
   issueId: string;
   issue?: IssueDetail;
+  /** Effort page channels. Outline actions address this id. */
+  effort?: EffortDetail;
   channel: ConversationChannel;
   label: string;
   projectId?: string;
@@ -196,14 +222,17 @@ export function ChannelTranscriptPanel({
   const launchingThis = launchOverlaysChannel(issueId, channel, overlay);
   const pendingLaunch =
     launchingThis && pending?.issueId === issueId ? pending : null;
-  const outlineView = outlineOnChannel(channel, issue);
-  const outlineChannel = outlineView?.channel;
+  const effortView = effortOnChannel(channel, effort);
+  const outlineView = effortView ? undefined : outlineOnChannel(channel, issue);
+  const pairedChannel = effortView?.channel ?? outlineView?.channel;
   const planningOutline =
     outlineView && outlineView.channel === "planning"
       ? outlineView.issue
       : undefined;
-  const otherChannel = outlineView
-    ? otherOutlineChannel(outlineView.channel)
+  const planningEffort =
+    effortView?.channel === "planning" ? effortView.effort : undefined;
+  const otherChannel = pairedChannel
+    ? otherOutlineChannel(pairedChannel)
     : undefined;
   const { data, isLoading, error } = useChannelSessionsQuery(issueId, channel, {
     awaitingLaunchSession: Boolean(pendingLaunch && !pendingLaunch.resumeSession),
@@ -240,7 +269,7 @@ export function ChannelTranscriptPanel({
 
   const listed = data ?? [];
   const sessions =
-    outlineChannel === "planning" ? labelPlanningSessions(listed) : listed;
+    pairedChannel === "planning" ? labelPlanningSessions(listed) : listed;
   const busyRun = otherSessions.data?.find((session) => session.activeRun);
   const busyNote =
     busyRun && otherChannel && projectId ? (
@@ -249,12 +278,14 @@ export function ChannelTranscriptPanel({
         issueId={issueId}
         channel={otherChannel}
         runTitle={busyRun.title}
+        host={effortView ? "effort" : "outline"}
       />
     ) : null;
-  const reviewDraftNote = planningOutline?.pendingDraft ? (
+  const draftHost = planningOutline ?? planningEffort;
+  const reviewDraftNote = draftHost?.pendingDraft ? (
     <OutlineReviewDraftNote
-      projectId={planningOutline.partOf}
-      reviewId={planningOutline.pendingDraft.review}
+      projectId={draftHost.partOf}
+      reviewId={draftHost.pendingDraft.review}
     />
   ) : null;
   const launchFromList = pendingLaunch
@@ -425,6 +456,19 @@ export function ChannelTranscriptPanel({
         blocked={Boolean(busyRun)}
         onStarted={onSessionStarted}
       />
+    ) : planningEffort ? (
+      <EffortPlanningChannelEmptyState
+        label={label}
+        effort={planningEffort}
+        blocked={Boolean(busyRun)}
+        onStarted={onSessionStarted}
+      />
+    ) : effortView?.channel === "decomposition" ? (
+      <EffortDecompositionEmptyState
+        label={label}
+        effort={effortView.effort}
+        blocked={Boolean(busyRun)}
+      />
     ) : outlineView?.channel === "decomposition" ? (
       <OutlineDecompositionEmptyState
         label={label}
@@ -473,6 +517,13 @@ export function ChannelTranscriptPanel({
   const newPlanningSession = planningOutline ? (
     <OutlineNewPlanningSessionControl
       outline={planningOutline}
+      disabled={Boolean(busyRun)}
+      className="w-auto shrink-0"
+      onStarted={onSessionStarted}
+    />
+  ) : planningEffort ? (
+    <EffortNewPlanningSessionControl
+      effort={planningEffort}
       disabled={Boolean(busyRun)}
       className="w-auto shrink-0"
       onStarted={onSessionStarted}
