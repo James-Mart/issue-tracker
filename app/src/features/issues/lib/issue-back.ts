@@ -15,6 +15,11 @@ export type IssueBackLocationState = {
   issueBackStack?: IssueBackEntry[];
 };
 
+/** Drill from a cockpit row back to the cockpit. */
+export const COCKPIT_ISSUE_BACK_STATE: IssueBackLocationState = {
+  issueBackStack: [{ kind: "cockpit" }],
+};
+
 const ISSUE_DETAIL_PATH = /^\/projects\/([^/]+)\/issues\/([^/]+)/;
 
 export function parseIssueDetailLocation(

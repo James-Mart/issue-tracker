@@ -1,5 +1,6 @@
 import type { EffortDetail } from "@server/services/efforts";
 import type { IssueDetail } from "@server/schemas";
+import type { EffortArtifactPhrase } from "./effort-artifact-catalog";
 import type { RailNodeState } from "./rail-state";
 
 /**
@@ -33,7 +34,7 @@ export function effortActivityState(
 }
 
 export function effortArtifactPhrase(
-  label: "idea" | "outline" | "work" | "code review",
+  label: EffortArtifactPhrase,
   present: boolean,
 ): string {
   return present ? `has ${label}` : `no ${label}`;

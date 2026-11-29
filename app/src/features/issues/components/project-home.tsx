@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import type { IssueDetail, ProjectLabel } from "@server/schemas";
+import type { IssueDetail } from "@server/schemas";
 import { cn } from "@/lib/utils/cn";
 import type { UploadAttachmentMutation } from "../hooks/use-issue-detail-file-upload";
 import {
@@ -11,7 +11,7 @@ import {
 } from "../lib/project-home";
 import { previewableSupportingDocs } from "../lib/supporting-docs";
 import { ProjectHomeBar } from "./project-home-bar";
-import { ProjectStructureSection } from "./project-structure-lens";
+import { ProjectStructureSection } from "./project-structure-section";
 import { ProjectOutlinesTab } from "./project-outlines-tab";
 import { ProjectSettingsOverview } from "./project-settings-overview";
 import { SupportingDocsHome } from "./supporting-docs-home";
@@ -24,12 +24,10 @@ import { SupportingDocsHome } from "./supporting-docs-home";
 export function ProjectHome({
   issue,
   projectId,
-  catalog,
   upload,
 }: {
   issue: Extract<IssueDetail, { kind: "project" }>;
   projectId: string;
-  catalog: ProjectLabel[];
   upload?: UploadAttachmentMutation;
 }) {
   const location = useLocation();
@@ -103,7 +101,7 @@ export function ProjectHome({
           />
         ) : null}
         {selection.peer === "structure" ? (
-          <ProjectStructureSection projectId={projectId} catalog={catalog} />
+          <ProjectStructureSection projectId={projectId} />
         ) : null}
       </div>
     </div>

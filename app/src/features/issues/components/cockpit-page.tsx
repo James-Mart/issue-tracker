@@ -21,7 +21,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { IssuesQueryShell, ShellState } from "@/app/shell-state";
-import { useIssuesQuery } from "../api/queries";
+import { useIssuesQuery, useCockpitEffortsQuery } from "../api/queries";
 import {
   readCockpitCollapsedSectionKeys,
   toggleCockpitCollapsedSectionKey,
@@ -52,6 +52,7 @@ import {
   groupSectionRows,
   type SectionGroup,
 } from "../lib/group-section-rows";
+import { COCKPIT_ISSUE_BACK_STATE } from "../lib/issue-back";
 import { issuePath, projectPath } from "../lib/links";
 import {
   cockpitLaunchFaultMessage,
@@ -71,6 +72,7 @@ import {
 } from "./flow-buckets-sections";
 import { FlowRow } from "./flow-row";
 import { FlowRowActions } from "./flow-row-actions";
+import { CockpitEffortsBlock } from "./cockpit-effort-list";
 import type { QueueRowChrome } from "../lib/queue-reorder";
 import { QueueBucketRow, QueueReorderProvider } from "./queue-reorder";
 
@@ -181,7 +183,7 @@ function EpicGroupTitle({
     <RailNode state="ready" edge="solid" className="items-start py-1">
       <Link
         to={issuePath(projectId, epicId)}
-        state={{ issueBackStack: [{ kind: "cockpit" }] }}
+        state={COCKPIT_ISSUE_BACK_STATE}
         data-testid="epic-group-title"
         title={title}
         className="min-w-0 max-w-full truncate text-[13px] font-medium text-foreground hover:underline"
@@ -389,11 +391,13 @@ function CockpitProjectSubheader({
 export function CockpitPage() {
   useTabTitle("Cockpit");
   const { data, isLoading, error, refetch, isFetching } = useIssuesQuery();
+  const effortsQuery = useCockpitEffortsQuery();
   const openProjectDialog = useIssueUiStore((s) => s.openProjectDialog);
   const [hiddenIds, setHiddenIds] = useState(() => readCockpitHiddenProjectIds());
   const [collapsedSectionKeys, setCollapsedSectionKeys] = useState(
     () => readCockpitCollapsedSectionKeys(),
   );
+  const [showQueue, setShowQueue] = useState(false);
   const setHiddenIdsAndCookie = useCallback((ids: string[]) => {
     writeCockpitHiddenProjectIds(ids);
     setHiddenIds(ids);
@@ -435,6 +439,16 @@ export function CockpitPage() {
   const allProjectsHidden =
     projects.length > 0 &&
     projects.every((project) => hiddenIds.includes(project.id));
+  const effortRows = useMemo(() => {
+    const efforts = effortsQuery.data?.efforts ?? [];
+    if (hiddenIds.length === 0) return efforts;
+    const hidden = new Set(hiddenIds);
+    return efforts.filter((row) => !hidden.has(row.partOf));
+  }, [effortsQuery.data, hiddenIds]);
+  const showEfforts = effortRows.length > 0 || effortsQuery.error != null;
+  const split =
+    buckets.queue.length > 0 &&
+    (cockpitMainHasRows(buckets) || effortRows.length > 0);
 
   const flowRow = useCallback(
     (
@@ -457,9 +471,7 @@ export function CockpitPage() {
             : undefined
         }
         to={issuePath(projectId, item.issue.id)}
-        drillInState={{
-          issueBackStack: [{ kind: "cockpit" }],
-        }}
+        drillInState={COCKPIT_ISSUE_BACK_STATE}
         actions={
           <FlowRowActions
             item={item}
@@ -558,6 +570,14 @@ export function CockpitPage() {
     [byId, flowRow, indexes],
   );
 
+  const effortBlock = showEfforts ? (
+    <CockpitEffortsBlock
+      rows={effortRows}
+      error={effortsQuery.error}
+      projectTitle={(projectId) => cockpitProjectTitle(projectId, byId)}
+    />
+  ) : null;
+
   return (
     <IssuesQueryShell
       isLoading={isLoading}
@@ -571,7 +591,7 @@ export function CockpitPage() {
       <PageShell>
         <div
           className={
-            buckets.queue.length > 0 && cockpitMainHasRows(buckets)
+            split
               ? "mx-auto flex w-full min-w-0 max-w-[calc(2*var(--content-max)+2rem)] flex-col gap-5"
               : COCKPIT_COLUMN_CLASS
           }
@@ -612,14 +632,48 @@ export function CockpitPage() {
                 </Button>
               }
             />
-          ) : buckets.queue.length > 0 && cockpitMainHasRows(buckets) ? (
+          ) : split ? (
             <div
               data-testid="cockpit-split"
               className="flex min-w-0 flex-col gap-5 shell:flex-row shell:items-start shell:gap-8"
             >
               <div
+                data-testid="cockpit-main-pane"
+                className="flex min-w-0 w-full flex-col gap-5 shell:max-h-[calc(100svh-8rem)] shell:flex-1 shell:overflow-y-auto"
+              >
+                {effortBlock}
+                <FlowBucketsSections
+                  buckets={buckets}
+                  idPrefix="cockpit"
+                  keys={COCKPIT_MAIN_SECTION_KEYS}
+                  renderItems={renderGroupedBucketItems}
+                  renderRecentlyMergedItems={renderRecentlyMergedItems}
+                  collapsedSectionKeys={collapsedSectionKeys}
+                  onToggleSection={onToggleSection}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="shell:hidden"
+                  aria-expanded={showQueue}
+                  aria-controls="cockpit-queue-pane"
+                  data-testid="cockpit-show-queue"
+                  onClick={() => setShowQueue((open) => !open)}
+                >
+                  {showQueue ? "Hide queue" : "Show queue"}
+                  <span className="font-mono tabular-nums text-muted-foreground">
+                    {buckets.queue.length}
+                  </span>
+                </Button>
+              </div>
+              <div
+                id="cockpit-queue-pane"
                 data-testid="cockpit-queue-pane"
-                className="min-w-0 w-full shell:order-2 shell:max-h-[calc(100svh-8rem)] shell:flex-1 shell:overflow-y-auto"
+                className={cn(
+                  "min-w-0 w-full shell:max-h-[calc(100svh-8rem)] shell:flex-1 shell:overflow-y-auto",
+                  showQueue ? "block" : "hidden shell:block",
+                )}
               >
                 <FlowBucketsSections
                   buckets={buckets}
@@ -630,30 +684,19 @@ export function CockpitPage() {
                   onToggleSection={onToggleSection}
                 />
               </div>
-              <div
-                data-testid="cockpit-main-pane"
-                className="min-w-0 w-full shell:order-1 shell:max-h-[calc(100svh-8rem)] shell:flex-1 shell:overflow-y-auto"
-              >
-                <FlowBucketsSections
-                  buckets={buckets}
-                  idPrefix="cockpit"
-                  keys={COCKPIT_MAIN_SECTION_KEYS}
-                  renderItems={renderGroupedBucketItems}
-                  renderRecentlyMergedItems={renderRecentlyMergedItems}
-                  collapsedSectionKeys={collapsedSectionKeys}
-                  onToggleSection={onToggleSection}
-                />
-              </div>
             </div>
           ) : (
-            <FlowBucketsSections
-              buckets={buckets}
-              idPrefix="cockpit"
-              renderItems={renderGroupedBucketItems}
-              renderRecentlyMergedItems={renderRecentlyMergedItems}
-              collapsedSectionKeys={collapsedSectionKeys}
-              onToggleSection={onToggleSection}
-            />
+            <>
+              {effortBlock}
+              <FlowBucketsSections
+                buckets={buckets}
+                idPrefix="cockpit"
+                renderItems={renderGroupedBucketItems}
+                renderRecentlyMergedItems={renderRecentlyMergedItems}
+                collapsedSectionKeys={collapsedSectionKeys}
+                onToggleSection={onToggleSection}
+              />
+            </>
           )}
         </div>
       </PageShell>

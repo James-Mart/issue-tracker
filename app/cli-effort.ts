@@ -14,6 +14,7 @@ import { readCliFileArg } from "./cli-io.js";
 import { MERGE_POLICIES, type MergePolicy } from "./server/issue-constants.js";
 import type { EffortPatchBody, EffortPlanPatch } from "./server/schemas/effort.js";
 import { effortArtifacts } from "./server/services/effort-artifacts.js";
+import { effortPulse } from "./server/services/effort-pulse.js";
 import {
   ideaFilePath,
   readEffort,
@@ -70,6 +71,9 @@ export function effortGetValue(id: string, field: string): string | null {
   if (field === "artifacts") {
     requireEffortDirectory(id);
     return formatGetValue(effortArtifacts(id));
+  }
+  if (field === "activity" || field === "asks" || field === "merged") {
+    return formatGetValue(effortPulse(id)[field]);
   }
   if (field === "ideaText") {
     requireEffortDirectory(id);

@@ -13,6 +13,10 @@ import type {
   ProjectWorktreesResponse,
 } from "@server/schemas";
 import type { EffortDetail } from "@server/services/efforts";
+import type {
+  CockpitEffortsResponse,
+  ProjectEffortsResponse,
+} from "@server/services/cockpit-efforts";
 import type { PlanningWorkRoot } from "@server/services/planning-work-root";
 import type { Attachment } from "@server/services/attachments";
 import type { ProjectPrsResponse } from "@server/services/delivery";
@@ -79,6 +83,58 @@ export function useIssuesQuery(
     enabled: options?.enabled ?? true,
     ...reuseMountedRead,
   });
+}
+
+export function useCockpitEffortsQuery(): UseQueryResult<CockpitEffortsResponse, Error> {
+  return useQuery({
+    queryKey: issuesKeys.cockpitEfforts(),
+    queryFn: () => request<CockpitEffortsResponse>("/api/cockpit/efforts"),
+    ...reuseMountedRead,
+  });
+}
+
+function projectEffortsPath(projectId: string, includeArchived: boolean): string {
+  const base = `/api/projects/${encodeURIComponent(projectId)}/efforts`;
+  if (!includeArchived) return base;
+  return `${base}?${new URLSearchParams({ archived: "include" }).toString()}`;
+}
+
+async function readProjectEfforts(
+  projectId: string,
+  includeArchived: boolean,
+): Promise<ProjectEffortsResponse> {
+  const body = await request<ProjectEffortsResponse>(
+    projectEffortsPath(projectId, includeArchived),
+  );
+  if (!Array.isArray(body?.efforts)) {
+    throw new Error("project efforts response is missing efforts");
+  }
+  return body;
+}
+
+/**
+ * Efforts on one Project. The archived read replaces the live list once it
+ * arrives; until then the live list stays on screen.
+ */
+export function useProjectEffortsQuery(
+  projectId: string,
+  includeArchived: boolean,
+): UseQueryResult<ProjectEffortsResponse, Error> {
+  const live = useQuery({
+    queryKey: issuesKeys.projectEfforts(projectId, false),
+    queryFn: () => readProjectEfforts(projectId, false),
+    enabled: Boolean(projectId),
+    ...reuseMountedRead,
+  });
+  const flagged = useQuery({
+    queryKey: issuesKeys.projectEfforts(projectId, true),
+    queryFn: () => readProjectEfforts(projectId, true),
+    enabled: includeArchived && Boolean(projectId),
+    ...reuseMountedRead,
+  });
+  if (!includeArchived) return live;
+  if (flagged.data || flagged.error) return flagged;
+  return live;
 }
 
 /** Git worktree facts for a Project. May resolve after the issue list. */

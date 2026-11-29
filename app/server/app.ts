@@ -13,6 +13,7 @@ import { agentModelsRouter } from "./routes/agent-models.js";
 import { createBackupRouter } from "./routes/backup.js";
 import { createConversationsRouter } from "./routes/conversations.js";
 import { createChannelSessionsRouter } from "./routes/channel-sessions.js";
+import { createCockpitRouter } from "./routes/cockpit.js";
 import { createIssuesRouter } from "./routes/issues.js";
 import { createHealthRouter } from "./routes/health.js";
 import { pipelineRouter } from "./routes/pipeline.js";
@@ -90,6 +91,7 @@ export function createApp(
 
   app.use("/api/issues", createOutlineMockupsRouter());
   app.use("/api/issues", createIssuesRouter(sessions));
+  app.use("/api/cockpit", createCockpitRouter());
   app.use("/api/channel-sessions", createChannelSessionsRouter(sessions));
   app.use("/api/stories", storiesRouter);
   app.use("/api/pipeline", pipelineRouter);

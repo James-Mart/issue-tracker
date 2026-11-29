@@ -27,6 +27,11 @@ vi.mock("../api/queries", () => ({
     refetch: vi.fn(),
     isFetching: false,
   }),
+  useCockpitEffortsQuery: () => ({
+    data: { efforts: [] },
+    isLoading: false,
+    error: null,
+  }),
   useProjectPullRequestsQuery: () => ({
     data: undefined,
     error: null,

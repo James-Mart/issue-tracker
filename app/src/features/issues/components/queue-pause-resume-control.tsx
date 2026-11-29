@@ -11,6 +11,7 @@ import { implementingResumePrompt } from "@server/services/implementing-launch";
 import { currentChannelSession } from "../api/channel-sessions";
 import { issuesKeys } from "../api/keys";
 import { useChannelSessionsQuery } from "../api/queries";
+import { COCKPIT_ISSUE_BACK_STATE } from "../lib/issue-back";
 import { issuePath } from "../lib/links";
 import { patchIssueImplementingLive } from "../lib/retire-channel-live-session";
 
@@ -87,7 +88,7 @@ export function QueueResumeControl({ issue }: { issue: WorkRoot }) {
       <Button asChild variant="default" size="icon-sm">
         <Link
           to={issuePath(issue.partOf, issue.id)}
-          state={{ issueBackStack: [{ kind: "cockpit" }] }}
+          state={COCKPIT_ISSUE_BACK_STATE}
           title="Resume"
           aria-label="Resume"
           data-testid="flow-row-resume-open"
