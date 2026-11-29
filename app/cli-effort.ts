@@ -9,6 +9,7 @@ import {
   type ArraySetOptions,
 } from "./cli-set-helpers.js";
 import { formatGetValue } from "./cli-kind.js";
+import { registerEffortOutlineCommands } from "./cli-effort-outline.js";
 import { readCliFileArg } from "./cli-io.js";
 import { MERGE_POLICIES, type MergePolicy } from "./server/issue-constants.js";
 import type { EffortPatchBody, EffortPlanPatch } from "./server/schemas/effort.js";
@@ -329,4 +330,6 @@ export function registerEffortCommands(program: Command, run: Run): void {
     .argument("<name>", "idea file basename")
     .description("remove one idea file")
     .action((id: string, name: string) => run(() => printIdeaFileRemoved(id, name)));
+
+  registerEffortOutlineCommands(effort, run);
 }

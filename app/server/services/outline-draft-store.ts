@@ -20,11 +20,10 @@ export function legacyOutlineDraftPath(id: string): string {
 }
 
 /**
- * Pending draft, or `undefined` when the outline has none.
+ * Pending draft at `path`, or `undefined` when that file is absent.
  * A present file that is not `{ body, review, submission }` is an error.
  */
-export function readOutlineDraft(id: string): OutlinePendingDraft | undefined {
-  const path = outlineDraftPath(id);
+export function readPendingOutlineDraft(path: string): OutlinePendingDraft | undefined {
   if (!existsSync(path)) return undefined;
   let raw: unknown;
   try {
@@ -41,6 +40,21 @@ export function readOutlineDraft(id: string): OutlinePendingDraft | undefined {
     );
   }
   return parsed.data;
+}
+
+/** Pending draft for an outline issue, or `undefined` when it has none. */
+export function readOutlineDraft(id: string): OutlinePendingDraft | undefined {
+  return readPendingOutlineDraft(outlineDraftPath(id));
+}
+
+/** Refuse a body save while a review-owned draft is pending at `path`. */
+export function assertNoPendingOutlineDraft(
+  path: string,
+  message: (draft: OutlinePendingDraft) => string,
+): void {
+  const draft = readPendingOutlineDraft(path);
+  if (draft === undefined) return;
+  throw new IssueError("conflict", message(draft), { review: draft.review });
 }
 
 export function writeOutlineDraft(id: string, draft: OutlinePendingDraft): void {

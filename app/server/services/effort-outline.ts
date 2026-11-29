@@ -1,0 +1,154 @@
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "fs";
+import { dirname, join } from "path";
+import { IssueError } from "./errors.js";
+import {
+  effortOutlineDir,
+  effortOutlineDraftPath,
+  requireEffortDirectory,
+} from "./effort-store.js";
+import { serialize } from "./issues.js";
+import { replaceFileAtomically, withIssuesStoreLock } from "./issues-store-lock.js";
+import { diffOutlineBodies, parseOutlineVersion } from "./outline-body.js";
+import { assertNoPendingOutlineDraft } from "./outline-draft-store.js";
+
+/** Saved outline bodies are `outline/<n>.md`, n a positive integer. */
+const OUTLINE_VERSION_FILE = /^([1-9]\d*)\.md$/;
+
+function outlineVersionPath(effortId: string, version: number): string {
+  return join(effortOutlineDir(effortId), `${version}.md`);
+}
+
+function versionOfFile(effortId: string, name: string): number | undefined {
+  const match = OUTLINE_VERSION_FILE.exec(name);
+  if (!match) return undefined;
+  const version = Number(match[1]);
+  if (!Number.isSafeInteger(version)) {
+    throw new IssueError(
+      "validation",
+      `effort "${effortId}" has an outline version that is not a safe integer`,
+    );
+  }
+  return version;
+}
+
+/** Saved version numbers, oldest first. Missing files are omitted. */
+function savedVersionNumbers(effortId: string): number[] {
+  const dir = effortOutlineDir(effortId);
+  if (!existsSync(dir)) return [];
+  const versions: number[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const version = versionOfFile(effortId, entry.name);
+    if (version !== undefined) versions.push(version);
+  }
+  versions.sort((a, b) => a - b);
+  return versions;
+}
+
+function latestSavedVersion(versions: number[]): number {
+  return versions.length === 0 ? 0 : versions[versions.length - 1];
+}
+
+export function outlineVersionExists(effortId: string): boolean {
+  return savedVersionNumbers(effortId).length > 0;
+}
+
+function readSavedBody(effortId: string, version: number, latest: number): string {
+  if (latest < 1) {
+    throw new IssueError("not_found", `effort "${effortId}" has no outline`);
+  }
+  if (version > latest) {
+    throw new IssueError(
+      "not_found",
+      `effort "${effortId}" has no outline version ${version} (latest is ${latest})`,
+    );
+  }
+  const path = outlineVersionPath(effortId, version);
+  if (!existsSync(path)) {
+    throw new IssueError(
+      "not_found",
+      `effort "${effortId}" has no outline version ${version}`,
+    );
+  }
+  return readFileSync(path, "utf8");
+}
+
+function writeSavedBody(effortId: string, version: number, body: string): void {
+  const path = outlineVersionPath(effortId, version);
+  mkdirSync(dirname(path), { recursive: true });
+  replaceFileAtomically(path, body);
+}
+
+/** Positive outline version, or a validation error when `raw` is not one. */
+export function parseEffortOutlineVersion(raw: string): number {
+  try {
+    return parseOutlineVersion(raw);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    throw new IssueError("validation", message);
+  }
+}
+
+function withSavedVersions<T>(effortId: string, read: (versions: number[]) => T): T {
+  return withIssuesStoreLock(() => {
+    requireEffortDirectory(effortId);
+    return read(savedVersionNumbers(effortId));
+  });
+}
+
+/**
+ * Save the next outline body. The same text keeps the current version.
+ * A held draft refuses the save.
+ */
+export function saveOutline(
+  effortId: string,
+  markdown: string,
+): Promise<{ version: number }> {
+  return serialize(() => {
+    requireEffortDirectory(effortId);
+    assertNoPendingOutlineDraft(
+      effortOutlineDraftPath(effortId),
+      (draft) =>
+        `effort "${effortId}" outline save refused: review "${draft.review}" has an open draft (issue effort outline draft)`,
+    );
+    const versions = savedVersionNumbers(effortId);
+    const latest = latestSavedVersion(versions);
+    if (latest > 0 && readSavedBody(effortId, latest, latest) === markdown) {
+      return { version: latest };
+    }
+    const version = latest + 1;
+    writeSavedBody(effortId, version, markdown);
+    return { version };
+  });
+}
+
+/** Body `issue effort outline view` prints. Omitted version is the latest. */
+export function outlineForView(
+  effortId: string,
+  versionRaw?: string,
+): { version: number; body: string } {
+  return withSavedVersions(effortId, (versions) => {
+    const latest = latestSavedVersion(versions);
+    const version =
+      versionRaw === undefined ? latest : parseEffortOutlineVersion(versionRaw);
+    return { version, body: readSavedBody(effortId, version, latest) };
+  });
+}
+
+/** Version numbers `issue effort outline versions` prints, oldest first. */
+export function outlineVersionNumbers(effortId: string): number[] {
+  return withSavedVersions(effortId, (versions) => versions);
+}
+
+/** Unified diff `issue effort outline diff` prints. */
+export function outlineDiff(effortId: string, from: number, to: number): string {
+  return withSavedVersions(effortId, (versions) => {
+    const latest = latestSavedVersion(versions);
+    return diffOutlineBodies(
+      from,
+      readSavedBody(effortId, from, latest),
+      to,
+      readSavedBody(effortId, to, latest),
+    );
+  });
+}

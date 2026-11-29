@@ -3,6 +3,7 @@ import { join } from "path";
 import { IssueError } from "./errors.js";
 import { attachmentFilenames } from "./attachment-paths.js";
 import { effortDir, ideaFilesDir, ideaTextPath } from "./effort-store.js";
+import { outlineVersionExists } from "./effort-outline.js";
 
 export type EffortArtifacts = {
   idea: boolean;
@@ -11,23 +12,12 @@ export type EffortArtifacts = {
   codeReview: boolean;
 };
 
-/** Saved outline bodies are `outline/<n>.md`, n a positive integer. */
-const OUTLINE_VERSION_FILE = /^[1-9]\d*\.md$/;
-
 function ideaPresent(id: string): boolean {
   const textPath = ideaTextPath(id);
   if (existsSync(textPath) && readFileSync(textPath, "utf8").trim().length > 0) {
     return true;
   }
   return attachmentFilenames(ideaFilesDir(id)).length > 0;
-}
-
-function outlineVersionExists(id: string): boolean {
-  const outlineDir = join(effortDir(id), "outline");
-  if (!existsSync(outlineDir)) return false;
-  return readdirSync(outlineDir, { withFileTypes: true }).some(
-    (entry) => entry.isFile() && OUTLINE_VERSION_FILE.test(entry.name),
-  );
 }
 
 function workRootExists(id: string): boolean {
