@@ -1,13 +1,17 @@
 import type { MergePolicy } from "../issue-constants.js";
 import {
   effortCreateBodySchema,
-  effortPlanPatchSchema,
+  effortPatchBodySchema,
   parseEffort,
   type Effort,
   type EffortPlanPatch,
 } from "../schemas/effort.js";
 import { formatZodError, type ExecutionGate } from "../schemas/issue.js";
 import { effortArtifacts, type EffortArtifacts } from "./effort-artifacts.js";
+import {
+  containedIssueRecords,
+  writeContainedArchived,
+} from "./effort-contents.js";
 import {
   idsOccupyingStore,
   readEffort,
@@ -102,12 +106,40 @@ function applyPlanPatch(effort: Effort, patch: EffortPlanPatch): Record<string, 
   return next;
 }
 
-export function setEffortPlan(id: string, patch: EffortPlanPatch): Promise<EffortDetail> {
+function effortWithPlan(effort: Effort, patch: EffortPlanPatch): Effort {
+  return parsedEffort(applyPlanPatch(effort, patch));
+}
+
+function commitArchived(effort: Effort, archived: boolean): Effort {
+  const records = containedIssueRecords(effort.id);
+  const next = parsedEffort({ ...effort, archived });
+  writeEffort(next);
+  writeContainedArchived(records, archived);
+  return next;
+}
+
+export function patchEffort(id: string, body: unknown): Promise<EffortDetail> {
+  const parsed = effortPatchBodySchema.safeParse(body ?? {});
+  if (!parsed.success) {
+    throw new IssueError("validation", formatZodError(parsed.error, "invalid effort patch"));
+  }
+  const { archived, ...plan } = parsed.data;
+  const writesPlan = Object.values(plan).some((value) => value !== undefined);
   return serialize(() => {
-    const effort = parsedEffort(applyPlanPatch(readEffort(id), patch));
-    writeEffort(effort);
+    let effort = readEffort(id);
+    if (writesPlan) effort = effortWithPlan(effort, plan);
+    if (archived !== undefined) effort = commitArchived(effort, archived);
+    else if (writesPlan) writeEffort(effort);
     return detailOf(effort);
   });
+}
+
+export function setEffortPlan(id: string, patch: EffortPlanPatch): Promise<EffortDetail> {
+  return patchEffort(id, patch);
+}
+
+export function setEffortArchived(id: string, archived: boolean): Promise<EffortDetail> {
+  return patchEffort(id, { archived });
 }
 
 export function setEffortIdea(id: string, ideaText: string): Promise<{ id: string }> {
@@ -150,11 +182,4 @@ export function effortCreateInput(body: unknown): CreateEffortInput | undefined 
   };
 }
 
-export function effortPlanPatchFromBody(body: unknown): EffortPlanPatch {
-  const parsed = effortPlanPatchSchema.safeParse(body ?? {});
-  if (!parsed.success) {
-    throw new IssueError("validation", formatZodError(parsed.error, "invalid effort patch"));
-  }
-  return parsed.data;
-}
 

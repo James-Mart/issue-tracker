@@ -67,3 +67,11 @@ export const effortPlanPatchSchema = z
   .strict();
 
 export type EffortPlanPatch = z.infer<typeof effortPlanPatchSchema>;
+
+export const effortPatchBodySchema = effortPlanPatchSchema
+  .extend({
+    archived: z.boolean().optional(),
+  })
+  .strict();
+
+export type EffortPatchBody = z.infer<typeof effortPatchBodySchema>;

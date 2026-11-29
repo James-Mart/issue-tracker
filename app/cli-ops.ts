@@ -37,6 +37,7 @@ import {
   remove,
   update,
 } from "./server/services/issues.js";
+import { printDeletionResult } from "./cli-deletion-result.js";
 import { refreshRecordedPrFacts } from "./server/services/pr-facts-read.js";
 import { releaseWorkRoot } from "./server/services/release-work-root.js";
 import { formatReviewDiffRange } from "./server/services/review-diff.js";
@@ -345,25 +346,6 @@ async function printIssueView(id: string, opts: ViewOptions = {}): Promise<void>
   }
 }
 
-async function printDeleteResult(id: string): Promise<void> {
-  const result = await remove(id);
-  console.log(`deleted ${result.deleted.join(", ")}`);
-  for (const { id: bid, to } of result.repointed) {
-    console.log(`  repointed ${bid}.stackedOn -> ${to ?? "main"}`);
-  }
-  for (const { id: bid } of result.unblocked) {
-    console.log(`  dropped deleted blocker from ${bid}.blockedBy`);
-  }
-  for (const { id: bid } of result.droppedSourceIdea) {
-    console.log(`  cleared ${bid}.sourceIdea`);
-  }
-  for (const { id: bid } of result.droppedSourceOutline) {
-    console.log(`  cleared ${bid}.sourceOutline`);
-  }
-  for (const { id: wid, path } of result.retainedWorktrees) {
-    console.log(`  retained worktree for ${wid} at ${path}`);
-  }
-}
 
 async function printAttach(
   id: string,
@@ -683,7 +665,7 @@ function registerDeleteCommand(parent: Command, run: Run, kind: IssueKind): void
     .action((id: string) =>
       run(async () => {
         assertKind(kind, id);
-        await printDeleteResult(id);
+        printDeletionResult(await remove(id));
       }),
     );
 }

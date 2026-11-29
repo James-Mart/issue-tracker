@@ -38,12 +38,12 @@ import {
   listAgentRunsForIssue,
 } from "../services/agent-runs.js";
 import { isEffortDirectory, readEffort } from "../services/effort-store.js";
+import { removeEffort } from "../services/effort-lifecycle.js";
 import {
   createEffort,
   effortCreateInput,
-  effortPlanPatchFromBody,
+  patchEffort,
   readEffortDetail,
-  setEffortPlan,
 } from "../services/efforts.js";
 import {
   appendComment,
@@ -771,7 +771,7 @@ export function createIssuesRouter(
     "/:id",
     asyncRoute(async (req, res) => {
       if (isEffortDirectory(req.params.id)) {
-        res.json(await setEffortPlan(req.params.id, effortPlanPatchFromBody(req.body)));
+        res.json(await patchEffort(req.params.id, req.body));
         return;
       }
       const record = await patchIssue(req.params.id, req.body as IssuePatch);
@@ -782,7 +782,9 @@ export function createIssuesRouter(
   router.delete(
     "/:id",
     asyncRoute(async (req, res) => {
-      const result = await remove(req.params.id);
+      const result = isEffortDirectory(req.params.id)
+        ? await removeEffort(req.params.id)
+        : await remove(req.params.id);
       res.json(result);
     }),
   );

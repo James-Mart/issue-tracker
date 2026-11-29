@@ -19,9 +19,12 @@ import {
   putIdeaFile,
   removeIdeaFile,
 } from "./server/services/idea-files.js";
+import { printDeletionResult } from "./cli-deletion-result.js";
+import { removeEffort } from "./server/services/effort-lifecycle.js";
 import {
   createEffort,
   readEffortDetail,
+  setEffortArchived,
   setEffortIdea,
   setEffortPlan,
   type EffortDetail,
@@ -140,6 +143,9 @@ export function setEffortField(
   value: string | undefined,
   clear: boolean,
 ): Promise<EffortDetail> {
+  if (field === "archived") {
+    return setEffortArchived(id, coerceBoolean(requireValue(field, value, clear), field));
+  }
   return setEffortPlan(id, planPatch(field, value, clear));
 }
 
@@ -212,6 +218,16 @@ export function registerEffortCommands(program: Command, run: Run): void {
     .argument("<id>", "effort id")
     .description("print an Effort's metadata and idea text")
     .action((id: string) => run(() => printEffortView(id)));
+
+  effort
+    .command("delete")
+    .argument("<id>", "effort id")
+    .description("delete an Effort, the issues it contains, and references to them")
+    .action((id: string) =>
+      run(async () => {
+        printDeletionResult(await removeEffort(id));
+      }),
+    );
 
   const idea = effort.command("idea").description("the Effort's idea text and idea files");
   idea
