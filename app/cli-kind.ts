@@ -1,5 +1,12 @@
 import type { Command } from "commander";
 import { coerceBoolean, coerceEnum, coerceExecutionGate, coerceJson } from "./cli-coerce.js";
+import {
+  coerceNeedsAttentionSetPatch,
+  formatModes,
+  parseStringArraySet,
+  resolveFileOrValue,
+  type ArraySetOptions,
+} from "./cli-set-helpers.js";
 import { readCliFileArg } from "./cli-io.js";
 import { resolveRuntimeSet, RUNTIME_PHASES_HELP } from "./cli-runtime-set.js";
 import { resolveSecretsSet } from "./cli-project-secrets.js";
@@ -99,19 +106,6 @@ export function resolveIssueKind(id: string): IssueKind {
   return read(id).kind;
 }
 
-function resolveFileOrValue(
-  value: string | undefined,
-  file: string | undefined,
-): string | undefined {
-  if (file !== undefined) {
-    if (value !== undefined) {
-      throw new Error("--file cannot be combined with a positional value");
-    }
-    return readCliFileArg(file);
-  }
-  return value;
-}
-
 function countSetModes(
   value: string | undefined,
   opts: KindSetOptions,
@@ -126,62 +120,22 @@ function countSetModes(
   return modes;
 }
 
-function formatModes(modes: string[]): string {
-  return modes.join(", ");
-}
-
 function coerceArrayPatch(
   field: string,
   value: string | undefined,
   opts: KindSetOptions,
   current: string[] | undefined,
 ): IssuePatch {
-  if (opts.rename !== undefined) {
-    throw new Error("--rename is only valid for project labels");
-  }
-  const modes = countSetModes(value, opts);
-  if (modes.length === 0) {
-    throw new Error(
-      `provide a JSON array value, --file, --add, --remove, or --clear for ${field}`,
-    );
-  }
-  if (modes.length > 1) {
-    throw new Error(
-      `value, --file, --clear, --add, and --remove are mutually exclusive (got ${formatModes(modes)})`,
-    );
-  }
-  if (opts.clear) {
-    return { [field]: [] } as IssuePatch;
-  }
-  if (opts.add !== undefined) {
-    if (!current) {
-      throw new Error(`current value required for --add on ${field}`);
-    }
-    return {
-      [field]: [
-        ...current,
-        ...opts.add.filter((id) => !current.includes(id)),
-      ],
-    } as IssuePatch;
-  }
-  if (opts.remove !== undefined) {
-    if (!current) {
-      throw new Error(`current value required for --remove on ${field}`);
-    }
-    return {
-      [field]: current.filter((id) => !opts.remove!.includes(id)),
-    } as IssuePatch;
-  }
-
-  const raw = resolveFileOrValue(value, opts.file);
-  if (raw === undefined) {
-    throw new Error(`provide a value for ${field}`);
-  }
-  const parsed = coerceJson(raw, field);
-  if (!Array.isArray(parsed) || !parsed.every((item) => typeof item === "string")) {
-    throw new Error(`invalid ${field}: expected a JSON array of strings`);
-  }
-  return { [field]: parsed } as IssuePatch;
+  const arrayOpts: ArraySetOptions = {
+    clear: opts.clear,
+    file: opts.file,
+    add: opts.add,
+    remove: opts.remove,
+    rename: opts.rename,
+  };
+  return {
+    [field]: parseStringArraySet(field, value, arrayOpts, current),
+  } as IssuePatch;
 }
 
 function parseSourceOutline(raw: string, field: string): { outline: string; version: number } {
@@ -648,7 +602,7 @@ export function coerceSetPatch(
       );
     }
     if (spec.type === "needsAttention") {
-      return { needsAttention: false, attentionReason: null };
+      return coerceNeedsAttentionSetPatch(value, true, opts.reason);
     }
     if (spec.type === "clearOnly") {
       return { [storeKey]: null } as IssuePatch;
@@ -661,17 +615,7 @@ export function coerceSetPatch(
 
   if (spec.type === "needsAttention") {
     const raw = resolveFileOrValue(value, opts.file);
-    if (raw === undefined) {
-      throw new Error(`provide a value for ${field}`);
-    }
-    const on = coerceBoolean(raw, field);
-    if (on) {
-      if (!opts.reason) {
-        throw new Error("provide --reason <text> when setting needsAttention true");
-      }
-      return { needsAttention: true, attentionReason: opts.reason };
-    }
-    return { needsAttention: false, attentionReason: null };
+    return coerceNeedsAttentionSetPatch(raw, false, opts.reason);
   }
 
   if (spec.type === "description") {

@@ -2,10 +2,16 @@ import { readFileSync } from "fs";
 import { basename } from "path";
 import type { Command } from "commander";
 import { coerceBoolean, coerceEnum, coerceExecutionGate } from "./cli-coerce.js";
+import { assertAllowedAgentModelSlug } from "./server/agent-model-slugs.js";
+import {
+  coerceNeedsAttentionSetPatch,
+  parseStringArraySet,
+  type ArraySetOptions,
+} from "./cli-set-helpers.js";
 import { formatGetValue } from "./cli-kind.js";
 import { readCliFileArg } from "./cli-io.js";
 import { MERGE_POLICIES, type MergePolicy } from "./server/issue-constants.js";
-import type { EffortPlanPatch } from "./server/schemas/effort.js";
+import type { EffortPatchBody, EffortPlanPatch } from "./server/schemas/effort.js";
 import { effortArtifacts } from "./server/services/effort-artifacts.js";
 import {
   ideaFilePath,
@@ -23,10 +29,9 @@ import { printDeletionResult } from "./cli-deletion-result.js";
 import { removeEffort } from "./server/services/effort-lifecycle.js";
 import {
   createEffort,
+  patchEffort,
   readEffortDetail,
-  setEffortArchived,
   setEffortIdea,
-  setEffortPlan,
   type EffortDetail,
 } from "./server/services/efforts.js";
 
@@ -109,6 +114,22 @@ function requireValue(field: string, value: string | undefined, clear: boolean):
   return value;
 }
 
+type EffortSetOptions = ArraySetOptions & { reason?: string };
+
+function assertEffortSetOptsForField(field: string, opts: EffortSetOptions): void {
+  if (opts.add !== undefined || opts.remove !== undefined) {
+    if (field !== "labels") {
+      throw new Error("--add and --remove are only valid for labels");
+    }
+  }
+  if (opts.reason !== undefined && field !== "needsAttention") {
+    throw new Error("--reason is only valid for needsAttention");
+  }
+  if (opts.file !== undefined && field !== "labels") {
+    throw new Error("--file is only valid for labels");
+  }
+}
+
 function planPatch(field: string, value: string | undefined, clear: boolean): EffortPlanPatch {
   if (clear && value !== undefined) throw new Error("--clear does not take a value");
   switch (field) {
@@ -137,19 +158,55 @@ function planPatch(field: string, value: string | undefined, clear: boolean): Ef
   }
 }
 
+function effortSetPatch(
+  id: string,
+  field: string,
+  value: string | undefined,
+  opts: EffortSetOptions,
+): EffortPatchBody {
+  assertEffortSetOptsForField(field, opts);
+  const clear = opts.clear === true;
+  switch (field) {
+    case "archived":
+      return {
+        archived: coerceBoolean(requireValue(field, value, clear), field),
+      };
+    case "labels":
+      return {
+        labels: parseStringArraySet(
+          "labels",
+          value,
+          opts,
+          opts.add !== undefined || opts.remove !== undefined
+            ? readEffort(id).labels
+            : undefined,
+        ),
+      };
+    case "stakeholder":
+      if (clear) return { stakeholder: null };
+      {
+        const slug = requireValue(field, value, clear);
+        assertAllowedAgentModelSlug(slug);
+        return { stakeholder: slug };
+      }
+    case "needsAttention":
+      return coerceNeedsAttentionSetPatch(value, clear, opts.reason);
+    case "attentionReason":
+      if (clear) return { attentionReason: null };
+      return { attentionReason: requireValue(field, value, clear) };
+    default:
+      return planPatch(field, value, clear);
+  }
+}
+
 export function setEffortField(
   id: string,
   field: string,
   value: string | undefined,
-  clear: boolean,
+  opts: EffortSetOptions,
 ): Promise<EffortDetail> {
-  if (field === "archived") {
-    return setEffortArchived(id, coerceBoolean(requireValue(field, value, clear), field));
-  }
-  return setEffortPlan(id, planPatch(field, value, clear));
+  return patchEffort(id, effortSetPatch(id, field, value, opts));
 }
-
-type EffortSetOptions = { clear?: boolean };
 
 async function printIdeaFileAttached(id: string, file: string): Promise<void> {
   const bytes = readFileSync(file);
@@ -208,9 +265,13 @@ export function registerEffortCommands(program: Command, run: Run): void {
     .argument("<id>", "effort id")
     .argument("<field>", "field name (camelCase)")
     .argument("[value]", "new value")
-    .option("--clear", "clear mergeBase or mergePolicy")
+    .option("--clear", "clear the field (mergeBase, mergePolicy, labels, stakeholder, or needsAttention)")
+    .option("--file <path>", "read value from a file (use - for stdin)")
+    .option("--reason <text>", "required when setting needsAttention true")
+    .option("--add [ids...]", "union ids into labels")
+    .option("--remove <ids...>", "drop ids from labels")
     .action((id: string, field: string, value: string | undefined, opts: EffortSetOptions) =>
-      run(() => setEffortField(id, field, value, opts.clear === true)),
+      run(() => setEffortField(id, field, value, opts)),
     );
 
   effort
