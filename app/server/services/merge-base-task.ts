@@ -13,6 +13,7 @@ import {
 } from "./guest-outward-effects.js";
 import { list } from "./issues.js";
 import { resolveMergeBaseRef } from "./resolve-merge-base-ref.js";
+import { idsOccupyingStore } from "./effort-store.js";
 import { uniqueSlug } from "./slug.js";
 import { ancestorChain } from "./subtree.js";
 
@@ -145,7 +146,7 @@ function mergeBaseAppendDoc(
           kind: "task",
           id: uniqueSlug(
             MERGE_BASE_TASK_TITLE,
-            issues.map((issue) => issue.id),
+            idsOccupyingStore(issues.map((issue) => issue.id)),
           ),
           title: MERGE_BASE_TASK_TITLE,
           description,

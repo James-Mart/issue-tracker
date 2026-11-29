@@ -23,6 +23,12 @@ import {
   postAttachment,
   removeAttachment,
 } from "../services/attachments.js";
+import {
+  getIdeaFile,
+  listIdeaFiles,
+  putIdeaFile,
+  removeIdeaFile,
+} from "../services/idea-files.js";
 import { IssueError } from "../services/errors.js";
 import { startRootPlacement } from "../services/placement-chain.js";
 import { PLACEMENT_ACTIONS } from "../schemas/placement-chain.js";
@@ -31,6 +37,14 @@ import {
   listAgentRunEvents,
   listAgentRunsForIssue,
 } from "../services/agent-runs.js";
+import { isEffortDirectory, readEffort } from "../services/effort-store.js";
+import { removeEffort } from "../services/effort-lifecycle.js";
+import {
+  createEffort,
+  effortCreateInput,
+  patchEffort,
+  readEffortDetail,
+} from "../services/efforts.js";
 import {
   appendComment,
   create,
@@ -121,6 +135,7 @@ function parseChannelParam(raw: string): ConversationChannel {
 }
 
 function projectIdForIssue(issueId: string): string {
+  if (isEffortDirectory(issueId)) return readEffort(issueId).partOf;
   const { issues } = readAll();
   return ancestorChain(issueId, issues)[0]!.id;
 }
@@ -161,6 +176,10 @@ export function createIssuesRouter(
   router.get(
     "/:id",
     asyncRoute((req, res) => {
+      if (isEffortDirectory(req.params.id)) {
+        res.json(readEffortDetail(req.params.id));
+        return;
+      }
       res.json(read(req.params.id));
     }),
   );
@@ -522,9 +541,55 @@ export function createIssuesRouter(
     }),
   );
 
+  router.get(
+    "/:id/idea/files",
+    asyncRoute((req, res) => {
+      res.json(listIdeaFiles(req.params.id));
+    }),
+  );
+
+  router.post(
+    "/:id/idea/files",
+    uploadAttachment,
+    asyncRoute(async (req, res) => {
+      const file = req.file;
+      if (!file) {
+        throw new IssueError("validation", "file is required");
+      }
+      const meta = await putIdeaFile(
+        req.params.id,
+        basename(file.originalname),
+        file.buffer,
+      );
+      res.status(201).json(meta);
+    }),
+  );
+
+  router.get(
+    "/:id/idea/files/:name",
+    asyncRoute(async (req, res) => {
+      const { meta, bytes } = await getIdeaFile(req.params.id, req.params.name);
+      res.type(meta.mime);
+      res.send(bytes);
+    }),
+  );
+
+  router.delete(
+    "/:id/idea/files/:name",
+    asyncRoute(async (req, res) => {
+      await removeIdeaFile(req.params.id, req.params.name);
+      res.status(204).end();
+    }),
+  );
+
   router.post(
     "/",
     asyncRoute(async (req, res) => {
+      const effort = effortCreateInput(req.body);
+      if (effort) {
+        res.status(201).json(await createEffort(effort));
+        return;
+      }
       const record = await create(req.body as CreateInput);
       res.status(201).json(record);
     }),
@@ -705,6 +770,10 @@ export function createIssuesRouter(
   router.patch(
     "/:id",
     asyncRoute(async (req, res) => {
+      if (isEffortDirectory(req.params.id)) {
+        res.json(await patchEffort(req.params.id, req.body));
+        return;
+      }
       const record = await patchIssue(req.params.id, req.body as IssuePatch);
       res.json(record);
     }),
@@ -713,7 +782,9 @@ export function createIssuesRouter(
   router.delete(
     "/:id",
     asyncRoute(async (req, res) => {
-      const result = await remove(req.params.id);
+      const result = isEffortDirectory(req.params.id)
+        ? await removeEffort(req.params.id)
+        : await remove(req.params.id);
       res.json(result);
     }),
   );

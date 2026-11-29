@@ -31,6 +31,7 @@ import { compareReviewsByCreated, reviewLifecycle } from "./review-lifecycle.js"
 import { presentSubmissions } from "./review-submission-threads.js";
 import { resolveReviewPr, type ResolvedReviewPr } from "./review-pr.js";
 import { requireProject } from "./require-project.js";
+import { idsOccupyingStore } from "./effort-store.js";
 import { uniqueSlug } from "./slug.js";
 import { assertStoreWritable } from "./store-read-only.js";
 import { ancestorChain, subtreeIds } from "./subtree.js";
@@ -317,7 +318,10 @@ function buildPullRequestReview(
   now: string,
 ): ReviewIssue {
   return parsedReview({
-    id: uniqueSlug(`pr-${resolved.pr.number}-review`, issues.map((issue) => issue.id)),
+    id: uniqueSlug(
+      `pr-${resolved.pr.number}-review`,
+      idsOccupyingStore(issues.map((issue) => issue.id)),
+    ),
     title: resolved.title,
     pr: resolved.pr,
     ...reviewShell(projectId, issues, now, false),
@@ -341,7 +345,7 @@ function startReview(
       story,
       projectId,
       issues,
-      issues.map((issue) => issue.id),
+      idsOccupyingStore(issues.map((issue) => issue.id)),
       { archived: false, now: new Date().toISOString(), pr },
     );
     return commitCreatedReview(review, issues);
@@ -367,7 +371,7 @@ function openResolvedPullRequest(
         story,
         projectId,
         issues,
-        issues.map((issue) => issue.id),
+        idsOccupyingStore(issues.map((issue) => issue.id)),
         { archived: false, now: new Date().toISOString(), pr: resolved.pr },
       );
       return commitCreatedReview(review, issues);

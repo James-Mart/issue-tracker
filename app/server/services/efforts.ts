@@ -1,0 +1,209 @@
+import { assertAllowedAgentModelSlug } from "../agent-model-slugs.js";
+import type { MergePolicy } from "../issue-constants.js";
+import {
+  effortCreateBodySchema,
+  effortPatchBodySchema,
+  parseEffort,
+  type Effort,
+  type EffortPatchBody,
+  type EffortPlanPatch,
+} from "../schemas/effort.js";
+import { formatZodError, type ExecutionGate } from "../schemas/issue.js";
+import { effortArtifacts, type EffortArtifacts } from "./effort-artifacts.js";
+import {
+  containedIssueRecords,
+  writeContainedArchived,
+} from "./effort-contents.js";
+import {
+  idsOccupyingStore,
+  readEffort,
+  readIdeaText,
+  writeEffort,
+  writeIdeaText,
+} from "./effort-store.js";
+import { IssueError } from "./errors.js";
+import { ensureMigrations, readAll, serialize } from "./issues.js";
+import { withIssuesStoreLock } from "./issues-store-lock.js";
+import { requireProject } from "./require-project.js";
+import { uniqueSlug } from "./slug.js";
+
+export type { EffortArtifacts, EffortPatchBody, EffortPlanPatch };
+
+export type CreateEffortInput = {
+  projectId: string;
+  title: string;
+  ideaText?: string;
+  decompositionGate?: boolean;
+  executionGate?: ExecutionGate;
+  codeApprovalRequired?: boolean;
+  outOfBand?: boolean;
+  mergeBase?: string;
+  mergePolicy?: MergePolicy;
+};
+
+export type EffortDetail = Effort & {
+  ideaText: string;
+  artifacts: EffortArtifacts;
+};
+
+function parsedEffort(raw: unknown): Effort {
+  const parsed = parseEffort(raw);
+  if (!parsed.ok) throw new IssueError("validation", parsed.message);
+  return parsed.effort;
+}
+
+function detailOf(effort: Effort): EffortDetail {
+  return {
+    ...effort,
+    ideaText: readIdeaText(effort.id),
+    artifacts: effortArtifacts(effort.id),
+  };
+}
+
+export function readEffortDetail(id: string): EffortDetail {
+  return withIssuesStoreLock(() => detailOf(readEffort(id)));
+}
+
+function draftFromCreate(id: string, title: string, projectId: string, input: CreateEffortInput) {
+  const draft: Record<string, unknown> = { id, title, partOf: projectId };
+  if (input.decompositionGate !== undefined) draft.decompositionGate = input.decompositionGate;
+  if (input.executionGate !== undefined) draft.executionGate = input.executionGate;
+  if (input.outOfBand !== undefined) draft.outOfBand = input.outOfBand;
+  if (input.codeApprovalRequired === true) draft.codeApprovalRequired = true;
+  if (input.mergeBase !== undefined) draft.mergeBase = input.mergeBase;
+  if (input.mergePolicy !== undefined) draft.mergePolicy = input.mergePolicy;
+  return draft;
+}
+
+export function createEffort(input: CreateEffortInput): Promise<{ id: string }> {
+  return serialize(() => {
+    ensureMigrations();
+    const title = input.title?.trim();
+    if (!title) throw new IssueError("validation", "title is required");
+    const projectId = requireProject(input.projectId);
+    const { issues } = readAll();
+    const id = uniqueSlug(
+      title,
+      idsOccupyingStore(issues.map((issue) => issue.id)),
+    );
+    const effort = parsedEffort(draftFromCreate(id, title, projectId, input));
+    // An omitted idea is an empty idea.md. The file is always there; artifacts.idea
+    // stays false until the text or idea/ holds something.
+    writeEffort(effort, input.ideaText ?? "");
+    return { id };
+  });
+}
+
+type EffortStoredPatch = Omit<EffortPatchBody, "archived">;
+
+function applyEffortStoredPatch(effort: Effort, patch: EffortStoredPatch): Record<string, unknown> {
+  const next: Record<string, unknown> = { ...effort };
+  if (patch.decompositionGate !== undefined) next.decompositionGate = patch.decompositionGate;
+  if (patch.executionGate !== undefined) next.executionGate = patch.executionGate;
+  if (patch.outOfBand !== undefined) next.outOfBand = patch.outOfBand;
+  if (patch.codeApprovalRequired === true) next.codeApprovalRequired = true;
+  if (patch.codeApprovalRequired === false) delete next.codeApprovalRequired;
+  if (patch.mergeBase === null) delete next.mergeBase;
+  else if (patch.mergeBase !== undefined) next.mergeBase = patch.mergeBase;
+  if (patch.mergePolicy === null) delete next.mergePolicy;
+  else if (patch.mergePolicy !== undefined) next.mergePolicy = patch.mergePolicy;
+  if (patch.labels !== undefined) {
+    if (patch.labels.length === 0) delete next.labels;
+    else next.labels = patch.labels;
+  }
+  if (patch.stakeholder !== undefined) {
+    if (patch.stakeholder === null) delete next.stakeholder;
+    else next.stakeholder = patch.stakeholder;
+  }
+  if (patch.needsAttention !== undefined) {
+    next.needsAttention = patch.needsAttention;
+    if (!patch.needsAttention) {
+      next.attentionReason = null;
+    } else if (patch.attentionReason !== undefined) {
+      next.attentionReason = patch.attentionReason;
+    }
+  } else if (patch.attentionReason !== undefined) {
+    next.attentionReason = patch.attentionReason;
+  }
+  return next;
+}
+
+function effortWithStoredPatch(effort: Effort, patch: EffortStoredPatch): Effort {
+  return parsedEffort(applyEffortStoredPatch(effort, patch));
+}
+
+function assertEffortStakeholderPatch(patch: EffortStoredPatch): void {
+  if (patch.stakeholder !== undefined && patch.stakeholder !== null) {
+    assertAllowedAgentModelSlug(patch.stakeholder);
+  }
+}
+
+function commitArchived(effort: Effort, archived: boolean): Effort {
+  const records = containedIssueRecords(effort.id);
+  const next = parsedEffort({ ...effort, archived });
+  writeEffort(next);
+  writeContainedArchived(records, archived);
+  return next;
+}
+
+export function patchEffort(id: string, body: unknown): Promise<EffortDetail> {
+  const parsed = effortPatchBodySchema.safeParse(body ?? {});
+  if (!parsed.success) {
+    throw new IssueError("validation", formatZodError(parsed.error, "invalid effort patch"));
+  }
+  const { archived, ...stored } = parsed.data;
+  const writesStored = Object.values(stored).some((value) => value !== undefined);
+  assertEffortStakeholderPatch(stored);
+  return serialize(() => {
+    let effort = readEffort(id);
+    if (writesStored) effort = effortWithStoredPatch(effort, stored);
+    if (archived !== undefined) {
+      effort = commitArchived(effort, archived);
+    } else if (writesStored) {
+      writeEffort(effort);
+    }
+    return detailOf(effort);
+  });
+}
+
+export function setEffortIdea(id: string, ideaText: string): Promise<{ id: string }> {
+  return serialize(() => {
+    readEffort(id);
+    writeIdeaText(id, ideaText);
+    return { id };
+  });
+}
+
+export function effortCreateInput(body: unknown): CreateEffortInput | undefined {
+  if (!body || typeof body !== "object" || (body as { kind?: unknown }).kind !== "effort") {
+    return undefined;
+  }
+  const parsed = effortCreateBodySchema.safeParse(body);
+  if (!parsed.success) {
+    throw new IssueError("validation", formatZodError(parsed.error, "invalid effort"));
+  }
+  const {
+    title,
+    partOf,
+    description,
+    decompositionGate,
+    executionGate,
+    codeApprovalRequired,
+    outOfBand,
+    mergeBase,
+    mergePolicy,
+  } = parsed.data;
+  return {
+    projectId: partOf,
+    title,
+    ideaText: description,
+    decompositionGate,
+    executionGate,
+    codeApprovalRequired,
+    outOfBand,
+    mergeBase,
+    mergePolicy,
+  };
+}
+
+

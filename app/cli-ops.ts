@@ -37,6 +37,7 @@ import {
   remove,
   update,
 } from "./server/services/issues.js";
+import { printDeletionResult } from "./cli-deletion-result.js";
 import { refreshRecordedPrFacts } from "./server/services/pr-facts-read.js";
 import { releaseWorkRoot } from "./server/services/release-work-root.js";
 import { formatReviewDiffRange } from "./server/services/review-diff.js";
@@ -53,7 +54,9 @@ import { formatPersonasLine } from "./server/services/personas.js";
 import { formatRuntimeLine } from "./server/services/runtime.js";
 import { formatSupportingDocsLine } from "./server/services/supporting-docs.js";
 import { coerceEnum, coercePositiveInt } from "./cli-coerce.js";
+import { printEffortField, printEffortView } from "./cli-effort.js";
 import { assertKind, kindGetValue, resolveIssueKind } from "./cli-kind.js";
+import { isEffortDirectory } from "./server/services/effort-store.js";
 import { parsePrUrl, runGh } from "./server/services/delivery.js";
 import {
   assertGuestAllowsOutwardEffect,
@@ -176,6 +179,32 @@ function formatCommentsForView(
     }
   }
   return lines;
+}
+
+async function printViewComments(id: string, includeThreads: boolean): Promise<void> {
+  const { messages, threads, problems } = await enrichCommentsForRead(id);
+  console.log();
+  console.log("--- comments ---");
+  if (messages.length === 0) console.log("(no messages)");
+  for (const line of formatCommentsForView(messages, threads)) {
+    console.log(line);
+  }
+  if (includeThreads) {
+    console.log();
+    console.log("--- threads ---");
+    if (threads.length === 0) console.log("(no threads)");
+    for (const line of formatThreadsForView(threads)) {
+      console.log(line);
+    }
+  }
+  // Malformed comment lines are surfaced as stderr warnings but deliberately
+  // do not fail the command: like list()'s `problems`, they are data
+  // warnings, not a failure of `view` itself, which still printed the
+  // issue and every parseable message. Only thrown errors (e.g. unknown
+  // id) set a nonzero exit code.
+  for (const problem of problems) {
+    console.error(`comment problem: ${problem.message}`);
+  }
 }
 
 function labelIdsForView(detail: IssueDetail): string[] {
@@ -310,51 +339,13 @@ async function printIssueView(id: string, opts: ViewOptions = {}): Promise<void>
   console.log(description || "(no description)");
 
   if (opts.comments) {
-    const { messages, threads, problems } = await enrichCommentsForRead(id);
-    console.log();
-    console.log("--- comments ---");
-    if (messages.length === 0) console.log("(no messages)");
-    for (const line of formatCommentsForView(messages, threads)) {
-      console.log(line);
-    }
-    if (detail.kind === "story" || detail.kind === "review") {
-      console.log();
-      console.log("--- threads ---");
-      if (threads.length === 0) console.log("(no threads)");
-      for (const line of formatThreadsForView(threads)) {
-        console.log(line);
-      }
-    }
-    // Malformed comment lines are surfaced as stderr warnings but deliberately
-    // do not fail the command: like list()'s `problems`, they are data
-    // warnings, not a failure of `view` itself, which still printed the
-    // issue and every parseable message. Only thrown errors (e.g. unknown
-    // id) set a nonzero exit code.
-    for (const problem of problems) {
-      console.error(`comment problem: ${problem.message}`);
-    }
+    await printViewComments(
+      id,
+      detail.kind === "story" || detail.kind === "review",
+    );
   }
 }
 
-async function printDeleteResult(id: string): Promise<void> {
-  const result = await remove(id);
-  console.log(`deleted ${result.deleted.join(", ")}`);
-  for (const { id: bid, to } of result.repointed) {
-    console.log(`  repointed ${bid}.stackedOn -> ${to ?? "main"}`);
-  }
-  for (const { id: bid } of result.unblocked) {
-    console.log(`  dropped deleted blocker from ${bid}.blockedBy`);
-  }
-  for (const { id: bid } of result.droppedSourceIdea) {
-    console.log(`  cleared ${bid}.sourceIdea`);
-  }
-  for (const { id: bid } of result.droppedSourceOutline) {
-    console.log(`  cleared ${bid}.sourceOutline`);
-  }
-  for (const { id: wid, path } of result.retainedWorktrees) {
-    console.log(`  retained worktree for ${wid} at ${path}`);
-  }
-}
 
 async function printAttach(
   id: string,
@@ -674,7 +665,7 @@ function registerDeleteCommand(parent: Command, run: Run, kind: IssueKind): void
     .action((id: string) =>
       run(async () => {
         assertKind(kind, id);
-        await printDeleteResult(id);
+        printDeletionResult(await remove(id));
       }),
     );
 }
@@ -773,6 +764,11 @@ export function registerBareIdOps(program: Command, run: Run): void {
     .option("--comments", "also print the comment log")
     .action((id: string, opts: ViewOptions) =>
       run(async () => {
+        if (isEffortDirectory(id)) {
+          printEffortView(id);
+          if (opts.comments) await printViewComments(id, false);
+          return;
+        }
         resolveIssueKind(id);
         await printIssueView(id, opts);
       }),
@@ -784,6 +780,10 @@ export function registerBareIdOps(program: Command, run: Run): void {
     .argument("<field>", "field name (camelCase)")
     .action((id: string, field: string) =>
       run(async () => {
+        if (isEffortDirectory(id)) {
+          printEffortField(id, field);
+          return;
+        }
         const kind = resolveIssueKind(id);
         const value = await kindGetValue(kind, id, field);
         if (value === null) return;
@@ -801,6 +801,7 @@ export function registerBareIdOps(program: Command, run: Run): void {
   ).action(
     (id: string, opts: CommentCliOptions) =>
       run(async () => {
+        if (isEffortDirectory(id)) return printComment(id, opts);
         const kind = resolveIssueKind(id);
         if (!kindHas(kind, "comment")) {
           throw new Error(

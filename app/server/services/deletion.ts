@@ -1,4 +1,6 @@
-import type { Issue } from "../schemas.js";
+import { parseIssue, type Issue, type IssuePatch } from "../schemas.js";
+import { IssueError } from "./errors.js";
+import { mergeIssue } from "./merge.js";
 
 export interface Repoint {
   id: string;
@@ -19,6 +21,18 @@ export interface DropSourceIdea {
 
 export interface DropSourceOutline {
   id: string;
+}
+
+/** Fields the deletion planner reads. Issue records satisfy this. */
+export interface DeletionMember {
+  id: string;
+  kind: string;
+  partOf?: string;
+  stackedOn?: string;
+  blockedBy?: string[];
+  sourceIdea?: string | null;
+  sourceOutline?: { outline: string } | null;
+  story?: string;
 }
 
 export interface DeletionPlan {
@@ -54,7 +68,7 @@ export interface DeletionResult {
 
 /** A review goes with its source Story. Adds those reviews to `deleteSet`. */
 export function addReviewsOfDeletedStories(
-  issues: readonly Issue[],
+  issues: readonly DeletionMember[],
   deleteSet: Set<string>,
 ): void {
   for (const issue of issues) {
@@ -64,10 +78,35 @@ export function addReviewsOfDeletedStories(
   }
 }
 
-// Pure, filesystem-free planner for deleting an issue. It computes the full set
-// of issues to remove (target + transitive `partOf` descendants, plus the
-// reviews of deleted Stories) and how every
-// surviving foreign reference into that set resolves:
+// Closure of `seeds`: each seed, everything transitively `partOf` those ids,
+// and the reviews of every Story in that closure. A seed need not be an issue
+// record (an Effort id, or a record that lives only inside the Effort).
+export function expandDeletionSet(
+  issues: readonly DeletionMember[],
+  seeds: readonly string[],
+): Set<string> {
+  const childrenOf = new Map<string, string[]>();
+  for (const issue of issues) {
+    if (issue.kind === "project") continue;
+    if (typeof issue.partOf !== "string") continue;
+    const bucket = childrenOf.get(issue.partOf) ?? [];
+    bucket.push(issue.id);
+    childrenOf.set(issue.partOf, bucket);
+  }
+
+  const deleteSet = new Set<string>();
+  const queue = [...seeds];
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    if (deleteSet.has(current)) continue;
+    deleteSet.add(current);
+    for (const child of childrenOf.get(current) ?? []) queue.push(child);
+  }
+  addReviewsOfDeletedStories(issues, deleteSet);
+  return deleteSet;
+}
+
+// How every surviving foreign reference into `deleteSet` resolves:
 //   - Branch `stackedOn` (always within one Epic): spliced to the deleted
 //     branch's own fork point, walking up until a surviving branch (or
 //     `undefined` = Project trunk).
@@ -79,26 +118,11 @@ export function addReviewsOfDeletedStories(
 //     is deleted.
 // `partOf` never needs repair: anything that points into the delete set via
 // `partOf` is itself contained and therefore also deleted.
-export function planDeletion(issues: Issue[], id: string): DeletionPlan {
+export function repairForeignReferences(
+  issues: readonly DeletionMember[],
+  deleteSet: ReadonlySet<string>,
+): Pick<DeletionPlan, "repoint" | "unblock" | "dropSourceIdea" | "dropSourceOutline"> {
   const byId = new Map(issues.map((issue) => [issue.id, issue]));
-
-  const childrenOf = new Map<string, string[]>();
-  for (const issue of issues) {
-    if (issue.kind === "project") continue;
-    const bucket = childrenOf.get(issue.partOf) ?? [];
-    bucket.push(issue.id);
-    childrenOf.set(issue.partOf, bucket);
-  }
-
-  const deleteSet = new Set<string>();
-  const queue = byId.has(id) ? [id] : [];
-  while (queue.length > 0) {
-    const current = queue.shift()!;
-    if (deleteSet.has(current)) continue;
-    deleteSet.add(current);
-    for (const child of childrenOf.get(current) ?? []) queue.push(child);
-  }
-  addReviewsOfDeletedStories(issues, deleteSet);
 
   // Follow `stackedOn` up from a deleted branch until a surviving branch is
   // found (the spliced fork point) or the chain ends (no `stackedOn` → Project trunk).
@@ -154,11 +178,59 @@ export function planDeletion(issues: Issue[], id: string): DeletionPlan {
     }
   }
 
-  return {
-    deleteIds: [...deleteSet],
-    repoint,
-    unblock,
-    dropSourceIdea,
-    dropSourceOutline,
-  };
+  return { repoint, unblock, dropSourceIdea, dropSourceOutline };
+}
+
+// Pure, filesystem-free planner for deleting an issue.
+export function planDeletion(issues: Issue[], id: string): DeletionPlan {
+  const seeds = issues.some((issue) => issue.id === id) ? [id] : [];
+  const deleteSet = expandDeletionSet(issues, seeds);
+  return { deleteIds: [...deleteSet], ...repairForeignReferences(issues, deleteSet) };
+}
+
+/** Survivors after a deletion plan, with patched records ready to write. */
+export function applyDeletionPlan(
+  issues: readonly Issue[],
+  plan: DeletionPlan,
+  now: string,
+): { survivors: Issue[]; persist: Issue[] } {
+  const deleteSet = new Set(plan.deleteIds);
+  const patchOf = new Map<string, IssuePatch>();
+  for (const { id: bid, to } of plan.repoint) {
+    const patch = patchOf.get(bid) ?? {};
+    patch.stackedOn = to ?? null;
+    patchOf.set(bid, patch);
+  }
+  for (const { id: bid, blockedBy } of plan.unblock) {
+    const patch = patchOf.get(bid) ?? {};
+    patch.blockedBy = blockedBy;
+    patchOf.set(bid, patch);
+  }
+  for (const { id: bid } of plan.dropSourceIdea) {
+    const patch = patchOf.get(bid) ?? {};
+    patch.sourceIdea = null;
+    patchOf.set(bid, patch);
+  }
+  for (const { id: bid } of plan.dropSourceOutline) {
+    const patch = patchOf.get(bid) ?? {};
+    patch.sourceOutline = null;
+    patchOf.set(bid, patch);
+  }
+
+  const survivors: Issue[] = [];
+  const persist: Issue[] = [];
+  for (const issue of issues) {
+    if (deleteSet.has(issue.id)) continue;
+    const patch = patchOf.get(issue.id);
+    if (!patch) {
+      survivors.push(issue);
+      continue;
+    }
+    const parsed = parseIssue(mergeIssue(issue, patch));
+    if (!parsed.ok) throw new IssueError("validation", parsed.message);
+    parsed.issue.updatedAt = now;
+    survivors.push(parsed.issue);
+    persist.push(parsed.issue);
+  }
+  return { survivors, persist };
 }

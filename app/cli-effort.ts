@@ -1,0 +1,332 @@
+import { readFileSync } from "fs";
+import { basename } from "path";
+import type { Command } from "commander";
+import { coerceBoolean, coerceEnum, coerceExecutionGate } from "./cli-coerce.js";
+import { assertAllowedAgentModelSlug } from "./server/agent-model-slugs.js";
+import {
+  coerceNeedsAttentionSetPatch,
+  parseStringArraySet,
+  type ArraySetOptions,
+} from "./cli-set-helpers.js";
+import { formatGetValue } from "./cli-kind.js";
+import { readCliFileArg } from "./cli-io.js";
+import { MERGE_POLICIES, type MergePolicy } from "./server/issue-constants.js";
+import type { EffortPatchBody, EffortPlanPatch } from "./server/schemas/effort.js";
+import { effortArtifacts } from "./server/services/effort-artifacts.js";
+import {
+  ideaFilePath,
+  readEffort,
+  readIdeaText,
+  requireEffortDirectory,
+} from "./server/services/effort-store.js";
+import {
+  getIdeaFile,
+  listIdeaFiles,
+  putIdeaFile,
+  removeIdeaFile,
+} from "./server/services/idea-files.js";
+import { printDeletionResult } from "./cli-deletion-result.js";
+import { removeEffort } from "./server/services/effort-lifecycle.js";
+import {
+  createEffort,
+  patchEffort,
+  readEffortDetail,
+  setEffortIdea,
+  type EffortDetail,
+} from "./server/services/efforts.js";
+
+type Run = (action: () => unknown) => Promise<void>;
+
+const STORED_FIELDS = new Set([
+  "id",
+  "title",
+  "partOf",
+  "archived",
+  "labels",
+  "stakeholder",
+  "needsAttention",
+  "attentionReason",
+  "decompositionGate",
+  "executionGate",
+  "codeApprovalRequired",
+  "outOfBand",
+  "mergeBase",
+  "mergePolicy",
+  "planQueuedAt",
+  "concludedAt",
+]);
+
+export function effortGetValue(id: string, field: string): string | null {
+  if (field === "kind") {
+    requireEffortDirectory(id);
+    return "effort";
+  }
+  if (field === "artifacts") {
+    requireEffortDirectory(id);
+    return formatGetValue(effortArtifacts(id));
+  }
+  if (field === "ideaText") {
+    requireEffortDirectory(id);
+    return formatGetValue(readIdeaText(id));
+  }
+  if (!STORED_FIELDS.has(field)) {
+    throw new Error(`unknown field "${field}" for effort`);
+  }
+  return formatGetValue((readEffort(id) as Record<string, unknown>)[field]);
+}
+
+export function printEffortField(id: string, field: string): void {
+  const value = effortGetValue(id, field);
+  if (value === null) return;
+  process.stdout.write(value.endsWith("\n") ? value : `${value}\n`);
+}
+
+export function printEffortView(id: string): void {
+  const detail = readEffortDetail(id);
+  const lines = [
+    `id: ${detail.id}`,
+    "kind: effort",
+    `title: ${detail.title}`,
+    `partOf: ${detail.partOf}`,
+    `archived: ${detail.archived}`,
+    `decompositionGate: ${detail.decompositionGate}`,
+    `executionGate: ${detail.executionGate}`,
+    `outOfBand: ${detail.outOfBand}`,
+    `needsAttention: ${detail.needsAttention}`,
+  ];
+  if (detail.codeApprovalRequired) lines.push("codeApprovalRequired: true");
+  if (detail.mergeBase) lines.push(`mergeBase: ${detail.mergeBase}`);
+  if (detail.mergePolicy) lines.push(`mergePolicy: ${detail.mergePolicy}`);
+  if (detail.stakeholder) lines.push(`stakeholder: ${detail.stakeholder}`);
+  if (detail.labels && detail.labels.length > 0) {
+    lines.push(`labels: ${detail.labels.join(", ")}`);
+  }
+  if (detail.planQueuedAt) lines.push(`planQueuedAt: ${detail.planQueuedAt}`);
+  if (detail.concludedAt) lines.push(`concludedAt: ${detail.concludedAt}`);
+  console.log(lines.join("\n"));
+  console.log();
+  console.log(detail.ideaText || "(no idea)");
+}
+
+function requireValue(field: string, value: string | undefined, clear: boolean): string {
+  if (clear) throw new Error(`cannot clear ${field}`);
+  if (value === undefined) throw new Error(`${field} requires a value`);
+  return value;
+}
+
+type EffortSetOptions = ArraySetOptions & { reason?: string };
+
+function assertEffortSetOptsForField(field: string, opts: EffortSetOptions): void {
+  if (opts.add !== undefined || opts.remove !== undefined) {
+    if (field !== "labels") {
+      throw new Error("--add and --remove are only valid for labels");
+    }
+  }
+  if (opts.reason !== undefined && field !== "needsAttention") {
+    throw new Error("--reason is only valid for needsAttention");
+  }
+  if (opts.file !== undefined && field !== "labels") {
+    throw new Error("--file is only valid for labels");
+  }
+}
+
+function planPatch(field: string, value: string | undefined, clear: boolean): EffortPlanPatch {
+  if (clear && value !== undefined) throw new Error("--clear does not take a value");
+  switch (field) {
+    case "decompositionGate":
+      return { decompositionGate: coerceBoolean(requireValue(field, value, clear), field) };
+    case "executionGate":
+      return { executionGate: coerceExecutionGate(requireValue(field, value, clear)) };
+    case "codeApprovalRequired":
+      return {
+        codeApprovalRequired: coerceBoolean(requireValue(field, value, clear), field),
+      };
+    case "outOfBand":
+      return { outOfBand: coerceBoolean(requireValue(field, value, clear), field) };
+    case "mergeBase":
+      if (clear) return { mergeBase: null };
+      if (value === undefined) throw new Error("mergeBase requires a value");
+      return { mergeBase: value };
+    case "mergePolicy":
+      if (clear) return { mergePolicy: null };
+      if (value === undefined) throw new Error("mergePolicy requires a value");
+      return {
+        mergePolicy: coerceEnum(value, field, MERGE_POLICIES) as MergePolicy,
+      };
+    default:
+      throw new Error(`unknown or unsettable field "${field}" for effort`);
+  }
+}
+
+function effortSetPatch(
+  id: string,
+  field: string,
+  value: string | undefined,
+  opts: EffortSetOptions,
+): EffortPatchBody {
+  assertEffortSetOptsForField(field, opts);
+  const clear = opts.clear === true;
+  switch (field) {
+    case "archived":
+      return {
+        archived: coerceBoolean(requireValue(field, value, clear), field),
+      };
+    case "labels":
+      return {
+        labels: parseStringArraySet(
+          "labels",
+          value,
+          opts,
+          opts.add !== undefined || opts.remove !== undefined
+            ? readEffort(id).labels
+            : undefined,
+        ),
+      };
+    case "stakeholder":
+      if (clear) return { stakeholder: null };
+      {
+        const slug = requireValue(field, value, clear);
+        assertAllowedAgentModelSlug(slug);
+        return { stakeholder: slug };
+      }
+    case "needsAttention":
+      return coerceNeedsAttentionSetPatch(value, clear, opts.reason);
+    case "attentionReason":
+      if (clear) return { attentionReason: null };
+      return { attentionReason: requireValue(field, value, clear) };
+    default:
+      return planPatch(field, value, clear);
+  }
+}
+
+export function setEffortField(
+  id: string,
+  field: string,
+  value: string | undefined,
+  opts: EffortSetOptions,
+): Promise<EffortDetail> {
+  return patchEffort(id, effortSetPatch(id, field, value, opts));
+}
+
+async function printIdeaFileAttached(id: string, file: string): Promise<void> {
+  const bytes = readFileSync(file);
+  const meta = await putIdeaFile(id, basename(file), bytes);
+  console.log(
+    `attached ${meta.name} (${meta.size} bytes) — ${ideaFilePath(id, meta.name)}`,
+  );
+}
+
+function printIdeaFiles(id: string): void {
+  const files = listIdeaFiles(id);
+  if (files.length === 0) {
+    console.log("(no files)");
+    return;
+  }
+  for (const file of files) console.log(`${file.name}\t${file.size}`);
+}
+
+async function writeIdeaFileToStdout(id: string, name: string): Promise<void> {
+  const { bytes } = await getIdeaFile(id, name);
+  process.stdout.write(bytes);
+}
+
+async function printIdeaFileRemoved(id: string, name: string): Promise<void> {
+  await removeIdeaFile(id, name);
+  console.log(`removed ${name} from ${id}`);
+}
+
+export function registerEffortCommands(program: Command, run: Run): void {
+  const effort = program.command("effort").description("Effort record on a Project");
+
+  effort
+    .command("add")
+    .description("create an Effort")
+    .requiredOption("--in <projectId>", "parent project id")
+    .requiredOption("--title <title>", "effort title")
+    .option("--idea-file <path>", "read the idea text from a file (use - for stdin)")
+    .action((opts: { in: string; title: string; ideaFile?: string }) =>
+      run(() =>
+        createEffort({
+          projectId: opts.in,
+          title: opts.title,
+          ideaText: opts.ideaFile ? readCliFileArg(opts.ideaFile) : undefined,
+        }),
+      ),
+    );
+
+  effort
+    .command("get")
+    .argument("<id>", "effort id")
+    .argument("<field>", "field name (camelCase)")
+    .action((id: string, field: string) => run(() => printEffortField(id, field)));
+
+  effort
+    .command("set")
+    .argument("<id>", "effort id")
+    .argument("<field>", "field name (camelCase)")
+    .argument("[value]", "new value")
+    .option("--clear", "clear the field (mergeBase, mergePolicy, labels, stakeholder, or needsAttention)")
+    .option("--file <path>", "read value from a file (use - for stdin)")
+    .option("--reason <text>", "required when setting needsAttention true")
+    .option("--add [ids...]", "union ids into labels")
+    .option("--remove <ids...>", "drop ids from labels")
+    .action((id: string, field: string, value: string | undefined, opts: EffortSetOptions) =>
+      run(() => setEffortField(id, field, value, opts)),
+    );
+
+  effort
+    .command("view")
+    .argument("<id>", "effort id")
+    .description("print an Effort's metadata and idea text")
+    .action((id: string) => run(() => printEffortView(id)));
+
+  effort
+    .command("delete")
+    .argument("<id>", "effort id")
+    .description("delete an Effort, the issues it contains, and references to them")
+    .action((id: string) =>
+      run(async () => {
+        printDeletionResult(await removeEffort(id));
+      }),
+    );
+
+  const idea = effort.command("idea").description("the Effort's idea text and idea files");
+  idea
+    .command("view")
+    .argument("<effortId>", "effort id")
+    .action((id: string) => run(() => printEffortField(id, "ideaText")));
+  idea
+    .command("set")
+    .argument("<effortId>", "effort id")
+    .requiredOption("--file <path>", "read the idea text from a file (use - for stdin)")
+    .action((id: string, opts: { file: string }) =>
+      run(() => setEffortIdea(id, readCliFileArg(opts.file))),
+    );
+
+  idea
+    .command("attach")
+    .argument("<effortId>", "effort id")
+    .argument("<file>", "path to file to store")
+    .description("store a file under the Effort's idea/ directory")
+    .action((id: string, file: string) => run(() => printIdeaFileAttached(id, file)));
+
+  idea
+    .command("files")
+    .argument("<effortId>", "effort id")
+    .description("list idea file names and sizes")
+    .action((id: string) => run(() => printIdeaFiles(id)));
+
+  idea
+    .command("download")
+    .argument("<effortId>", "effort id")
+    .argument("<name>", "idea file basename")
+    .description("write one idea file's bytes to stdout")
+    .action((id: string, name: string) => run(() => writeIdeaFileToStdout(id, name)));
+
+  idea
+    .command("remove")
+    .argument("<effortId>", "effort id")
+    .argument("<name>", "idea file basename")
+    .description("remove one idea file")
+    .action((id: string, name: string) => run(() => printIdeaFileRemoved(id, name)));
+}

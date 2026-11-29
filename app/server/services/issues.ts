@@ -41,14 +41,14 @@ import {
   recordOutlineBody,
 } from "./outline-body.js";
 import { moveReplayBundlesFromIdea } from "./outline-attachments.js";
-import { planDeletion, type DeletionResult } from "./deletion.js";
+import { applyDeletionPlan, planDeletion, type DeletionResult } from "./deletion.js";
+import { prepareDeletionSideEffects } from "./deletion-side-effects.js";
 import {
   assertGuestAllowsOutwardEffect,
   GUEST_REFUSED_REVIEW_WORKTREE_CREATE,
 } from "./guest-outward-effects.js";
 import {
   applyReviewWorktreeTransition,
-  attemptReviewWorktreeRemoval,
   reviewWorktreeTransitions,
 } from "./review-worktree.js";
 import {
@@ -94,6 +94,7 @@ import {
   toIssueDetail,
   versionOf,
 } from "./issues-detail.js";
+import { assertIssueNotEffort, idsOccupyingStore } from "./effort-store.js";
 import { issueJsonPath, readIssueFile } from "./issues-file.js";
 import { readSnapshot } from "./issues-snapshot.js";
 
@@ -205,6 +206,7 @@ export function read(id: string): IssueDetail {
     if (!existsSync(dirOf(id))) {
       throw new IssueError("not_found", `unknown issue "${id}"`);
     }
+    assertIssueNotEffort(id);
     const { issue, problem, text } = readIssueFile(id);
     if (!issue || text === undefined) {
       throw new IssueError("validation", problem?.message ?? `invalid issue "${id}"`);
@@ -217,6 +219,7 @@ export function readIssueOrThrow(id: string): Issue {
   if (!existsSync(dirOf(id))) {
     throw new IssueError("not_found", `unknown issue "${id}"`);
   }
+  assertIssueNotEffort(id);
   const { issue, problem } = readIssueFile(id);
   if (!issue) {
     throw new IssueError("validation", problem?.message ?? `invalid issue "${id}"`);
@@ -359,7 +362,7 @@ export function create(
     const { issues } = readAll();
     const id = uniqueSlug(
       title,
-      issues.map((issue) => issue.id),
+      idsOccupyingStore(issues.map((issue) => issue.id)),
     );
     const now = new Date().toISOString();
 
@@ -871,21 +874,7 @@ export async function remove(id: string): Promise<DeletionResult> {
   const graph = readAll().issues;
   const preview = planDeletion(graph, id);
   const kinds = new Map(graph.map((issue) => [issue.id, issue.kind]));
-  const retainedWorktrees: DeletionResult["retainedWorktrees"] = [];
-  const { removeOutlineReplayTree } = await import("./outline-storybook.js");
-  const isOutline = (delId: string) => kinds.get(delId) === "outline";
-  for (const outlineId of preview.deleteIds.filter(isOutline)) {
-    await removeOutlineReplayTree(outlineId);
-  }
-  for (const delId of preview.deleteIds.filter((delId) => !isOutline(delId))) {
-    const result =
-      kinds.get(delId) === "review"
-        ? await attemptReviewWorktreeRemoval(delId)
-        : await attemptStoryWorktreeRemoval(delId);
-    if (result.outcome === "retained") {
-      retainedWorktrees.push({ id: delId, path: result.path });
-    }
-  }
+  const retainedWorktrees = await prepareDeletionSideEffects(preview.deleteIds, kinds);
 
   const run = () => serialize(() => {
     assertStoreWritable();
@@ -895,56 +884,21 @@ export async function remove(id: string): Promise<DeletionResult> {
 
     const { issues } = readAll();
     const plan = planDeletion(issues, id);
-    const deleteSet = new Set(plan.deleteIds);
-
-    const patchOf = new Map<string, IssuePatch>();
-    for (const { id: bid, to } of plan.repoint) {
-      const patch = patchOf.get(bid) ?? {};
-      patch.stackedOn = to ?? null;
-      patchOf.set(bid, patch);
-    }
-    for (const { id: bid, blockedBy } of plan.unblock) {
-      const patch = patchOf.get(bid) ?? {};
-      patch.blockedBy = blockedBy;
-      patchOf.set(bid, patch);
-    }
-    for (const { id: bid } of plan.dropSourceIdea) {
-      const patch = patchOf.get(bid) ?? {};
-      patch.sourceIdea = null;
-      patchOf.set(bid, patch);
-    }
-    for (const { id: bid } of plan.dropSourceOutline) {
-      const patch = patchOf.get(bid) ?? {};
-      patch.sourceOutline = null;
-      patchOf.set(bid, patch);
-    }
-
-    const now = new Date().toISOString();
-    const survivors: Issue[] = [];
-    const toPersist: Issue[] = [];
-    for (const issue of issues) {
-      if (deleteSet.has(issue.id)) continue;
-      const patch = patchOf.get(issue.id);
-      if (!patch) {
-        survivors.push(issue);
-        continue;
-      }
-      const parsed = parseIssue(mergeIssue(issue, patch));
-      if (!parsed.ok) throw new IssueError("validation", parsed.message);
-      parsed.issue.updatedAt = now;
-      survivors.push(parsed.issue);
-      toPersist.push(parsed.issue);
-    }
+    const { survivors, persist: toPersist } = applyDeletionPlan(
+      issues,
+      plan,
+      new Date().toISOString(),
+    );
 
     const problems = checkIntegrity(survivors);
     if (problems.length > 0) {
       throw new IssueError("validation", problems.map((p) => p.message).join("; "));
     }
 
-    for (const issue of toPersist) persist(issue, serializeIssue(issue));
-    for (const delId of plan.deleteIds) {
-      rmSync(dirOf(delId), { recursive: true, force: true });
-    }
+    commitIssueBatch(
+      toPersist.map((issue) => ({ issue })),
+      plan.deleteIds,
+    );
 
     return {
       deleted: plan.deleteIds,

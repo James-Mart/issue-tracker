@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "fs";
 import { join } from "path";
 import { issuesDir } from "../config.js";
 import { parseIssue, type Issue, type Problem } from "../schemas.js";
@@ -10,6 +10,18 @@ export interface ParsedIssue {
 
 export function issueJsonPath(id: string): string {
   return join(issuesDir, id, "issue.json");
+}
+
+/** Child directory names in the issues store, including symlinks to directories. */
+export function storeDirectoryNames(): string[] {
+  if (!existsSync(issuesDir)) return [];
+  return readdirSync(issuesDir, { withFileTypes: true })
+    .filter(
+      (entry) =>
+        entry.isDirectory() ||
+        (entry.isSymbolicLink() && statSync(join(issuesDir, entry.name)).isDirectory()),
+    )
+    .map((entry) => entry.name);
 }
 
 export function commentsJsonPath(id: string): string {
