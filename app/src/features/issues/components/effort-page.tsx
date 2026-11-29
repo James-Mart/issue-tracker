@@ -1,79 +1,23 @@
-import { useState, type ReactNode } from "react";
-import { Hammer, Lightbulb, ListTree, Shield, type LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { CHIP_UNSET, FIELD_LABELS, MERGE_POLICY_LABELS } from "@server/fields";
 import type { ProjectLabel } from "@server/schemas";
-import type { EffortArtifacts, EffortDetail } from "@server/services/efforts";
+import type { EffortDetail } from "@server/services/efforts";
 import { useAgentModelsQuery } from "@/features/agents/api/queries";
-import { Button } from "@/components/ui/button";
 import { StateIcon } from "@/components/ui/rail";
-import { cn } from "@/lib/utils/cn";
 import { useChannelSessionsQuery } from "../api/queries";
-import { effortActivityState, effortArtifactPhrase } from "../lib/effort-detail";
+import { effortActivityState } from "../lib/effort-detail";
 import { ideaExecutionGateOption } from "../lib/idea-execution-gate-options";
 import { stakeholderDisplayName } from "../lib/planning-launch";
 import { resolveAssignedLabels } from "../lib/project-labels";
 import { ArchiveToggleButton } from "./archive-issue-button";
 import { CompactMetaBlock } from "./compact-meta";
 import { CopyTextButton } from "./copy-text-button";
+import { EffortArtifactIcons } from "./effort-artifact-icons";
 import { EffortCanonicalSpec } from "./effort-canonical-spec";
 import { EffortChannels } from "./effort-channels";
 import { EffortWorkTree } from "./effort-work-tree";
 import { MetaRow } from "./meta-row";
 import { ProjectLabelChip } from "./project-label-chip";
-
-const ARTIFACTS: readonly {
-  key: keyof EffortArtifacts;
-  label: "idea" | "outline" | "work" | "code review";
-  icon: LucideIcon;
-}[] = [
-  { key: "idea", label: "idea", icon: Lightbulb },
-  { key: "outline", label: "outline", icon: ListTree },
-  { key: "work", label: "work", icon: Hammer },
-  { key: "codeReview", label: "code review", icon: Shield },
-];
-
-function EffortArtifactIcons({ artifacts }: { artifacts: EffortArtifacts }) {
-  const [open, setOpen] = useState<keyof EffortArtifacts | null>(null);
-  const shown = ARTIFACTS.find((artifact) => artifact.key === open);
-
-  return (
-    <div className="mt-2 flex flex-wrap items-center gap-1.5">
-      {ARTIFACTS.map((artifact) => {
-        const present = artifacts[artifact.key];
-        const phrase = effortArtifactPhrase(artifact.label, present);
-        const Icon = artifact.icon;
-        return (
-          <Button
-            key={artifact.key}
-            type="button"
-            variant="outline"
-            size="icon-sm"
-            aria-pressed={open === artifact.key}
-            aria-label={phrase}
-            title={phrase}
-            data-testid={`effort-artifact-${artifact.key}`}
-            data-present={present ? "true" : "false"}
-            className={cn(!present && "opacity-40")}
-            onClick={() =>
-              setOpen((current) => (current === artifact.key ? null : artifact.key))
-            }
-          >
-            <Icon />
-          </Button>
-        );
-      })}
-      {shown ? (
-        <p
-          className="text-xs text-muted-foreground"
-          data-testid="effort-artifact-phrase"
-          aria-hidden="true"
-        >
-          {effortArtifactPhrase(shown.label, artifacts[shown.key])}
-        </p>
-      ) : null}
-    </div>
-  );
-}
 
 function EffortHeader({
   effort,
@@ -106,7 +50,7 @@ function EffortHeader({
             className="shrink-0 text-muted-foreground"
           />
         </span>
-        <EffortArtifactIcons artifacts={effort.artifacts} />
+        <EffortArtifactIcons artifacts={effort.artifacts} className="mt-2" />
       </div>
       <ArchiveToggleButton
         id={effort.id}

@@ -6,6 +6,8 @@ export const issuesKeys = {
     archived
       ? ([...issuesKeys.all, "list", archived] as const)
       : ([...issuesKeys.all, "list"] as const),
+  /** Invalidated with the issue list: activity follows the same store writes. */
+  cockpitEfforts: () => [...issuesKeys.list(), "cockpit-efforts"] as const,
   detail: (id: string) => [...issuesKeys.all, "detail", id] as const,
   comments: (id: string) => [...issuesKeys.all, "comments", id] as const,
   agentRuns: (issueId: string) =>

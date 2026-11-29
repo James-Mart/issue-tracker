@@ -53,7 +53,7 @@ export function coveredOutlineVersion(
   return newest;
 }
 
-function rootIsFinished(
+export function rootIsFinished(
   root: RootRecord,
   derived: DerivedState | undefined,
 ): boolean {
