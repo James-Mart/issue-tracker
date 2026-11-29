@@ -125,6 +125,11 @@ export function assertEmptyPlacementBody(body: unknown): void {
   assertEmptyStartBody(body, "invalid placement body");
 }
 
+/** Body of `POST /outline/describe` on an Effort. Any field is refused. */
+export function assertEmptyDescribeBody(body: unknown): void {
+  assertEmptyStartBody(body, "invalid describe body");
+}
+
 /**
  * `from` must name a saved version strictly before the outline's latest
  * body. The diff from that version through the latest body is what the

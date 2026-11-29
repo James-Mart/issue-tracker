@@ -36,6 +36,7 @@ export function outlinePlanningSessionTitle(
   if (role === "reconcile" || role === "reconciler") return `Reconcile ${outlineTitle}`;
   if (role === "polish") return `Polish ${outlineTitle}`;
   if (role === "check") return `Check ${outlineTitle}`;
+  if (role === "describer") return `Describe ${outlineTitle}`;
   if (role === "mockup-author") return `Mockups ${outlineTitle}`;
   if (decomposerMode === "update") return `Update ${outlineTitle}`;
   return `Decompose ${outlineTitle}`;
@@ -202,6 +203,15 @@ export function outlinePlacementStepMessage(
     return outlinePolishSessionMessage({ ...source, ...step });
   }
   return outlineDecomposerUpdateSessionMessage({ ...source, ...step });
+}
+
+/** First prompt for the describer writing an Effort's outline version 1 from its work roots. */
+export function outlineDescriberSessionMessage(effortId: string): string {
+  return (
+    `Describe ${effortId}'s work as its outline in the issue tracker. ` +
+    `Read ${agentBodyPath("_issue-tracker-describer")} and follow it. ` +
+    `Effort: \`${effortId}\`.`
+  );
 }
 
 /** First prompt for checking an outline against submitted review threads. */
