@@ -159,7 +159,7 @@ PRs. Agents themselves do **not** use this UI — they drive the CLI.
   project-level Story by spawning plugin subagents — do not implement yourself;
   use when implementing or working a tracker Epic/Story.
 - **`issue-tracker-plan`** — grill an Idea to an outline and conclude,
-  grill an Effort's idea to its first outline version, amend an outline in
+  grill an Effort's idea to its first outline version and conclude, amend an outline in
   place, or grill a new planning session from a brief; use when planning an
   Idea or Effort, amending an outline, starting a new planning session, or
   running issue-tracker-plan.

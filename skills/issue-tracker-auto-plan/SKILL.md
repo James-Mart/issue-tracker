@@ -22,7 +22,8 @@ run ends on a concluded Idea, the planner continues on the outline's
 Planning tab, where the human talks to it directly.
 Provenance (`sourceIdea`) lands on the resulting root from the decomposer's
 post-apply step — not from finalize. On an Effort, the planner saves outline
-version 1 on the Effort and does not conclude, and your audit trail lands on
+version 1, records the code-gate verdict, and starts a decomposer when the
+Effort's gates say so. The Effort stays unarchived, and your audit trail lands on
 the Effort.
 You do **not** author the outline or the plan tree yourself — the planner's
 conclude starts the outline decomposer session, which authors and polishes
@@ -245,10 +246,9 @@ specifics and stop; otherwise proceed to Flow.
    re-enter it with that same `resumeId` to continue. Repeat until the planner
    returns its final message, then classify it:
 
-   - **Concluded** — the message reports the
-     outline id, the code-gate verdict, and whether a decomposer started.
-   - **Saved** — on an Effort, the message reports the Effort id and the
-     saved outline version.
+   - **Concluded** — the message reports the code-gate verdict and whether a
+     decomposer started. An Idea's message names the outline id. An Effort's
+     message names the Effort id and the saved outline version.
 
    The final message ends the relay loop; go to **## Finalize** without
    re-entering the planner.

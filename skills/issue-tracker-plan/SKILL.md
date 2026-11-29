@@ -8,17 +8,16 @@ description: Grill an Effort, an Idea, or an outline session and save the outlin
 
 Turn a rough capture into an outline in the Project catalog. You grill the
 user, check which affected screens get a mockup round, run those rounds, save
-the outline, and conclude the Idea. Conclude records the code-gate verdict,
-archives the Idea, and starts a decomposer when the Idea's gates say so. A
-planner session on an outline answers
-a context question from the current version, or saves a revision as the next
-version without starting reconciliation. A new planning session on an outline
+the outline, and conclude. Conclude records the code-gate verdict and starts
+a decomposer when the gates say so. On an Idea it also archives the Idea. On
+an Effort it leaves the Effort unarchived. A planner session on an outline
+answers a context question from the current version, or saves a revision as
+the next version without starting reconciliation. A new planning session on an outline
 grills from the brief in its opening message, saves each later version the
 same way, and does not conclude. A planning session on an Effort grills the
-Effort's idea into outline version 1, or grills a follow-up brief the way a
-new planning session on an outline does, and does not conclude. A stop
-before the outline is saved leaves
-its current version unchanged. Do not implement product code; this
+Effort's idea into outline version 1 and concludes. A follow-up brief on an
+Effort is a new planning session: it saves later versions and does not conclude.
+A stop before the outline is saved leaves its current version unchanged. Do not implement product code; this
 skill only authors the plan artifact.
 
 A retro on the planning session is available on demand through
@@ -91,8 +90,15 @@ An opening message that carries a `Brief:` line is a follow-up: follow
    first save is version 1.
 6. Record the grill's merge settings per **## Conclude** step 4, running
    `issue effort set <effortId>` in place of `issue idea set <ideaId>`.
-7. Stop. This session does not conclude. The final message reports
-   `<effortId>` and the saved version.
+7. Judge the code-gate verdict per **## Conclude** step 3.
+8. Conclude.
+   `issue effort conclude <effortId> --code-gate-verdict <gated|start>`.
+   A zero exit prints `concludedAt`. When a decomposer started, the next
+   line is that session id. When stderr says the Effort concluded and the
+   decomposer did not start, the write landed and that stderr is the final
+   message.
+   Stop. The final message reports `<effortId>`, the saved version, the
+   verdict, and whether a decomposer started.
 
 After that save, a later message follows **### Continued planner**.
 

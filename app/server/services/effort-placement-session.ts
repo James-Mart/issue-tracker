@@ -3,14 +3,29 @@ import {
   outlinePlacementStepMessage,
   outlinePlanningSessionModel,
   outlinePlanningSessionTitle,
+  resolveExecutionGate,
   type OutlineExecutionGate,
   type OutlinePlacementStep,
 } from "../../src/features/issues/lib/outline-planning-launch.js";
+import type { Effort } from "../schemas/effort.js";
 import { outlineChannelForRole, type ConversationMeta } from "../schemas.js";
 import type { ConversationMessageSessions } from "./conversation-message.js";
 import { startIssueChannelSession } from "./conversations.js";
 import { readEffort, writeEffort } from "./effort-store.js";
-import { placementStepSession, type PlacementHost } from "./placement-host.js";
+import {
+  placementStepSession,
+  requireNoPlacement,
+  type PlacementHost,
+} from "./placement-host.js";
+
+/** Decomposer minting a work root in the Effort from one outline version. */
+export type EffortDecomposeSession = {
+  role: "decomposer";
+  mode: "decompose";
+  version: number;
+  executionGate: OutlineExecutionGate;
+  mergePolicy?: string;
+};
 
 /** Decomposer minting a new work root after every root of the Effort is merged or archived. */
 export type EffortRedecomposeSession = {
@@ -24,7 +39,27 @@ export type EffortRedecomposeSession = {
 };
 
 /** A session on an Effort's decomposition channel that places outline work on its roots. */
-export type EffortPlacementSession = OutlinePlacementStep | EffortRedecomposeSession;
+export type EffortPlacementSession =
+  | OutlinePlacementStep
+  | EffortDecomposeSession
+  | EffortRedecomposeSession;
+
+/** Decomposer start for one Effort outline version, from its stored gate and merge policy. */
+export function decomposerSessionFromEffort(
+  effort: Effort,
+  version: number,
+): EffortDecomposeSession {
+  return {
+    role: "decomposer",
+    mode: "decompose",
+    version,
+    executionGate: resolveExecutionGate(
+      effort.executionGate,
+      effort.codeApprovalRequired,
+    ),
+    mergePolicy: effort.mergePolicy,
+  };
+}
 
 function placementMessage(effortId: string, input: EffortPlacementSession): string {
   if (input.role === "decomposer" && input.mode === "redecompose") {
@@ -34,6 +69,14 @@ function placementMessage(effortId: string, input: EffortPlacementSession): stri
       from: input.from,
       previousRootId: input.previousRootId,
       executionGate: input.executionGate,
+    });
+  }
+  if (input.role === "decomposer" && input.mode === "decompose") {
+    return outlineDecomposerSessionMessage({
+      effortId,
+      version: input.version,
+      executionGate: input.executionGate,
+      mergePolicy: input.mergePolicy,
     });
   }
   return outlinePlacementStepMessage({ effortId }, input);
@@ -46,6 +89,9 @@ export function startEffortPlacementSession(
   sessions: ConversationMessageSessions,
 ): Promise<ConversationMeta> {
   const effort = readEffort(effortId);
+  if (input.role === "decomposer" && input.mode === "decompose") {
+    requireNoPlacement("effort", effort.id, effort.placementChain);
+  }
   const update = input.role === "decomposer" && input.mode === "update";
   return startIssueChannelSession(
     {

@@ -14,32 +14,29 @@ import {
   type IssueWrite,
 } from "./issues.js";
 import { checkIntegrity } from "./integrity.js";
-import { withIdeaPlanSettings } from "./outline-plan-settings.js";
+import {
+  planGatesAllowDecomposer,
+  withIdeaPlanSettings,
+} from "./outline-plan-settings.js";
 import {
   decomposerSessionFromOutline,
   startOutlinePlanningSession,
   type StartOutlineDecomposerSession,
 } from "./outline-planning-session.js";
+import {
+  codeGateVerdictSchema,
+  type CodeGateVerdict,
+  type ConcludePlanResult,
+} from "./plan-conclude.js";
 import { requireProjectWorkspace } from "./project-workspace.js";
 
 type IdeaIssue = Extract<Issue, { kind: "idea" }>;
 type OutlineIssue = Extract<Issue, { kind: "outline" }>;
 
-export type CodeGateVerdict = "gated" | "start";
-
-export type ConcludeIdeaResult = {
-  concludedAt: string;
-  /**
-   * Set when conclude started a decomposer.
-   * Absent when the gates start nothing.
-   */
-  sessionId?: string;
-};
-
 const concludeRequestSchema = z
   .object({
     outlineId: z.string().min(1),
-    codeGateVerdict: z.enum(["gated", "start"]),
+    codeGateVerdict: codeGateVerdictSchema,
   })
   .strict();
 
@@ -73,7 +70,7 @@ export async function concludeIdea(
   outlineId: string,
   codeGateVerdict: CodeGateVerdict,
   sessions: ConversationMessageSessions,
-): Promise<ConcludeIdeaResult> {
+): Promise<ConcludePlanResult> {
   const prepared = await serialize((): PreparedConclude => {
     const idea = readIdeaOrThrow(ideaId);
     if (idea.archived) {
@@ -121,11 +118,6 @@ type PreparedConclude = {
   start?: SessionStart;
 };
 
-/** Neither out-of-band nor a decomposition gate holds the session back. */
-function gatesStartSession(idea: IdeaIssue): boolean {
-  return !idea.outOfBand && !idea.decompositionGate;
-}
-
 function commitChecked(writes: IssueWrite[]): void {
   const issues = readAll().issues;
   const prospective = new Map(issues.map((issue) => [issue.id, issue]));
@@ -158,7 +150,7 @@ function concludeWrite(
     concludedAt: now,
     updatedAt: now,
   });
-  const start: SessionStart | undefined = gatesStartSession(idea)
+  const start: SessionStart | undefined = planGatesAllowDecomposer(idea)
     ? {
         partOf: outlineNext.partOf,
         session: decomposerSessionFromOutline(outlineNext),

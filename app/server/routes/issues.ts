@@ -94,6 +94,10 @@ import {
   outlineVersionDiff,
   parseOutlineVersion,
 } from "../services/outline-body.js";
+import {
+  concludeEffort,
+  parseConcludeEffortRequest,
+} from "../services/effort-conclude.js";
 import { concludeIdea, parseConcludeRequest } from "../services/idea-conclude.js";
 import {
   assertEmptyPlacementBody,
@@ -311,6 +315,12 @@ export function createIssuesRouter(
   router.post(
     "/:id/conclude",
     asyncRoute(async (req, res) => {
+      if (isEffortDirectory(req.params.id)) {
+        const request = parseConcludeEffortRequest(req.body);
+        const result = await concludeEffort(req.params.id, request, sessions);
+        res.status(201).json(result);
+        return;
+      }
       const request = parseConcludeRequest(req.body);
       const result = await concludeIdea(
         req.params.id,

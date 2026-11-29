@@ -43,5 +43,6 @@ not only where it was attached — so they can review each decision and iterate
 immediately. Also report the planner's final message as the relay loop
 classifies it, and where the decision-summary report and
 standout-decisions comment landed on the archived source Idea or the
-Effort. For a **Concluded** message, say that the planner continues on the
-outline's Planning tab once this run ends.
+Effort. For a **Concluded** Idea, say that the planner continues on the
+outline's Planning tab once this run ends. A **Concluded** Effort stays
+unarchived; the planner's session stays on the Effort.
