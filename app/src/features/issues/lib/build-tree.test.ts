@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { IssueRecord } from "@server/schemas";
 import { buildTree } from "./build-tree";
-import { projectBoardRoots } from "./project-board-roots";
 
 function project(id = "p"): IssueRecord {
   return {
@@ -67,7 +66,7 @@ describe("buildTree", () => {
       task("t2", "root", 1),
       story("stacked", "p", 0, { stackedOn: "root" }),
     ];
-    const roots = projectBoardRoots(issues, []);
+    const roots = issues.filter((issue) => issue.id === "root");
     const nodes = buildTree(issues, roots);
     expect(nodes.map((node) => node.issue.id)).toEqual(["root"]);
     expect(nodes[0]?.children.map((child) => child.issue.id)).toEqual([

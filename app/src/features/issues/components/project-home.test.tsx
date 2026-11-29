@@ -8,13 +8,8 @@ import { SUPPORTING_DOC_KEY_LABELS } from "../lib/supporting-docs";
 import { currentHomePeer, homeNav } from "./project-home-bar.test-helpers";
 import { ProjectHome } from "./project-home";
 
-vi.mock("./project-structure-lens", () => ({
-  ProjectStructureSection: () => (
-    <>
-      <div data-testid="structure-filters" />
-      <div data-testid="structure-lens" />
-    </>
-  ),
+vi.mock("./project-structure-section", () => ({
+  ProjectStructureSection: () => <div data-testid="structure" />,
 }));
 
 vi.mock("./project-settings-overview", () => ({
@@ -78,7 +73,7 @@ function mount(entry: string, issue = project()): HTMLDivElement {
   act(() => {
     root.render(
       <MemoryRouter initialEntries={[entry]}>
-        <ProjectHome issue={issue} projectId="platform" catalog={[]} />
+        <ProjectHome issue={issue} projectId="platform" />
         <LocationProbe />
       </MemoryRouter>,
     );

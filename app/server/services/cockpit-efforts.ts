@@ -9,6 +9,7 @@ import {
   type EffortContents,
 } from "./effort-pulse.js";
 import { effortIds, effortJsonPath, readEffort } from "./effort-store.js";
+import { requireProject } from "./require-project.js";
 import type { Effort } from "../schemas/effort.js";
 
 /**
@@ -29,6 +30,15 @@ export type CockpitEffortRow = {
 
 export type CockpitEffortsResponse = {
   efforts: CockpitEffortRow[];
+};
+
+/** One Structure-tab row. `archived` is the Effort record's bit. */
+export type ProjectEffortRow = CockpitEffortRow & {
+  archived: boolean;
+};
+
+export type ProjectEffortsResponse = {
+  efforts: ProjectEffortRow[];
 };
 
 /** Stored stamps are ISO. A value that does not parse is a broken record. */
@@ -97,6 +107,23 @@ function activityStamps(
   };
 }
 
+function toCockpitEffortRow(effort: Effort, board: EffortBoard): CockpitEffortRow {
+  const contents = effortContents(board.issues, effort.id);
+  const pulse = effortPulseOn(effort, board, contents);
+  const stamps = activityStamps(effort, board, contents);
+  return {
+    id: effort.id,
+    title: effort.title,
+    partOf: effort.partOf,
+    activity: pulse.activity,
+    asks: pulse.asks,
+    artifacts: effortArtifacts(effort.id),
+    merged: pulse.merged,
+    updatedAt: stamps.updatedAt,
+    ...(stamps.mergedAt !== undefined ? { mergedAt: stamps.mergedAt } : {}),
+  };
+}
+
 /** Unarchived Efforts for the cockpit. Archived Efforts stay out; the cockpit has no archived toggle. */
 export function listCockpitEfforts(): CockpitEffortRow[] {
   const board = loadEffortBoard();
@@ -104,20 +131,28 @@ export function listCockpitEfforts(): CockpitEffortRow[] {
   for (const id of effortIds()) {
     const effort = readEffort(id);
     if (effort.archived) continue;
-    const contents = effortContents(board.issues, effort.id);
-    const pulse = effortPulseOn(effort, board, contents);
-    const stamps = activityStamps(effort, board, contents);
-    rows.push({
-      id: effort.id,
-      title: effort.title,
-      partOf: effort.partOf,
-      activity: pulse.activity,
-      asks: pulse.asks,
-      artifacts: effortArtifacts(effort.id),
-      merged: pulse.merged,
-      updatedAt: stamps.updatedAt,
-      ...(stamps.mergedAt !== undefined ? { mergedAt: stamps.mergedAt } : {}),
-    });
+    rows.push(toCockpitEffortRow(effort, board));
+  }
+  return rows;
+}
+
+/**
+ * Efforts on one Project for the Structure tab. Archived Efforts stay out
+ * until `includeArchived` is set; they then sit in the section their
+ * artifacts and merge state would occupy.
+ */
+export function listProjectEfforts(
+  projectId: string,
+  includeArchived: boolean,
+): ProjectEffortRow[] {
+  requireProject(projectId);
+  const board = loadEffortBoard();
+  const rows: ProjectEffortRow[] = [];
+  for (const id of effortIds()) {
+    const effort = readEffort(id);
+    if (effort.partOf !== projectId) continue;
+    if (effort.archived && !includeArchived) continue;
+    rows.push({ ...toCockpitEffortRow(effort, board), archived: effort.archived });
   }
   return rows;
 }

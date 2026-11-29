@@ -13,6 +13,13 @@ export function parseArchivedListQuery(
   throw new IssueError("validation", "archived must be include or only");
 }
 
+/** Show-archived toggle: omitted is live rows; `include` adds archived. */
+export function parseArchivedIncludeFlag(raw: unknown): boolean {
+  if (raw === undefined) return false;
+  if (raw === "include") return true;
+  throw new IssueError("validation", "archived must be include");
+}
+
 function sliceIssuesResponse(
   response: IssuesResponse,
   issues: IssuesResponse["issues"],

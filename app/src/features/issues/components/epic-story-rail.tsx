@@ -15,7 +15,7 @@ import {
 } from "../lib/epic-story-rail";
 import { buildTreeRowIndexes } from "../lib/tree-row-indexes";
 
-/** Same step as `TREE_INDENT` in `issue-tree.tsx`. */
+/** Same step as `RAIL_INDENT` in `effort-work-tree.tsx`. */
 const RAIL_INDENT = 24;
 
 function StoryRailLabel({
