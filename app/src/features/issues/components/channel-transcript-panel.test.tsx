@@ -1,68 +1,28 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { describe, expect, it } from "vitest";
-import type { IssueDetail, IssueRecord } from "@server/schemas";
 import { useCockpitLaunchStore } from "../store/use-cockpit-launch-store";
 import { channelSessionListItem } from "../test/channel-session-list-item";
 import {
-  idea,
-  issuesState,
+  effort,
   mountPanel,
   queryArgs,
   queryState,
+  workRoot,
 } from "./channel-transcript-panel.test-helpers";
-
-const t = "2026-08-01T00:00:00.000Z";
-
-const project: IssueRecord = {
-  kind: "project",
-  id: "platform",
-  title: "Platform",
-  trunk: "main",
-  mergePolicy: "manual",
-  maxImplementingRuns: 1,
-  order: 0,
-  createdAt: t,
-  updatedAt: t,
-};
-
-const outline: Extract<IssueDetail, { kind: "outline" }> = {
-  kind: "outline",
-  id: "spec",
-  title: "Feature outline",
-  partOf: "platform",
-  bodyVersion: 3,
-  archived: false,
-  order: 0,
-  createdAt: t,
-  updatedAt: t,
-  description: "",
-  version: "1",
-};
-
-const concludedOutline: IssueRecord = {
-  kind: "outline",
-  id: "spec",
-  title: "Feature outline",
-  partOf: "platform",
-  bodyVersion: 1,
-  sourceIdea: "capture",
-  concludedAt: "2026-08-02T00:00:00.000Z",
-  archived: false,
-  order: 0,
-  createdAt: t,
-  updatedAt: t,
-};
 
 describe("ChannelTranscriptPanel", () => {
   it("keeps the waiting panel until the launch session appears, then shows that transcript", () => {
     queryState.data = [
       channelSessionListItem({ id: "older", createdAt: "2020-01-01T00:00:00.000Z" }),
     ];
-    const { container, rerender } = mountPanel(idea);
+    const { container, rerender } = mountPanel(workRoot, {
+      channel: "implementing",
+      label: "Implementing",
+    });
 
     act(() => {
-      useCockpitLaunchStore.getState().beginLaunch("capture", "planning");
+      useCockpitLaunchStore.getState().beginLaunch("ship", "work");
     });
 
     expect(
@@ -79,7 +39,7 @@ describe("ChannelTranscriptPanel", () => {
       channelSessionListItem({ id: "older", createdAt: "2020-01-01T00:00:00.000Z" }),
       channelSessionListItem({
         id: "live-1",
-        title: "Plan Capture",
+        title: "Implement ship",
         createdAt: startedAt,
         activeRun: true,
       }),
@@ -95,8 +55,8 @@ describe("ChannelTranscriptPanel", () => {
         ?.getAttribute("data-conversation-id"),
     ).toBe("live-1");
     expect(useCockpitLaunchStore.getState().pending).toMatchObject({
-      issueId: "capture",
-      kind: "planning",
+      issueId: "ship",
+      kind: "work",
     });
   });
 
@@ -145,40 +105,6 @@ describe("ChannelTranscriptPanel", () => {
     expect(thread?.getAttribute("data-hide-composer")).toBe("true");
   });
 
-  it("opens the concluded banner on the outline's planner sessions", () => {
-    issuesState.data = { issues: [project, concludedOutline], derived: {} };
-    queryState.data = [
-      channelSessionListItem({
-        id: "planner",
-        archived: false,
-        createdAt: "2026-08-02T00:00:00.000Z",
-      }),
-    ];
-    const { container } = mountPanel({ ...idea, archived: true });
-
-    const banner = container.querySelector(
-      '[data-testid="planning-concluded-banner"]',
-    );
-    const link = banner?.querySelector("a");
-    expect(banner?.textContent).toContain("Planning concluded");
-    expect(banner?.textContent).toContain("Feature outline");
-    expect(link?.getAttribute("href")).toBe(
-      "/projects/platform/issues/spec?tab=planning",
-    );
-    expect(container.textContent).not.toContain("Archived session");
-    expect(
-      container.querySelector('[data-testid="planning-read-only"]'),
-    ).not.toBeNull();
-    expect(
-      container.querySelector('[data-testid="planning-new-run"]'),
-    ).toBeNull();
-    expect(
-      container
-        .querySelector('[data-testid="conversation-thread"]')
-        ?.getAttribute("data-hide-composer"),
-    ).toBe("true");
-  });
-
   it("says the other channel is live once, above the composer, and links the run", () => {
     queryState.byChannel = {
       planning: [channelSessionListItem({ id: "planner", title: "Plan spec" })],
@@ -191,7 +117,7 @@ describe("ChannelTranscriptPanel", () => {
         }),
       ],
     };
-    const { container } = mountPanel(outline, { projectId: "platform" });
+    const { container } = mountPanel(undefined, { projectId: "platform", effort });
 
     const notes = container.querySelectorAll(
       '[data-testid="outline-channel-busy"]',
@@ -202,7 +128,7 @@ describe("ChannelTranscriptPanel", () => {
       "Composer paused while Decomposition run",
     );
     expect(note?.textContent).toContain("Decompose spec");
-    expect(note?.textContent).toContain("is live on this outline.");
+    expect(note?.textContent).toContain("is live on this effort.");
     expect(note?.querySelector("a")?.getAttribute("href")).toBe(
       "/projects/platform/issues/spec?tab=decomposition",
     );
@@ -214,7 +140,7 @@ describe("ChannelTranscriptPanel", () => {
     expect(
       (
         container.querySelector(
-          '[data-testid="outline-new-planning-session"]',
+          '[data-testid="effort-new-planning-session"]',
         ) as HTMLButtonElement
       ).disabled,
     ).toBe(true);

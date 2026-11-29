@@ -109,24 +109,24 @@ From `/root/.cursor/plugins/local/issue-tracker/app`, resolve the scratch root.
 
 **Read**
 `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-mockup-outline.md`
-and resolve `<outlineId>` per that file.
+and resolve `<effortId>` per that file.
 
-When `<outlineId>` is known, run
-`npm run outline-mockups -- workspace <outlineId> <conversationId>`
+When `<effortId>` is known, run
+`npm run outline-mockups -- workspace <effortId> <conversationId>`
 and take the printed line as the scratch root. That directory is the
 outline's replay tree when the outline holds bundles, including a direction
 accepted after the first save, and the planning scratch otherwise.
 
-When `<outlineId>` is not known, run
+When `<effortId>` is not known, run
 `npm run mockup-resolve -- <conversationId>` and take the printed line as
 `<resolvedConversationId>`. The scratch root joins
 `/root/.cursor/plugins/local/issue-tracker` with
 `conversations/<resolvedConversationId>/mockups/`.
 
 When the scratch root is the replay tree, record the run before any write:
-`npm run outline-mockups -- author-run <outlineId> running`.
+`npm run outline-mockups -- author-run <effortId> running`.
 A run that stops without the pack in **## First draft** step 7 records
-`npm run outline-mockups -- author-run <outlineId> failed`.
+`npm run outline-mockups -- author-run <effortId> failed`.
 
 **Sandbox packages.** When the scratch root is the replay tree, add the
 missing package to that tree's `package.json`. The outline Storybook install
@@ -189,16 +189,16 @@ Otherwise run **## First draft**.
      Capture writes both widths into the conversation scratch and
      prints one absolute PNG path per line.
    When the scratch root is the replay tree, from that same directory run
-   `npm run outline-mockups -- capture <outlineId>`. A running Storybook
+   `npm run outline-mockups -- capture <effortId>`. A running Storybook
    updates in place. The command prints one absolute PNG path per line.
    Read every printed PNG and compare it to what that state was meant to
    show (**## Fidelity bar**). Revise the CSF files and re-capture until
    each state is faithful, at most three passes per direction.
 7. When the scratch root is the replay tree, a finished return packs
    before the final message, which is when this author goes idle:
-   `npm run outline-mockups -- pack <outlineId>`
+   `npm run outline-mockups -- pack <effortId>`
    then
-   `npm run outline-mockups -- author-run <outlineId> clean`.
+   `npm run outline-mockups -- author-run <effortId> clean`.
    Return the direction ids and the named-export state names produced
    under each, any state still not faithful after the third pass
    (name the state and what is wrong with it), and any decision you

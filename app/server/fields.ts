@@ -36,23 +36,16 @@ export const PROJECT_FIELD_KEYS = [
   "personas",
 ] as const;
 
-export const EPIC_FIELD_KEYS = ["blockedBy"] as const;
-
-export const EPIC_IMPERATIVE_ONLY_KEYS = [
+// Work root fields stamped at mint or written by the work queue and release.
+export const ROOT_FIELD_KEYS = [
   "mergeBaseOverride",
   "mergePolicy",
-  "retro",
-  "labels",
-  "sourceIdea",
-  "sourceOutline",
   "workQueuedAt",
   "workQueuePosition",
   "workParkedAt",
   "workResumeNote",
   "releasedAt",
 ] as const;
-
-export const EPIC_RUNTIME_OPTIONAL_KEYS = EPIC_IMPERATIVE_ONLY_KEYS;
 
 // Story mergeable keys that are not imperative-only. Imperative-only keys
 // (e.g. review) live in STORY_IMPERATIVE_ONLY_KEYS and are excluded.
@@ -67,23 +60,14 @@ export const STORY_IMPERATIVE_ONLY_KEYS = [
   "worktreePath",
   "worktreeBlockedReason",
   "worktreeSetupFailed",
-  "mergeBaseOverride",
-  "mergePolicy",
   "mergedAt",
   "review",
   "reviewedTasks",
   "needsRebase",
   "retro",
   "labels",
-  "sourceIdea",
-  "sourceOutline",
   "coversOutlineVersion",
   "locked",
-  "workQueuedAt",
-  "workQueuePosition",
-  "workParkedAt",
-  "workResumeNote",
-  "releasedAt",
 ] as const;
 
 export const STORY_FIELD_KEYS = [
@@ -97,8 +81,6 @@ export const STORY_RUNTIME_OPTIONAL_KEYS = [
   "worktreePath",
   "worktreeBlockedReason",
   "worktreeSetupFailed",
-  "mergeBaseOverride",
-  "mergePolicy",
   "prUrl",
   "mergedAt",
   "review",
@@ -106,28 +88,8 @@ export const STORY_RUNTIME_OPTIONAL_KEYS = [
   "needsRebase",
   "retro",
   "labels",
-  "sourceIdea",
-  "sourceOutline",
   "coversOutlineVersion",
   "locked",
-  "workQueuedAt",
-  "workQueuePosition",
-  "workParkedAt",
-  "workResumeNote",
-  "releasedAt",
-] as const;
-
-// Imperative Idea fields `apply` preserves from disk.
-export const IDEA_RUNTIME_OPTIONAL_KEYS = [
-  "labels",
-  "stakeholder",
-  "decompositionGate",
-  "executionGate",
-  "outOfBand",
-  "mergeBase",
-  "mergePolicy",
-  "codeApprovalRequired",
-  "planQueuedAt",
 ] as const;
 
 // Task mergeable keys that are not imperative-only. Imperative-only keys
@@ -136,16 +98,12 @@ export const TASK_FORM_FIELD_KEYS = ["status", "commits"] as const;
 
 export const TASK_IMPERATIVE_ONLY_KEYS = [
   "noDiff",
-  "sourceIdea",
-  "sourceOutline",
   "coversOutlineVersion",
 ] as const;
 
 export const TASK_RUNTIME_OPTIONAL_KEYS = [
   "commits",
   "noDiff",
-  "sourceIdea",
-  "sourceOutline",
   "coversOutlineVersion",
   "appended",
 ] as const;
@@ -160,11 +118,8 @@ export type ProjectFieldKey = (typeof PROJECT_FIELD_KEYS)[number];
 export type StoryFieldKey = (typeof STORY_FIELD_KEYS)[number];
 export type StoryRuntimeOptionalKey = (typeof STORY_RUNTIME_OPTIONAL_KEYS)[number];
 
-export type IdeaRuntimeOptionalKey = (typeof IDEA_RUNTIME_OPTIONAL_KEYS)[number];
-
 export const CLEARABLE_KEYS = [
   "assignee",
-  "stakeholder",
   "branchName",
   "worktreePath",
   "worktreeBlockedReason",
@@ -176,13 +131,10 @@ export const CLEARABLE_KEYS = [
   "review",
   "retro",
   "mergeBaseOverride",
-  "mergeBase",
   "mergePolicy",
-  "sourceIdea",
   "workQueuedAt",
   "workParkedAt",
   "workResumeNote",
-  "planQueuedAt",
 ] as const;
 
 export type ClearableKey = (typeof CLEARABLE_KEYS)[number];
@@ -191,7 +143,6 @@ export type ClearableKey = (typeof CLEARABLE_KEYS)[number];
 export const NULL_CLEARABLE_OBJECT_KEYS = [
   "supportingDocs",
   "runtime",
-  "sourceOutline",
 ] as const satisfies readonly (keyof IssueFields)[];
 
 export type NullClearableObjectKey = (typeof NULL_CLEARABLE_OBJECT_KEYS)[number];
@@ -204,7 +155,6 @@ export type NullClearableNumberKey = (typeof NULL_CLEARABLE_NUMBER_KEYS)[number]
 // Mergeable patch keys cleared when patched with `false` (absent-until-true booleans).
 export const FALSE_CLEARS_KEYS = [
   "noDiff",
-  "codeApprovalRequired",
   "worktreeSetupFailed",
   "autonomous",
   "locked",
@@ -233,7 +183,6 @@ export const FIELD_LABELS = {
   branchName: "Branch",
   mergeBase: "Merge base",
   stackedOn: "Stacked on",
-  blockedBy: "Blocked by",
   prUrl: "Pull request",
   merged: "Merged",
   mergedAt: "Merged at",
@@ -254,12 +203,8 @@ export const FIELD_LABELS = {
   executionGate: "Execution gate",
   outOfBand: "Implemented out of band",
   codeApprovalRequired: "Code approval required",
-  sourceIdea: "Source idea",
-  sourceOutline: "Source outline",
   coversOutlineVersion: "Covers outline version",
   locked: "Locked",
-  generatedOutline: "Generated outline",
-  generatedIssues: "Generated issues",
   maxImplementingRuns: "Max implementing runs",
   autonomous: "Autonomous",
   workQueuedAt: "Work queued",
@@ -268,9 +213,6 @@ export const FIELD_LABELS = {
   workResumeNote: "Resume note",
   planQueuedAt: "Plan queued",
 } as const;
-
-/** Select value for manual planning — unset on disk. */
-export const MANUAL_STAKEHOLDER_VALUE = "__manual__";
 
 export const MANUAL_STAKEHOLDER_LABEL = "The human drives";
 
@@ -297,9 +239,7 @@ export const MERGE_POLICY_OPTIONS = MERGE_POLICIES.map((value) => ({
 export const MERGEABLE_KEYS = [
   ...COMMON_MERGEABLE_KEYS,
   ...PROJECT_FIELD_KEYS,
-  ...EPIC_FIELD_KEYS,
-  ...EPIC_IMPERATIVE_ONLY_KEYS,
-  ...IDEA_RUNTIME_OPTIONAL_KEYS,
+  ...ROOT_FIELD_KEYS,
   ...STORY_FIELD_KEYS,
   ...TASK_FIELD_KEYS,
 ] as const satisfies readonly (keyof IssuePatch)[];

@@ -1,5 +1,5 @@
 import { hasAttention } from "@server/kind";
-import { ideaStatusNeedsAttention, type DerivedState, type IssueRecord } from "@server/schemas";
+import type { DerivedState, IssueRecord } from "@server/schemas";
 import { isInFlight, isIssueComplete, isReadyToLandFromIndexes } from "./derived";
 import type { TreeRowIndexes } from "./tree-row-indexes";
 
@@ -28,19 +28,13 @@ export function issueRailNodeState(
   indexes: TreeRowIndexes,
 ): RailNodeState {
   if (hasAttention(issue) && issue.needsAttention) return "needs-attention";
-  if (issue.kind === "idea" && ideaStatusNeedsAttention(state?.ideaStatus)) {
-    return "needs-attention";
-  }
   if (state?.blocked) return "blocked";
   if (isReadyToLandFromIndexes(issue, state, indexes)) return "ready-to-land";
   if (isInFlight(issue, state)) return "in-flight";
   if (issue.kind === "story" && state?.storyStatus === "in-progress") {
     return "in-flight";
   }
-  if (issue.kind === "epic" && state?.epicStatus === "in-progress") {
-    return "in-flight";
-  }
-  if (issue.kind === "idea" && state?.ideaStatus === "planning") {
+  if (issue.kind === "root" && state?.rootStatus === "in-progress") {
     return "in-flight";
   }
   if (isIssueComplete(issue, state)) return "merged";

@@ -25,11 +25,11 @@ import {
   readComments,
   readIssueOrThrow,
   readReviewOrThrow,
+  readStoryOrThrow,
 } from "./issues.js";
 import { submittableRootIds } from "../../src/features/reviews/lib/review-submittable.js";
 import { isRetryableSubmission } from "../review-submission-status.js";
-import { startOutlinePlanningSession } from "./outline-planning-session.js";
-import { ancestorChain, nearestImplementingWorkRootId } from "./subtree.js";
+import { startEffortPlacementSession } from "./effort-placement-session.js";
 import {
   presentSubmissions,
   splitSubmissionThreads,
@@ -313,7 +313,10 @@ export async function submitReviewAsTasks(
   }
   requireProjectWorkspace(project);
 
-  const outlineCheck = initialOutlineCheck(story);
+  const outlineCheck = initialOutlineCheck(
+    story,
+    new Map(readAll().issues.map((issue) => [issue.id, issue])),
+  );
   const submission: ReviewSubmission = {
     ...(await newSubmissionFields(reviewId, summary, threadIds)),
     status: "tasking",
@@ -371,13 +374,8 @@ function submissionNeedsCoordinator(
   );
 }
 
-/** The Story's Epic, or the Story when it is project-level. */
 function implementingWorkRootId(storyId: string): string {
-  const rootId = nearestImplementingWorkRootId(ancestorChain(storyId, readAll().issues));
-  if (rootId === undefined) {
-    throw new Error(`story "${storyId}" has no implementing work root`);
-  }
-  return rootId;
+  return readStoryOrThrow(storyId).partOf;
 }
 
 /**
@@ -393,9 +391,9 @@ async function startReviewedStoryReconciler(
   const check = submission.outlineCheck;
   if (!check?.amended || check.version === undefined) return undefined;
   try {
-    const meta = await startOutlinePlanningSession(
+    const meta = await startEffortPlacementSession(
+      check.outline,
       {
-        outlineId: check.outline,
         role: "reconciler",
         version: check.version,
         rootId: implementingWorkRootId(storyId),
@@ -406,7 +404,7 @@ async function startReviewedStoryReconciler(
     return meta.id;
   } catch (err) {
     // Tasking already recorded done. Linked roots stay `behind` the new
-    // version, which the outline page shows; the error is logged for follow-up.
+    // version, which the Effort page shows; the error is logged for follow-up.
     console.error(
       `reconciler did not start for outline "${check.outline}" after review ${review.id} on story ${storyId}`,
       err,

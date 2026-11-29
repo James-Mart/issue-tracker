@@ -34,7 +34,7 @@ afterEach(() => {
 
 it("stands the empty message alone when nothing can be restored", () => {
   const { container } = mount(status());
-  expect(container.textContent).toContain("No mockups for this outline.");
+  expect(container.textContent).toContain("No mockups for this effort.");
   expect(container.querySelector("button")).toBeNull();
   expect(container.querySelector("[data-testid='outline-mockups-session']")).toBeNull();
 });

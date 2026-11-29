@@ -4,23 +4,18 @@ import type { Issue } from "../schemas";
 
 const AT = "2026-07-09T14:00:00.000Z";
 
-const epic = (
-  id: string,
-  partOf = "root",
-  extra: Partial<Extract<Issue, { kind: "epic" }>> = {},
-): Issue => ({
+const root = (id: string): Issue => ({
   id,
-  kind: "epic",
+  kind: "root",
   title: id,
-  partOf,
+  partOf: "p",
+  effort: "eff",
   order: 0,
-  blockedBy: [],
   needsAttention: false,
   attentionReason: null,
   archived: false,
   createdAt: AT,
   updatedAt: AT,
-  ...extra,
 });
 
 const branch = (
@@ -75,7 +70,7 @@ describe("checkIntegrity", () => {
 describe("checkIntegrity - cycles", () => {
   it("flags a two-branch stackedOn cycle on both members", () => {
     const problems = checkIntegrity([
-      epic("e1"),
+      root("e1"),
       branch("a", "e1", { stackedOn: "b" }),
       branch("b", "e1", { stackedOn: "a" }),
     ]);
@@ -90,7 +85,7 @@ describe("checkIntegrity - cycles", () => {
 describe("validate-at-write (problemsFor against a prospective state)", () => {
   it("rejects a write that would close a stackedOn cycle", () => {
     const prospective = [
-      epic("e1"),
+      root("e1"),
       branch("a", "e1", { stackedOn: "b" }),
       branch("b", "e1", { stackedOn: "a" }),
     ];

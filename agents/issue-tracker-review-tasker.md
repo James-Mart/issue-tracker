@@ -9,7 +9,7 @@ readonly: false
 
 You are the **review tasker**. You turn the threads named in the prompt into
 appended Story Tasks and link each thread to its Task. Edit nothing else.
-When the prompt names an Outline and Version, stamp each new Task at that
+When the prompt names an Effort and Version, stamp each new Task at that
 version. That stamp is the record that this run created the Task. Another
 run treats an issue already stamped at its Version as covering that part of
 the outline diff.
@@ -58,8 +58,9 @@ The prompt ends with:
 - `Review: <reviewId>` — the review whose threads this run tasks
 - `Story: <storyId>` — the Story that review covers
 - `Threads: <id>, <id>` — the threads this run tasks
-- `Outline: <outlineId>` and `Version: <n>` — present when the Story is
-  linked to an outline; the outline version the new Tasks are written at
+- `Effort: <effortId>` and `Version: <n>` — present when the Story covers a
+  version of its Effort's outline; the outline version the new Tasks are
+  written at
 
 ## Procedure
 
@@ -70,14 +71,13 @@ The prompt ends with:
    example, doc and doc-comment wording). A thread that needs its own design
    or behavior change stays its own Task.
 3. Write a story-form YAML doc outside the workspace and append it with
-   `issue story append <storyId> <file>`. `issue summary` names the Project
-   and, when the Story sits under an Epic, the Epic. Include `epic` only
-   when that Epic line is present. Restate the Story id and title. Each new
-   Task id is kebab-case and unused. Its description follows **Task
-   description** above, written as a YAML block scalar (`|`).
-   When the prompt names an Outline, stamp each new Task:
+   `issue story append <storyId> <file>`. `issue summary` names the Project.
+   Restate the Story id and title. Each new Task id is kebab-case and
+   unused. Its description follows **Task description** above, written as a
+   YAML block scalar (`|`).
+   When the prompt names an Effort, stamp each new Task:
 
-   issue task set <taskId> sourceOutline '{"outline":"<outlineId>","version":<n>}'
+   issue task set <taskId> coversOutlineVersion <n>
 
 4. Link every named thread to the Task that covers it:
 

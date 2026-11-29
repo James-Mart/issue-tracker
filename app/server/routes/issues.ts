@@ -5,7 +5,6 @@ import {
   CONVERSATION_CHANNELS,
   type CommentInput,
   type ConversationChannel,
-  type ConversationMeta,
   type CreateInput,
   formatZodError,
   type IssuePatch,
@@ -35,7 +34,6 @@ import {
   removeIdeaFile,
 } from "../services/idea-files.js";
 import { IssueError } from "../services/errors.js";
-import { startRootPlacement } from "../services/placement-chain.js";
 import { PLACEMENT_ACTIONS } from "../schemas/placement-chain.js";
 import type { EffortPlacementAction } from "../../src/features/issues/lib/placement-actions.js";
 import {
@@ -47,7 +45,11 @@ import {
   listAgentRunEvents,
   listAgentRunsForIssue,
 } from "../services/agent-runs.js";
-import { isEffortDirectory, readEffort } from "../services/effort-store.js";
+import {
+  isEffortDirectory,
+  readEffort,
+  requireEffortDirectory,
+} from "../services/effort-store.js";
 import { removeEffort } from "../services/effort-lifecycle.js";
 import {
   parseEffortPlanningSessionRequest,
@@ -66,7 +68,6 @@ import {
   read,
   readAll,
   readIssueOrThrow,
-  readOutlineOrThrow,
   remove,
 } from "../services/issues.js";
 import { patchIssue } from "../services/root-merge-settings.js";
@@ -94,33 +95,26 @@ import {
 import { moveStory } from "../services/move-story.js";
 import { MERGED_STORY_APPEND_ERROR } from "../services/append.js";
 import { requireProjectWorkspace } from "../services/project-workspace.js";
-import { findPlanningWorkRoot } from "../services/planning-work-root.js";
 import { readIssueChange, readIssueChangeFile } from "../services/change.js";
 import {
-  outlineVersionBody,
-  outlineVersionDiff,
-  parseOutlineVersion,
-} from "../services/outline-body.js";
-import { outlineForView } from "../services/effort-outline.js";
+  outlineDiff,
+  outlineForView,
+  parseEffortOutlineVersion,
+} from "../services/effort-outline.js";
 import {
   concludeEffort,
   parseConcludeEffortRequest,
 } from "../services/effort-conclude.js";
-import { concludeIdea, parseConcludeRequest } from "../services/idea-conclude.js";
 import {
   assertEmptyPlacementBody,
-  decomposerSessionFromOutline,
   parseDecomposeRequest,
-  parsePlanningSessionRequest,
-  startOutlinePlanningSession,
-} from "../services/outline-planning-session.js";
+} from "../services/effort-placement-session.js";
 import {
   assertEmptyOutlineDraftApprove,
   parseOutlineDraftBody,
   replaceOutlineDraft,
 } from "../services/outline-draft.js";
 import { settleOutlineDraft } from "../services/review-outline-check.js";
-import { reorderBoardChild } from "../services/reorder-board.js";
 import {
   applyArchivedListQuery,
   parseArchivedListQuery,
@@ -172,7 +166,7 @@ function outlineVersionQuery(raw: unknown, name: string): number {
     throw new IssueError("validation", `${name} is required`);
   }
   try {
-    return parseOutlineVersion(raw);
+    return parseEffortOutlineVersion(raw);
   } catch (error) {
     outlineServiceError(error);
   }
@@ -207,34 +201,24 @@ export function createIssuesRouter(
     "/:id/outline/body",
     asyncRoute((req, res) => {
       const version = outlineVersionQuery(req.query.version, "version");
-      if (isEffortDirectory(req.params.id)) {
-        try {
-          res.json(outlineForView(req.params.id, version));
-        } catch (error) {
-          outlineServiceError(error);
-        }
-        return;
-      }
-      const issue = readOutlineOrThrow(req.params.id);
-      let body: string;
+      requireEffortDirectory(req.params.id);
       try {
-        body = outlineVersionBody(issue.id, issue.bodyVersion, version);
+        res.json(outlineForView(req.params.id, version));
       } catch (error) {
         outlineServiceError(error);
       }
-      res.json({ version, body });
     }),
   );
 
   router.get(
     "/:id/outline/diff",
     asyncRoute((req, res) => {
-      const issue = readOutlineOrThrow(req.params.id);
+      requireEffortDirectory(req.params.id);
       const from = outlineVersionQuery(req.query.from, "from");
       const to = outlineVersionQuery(req.query.to, "to");
       let diff: string;
       try {
-        diff = outlineVersionDiff(issue.id, issue.bodyVersion, from, to);
+        diff = outlineDiff(req.params.id, from, to);
       } catch (error) {
         outlineServiceError(error);
       }
@@ -245,25 +229,10 @@ export function createIssuesRouter(
   router.post(
     "/:id/outline/decompose",
     asyncRoute(async (req, res) => {
-      if (isEffortDirectory(req.params.id)) {
-        const effort = readEffort(req.params.id);
-        const { from } = parseDecomposeRequest(req.body);
-        requireProjectWorkspace(effort.partOf);
-        const meta = await startEffortOutlineDecompose(effort.id, from, sessions);
-        res.status(201).json({
-          id: meta.id,
-          title: meta.title,
-          model: meta.model,
-        });
-        return;
-      }
-      const outline = readOutlineOrThrow(req.params.id);
+      const effort = readEffort(req.params.id);
       const { from } = parseDecomposeRequest(req.body);
-      requireProjectWorkspace(outline.partOf);
-      const meta = await startOutlinePlanningSession(
-        decomposerSessionFromOutline(outline, from),
-        sessions,
-      );
+      requireProjectWorkspace(effort.partOf);
+      const meta = await startEffortOutlineDecompose(effort.id, from, sessions);
       res.status(201).json({
         id: meta.id,
         title: meta.title,
@@ -283,55 +252,16 @@ export function createIssuesRouter(
         .json(await placeOutline(effort.id, req.params.rootId, { action }, sessions));
     };
 
-  router.post("/:id/roots/:rootId/redecompose", asyncRoute(placeEffortOutline("redecompose")));
-
-  for (const action of PLACEMENT_ACTIONS) {
-    router.post(
-      `/:id/roots/:rootId/${action}`,
-      asyncRoute(async (req, res, next) => {
-        if (isEffortDirectory(req.params.id)) {
-          await placeEffortOutline(action)(req, res, next);
-          return;
-        }
-        const outline = readOutlineOrThrow(req.params.id);
-        assertEmptyPlacementBody(req.body);
-        requireProjectWorkspace(outline.partOf);
-        const meta = await startRootPlacement(
-          outline.id,
-          req.params.rootId,
-          action,
-          sessions,
-        );
-        res.status(201).json({
-          id: meta.id,
-          title: meta.title,
-          model: meta.model,
-        });
-      }),
-    );
+  for (const action of [...PLACEMENT_ACTIONS, "redecompose"] as const) {
+    router.post(`/:id/roots/:rootId/${action}`, asyncRoute(placeEffortOutline(action)));
   }
 
   router.post(
     "/:id/planning/sessions",
     asyncRoute(async (req, res) => {
-      let meta: ConversationMeta;
-      if (isEffortDirectory(req.params.id)) {
-        const request = parseEffortPlanningSessionRequest(req.body);
-        requireProjectWorkspace(readEffort(req.params.id).partOf);
-        meta = await startEffortPlanningSession(req.params.id, request, sessions);
-      } else {
-        const outline = readOutlineOrThrow(req.params.id);
-        const request = parsePlanningSessionRequest(req.body);
-        requireProjectWorkspace(outline.partOf);
-        meta = await startOutlinePlanningSession(
-          {
-            outlineId: outline.id,
-            role: "planner",
-            ...request,
-          },
-          sessions,
-        );
-      }
+      const request = parseEffortPlanningSessionRequest(req.body);
+      requireProjectWorkspace(readEffort(req.params.id).partOf);
+      const meta = await startEffortPlanningSession(req.params.id, request, sessions);
       res.status(201).json({
         id: meta.id,
         title: meta.title,
@@ -343,19 +273,8 @@ export function createIssuesRouter(
   router.post(
     "/:id/conclude",
     asyncRoute(async (req, res) => {
-      if (isEffortDirectory(req.params.id)) {
-        const request = parseConcludeEffortRequest(req.body);
-        const result = await concludeEffort(req.params.id, request, sessions);
-        res.status(201).json(result);
-        return;
-      }
-      const request = parseConcludeRequest(req.body);
-      const result = await concludeIdea(
-        req.params.id,
-        request.outlineId,
-        request.codeGateVerdict,
-        sessions,
-      );
+      const request = parseConcludeEffortRequest(req.body);
+      const result = await concludeEffort(req.params.id, request, sessions);
       res.status(201).json(result);
     }),
   );
@@ -443,22 +362,6 @@ export function createIssuesRouter(
         );
       }
       res.json({ events });
-    }),
-  );
-
-  router.get(
-    "/:id/planning-work-root",
-    asyncRoute((req, res) => {
-      const issueId = req.params.id;
-      const issue = readIssueOrThrow(issueId);
-      if (issue.kind !== "idea") {
-        throw new IssueError(
-          "validation",
-          "planning-work-root is only defined for Ideas",
-        );
-      }
-      const { issues } = readAll();
-      res.json({ workRoot: findPlanningWorkRoot(issueId, issues) });
     }),
   );
 
@@ -838,19 +741,6 @@ export function createIssuesRouter(
       }
       await mergeStory(req.params.id, parsed.data);
       res.status(204).end();
-    }),
-  );
-
-  router.post(
-    "/:id/reorder",
-    asyncRoute(async (req, res) => {
-      const before = (req.body as { before?: unknown })?.before;
-      if (typeof before !== "string" || !before) {
-        res.status(400).json({ error: "before is required" });
-        return;
-      }
-      const result = await reorderBoardChild(req.params.id, before);
-      res.json(result);
     }),
   );
 

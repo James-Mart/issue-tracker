@@ -8,54 +8,35 @@ import { isLabelAssignableIssue } from "./project-labels";
  */
 export type OverviewPropertyRowId =
   | "partOf"
-  | "sourceIdea"
-  | "sourceOutline"
   | "assignee"
   | "labels"
-  | "stakeholder"
-  | "generatedIssues"
-  | "executionGate"
-  | "codeApprovalRequired"
-  | "outOfBand"
   | "needsAttention"
   | "attentionReason"
   | "locked"
   | "mergeSettings"
   | "git";
 
-export type EpicMergeSettingsPanel = "editable" | "fixed" | "omit";
+export type RootMergeSettingsPanel = "editable" | "fixed" | "omit";
 
 /**
  * Which detail Overview rows belong in the editable vs fixed panel for this issue.
  * Git/stack rows (`git`) are rendered by `GitStackPanel`; see that module for split details.
  *
- * Epic merge base / merge policy: `epicMergeSettings` — editable while unlocked, fixed once locked;
- * omit when there are no root merge settings rows.
+ * Work root merge base / merge policy: `rootMergeSettings` — editable while
+ * unlocked, fixed once locked; omit when there are no root merge settings rows.
  */
 export function overviewPropertyRows(
   issue: IssueDetail,
-  epicMergeSettings: EpicMergeSettingsPanel = "omit",
+  rootMergeSettings: RootMergeSettingsPanel = "omit",
 ): { editable: OverviewPropertyRowId[]; fixed: OverviewPropertyRowId[] } {
   const editable: OverviewPropertyRowId[] = [];
   const fixed: OverviewPropertyRowId[] = [];
 
-  if (issue.kind === "outline") {
-    editable.push("executionGate", "codeApprovalRequired", "outOfBand");
-  }
-
   if (
     kindHas(issue.kind, "detailPartOf") &&
-    (issue.kind === "epic" || issue.kind === "story" || issue.kind === "task")
+    (issue.kind === "story" || issue.kind === "task")
   ) {
     editable.push("partOf");
-  }
-
-  if (issue.kind === "epic" || issue.kind === "story") {
-    fixed.push("sourceIdea");
-  }
-
-  if (issue.kind === "epic" || issue.kind === "story" || issue.kind === "task") {
-    fixed.push("sourceOutline");
   }
 
   if (hasAssignee(issue)) {
@@ -64,14 +45,6 @@ export function overviewPropertyRows(
 
   if (isLabelAssignableIssue(issue)) {
     editable.push("labels");
-  }
-
-  if (issue.kind === "idea") {
-    editable.push("stakeholder");
-    fixed.push("generatedIssues");
-    if (issue.codeApprovalRequired === true) {
-      fixed.push("codeApprovalRequired");
-    }
   }
 
   if (hasAttention(issue)) {
@@ -85,8 +58,8 @@ export function overviewPropertyRows(
     editable.push("locked");
   }
 
-  if (issue.kind === "epic" && epicMergeSettings !== "omit") {
-    if (epicMergeSettings === "editable") {
+  if (issue.kind === "root" && rootMergeSettings !== "omit") {
+    if (rootMergeSettings === "editable") {
       editable.push("mergeSettings");
     } else {
       fixed.push("mergeSettings");

@@ -1,4 +1,3 @@
-import { isProjectLevelRootStory } from "../kind-fields.js";
 import type { Issue } from "../schemas.js";
 import { IssueError } from "./errors.js";
 import { readAll, readIssueOrThrow } from "./issues.js";
@@ -11,11 +10,7 @@ import {
 } from "./project-github.js";
 import { setRootMergeSettings } from "./root-merge-settings.js";
 import { projectTrunk, subtreeIds } from "./subtree.js";
-import { isStoryContainer } from "../kind.js";
-
-type Epic = Extract<Issue, { kind: "epic" }>;
-type WorkRoot = Extract<Issue, { kind: "root" }>;
-type Story = Extract<Issue, { kind: "story" }>;
+import { isWorkRootKind } from "../kind.js";
 
 type Root = {
   id: string;
@@ -60,21 +55,12 @@ export async function revertLandedRootMergeBases(
   return { reverted };
 }
 
-function isEligibleRoot(
-  issue: Issue,
-  byId: Map<string, Issue>,
-): issue is Epic | WorkRoot | Story {
-  if (isStoryContainer(issue)) return true;
-  if (issue.kind !== "story") return false;
-  return isProjectLevelRootStory(issue, byId.get(issue.partOf)?.kind);
-}
-
 function selectRoots(projectId: string, issues: Issue[]): Root[] {
   const inProject = subtreeIds(issues, projectId);
   const byId = new Map(issues.map((issue) => [issue.id, issue]));
   const roots: Root[] = [];
   for (const issue of issues) {
-    if (!inProject.has(issue.id) || !isEligibleRoot(issue, byId)) continue;
+    if (!inProject.has(issue.id) || !isWorkRootKind(issue)) continue;
     const override = issue.mergeBaseOverride;
     if (!override) continue;
     const trunk = projectTrunk(issue, byId);

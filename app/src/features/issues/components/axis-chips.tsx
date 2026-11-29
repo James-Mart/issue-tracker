@@ -1,19 +1,19 @@
 import type {
-  EpicStatus,
   RetroStatus,
   ReviewStatus,
+  RootStatus,
   StoryStatus,
 } from "@server/schemas";
 import type { BadgeProps } from "@/components/ui/badge";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils/cn";
 import {
-  EPIC_STATUS_BADGE_VARIANT,
-  EPIC_STATUS_LABEL,
   RETRO_BADGE_VARIANT,
   RETRO_LABEL,
   REVIEW_BADGE_VARIANT,
   REVIEW_LABEL,
+  ROOT_STATUS_BADGE_VARIANT,
+  ROOT_STATUS_LABEL,
   STORY_STATUS_BADGE_VARIANT,
   STORY_STATUS_LABEL,
 } from "../lib/derived";
@@ -122,29 +122,20 @@ export function StoryAxisChips({
   return <AxisChips chips={chips} className={className} />;
 }
 
-export function EpicAxisChips({
-  epicStatus,
-  retro,
+export function RootAxisChips({
+  rootStatus,
   behind,
   className,
 }: {
-  epicStatus?: EpicStatus;
-  retro?: RetroStatus;
+  rootStatus?: RootStatus;
   behind?: boolean;
   className?: string;
 }) {
   const chips: AxisChip[] = [];
-  if (epicStatus) {
+  if (rootStatus) {
     chips.push({
-      variant: EPIC_STATUS_BADGE_VARIANT[epicStatus],
-      label: EPIC_STATUS_LABEL[epicStatus],
-    });
-  }
-  if (retro) {
-    chips.push({
-      variant: RETRO_BADGE_VARIANT[retro],
-      label: RETRO_LABEL[retro],
-      prefix: "retro",
+      variant: ROOT_STATUS_BADGE_VARIANT[rootStatus],
+      label: ROOT_STATUS_LABEL[rootStatus],
     });
   }
   if (behind) chips.push(BEHIND_AXIS_CHIP);

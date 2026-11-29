@@ -4,6 +4,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GhSpawner } from "./server/services/delivery.js";
+import { writeWorkRoot } from "./server/services/effort-store.test-helpers.js";
 
 let dir: string;
 let workspace: string;
@@ -94,15 +95,7 @@ beforeEach(async () => {
     createdAt: nextAt(),
     updatedAt: nextAt(),
   });
-  writeIssue("e", {
-    kind: "epic",
-    title: "Epic",
-    partOf: "p",
-    order: 0,
-    blockedBy: [],
-    createdAt: nextAt(),
-    updatedAt: nextAt(),
-  });
+  writeWorkRoot(dir, { id: "e", effort: "p-effort", project: "p" });
   writeIssue("a", {
     kind: "story",
     title: "Story A",

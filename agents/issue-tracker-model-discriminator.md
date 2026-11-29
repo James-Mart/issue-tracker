@@ -41,12 +41,10 @@ You **score and assign only** — then finish and stop.
 ## Bootstrap
 
 Run `issue summary <taskId>` (`<taskId>` is the spawn `Issue:` id from
-Inputs) for Project → … → Task context (Epic may be
-absent when the Task's Story / work root is project-level). Use
+Inputs) for Project → … → Task context. Use
 `issue task view <taskId>` for the Task spec you score against. When parent
-Story or Epic prose is needed for scoring context, take those ids from the
-summary ancestry chain and run `issue story view <storyId>` /
-`issue epic view <epicId>` as applicable. Use the summary `Workspace:` line
+Story prose is needed for scoring context, take its id from the summary
+ancestry chain and run `issue story view <storyId>`. Use the summary `Workspace:` line
 as cwd for a **read-only peek** solely to gather scoring evidence for the two
 axes (**judgment**, **verification difficulty**): whether required
 patterns/APIs already exist, how testable the surface is, etc. Peeks are
@@ -55,7 +53,7 @@ no writing files, per **SPEC § Project workspace**.
 
 ## Inputs (from invoking prompt)
 
-- **Work root id** — Epic or project-level Story; context / escalation only;
+- **Work root id** — context / escalation only;
   do not re-derive ancestry from it (`issue summary <taskId>` is the source
   of truth)
 - **Issue id + title** (Task) — the spawn `Issue:` value; pass it to

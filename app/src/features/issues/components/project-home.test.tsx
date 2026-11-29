@@ -16,9 +16,6 @@ vi.mock("./project-settings-overview", () => ({
   ProjectSettingsOverview: () => <div data-testid="settings" />,
 }));
 
-vi.mock("./project-outlines-tab", () => ({
-  ProjectOutlinesTab: () => <div data-testid="outlines" />,
-}));
 
 vi.mock("./supporting-doc-preview", () => ({
   SupportingDocPreview: ({ tab }: { tab: { key: string } }) => (
@@ -105,7 +102,7 @@ describe("ProjectHome supporting docs", () => {
     expect(text(view, "doc-preview")).toBe("vision");
     expect(currentHomePeer(view)).toBe("Supporting docs");
     expect(homeNav(view).textContent).toBe(
-      "StructureOverviewOutlinesSupporting docsCode review",
+      "StructureOverviewSupporting docsCode review",
     );
   });
 

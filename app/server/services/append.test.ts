@@ -5,7 +5,9 @@ import type { StoryApplyDoc } from "./apply-schema.js";
 import {
   AT,
   dir,
+  PROJECT,
   readIssue,
+  seedWorkRoot,
   snapshot,
   useApplyTestFixtures,
   writeIssue,
@@ -23,18 +25,11 @@ async function loadAppend() {
 }
 
 function seedStory(opts?: { merged?: boolean }): void {
-  writeIssue("p1", { kind: "project", title: "P1", createdAt: AT, updatedAt: AT });
-  writeIssue("e1", {
-    kind: "epic",
-    title: "E1",
-    partOf: "p1",
-    createdAt: AT,
-    updatedAt: AT,
-  });
+  seedWorkRoot("r1");
   writeIssue("s1", {
     kind: "story",
     title: "Story",
-    partOf: "e1",
+    partOf: "r1",
     merged: opts?.merged ?? false,
     createdAt: AT,
     updatedAt: AT,
@@ -66,8 +61,7 @@ function storyDoc(
   storyId = "s1",
 ): StoryApplyDoc {
   return {
-    project: "p1",
-    epic: "e1",
+    project: PROJECT,
     story: {
       id: storyId,
       title: "Story",
@@ -105,9 +99,9 @@ describe("appendTasks", () => {
   it("makes no partial writes when one node would break integrity", async () => {
     seedStory();
     writeIssue("taken", {
-      kind: "epic",
+      kind: "story",
       title: "Taken",
-      partOf: "p1",
+      partOf: "r1",
       createdAt: AT,
       updatedAt: AT,
     });
@@ -128,4 +122,5 @@ describe("appendTasks", () => {
     expect(existsSync(join(dir, "valid-new"))).toBe(false);
     expect(snapshot()).toBe(before);
   });
+
 });

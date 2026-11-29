@@ -1,4 +1,6 @@
+import { z } from "zod";
 import {
+  outlineCheckSessionMessage,
   outlineDecomposerSessionMessage,
   outlinePlacementStepMessage,
   outlinePlanningSessionModel,
@@ -8,15 +10,57 @@ import {
   type OutlinePlacementStep,
 } from "../../src/features/issues/lib/outline-planning-launch.js";
 import type { Effort } from "../schemas/effort.js";
-import { outlineChannelForRole, type ConversationMeta } from "../schemas.js";
+import {
+  formatZodError,
+  outlineChannelForRole,
+  type ConversationMeta,
+} from "../schemas.js";
 import type { ConversationMessageSessions } from "./conversation-message.js";
-import { startIssueChannelSession } from "./conversations.js";
+import {
+  createIssueChannelSession,
+  startIssueChannelSession,
+  type FirstPrompt,
+} from "./conversations.js";
+import { IssueError } from "./errors.js";
 import { readEffort, writeEffort } from "./effort-store.js";
 import {
   placementStepSession,
   requireNoPlacement,
   type PlacementHost,
 } from "./placement-host.js";
+
+const decomposeRequestSchema = z
+  .object({
+    from: z.number().int().positive().optional(),
+  })
+  .strict();
+
+/**
+ * Body of `POST /outline/decompose`. Optional `from` is a saved version the
+ * new root starts after. The Effort stores `executionGate` and `mergePolicy`,
+ * so a body that carries either is refused.
+ */
+export function parseDecomposeRequest(body: unknown): { from?: number } {
+  const parsed = decomposeRequestSchema.safeParse(body ?? {});
+  if (!parsed.success) {
+    throw new IssueError(
+      "validation",
+      formatZodError(parsed.error, "invalid decompose body"),
+    );
+  }
+  return parsed.data;
+}
+
+/** Body of `POST /roots/:rootId/update`, `/reconcile`, and `/redecompose`. Any field is refused. */
+export function assertEmptyPlacementBody(body: unknown): void {
+  const parsed = z.object({}).strict().safeParse(body ?? {});
+  if (!parsed.success) {
+    throw new IssueError(
+      "validation",
+      formatZodError(parsed.error, "invalid placement body"),
+    );
+  }
+}
 
 /** Decomposer minting a work root in the Effort from one outline version. */
 export type EffortDecomposeSession = {
@@ -90,7 +134,7 @@ export function startEffortPlacementSession(
 ): Promise<ConversationMeta> {
   const effort = readEffort(effortId);
   if (input.role === "decomposer" && input.mode === "decompose") {
-    requireNoPlacement("effort", effort.id, effort.placementChain);
+    requireNoPlacement(effort.id, effort.placementChain);
   }
   const update = input.role === "decomposer" && input.mode === "update";
   return startIssueChannelSession(
@@ -114,7 +158,6 @@ export function startEffortPlacementSession(
 /** The Effort's placement chain lives in its `effort.json`. */
 export function effortPlacementHost(effortId: string): PlacementHost {
   return {
-    kind: "effort",
     id: effortId,
     readChain: () => readEffort(effortId).placementChain,
     writeChain: (chain) => {
@@ -124,4 +167,41 @@ export function effortPlacementHost(effortId: string): PlacementHost {
     startStep: (chain, sessions) =>
       startEffortPlacementSession(effortId, placementStepSession(chain), sessions),
   };
+}
+
+/** A check session weighing submitted review threads against the Effort's outline. */
+export type EffortCheckSession = {
+  reviewId: string;
+  submissionId: string;
+  storyId: string;
+  threadIds: readonly string[];
+};
+
+/**
+ * Open a check session on the Effort's decomposition channel and claim its
+ * first turn without starting it, so the caller can record the conversation
+ * first. The caller starts `firstPrompt` or releases its claim.
+ */
+export async function createEffortCheckSession(
+  effortId: string,
+  input: EffortCheckSession,
+  sessions: ConversationMessageSessions,
+): Promise<{ meta: ConversationMeta; firstPrompt: FirstPrompt }> {
+  const effort = readEffort(effortId);
+  const { meta, firstPrompt } = await createIssueChannelSession(
+    {
+      projectId: effort.partOf,
+      title: outlinePlanningSessionTitle("check", effort.title),
+      model: outlinePlanningSessionModel(effort.stakeholder),
+      issueId: effort.id,
+      channel: outlineChannelForRole("check"),
+      outlineRole: "check",
+      message: outlineCheckSessionMessage({ effortId: effort.id, ...input }),
+    },
+    sessions,
+  );
+  if (!firstPrompt) {
+    throw new Error(`check session "${meta.id}" was created without a prompt`);
+  }
+  return { meta, firstPrompt };
 }

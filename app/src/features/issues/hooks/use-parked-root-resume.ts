@@ -20,9 +20,7 @@ export function useParkedRootResume(
   const resume = useResumeParkedWorkRoot(issueId ?? "");
   if (channel !== "implementing" || issueId === undefined) return undefined;
   const root = data?.issues.find((issue) => issue.id === issueId);
-  if ((root?.kind !== "epic" && root?.kind !== "story") || !root.workParkedAt) {
-    return undefined;
-  }
+  if (root?.kind !== "root" || !root.workParkedAt) return undefined;
   return {
     pending: resume.isPending,
     resume: (note, onSuccess) => resume.mutate({ note }, { onSuccess }),

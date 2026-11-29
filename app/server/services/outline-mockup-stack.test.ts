@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { writeEffortRecord } from "./effort-store.test-helpers.js";
 
 const storybook = vi.hoisted(() => ({
   acquireViewerLease: vi.fn(),
@@ -19,20 +20,6 @@ function writeIssue(id: string, body: Record<string, unknown>): void {
   writeFileSync(join(issuesDir, id, "issue.json"), JSON.stringify({ id, ...body }));
 }
 
-function writeOutline(id: string): void {
-  writeIssue(id, {
-    kind: "outline",
-    title: id,
-    partOf: "p",
-    bodyVersion: 1,
-    order: 0,
-    archived: false,
-    createdAt: AT,
-    updatedAt: AT,
-  });
-  writeFileSync(join(issuesDir, id, "description.md"), "# O\n");
-}
-
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "issue-tracker-outline-mockup-stack-"));
   issuesDir = join(root, "issues");
@@ -47,7 +34,7 @@ beforeEach(() => {
     createdAt: AT,
     updatedAt: AT,
   });
-  writeOutline("spec");
+  writeEffortRecord(issuesDir, { id: "spec", partOf: "p" });
 });
 
 afterEach(() => {

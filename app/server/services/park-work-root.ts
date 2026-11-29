@@ -1,4 +1,5 @@
 import type { IssueDetail } from "../schemas.js";
+import { isWorkRootKind } from "../kind.js";
 import { isWorkRootFinished } from "../../src/features/issues/lib/derived.js";
 import { derive } from "./derive.js";
 import { IssueError } from "./errors.js";
@@ -15,7 +16,6 @@ import { projectContaining } from "./subtree.js";
 import { refuseWorkQueueConflict } from "./work-queue.js";
 import {
   implementingTurnIsLive,
-  implementingWorkRootFromIssue,
   slotHoldingRootIds,
 } from "./work-slots.js";
 
@@ -37,9 +37,7 @@ export async function parkWorkRoot(
     const { issues } = readAll();
     const byId = new Map(issues.map((issue) => [issue.id, issue]));
     const current = byId.get(id);
-    const root = current
-      ? implementingWorkRootFromIssue(current, byId)
-      : undefined;
+    const root = isWorkRootKind(current) ? current : undefined;
     if (!root) {
       throw new IssueError(
         "validation",

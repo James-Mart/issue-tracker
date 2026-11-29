@@ -10,12 +10,9 @@ import {
 /** Root-agent model for the work-loop coordinator. */
 export const WORK_LOOP_COORDINATOR_MODEL = COMPOSER_25_MODEL_ID;
 
-export type ImplementingWorkRoot = Extract<
-  IssueDetail,
-  { kind: "epic" | "root" | "story" }
->;
+export type ImplementingWorkRoot = Extract<IssueDetail, { kind: "root" }>;
 
-/** Session title for an implementing run on an Epic or project-level Story. */
+/** Session title for an implementing run on a work root. */
 export function implementingSessionTitle(issueTitle: string): string {
   return `Implement ${issueTitle}`;
 }
@@ -62,20 +59,10 @@ export function implementingLaunchCopy(): ImplementingLaunchCopy {
   };
 }
 
-/** Epic, work root, or a Story whose parent is a Project. */
-export function isImplementingWorkRootIssue(
-  kind: string,
-  parentKind: string | undefined,
-): boolean {
-  return kind === "epic" || kind === "root" || (kind === "story" && parentKind === "project");
-}
-
 /** True when this issue offers the implementing channel as a work root. */
 export function isImplementingWorkRoot(
   channel: ConversationChannel,
   issue: IssueDetail | undefined,
-  parentKind?: string,
 ): issue is ImplementingWorkRoot {
-  if (channel !== "implementing" || issue == null) return false;
-  return isImplementingWorkRootIssue(issue.kind, parentKind);
+  return channel === "implementing" && issue?.kind === "root";
 }

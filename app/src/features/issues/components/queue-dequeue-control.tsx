@@ -3,7 +3,7 @@ import type { IssueRecord } from "@server/schemas";
 import { Button } from "@/components/ui/button";
 import { useDequeueWorkRoot } from "../api/mutations";
 
-type WaitingWorkRoot = Extract<IssueRecord, { kind: "epic" | "story" }>;
+type WaitingWorkRoot = Extract<IssueRecord, { kind: "root" }>;
 
 /** Icon-only dequeue for a waiting queue row. */
 export function QueueDequeueControl({ issue }: { issue: WaitingWorkRoot }) {

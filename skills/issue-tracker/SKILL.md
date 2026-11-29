@@ -2,8 +2,8 @@
 name: issue-tracker
 disable-model-invocation: true
 description: >-
-  Launch the issue-tracker web UI for the file-backed Project > Epic >
-  Story > Task work tracker. Use when the user asks to open the issue
+  Launch the issue-tracker web UI for the file-backed Project > Effort >
+  work root > Story > Task work tracker. Use when the user asks to open the issue
   tracker, launch the tracker UI, see the tree, or watch agents work a
   stack of PRs live.
 ---
@@ -11,10 +11,11 @@ description: >-
 # Issue Tracker
 
 A local work tracker (dark shadcn/ui web app) that replaces the giant "plan"
-doc: an agent authors a spec into a **Project > Epic > Story > Task** tree
+doc: an agent authors a spec into a **Project > Effort > work root > Story >
+Task** tree
 that maps directly onto git stacked PRs, then works the tree while a human
 watches live in the browser. A **Project** is the top-level container (an
-organizational grouping of Epics); a directory per issue on disk is the
+organizational grouping of Efforts); a directory per issue on disk is the
 source of truth; the CLI (for agents) and HTTP/SSE (for the UI) are thin
 adapters over one validated service layer. Markdown specs, per-issue comments,
 and derived blocked/status state live in that UI.
@@ -123,19 +124,21 @@ cd app && npm run test:e2e
 
 - **Project sidebar** — a collapsible sidebar lists Projects; selecting one
   scopes the tree to that Project. Create/rename/delete Projects from the
-  sidebar (deleting a Project cascades to all its Epics/Stories/Tasks).
-- **Tree view** — collapsible Epic > Story > Task outline (scoped to the
-  selected Project) with derived status badges, git/stack chips (branch,
-  mergeBase, PR, merged, sha), Task `assignee` and Epic/Story/Task
+  sidebar (deleting a Project cascades to all its Efforts, work roots,
+  Stories, and Tasks).
+- **Tree view** — collapsible Effort > work root > Story > Task tree (scoped
+  to the selected Project) with derived status badges, git/stack chips
+  (branch, mergeBase, PR, merged, sha), Task `assignee` and work root/Story/Task
   `needsAttention` badges, and blocked rows
-  dimmed. Archived Epic / Story / Task rows are hidden by default; a "Show
+  dimmed. Archived work root / Story / Task rows are hidden by default; a "Show
   archived" toggle (client preference, next to search) reveals them. Row hover
   offers Archive / Unarchive (same cascade as CLI).
 - **Detail** — the issue's `description.md` rendered as GFM (with `issue:`
   cross-links and relative links to that issue's `attachments/`), an edit form
-  (Task `assignee`, Epic/Story/Task `needsAttention`, Task `status`, git facts),
-  Archive / Unarchive in the header (Epic / Story / Task), attachment
-  list/upload/download, a git/stack panel, Task `assignee` and Epic/Story/Task
+  (Task `assignee`, work root/Story/Task `needsAttention`, Task `status`, git
+  facts), Archive / Unarchive in the header (work root / Story / Task),
+  attachment list/upload/download, a git/stack panel, Task `assignee` and
+  work root/Story/Task
   `needsAttention` badges (`attentionReason` when
   set), and (for Stories with `review` set) a review chip (`passed` /
   `failed`, plus a stale marker when coverage is out of date; omitted when
@@ -154,20 +157,20 @@ PRs. Agents themselves do **not** use this UI — they drive the CLI.
 - **`issue-tracker-authoring`** — author an issue-tracker plan tree compressed
   to shape, seams, dependencies, and contracts as one nested YAML doc and
   `apply` it (or `issue story append` to an existing Story); use when planning
-  git PR stacks, Epic/Story/Task grain, or turning a plan into tracked issues.
-- **`issue-tracker-work`** — coordinate implementation of an Epic or
-  project-level Story by spawning plugin subagents — do not implement yourself;
-  use when implementing or working a tracker Epic/Story.
-- **`issue-tracker-plan`** — grill an Idea to an outline and conclude,
-  grill an Effort's idea to its first outline version and conclude, amend an outline in
-  place, or grill a new planning session from a brief; use when planning an
-  Idea or Effort, amending an outline, starting a new planning session, or
+  git PR stacks, work root/Story/Task grain, or turning a plan into tracked
+  issues.
+- **`issue-tracker-work`** — coordinate implementation of a work root by
+  spawning plugin subagents — do not implement yourself; use when
+  implementing or working a tracker work root.
+- **`issue-tracker-plan`** — grill an Effort's idea to its first outline
+  version and conclude, or grill a follow-up session on an Effort from a
+  brief; use when planning an Effort, starting a new planning session, or
   running issue-tracker-plan.
-- **`issue-tracker-auto-plan`** — autonomously plan a single Idea or Effort
-  as a hands-off stakeholder on opus 5.5; use when the user runs auto-plan or
-  auto plan or wants hands-off planning of an Idea or Effort id.
-- **`issue-tracker-plan-polish`** — polish an existing Epic, project-level
-  Story, or Effort work root plan with parallel check agents, auto-apply
+- **`issue-tracker-auto-plan`** — autonomously plan a single Effort as a
+  hands-off stakeholder on opus 5.5; use when the user runs auto-plan or auto
+  plan or wants hands-off planning of an Effort id.
+- **`issue-tracker-plan-polish`** — polish an existing work root plan with
+  parallel check agents, auto-apply
   of check fixes when safe, then one copyedit pass on every description; use
   when polishing a plan, cleaning up a tracker tree, or running plan-polish.
 - **`issue-tracker-mockup`** — run one mockup round for one UI surface. The

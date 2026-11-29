@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { saveDraftAsOutlineVersion } from "./effort-outline.js";
+import { requireEffortDirectory } from "./effort-store.js";
 import {
   emptyBodySchema,
   formatZodError,
@@ -6,7 +8,6 @@ import {
 } from "../schemas.js";
 import { IssueError } from "./errors.js";
 import { serialize } from "./issues.js";
-import { requireOutlineArtifact, saveDraftAsNextVersion } from "./outline-artifact.js";
 import { captureOutlineDirections, type OutlineCapture } from "./outline-captures.js";
 import { liveReplayDirectionIds } from "./outline-attachments.js";
 import { readDraftPredatedDirectionIds } from "./outline-draft-predated.js";
@@ -66,7 +67,7 @@ export function rewriteOutlineDraftBody(
 
 /** Drop the pending draft when `not-now` settles the gate. */
 export async function removePendingDraftForNotNow(id: string): Promise<void> {
-  requireOutlineArtifact(id);
+  requireEffortDirectory(id);
   if (readOutlineDraft(id) === undefined) {
     throw new IssueError("validation", `outline "${id}" has no pending draft`);
   }
@@ -84,7 +85,7 @@ export function replaceOutlineDraft(
   body: string,
 ): Promise<OutlinePendingDraft> {
   return serialize(() => {
-    requireOutlineArtifact(id);
+    requireEffortDirectory(id);
     return rewriteOutlineDraftBody(id, body);
   });
 }
@@ -138,7 +139,7 @@ export async function saveOutlineDraftVersion(id: string): Promise<number> {
   return withDraftPublish(id, (captures) =>
     serialize(() => {
       const draft = requireDraft(id);
-      const version = saveDraftAsNextVersion(id, draft);
+      const version = saveDraftAsOutlineVersion(id, draft);
       finishPublishedDraft(id, draft, captures);
       return version;
     }),

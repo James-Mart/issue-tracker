@@ -25,7 +25,7 @@ import {
   ideaFilesApiPath,
   markdownMentionsFile,
 } from "../lib/attachments";
-import { linkedRootVersionLabel } from "../lib/project-outlines";
+import { linkedRootVersionLabel } from "../lib/effort-detail";
 import { useIssueTitle } from "../hooks/use-issue-title";
 import { DetailEyebrow } from "./detail-section";
 import { Markdown } from "./markdown";

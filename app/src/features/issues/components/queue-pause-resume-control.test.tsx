@@ -61,18 +61,18 @@ vi.mock("../hooks/use-confirm-channel-live-run", () => ({
 
 const t0 = "2026-07-01T00:00:00.000Z";
 
-function epic(id: string): Extract<IssueRecord, { kind: "epic" }> {
+function workRoot(id: string): Extract<IssueRecord, { kind: "root" }> {
   return {
     id,
-    kind: "epic",
+    kind: "root",
     title: "Ship it",
     partOf: "project-a",
+    effort: "eff",
     order: 0,
     createdAt: t0,
     updatedAt: t0,
     needsAttention: false,
     attentionReason: null,
-    blockedBy: [],
     archived: false,
   };
 }
@@ -115,7 +115,7 @@ describe("queue resume", () => {
         options.onSuccess?.({ runId: "run-1" });
       },
     );
-    const issue = epic("ship-epic");
+    const issue = workRoot("ship-root");
     const item: FlowItem = {
       issue,
       state: { blocked: false, implementingOpen: true },
@@ -126,7 +126,7 @@ describe("queue resume", () => {
       issues: [issue],
       problems: [],
       derived: {
-        "ship-epic": { blocked: false, implementingOpen: true },
+        "ship-root": { blocked: false, implementingOpen: true },
       },
     } as IssuesResponse);
 
@@ -146,7 +146,7 @@ describe("queue resume", () => {
       expect.any(Object),
     );
     expect(
-      client.getQueryData<IssuesResponse>(issuesKeys.list())?.derived["ship-epic"]
+      client.getQueryData<IssuesResponse>(issuesKeys.list())?.derived["ship-root"]
         .implementingLive,
     ).toBe(true);
     expect(container.querySelector('[data-testid="flow-row-park"]')).toBeTruthy();

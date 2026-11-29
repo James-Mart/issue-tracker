@@ -9,7 +9,6 @@ import type {
   IssueDetail,
   IssuesResponse,
   OutlineBodyResponse,
-  OutlineDiffResponse,
   ProjectWorktreesResponse,
 } from "@server/schemas";
 import type { EffortDetail } from "@server/services/efforts";
@@ -17,7 +16,6 @@ import type {
   CockpitEffortsResponse,
   ProjectEffortsResponse,
 } from "@server/services/cockpit-efforts";
-import type { PlanningWorkRoot } from "@server/services/planning-work-root";
 import type { Attachment } from "@server/services/attachments";
 import type { ProjectPrsResponse } from "@server/services/delivery";
 import { ApiError } from "@/lib/api/errors";
@@ -271,19 +269,6 @@ const CHANNEL_SESSIONS_REFETCH_INTERVAL_MS = 15_000;
 /** Poll while a new launch is waiting for its session to appear on the channel. */
 const LAUNCH_SESSION_POLL_MS = 1_000;
 
-export function usePlanningWorkRootQuery(
-  ideaId: string | undefined,
-): UseQueryResult<{ workRoot: PlanningWorkRoot | null }, Error> {
-  return useQuery({
-    queryKey: issuesKeys.planningWorkRoot(ideaId ?? ""),
-    queryFn: () =>
-      request<{ workRoot: PlanningWorkRoot | null }>(
-        `/api/issues/${ideaId}/planning-work-root`,
-      ),
-    enabled: Boolean(ideaId),
-  });
-}
-
 export function useChannelSessionsQuery(
   issueId: string,
   channel: ConversationChannel,
@@ -383,28 +368,6 @@ export function useOutlineBodyQuery(
         `/api/issues/${encodeURIComponent(id)}/outline/body?${new URLSearchParams({ version: String(version) })}`,
       ),
     enabled: enabled && Boolean(id) && version >= 1,
-    retry: (count, error) =>
-      !(error instanceof ApiError && error.status >= 400 && error.status < 500) &&
-      count < 2,
-  });
-}
-
-export function useOutlineDiffQuery(
-  id: string,
-  from: number,
-  to: number,
-): UseQueryResult<OutlineDiffResponse, Error> {
-  const params = new URLSearchParams({
-    from: String(from),
-    to: String(to),
-  });
-  return useQuery({
-    queryKey: issuesKeys.outlineDiff(id, from, to),
-    queryFn: () =>
-      request<OutlineDiffResponse>(
-        `/api/issues/${encodeURIComponent(id)}/outline/diff?${params}`,
-      ),
-    enabled: Boolean(id) && from >= 1 && to >= 1,
     retry: (count, error) =>
       !(error instanceof ApiError && error.status >= 400 && error.status < 500) &&
       count < 2,

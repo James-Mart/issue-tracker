@@ -16,7 +16,6 @@ import {
   reviewPrSourceSchema,
   reviewSubmissionSchema,
 } from "./review-state.js";
-import { placementChainSchema } from "./placement-chain.js";
 import { supportingDocRefSchema, type SupportingDocRef } from "./supporting-doc.js";
 import type {
   FileCommentAnchor,
@@ -411,14 +410,6 @@ const timestamps = {
 };
 const orderField = { order: z.number().int().nonnegative().default(0) };
 
-// Version of an outline this work was authored or last reconciled against.
-export const sourceOutlineSchema = z
-  .object({
-    outline: nonEmpty,
-    version: z.number().int().positive(),
-  })
-  .strict();
-
 // Latest Effort outline version a Story or Task was authored or last
 // reconciled against.
 const coversOutlineVersionField = z.number().int().positive().optional();
@@ -531,30 +522,6 @@ export const projectSchema = z.object({
   ...timestamps,
 });
 
-export const epicSchema = z.object({
-  id: nonEmpty,
-  kind: z.literal("epic"),
-  partOf: nonEmpty,
-  blockedBy: z.array(z.string()).default([]),
-  // Imperative override for first-layer Stories' derived mergeBase.
-  mergeBaseOverride: z.string().optional(),
-  sourceIdea: z.string().optional(),
-  sourceOutline: sourceOutlineSchema.optional(),
-  mergePolicy: z.enum(MERGE_POLICIES).optional(),
-  retro: z.enum(RETRO_STATUSES).optional(),
-  // Catalog id assignments (imperative; apply preserves).
-  labels: assignmentLabelsSchema,
-  workQueuedAt: z.string().optional(),
-  workQueuePosition: z.number().int().positive().optional(),
-  workParkedAt: z.string().optional(),
-  workResumeNote: z.string().optional(),
-  // System-written by `issue release`. Patches are refused.
-  releasedAt: nonEmpty.optional(),
-  ...mutableCommon,
-  ...orderField,
-  ...timestamps,
-});
-
 // A work root inside an Effort, as the issue graph sees it. `root.json` stores
 // only the fields in `workRootRecordSchema`; the store fills `partOf` (the
 // Effort's Project), `effort`, and `title` (the root id) on read.
@@ -580,32 +547,9 @@ export const rootSchema = z.object({
   ...timestamps,
 });
 
-const stakeholderField = z.string().optional();
-
 // `auto` lets the code-gate verdict decide whether the root waits for a human start.
 export const executionGateSchema = z.union([z.boolean(), z.literal("auto")]);
 export type ExecutionGate = z.infer<typeof executionGateSchema>;
-
-// Project-level capture: no assignee, needs-attention, or work-status.
-// mergeBase is the optional branch the plan builds on.
-export const ideaSchema = z.object({
-  id: nonEmpty,
-  kind: z.literal("idea"),
-  partOf: nonEmpty,
-  title: nonEmpty,
-  archived: z.boolean().default(false),
-  decompositionGate: z.boolean().default(false),
-  executionGate: executionGateSchema.default("auto"),
-  outOfBand: z.boolean().default(false),
-  mergeBase: nonEmpty.optional(),
-  mergePolicy: z.enum(MERGE_POLICIES).optional(),
-  codeApprovalRequired: z.boolean().optional(),
-  stakeholder: stakeholderField,
-  planQueuedAt: z.string().optional(),
-  labels: assignmentLabelsSchema,
-  ...orderField,
-  ...timestamps,
-});
 
 export const storySchema = z.object({
   id: nonEmpty,
@@ -616,14 +560,9 @@ export const storySchema = z.object({
   worktreeBlockedReason: z.enum(["parent-branch"]).optional(),
   worktreeSetupFailed: z.boolean().optional(),
   stackedOn: z.string().optional(),
-  // Imperative override for root (project-level) Stories' derived mergeBase.
-  mergeBaseOverride: z.string().optional(),
-  sourceIdea: z.string().optional(),
-  sourceOutline: sourceOutlineSchema.optional(),
   coversOutlineVersion: coversOutlineVersionField,
   // Absent means unlocked. Placement puts new work in a new Story instead.
   locked: z.boolean().optional(),
-  mergePolicy: z.enum(MERGE_POLICIES).optional(),
   prUrl: z.string().optional(),
   merged: z.boolean().default(false),
   mergedAt: z.string().optional(),
@@ -632,12 +571,6 @@ export const storySchema = z.object({
   needsRebase: z.string().optional(),
   retro: z.enum(RETRO_STATUSES).optional(),
   labels: assignmentLabelsSchema,
-  workQueuedAt: z.string().optional(),
-  workQueuePosition: z.number().int().positive().optional(),
-  workParkedAt: z.string().optional(),
-  workResumeNote: z.string().optional(),
-  // System-written by `issue release` on a project-level Story. Patches are refused.
-  releasedAt: nonEmpty.optional(),
   ...mutableCommon,
   ...orderField,
   ...timestamps,
@@ -650,35 +583,9 @@ export const taskSchema = z.object({
   status: z.enum(TASK_STATUSES).default("todo"),
   commits: z.array(z.string()).default([]),
   noDiff: z.boolean().optional(),
-  sourceIdea: z.string().optional(),
-  sourceOutline: sourceOutlineSchema.optional(),
   coversOutlineVersion: coversOutlineVersionField,
   appended: z.boolean().optional(),
   ...taskMutable,
-  ...orderField,
-  ...timestamps,
-});
-
-// A versioned feature description under a Project. `bodyVersion` is the latest
-// saved body. CLI `get version` reads it. Distinct from the content-hash
-// `version` on `read()`. `sourceIdea` names the Idea planning produced this from.
-export const outlineSchema = z.object({
-  id: nonEmpty,
-  kind: z.literal("outline"),
-  partOf: nonEmpty,
-  title: nonEmpty,
-  bodyVersion: z.number().int().positive(),
-  sourceIdea: z.string().optional(),
-  executionGate: executionGateSchema.optional(),
-  codeApprovalRequired: z.boolean().optional(),
-  mergeBase: nonEmpty.optional(),
-  mergePolicy: z.enum(MERGE_POLICIES).optional(),
-  outOfBand: z.boolean().optional(),
-  // System-written when conclude archives the Idea. Patches are refused.
-  concludedAt: nonEmpty.optional(),
-  // System-written while a per-root Update or Reconcile only chain is in progress.
-  placementChain: placementChainSchema.optional(),
-  ...archivableFields,
   ...orderField,
   ...timestamps,
 });
@@ -703,13 +610,10 @@ export const reviewIssueSchema = z.object({
 
 export const issueSchema = z.discriminatedUnion("kind", [
   projectSchema,
-  epicSchema,
-  ideaSchema,
   rootSchema,
   storySchema,
   taskSchema,
   reviewIssueSchema,
-  outlineSchema,
 ]);
 
 export type Issue = z.infer<typeof issueSchema>;
@@ -723,15 +627,12 @@ export function requiresPartOf(kind: IssueKind): boolean {
 }
 
 export type IssueFields = Omit<z.infer<typeof projectSchema>, "kind" | "labels"> &
-  Omit<z.infer<typeof epicSchema>, "kind" | "labels"> &
-  Omit<z.infer<typeof ideaSchema>, "kind" | "labels"> &
   Omit<z.infer<typeof rootSchema>, "kind"> &
   Omit<z.infer<typeof storySchema>, "kind" | "labels"> &
   Omit<z.infer<typeof taskSchema>, "kind"> &
-  Omit<z.infer<typeof reviewIssueSchema>, "kind"> &
-  Omit<z.infer<typeof outlineSchema>, "kind">;
+  Omit<z.infer<typeof reviewIssueSchema>, "kind">;
 
-// Project catalog vs Epic/Idea/Story assignment arrays share the key name but
+// Project catalog vs Story assignment arrays share the key name but
 // not the value shape — keep them out of the IssueFields intersection.
 // Null-clearable object keys (see NULL_CLEARABLE_OBJECT_KEYS) accept `T | null`.
 export type IssuePatch = Partial<
@@ -762,12 +663,6 @@ export type CreateInput = Pick<IssueFields, "title"> &
       | "stackedOn"
       | "workspace"
       | "mergePolicy"
-      | "stakeholder"
-      | "decompositionGate"
-      | "executionGate"
-      | "outOfBand"
-      | "codeApprovalRequired"
-      | "sourceIdea"
     >
   > & {
     kind: IssueKind;
@@ -790,8 +685,6 @@ export type OutlinePendingDraft = z.infer<typeof outlinePendingDraftSchema>;
 export type IssueDetail = IssueRecord & {
   description: string;
   version: string;
-  /** Set on an outline while a review-owned draft is not yet a version. */
-  pendingDraft?: OutlinePendingDraft;
 };
 
 /** `GET /api/issues/:id/outline/body?version=`. */

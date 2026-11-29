@@ -10,7 +10,7 @@ import {
 let rootDir: string;
 let issuesDir: string;
 const disk = bindWorkQueueDisk();
-const { seedProject, seedEpic, readRaw } = disk;
+const { seedProject, seedRoot, readRaw } = disk;
 
 const idle = { getActiveRun: () => undefined };
 
@@ -44,8 +44,8 @@ async function openIdleSession(rootId: string): Promise<string> {
 describe("parkWorkRoot", () => {
   it("frees the slot and lets the next waiting root start", async () => {
     seedProject();
-    seedEpic("paused", 1);
-    seedEpic("waiting", 2, {
+    seedRoot("paused", 1);
+    seedRoot("waiting", 2, {
       workQueuedAt: "2026-07-01T00:00:00.000Z",
       workQueuePosition: 1,
     });
@@ -60,8 +60,8 @@ describe("parkWorkRoot", () => {
 
     const parked = await parkWorkRoot("paused", idle);
 
-    expect(parked.kind).toBe("epic");
-    if (parked.kind !== "epic") throw new Error("expected epic");
+    expect(parked.kind).toBe("root");
+    if (parked.kind !== "root") throw new Error("expected root");
     expect(typeof parked.workParkedAt).toBe("string");
     expect(listConversations().find((meta) => meta.id === sessionId)?.archived).toBe(
       false,

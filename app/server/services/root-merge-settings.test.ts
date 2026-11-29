@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs"
 import { tmpdir } from "os";
 import { join } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { writeWorkRoot } from "./effort-store.test-helpers.js";
 
 const AT = "2026-07-09T14:00:00.000Z";
 let dir: string;
@@ -11,8 +12,8 @@ function writeIssue(id: string, body: Record<string, unknown>): void {
   writeFileSync(join(dir, id, "issue.json"), JSON.stringify({ id, ...body }));
 }
 
-function rawIssue(id: string): Record<string, unknown> {
-  return JSON.parse(readFileSync(join(dir, id, "issue.json"), "utf8"));
+function rawRoot(): Record<string, unknown> {
+  return JSON.parse(readFileSync(join(dir, "p-effort", "roots", "root", "root.json"), "utf8"));
 }
 
 beforeEach(() => {
@@ -27,10 +28,11 @@ beforeEach(() => {
     createdAt: AT,
     updatedAt: AT,
   });
-  writeIssue("root", {
+  writeWorkRoot(dir, { id: "root", effort: "p-effort", project: "p" });
+  writeIssue("s", {
     kind: "story",
-    title: "Root",
-    partOf: "p",
+    title: "S",
+    partOf: "root",
     order: 0,
     merged: false,
     prUrl: "http://pr/1",
@@ -49,7 +51,7 @@ describe("setRootMergeSettings", () => {
     const { setRootMergeSettings } = await import("./root-merge-settings.js");
     const { list } = await import("./issues.js");
     const reason =
-      "Locked while this Story has an open pull request. Close it to change the base.";
+      "Locked while Story s has an open pull request. Close it to change the base.";
     expect(list().derived.root?.mergeSettingsLock).toEqual({ locked: true, reason });
     await expect(
       setRootMergeSettings("root", { mergeBase: "release" }, { mode: "human" }),
@@ -57,7 +59,7 @@ describe("setRootMergeSettings", () => {
     await expect(
       setRootMergeSettings("root", { mergePolicy: "manual" }, { mode: "human" }),
     ).rejects.toThrow(reason);
-    expect(rawIssue("root")).not.toHaveProperty("mergeBaseOverride");
-    expect(rawIssue("root")).not.toHaveProperty("mergePolicy");
+    expect(rawRoot()).not.toHaveProperty("mergeBase");
+    expect(rawRoot()).not.toHaveProperty("mergePolicy");
   });
 });

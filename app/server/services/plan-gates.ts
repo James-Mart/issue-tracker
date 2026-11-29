@@ -1,4 +1,5 @@
 import { resolveExecutionGate } from "../../src/features/issues/lib/outline-planning-launch.js";
+import { isWorkRootKind } from "../kind.js";
 import type { ExecutionGate, Issue } from "../schemas.js";
 import { planCodeGateMergePolicyLowering } from "./code-gate-merge-policy.js";
 import { IssueError } from "./errors.js";
@@ -6,7 +7,6 @@ import { checkIntegrity } from "./integrity.js";
 import { commitIssueBatch } from "./issues.js";
 import { assertMergePolicyLattice } from "./merge-policy.js";
 import { queueRefusal, withQueueStamp } from "./work-queue.js";
-import { implementingWorkRootFromIssue } from "./work-slots.js";
 
 export type PlanGates = {
   executionGate: ExecutionGate;
@@ -18,7 +18,7 @@ export type PlanGates = {
  * approval required, `lowerId` and any descendant above `manual` drop to
  * `manual`. When the execution gate starts work, the work root `rootId` joins
  * the back of its Project's queue unless the queue refuses it (archived,
- * finished, already queued or parked, holding a slot, or blocked). The
+ * finished, already queued or parked, or holding a slot). The
  * resulting store is checked before anything is written. Caller holds issues
  * `serialize()`.
  */
@@ -47,7 +47,10 @@ export function commitWithPlanGates(
 
   if (resolveExecutionGate(gates.executionGate, gates.codeApprovalRequired) === "off") {
     const issues = [...next.values()];
-    const root = implementingWorkRootFromIssue(next.get(target.rootId)!, next)!;
+    const root = next.get(target.rootId);
+    if (!isWorkRootKind(root)) {
+      throw new Error(`plan gates target "${target.rootId}" is not a work root`);
+    }
     if (!queueRefusal(root, issues, next)) {
       write(withQueueStamp(root, issues, next, now));
     }

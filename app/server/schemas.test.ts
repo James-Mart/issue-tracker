@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { parseIssue } from "./schemas";
 
-const epic = {
+const workRoot = {
   id: "add-auth",
-  kind: "epic",
-  title: "Add authentication",
+  kind: "root",
+  title: "add-auth",
   partOf: "platform",
+  effort: "auth",
   createdAt: "2026-07-09T14:00:00.000Z",
   updatedAt: "2026-07-09T14:00:00.000Z",
 };
@@ -58,7 +59,7 @@ describe("parseIssue - legacy stored fields", () => {
 
 describe("parseIssue - malformed is rejected with a message", () => {
   it("rejects an unknown kind", () => {
-    const result = parseIssue({ ...epic, kind: "milestone" });
+    const result = parseIssue({ ...workRoot, kind: "milestone" });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.message.length).toBeGreaterThan(0);
   });

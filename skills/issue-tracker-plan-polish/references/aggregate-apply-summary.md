@@ -1,18 +1,12 @@
 # Aggregate → apply → summary
 
 **Apply the retained draft** is the tracker write both apply steps use.
-Write the draft to a temp file (or stdin) and run the matching CLI so
+Write the draft to a temp file (or stdin) and run `issue apply <file>` so
 tracker writes stay **single-threaded** through this coordinator. Do
 **not** ask yes/no to apply.
 
-- **Append-target Story** — when `<rootKind>` = `story` and
-  `issue list task --in <rootId>` includes a Task with `appended` true:
-  `issue story append <rootId> <file>`.
-- **Otherwise** (Epic, work root, or non-append Story): `issue apply <file>`.
-
-Write path is the retained apply doc per issue-tracker-authoring
-(declarative apply) — epic-form, story-form, or effort-form per Bootstrap
-`<rootKind>`.
+Write path is the retained effort-form apply doc per issue-tracker-authoring
+(declarative apply).
 
 After all five return:
 
@@ -32,22 +26,14 @@ After all five return:
      terminal stop.
    - Clear error/warning fixes apply without asking.
 3. **Compose and retain** one full-state apply YAML from the deduplicated
-   findings and your invented fixes, matching the work-root kind, per
-   issue-tracker-authoring and
+   findings and your invented fixes, per issue-tracker-authoring and
    [SPEC.md § apply doc format](../../../SPEC.md#apply-doc-format). Keep this
    YAML internal — do not paste it into chat. Every issue in the doc carries
    its full `description`, including issues the checks did not change.
    The loop composes and applies only these check fixes.
-   - **Epic** (`<rootKind>` = `epic`) — epic-form: `project: <projectId>`
-     string + `epic:` object.
-   - **Story** (`<rootKind>` = `story`) — story-form:
-     `project: <projectId>` string + `story:` object. When
-     `issue story get <rootId> partOf` is an Epic id, include
-     `epic: <epicId>` as that existing-epic reference. When `partOf` is
-     `<projectId>`, omit the `epic:` key.
-   - **Work root** (`<rootKind>` = `root`) — effort-form:
-     `project: <projectId>` string + `effort: <effortId>` string + `root:`
-     object, where `<effortId>` is `issue get <rootId> effort`.
+   The doc is effort-form: `project: <projectId>` string +
+   `effort: <effortId>` string + `root:` object, where `<effortId>` is
+   `issue root get <rootId> effort`.
    - When there are **zero** `error` findings and you are not adopting
      warning fixes, the draft is that same full-state doc of the work root
      as it stands. Warnings that remain
@@ -121,7 +107,4 @@ After all five return:
    needed** only when there are **zero findings** (truly clean) and no
    accepted copyedit suggestion. Do **not** dump the apply YAML into
    chat. Show stdout from each apply command that ran (created/updated +
-   subtree outline; `issue apply` may also report deleted).
-8. **Archive source Idea.** When this run completes successfully (no
-   unresolved escalate from step 2), follow **## Archive source Idea** in
-   `/root/.cursor/plugins/local/issue-tracker/skills/issue-tracker-plan-polish/SKILL.md`.
+   subtree tree; `issue apply` may also report deleted).

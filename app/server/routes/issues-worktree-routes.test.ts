@@ -9,6 +9,7 @@ import {
   removeTrackedWorktrees,
   trackWorktree,
 } from "../worktree-test-cleanup.js";
+import { writeWorkRoot } from "../services/effort-store.test-helpers.js";
 
 const AT = "2026-07-09T14:00:00.000Z";
 const GIT = [
@@ -59,14 +60,7 @@ function seedProject(): void {
     createdAt: AT,
     updatedAt: AT,
   });
-  writeIssue("e", {
-    kind: "epic",
-    title: "Epic",
-    partOf: "p",
-    order: 0,
-    createdAt: AT,
-    updatedAt: AT,
-  });
+  writeWorkRoot(dir, { id: "e", effort: "p-effort", project: "p" });
 }
 
 function writeStory(id: string, extra: Record<string, unknown> = {}): void {

@@ -49,7 +49,7 @@ const test = base.extend<Record<string, never>, { prLoopApp: PrLoopApp }>({
           const ready = await create({
             kind: "story",
             title: "Ready PR story",
-            partOf: "seed-epic-a",
+            partOf: "seed-root",
           });
           await update(ready.id, {
             prUrl: READY_PR_URL,
@@ -60,7 +60,7 @@ const test = base.extend<Record<string, never>, { prLoopApp: PrLoopApp }>({
           const draft = await create({
             kind: "story",
             title: "Draft PR story",
-            partOf: "seed-epic-a",
+            partOf: "seed-root",
           });
           await update(draft.id, {
             prUrl: DRAFT_PR_URL,

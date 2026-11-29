@@ -1,6 +1,6 @@
 import type { DerivedState, IssueRecord } from "@server/schemas";
 
-export type CockpitLaunchKind = "work" | "planning";
+export type CockpitLaunchKind = "work";
 
 export type CockpitLaunchPending = {
   issueId: string;
@@ -41,15 +41,9 @@ export function cockpitLaunchOverlayForIssue(
   return null;
 }
 
-/** Row-attached copy after a failed cockpit session-create. */
-export function cockpitLaunchFaultMessage(
-  title: string,
-  kind: CockpitLaunchKind,
-): string {
-  if (kind === "work") {
-    return `${title} — Couldn't queue this work. Queue it again.`;
-  }
-  return `${title} — Planning session didn't start. Begin planning again.`;
+/** Row-attached copy after a failed cockpit queue. */
+export function cockpitLaunchFaultMessage(title: string): string {
+  return `${title} — Couldn't queue this work. Queue it again.`;
 }
 
 /**
@@ -64,26 +58,11 @@ export function overlayCockpitLaunchAck(
   const issue = issues.find((candidate) => candidate.id === ack.issueId);
   if (!issue) return derived;
   const current = derived[ack.issueId] ?? { blocked: false };
-  if (ack.kind === "planning") {
-    if (issue.kind !== "idea") return derived;
-    return {
-      ...derived,
-      [ack.issueId]: { ...current, liveRun: true, ideaStatus: "planning" },
-    };
-  }
-  if (issue.kind === "epic") {
-    return {
-      ...derived,
-      [ack.issueId]: { ...current, liveRun: true, epicStatus: "in-progress" },
-    };
-  }
-  if (issue.kind === "story") {
-    return {
-      ...derived,
-      [ack.issueId]: { ...current, liveRun: true, storyStatus: "in-progress" },
-    };
-  }
-  return derived;
+  if (issue.kind !== "root") return derived;
+  return {
+    ...derived,
+    [ack.issueId]: { ...current, liveRun: true, rootStatus: "in-progress" },
+  };
 }
 
 /** True when a later issues payload replaced the one the ack was based on. */

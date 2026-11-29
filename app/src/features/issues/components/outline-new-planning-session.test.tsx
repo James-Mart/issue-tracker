@@ -2,37 +2,18 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { IssueDetail } from "@server/schemas";
-import { OutlineNewPlanningSessionControl } from "./outline-new-planning-session";
+import { NewPlanningSessionDialog } from "./outline-new-planning-session";
 
 const { mutate } = vi.hoisted(() => ({
   mutate: vi.fn(),
 }));
 
 vi.mock("../api/mutations", () => ({
-  useStartOutlinePlanningSession: () => ({
+  useStartEffortPlanningSession: () => ({
     mutate,
     isPending: false,
   }),
-  useStartEffortPlanningSession: () => ({
-    mutate: vi.fn(),
-    isPending: false,
-  }),
 }));
-
-const outline: Extract<IssueDetail, { kind: "outline" }> = {
-  id: "spec",
-  kind: "outline",
-  title: "Spec",
-  partOf: "issue-tracker",
-  bodyVersion: 3,
-  archived: false,
-  order: 0,
-  createdAt: "2026-08-01T00:00:00.000Z",
-  updatedAt: "2026-08-01T00:00:00.000Z",
-  description: "",
-  version: "1",
-};
 
 function mount(): { container: HTMLDivElement; root: Root } {
   const container = document.createElement("div");
@@ -40,8 +21,11 @@ function mount(): { container: HTMLDivElement; root: Root } {
   const root = createRoot(container);
   act(() => {
     root.render(
-      <OutlineNewPlanningSessionControl
-        outline={outline}
+      <NewPlanningSessionDialog
+        effortId="spec"
+        bodyVersion={3}
+        open
+        onOpenChange={() => undefined}
         onStarted={() => undefined}
       />,
     );
@@ -54,16 +38,9 @@ afterEach(() => {
   mutate.mockReset();
 });
 
-describe("OutlineNewPlanningSessionControl", () => {
+describe("NewPlanningSessionDialog", () => {
   it("keeps the title outside the scrolling brief and starts with the brief", () => {
-    const { container } = mount();
-    act(() => {
-      (
-        container.querySelector(
-          '[data-testid="outline-new-planning-session"]',
-        ) as HTMLButtonElement
-      ).click();
-    });
+    mount();
 
     const dialog = document.body.querySelector(
       '[data-testid="outline-new-planning-session-dialog"]',

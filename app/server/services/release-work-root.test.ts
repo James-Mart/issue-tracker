@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs"
 import { tmpdir } from "os";
 import { join } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { writeEffortRecord, writeWorkRoot } from "./effort-store.test-helpers.js";
 
 const AT = "2026-07-09T14:00:00.000Z";
 let rootDir: string;
@@ -15,8 +16,8 @@ function writeIssue(id: string, body: Record<string, unknown>): void {
   );
 }
 
-function readIssue(id: string): Record<string, unknown> {
-  return JSON.parse(readFileSync(join(issuesDir, id, "issue.json"), "utf8"));
+function readRoot(id: string): Record<string, unknown> {
+  return JSON.parse(readFileSync(join(issuesDir, "spec", "roots", id, "root.json"), "utf8"));
 }
 
 beforeEach(() => {
@@ -35,15 +36,6 @@ beforeEach(() => {
     createdAt: AT,
     updatedAt: AT,
   });
-  writeIssue("cap", {
-    kind: "idea",
-    title: "Cap",
-    partOf: "p",
-    archived: true,
-    order: 1,
-    createdAt: AT,
-    updatedAt: AT,
-  });
 });
 
 afterEach(() => {
@@ -52,56 +44,29 @@ afterEach(() => {
   rmSync(rootDir, { recursive: true, force: true });
 });
 
-function seedOutline(settings: Record<string, unknown>): void {
-  writeIssue("spec", {
-    kind: "outline",
-    title: "Spec",
-    partOf: "p",
-    bodyVersion: 1,
-    sourceIdea: "cap",
-    order: 2,
-    archived: false,
-    createdAt: AT,
-    updatedAt: AT,
-    ...settings,
-  });
-}
-
-function seedEpic(id: string, extra: Record<string, unknown> = {}): void {
-  writeIssue(id, {
-    kind: "epic",
-    title: id,
-    partOf: "p",
-    sourceIdea: "cap",
-    sourceOutline: { outline: "spec", version: 1 },
-    order: 3,
-    createdAt: AT,
-    updatedAt: AT,
-    ...extra,
-  });
-}
-
 async function load() {
   const { releaseWorkRoot } = await import("./release-work-root.js");
-  const { list } = await import("./issues.js");
-  return { releaseWorkRoot, list };
+  return { releaseWorkRoot };
 }
 
 describe("releaseWorkRoot", () => {
   it("marks the plan final and queues the root when the execution gate is off", async () => {
-    seedOutline({ executionGate: false, codeApprovalRequired: false });
-    seedEpic("root");
-    const { releaseWorkRoot, list } = await load();
-    expect(list().derived.root?.planNotFinal).toBe(true);
+    writeEffortRecord(issuesDir, {
+      id: "spec",
+      partOf: "p",
+      executionGate: false,
+      codeApprovalRequired: false,
+    });
+    writeWorkRoot(issuesDir, { id: "root", effort: "spec", project: "p" });
+    const { releaseWorkRoot } = await load();
 
     const releasedAt = await releaseWorkRoot("root");
 
-    expect(readIssue("root")).toMatchObject({
+    expect(readRoot("root")).toMatchObject({
       releasedAt,
       workQueuedAt: releasedAt,
       workQueuePosition: 1,
     });
-    expect(readIssue("root").mergePolicy).toBeUndefined();
-    expect(list().derived.root?.planNotFinal).toBe(false);
+    expect(readRoot("root").mergePolicy).toBeUndefined();
   });
 });

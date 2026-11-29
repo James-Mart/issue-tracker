@@ -11,7 +11,6 @@ export type BoardScope =
   | { kind: "all" }
   | { kind: "project"; projectId: string }
   | { kind: "effort"; effortId: string }
-  | { kind: "epic"; epicId: string }
   | { kind: "root"; rootId: string }
   | { kind: "story"; story: StoryRecord };
 
@@ -40,27 +39,17 @@ export function resolveBoardScope(
   switch (issue.kind) {
     case "project":
       return { kind: "project", projectId: issue.id };
-    case "epic":
-      return { kind: "epic", epicId: issue.id };
     case "root":
       return { kind: "root", rootId: issue.id };
     case "story":
       return { kind: "story", story: issue };
-    case "idea":
-      throw new Error(
-        `cannot scope ${verb} to an idea; pass project "${issue.partOf}" instead`,
-      );
     case "task":
       throw new Error(
-        `cannot scope ${verb} to a task; pass story "${issue.partOf}" or its epic instead`,
+        `cannot scope ${verb} to a task; pass story "${issue.partOf}" or its work root instead`,
       );
     case "review":
       throw new Error(
         `cannot scope ${verb} to a review; pass project "${issue.partOf}" instead`,
-      );
-    case "outline":
-      throw new Error(
-        `cannot scope ${verb} to an outline; pass project "${issue.partOf}" instead`,
       );
   }
 }
@@ -78,8 +67,6 @@ export function scopeIssueIds(scope: BoardScope, issues: IssueRecord[]): Set<str
       }
       return ids;
     }
-    case "epic":
-      return subtreeIds(issues, scope.epicId);
     case "root":
       return subtreeIds(issues, scope.rootId);
     case "story":
@@ -88,9 +75,6 @@ export function scopeIssueIds(scope: BoardScope, issues: IssueRecord[]): Set<str
 }
 
 export function assertScopeVisible(scope: BoardScope, visibleIds: Set<string>): void {
-  if (scope.kind === "epic" && !visibleIds.has(scope.epicId)) {
-    throw new Error(`epic "${scope.epicId}" is archived; pass --show-archived`);
-  }
   if (scope.kind === "root" && !visibleIds.has(scope.rootId)) {
     throw new Error(`work root "${scope.rootId}" is archived; pass --show-archived`);
   }

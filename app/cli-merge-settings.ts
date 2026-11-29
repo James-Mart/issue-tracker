@@ -10,7 +10,7 @@ export function isMergePolicyInheritValue(
   opts: { clear?: boolean; file?: string; add?: unknown; remove?: unknown },
 ): boolean {
   return (
-    (kind === "epic" || kind === "root" || kind === "story") &&
+    kind === "root" &&
     field === "mergePolicy" &&
     value === "inherit" &&
     !opts.clear &&
@@ -20,14 +20,14 @@ export function isMergePolicyInheritValue(
   );
 }
 
-/** Send an epic, root, or story mergeBase/mergePolicy set through `setRootMergeSettings`. */
+/** Send a work root mergeBase/mergePolicy set through `setRootMergeSettings`. */
 export function applyMergeSettingsSet(
   kind: string,
   id: string,
   field: string,
   patch: IssuePatch,
 ): Promise<IssueDetail> | undefined {
-  if (kind !== "epic" && kind !== "root" && kind !== "story") return undefined;
+  if (kind !== "root") return undefined;
   if (field !== "mergeBase" && field !== "mergePolicy") return undefined;
   return setRootMergeSettings(id, rootMergeSettingsFromStoredPatch(patch), {
     mode: "human",

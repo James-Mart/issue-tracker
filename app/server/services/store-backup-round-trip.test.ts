@@ -13,6 +13,7 @@ import { join } from "path";
 import { afterEach, describe, expect, it } from "vitest";
 import { refreshStorePathsFromEnv } from "../config.js";
 import { getAttachment } from "./attachments.js";
+import { writeWorkRoot } from "./effort-store.test-helpers.js";
 import {
   commitChanges,
   hasStagedChanges,
@@ -46,6 +47,8 @@ import {
 const AT = "2026-08-31T00:00:00.000Z";
 const PROJECT_ID = "restore-lab";
 const ISSUE_ID = "restore-probe";
+const EFFORT_ID = "restore-effort";
+const ROOT_ID = "restore-root";
 const COMMENT_BODY = "This comment must come back intact.";
 const PROJECT_DESCRIPTION = "Project description for the restore lab.\n";
 const ISSUE_DESCRIPTION = "Issue description must survive the round trip.\n";
@@ -154,13 +157,14 @@ function seedStore(issuesDir: string): void {
     },
     PROJECT_DESCRIPTION,
   );
+  writeWorkRoot(issuesDir, { id: ROOT_ID, effort: EFFORT_ID, project: PROJECT_ID });
   writeIssue(
     issuesDir,
     ISSUE_ID,
     {
-      kind: "epic",
+      kind: "story",
       title: "Restore probe",
-      partOf: PROJECT_ID,
+      partOf: ROOT_ID,
       order: 0,
       createdAt: AT,
       updatedAt: AT,
@@ -227,7 +231,7 @@ describe("store backup restore round trip", () => {
 
     const cloneIssues = join(cloneDir, "issues");
     const entries = readdirSync(cloneIssues);
-    expect(entries.sort()).toEqual([ISSUE_ID, PROJECT_ID].sort());
+    expect(entries.sort()).toEqual([EFFORT_ID, ISSUE_ID, PROJECT_ID].sort());
     for (const name of entries) {
       expect(statSync(join(cloneIssues, name)).isDirectory()).toBe(true);
     }
@@ -235,7 +239,7 @@ describe("store backup restore round trip", () => {
     pointIssuesDir(cloneIssues);
 
     expect(list().issues.map((issue) => issue.id).sort()).toEqual(
-      [ISSUE_ID, PROJECT_ID].sort(),
+      [ISSUE_ID, PROJECT_ID, ROOT_ID].sort(),
     );
     expect(read(PROJECT_ID)).toMatchObject({
       id: PROJECT_ID,
@@ -245,9 +249,9 @@ describe("store backup restore round trip", () => {
     });
     expect(read(ISSUE_ID)).toMatchObject({
       id: ISSUE_ID,
-      kind: "epic",
+      kind: "story",
       title: "Restore probe",
-      partOf: PROJECT_ID,
+      partOf: ROOT_ID,
       description: ISSUE_DESCRIPTION,
     });
     expect(readComments(ISSUE_ID).messages.map((message) => message.body)).toEqual(

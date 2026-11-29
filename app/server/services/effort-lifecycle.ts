@@ -46,35 +46,11 @@ function deletionMember(record: ContainedIssueRecord): DeletionMember {
   if (!kind) {
     throw new IssueError("validation", `${record.fileName} for "${record.id}" is missing kind`);
   }
-  let blockedBy: string[] | undefined;
-  if (raw.blockedBy !== undefined) {
-    if (
-      !Array.isArray(raw.blockedBy) ||
-      raw.blockedBy.some((item) => typeof item !== "string" || item.length === 0)
-    ) {
-      throw new IssueError("validation", `blockedBy on "${record.id}" must be issue ids`);
-    }
-    blockedBy = raw.blockedBy;
-  }
-  let sourceOutline: { outline: string } | undefined;
-  if (raw.sourceOutline !== undefined) {
-    const outline =
-      raw.sourceOutline && typeof raw.sourceOutline === "object" && !Array.isArray(raw.sourceOutline)
-        ? (raw.sourceOutline as { outline?: unknown }).outline
-        : undefined;
-    if (typeof outline !== "string" || outline.length === 0) {
-      throw new IssueError("validation", `sourceOutline on "${record.id}" must name an outline`);
-    }
-    sourceOutline = { outline };
-  }
   return {
     id: record.id,
     kind,
     partOf: optionalId(record.id, "partOf", raw.partOf),
     stackedOn: optionalId(record.id, "stackedOn", raw.stackedOn),
-    blockedBy,
-    sourceIdea: optionalId(record.id, "sourceIdea", raw.sourceIdea),
-    sourceOutline,
     story: optionalId(record.id, "story", raw.story),
   };
 }
@@ -124,7 +100,7 @@ export async function removeEffort(id: string): Promise<DeletionResult> {
   const graph = readAll().issues;
   const preview = planEffortDeletion(graph, id, previewContained);
   const kinds = new Map(graph.map((issue) => [issue.id, issue.kind]));
-  const retainedWorktrees = await prepareDeletionSideEffects(preview.deleteIds, kinds);
+  const retainedWorktrees = await prepareDeletionSideEffects(preview.deleteIds, kinds, id);
 
   return serialize(() => {
     assertStoreWritable();
@@ -152,9 +128,6 @@ export async function removeEffort(id: string): Promise<DeletionResult> {
     return {
       deleted: [id, ...plan.deleteIds.filter((delId) => delId !== id)],
       repointed: plan.repoint,
-      unblocked: plan.unblock,
-      droppedSourceIdea: plan.dropSourceIdea,
-      droppedSourceOutline: plan.dropSourceOutline,
       retainedWorktrees,
     };
   });

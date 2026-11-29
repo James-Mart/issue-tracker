@@ -1,6 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { derive } from "./derive";
 import type { Issue } from "../schemas";
+
+const outlineVersions = vi.hoisted(() => new Map<string, number>());
+
+vi.mock("./effort-outline.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./effort-outline.js")>()),
+  latestOutlineVersionIfAny: (effortId: string) => outlineVersions.get(effortId),
+}));
 
 let clock = 0;
 function nextAt(): string {
@@ -8,18 +15,18 @@ function nextAt(): string {
   return new Date(Date.UTC(2026, 6, 9, 14, 0, clock)).toISOString();
 }
 
-const epic = (
+const root = (
   id: string,
+  effort = "eff",
   partOf = "p",
-  order = 0,
-  extra: Partial<Extract<Issue, { kind: "epic" }>> = {},
+  extra: Partial<Extract<Issue, { kind: "root" }>> = {},
 ): Issue => ({
   id,
-  kind: "epic",
+  kind: "root",
   title: id,
   partOf,
-  order,
-  blockedBy: [],
+  effort,
+  order: 0,
   needsAttention: false,
   attentionReason: null,
   archived: false,
@@ -87,49 +94,11 @@ const project = (
   ...extra,
 });
 
-const idea = (
-  id: string,
-  partOf: string,
-  order = 0,
-  extra: Partial<Extract<Issue, { kind: "idea" }>> = {},
-): Issue => ({
-  id,
-  kind: "idea",
-  title: id,
-  partOf,
-  order,
-  archived: false,
-  decompositionGate: false,
-  executionGate: "auto",
-  outOfBand: false,
-  createdAt: nextAt(),
-  updatedAt: nextAt(),
-  ...extra,
-});
-
-const outline = (
-  id: string,
-  partOf: string,
-  order = 0,
-  extra: Partial<Extract<Issue, { kind: "outline" }>> = {},
-): Issue => ({
-  id,
-  kind: "outline",
-  title: id,
-  partOf,
-  order,
-  bodyVersion: 1,
-  archived: false,
-  createdAt: nextAt(),
-  updatedAt: nextAt(),
-  ...extra,
-});
-
 describe("derive - commit blocked", () => {
   it("blocks a todo commit when an earlier sibling is not done", () => {
     const issues = [
       project("p"),
-      epic("e"),
+      root("e"),
       branch("b", "e", { branchName: "feat/b" }),
       commit("c1", "b", {}, 0),
       commit("c2", "b", {}, 1),
@@ -143,7 +112,8 @@ describe("derive - commit blocked", () => {
 describe("derive - branch status", () => {
   it("is pr-open when all child commits are done and a prUrl is set", () => {
     const issues = [
-      epic("e"),
+      project("p"),
+      root("e"),
       branch("b", "e", { branchName: "feat/b", prUrl: "http://pr/1" }),
       commit("c1", "b", { status: "done", commits: ["a"] }),
       commit("c2", "b", { status: "done", commits: ["b"] }),
@@ -152,21 +122,23 @@ describe("derive - branch status", () => {
   });
 });
 
-describe("derive - epic rollup", () => {
-  it("is done when every descendant branch is merged", () => {
+describe("derive - root rollup", () => {
+  it("is done when every Story in the root is merged", () => {
     const issues = [
-      epic("e"),
+      project("p"),
+      root("e"),
       branch("b1", "e", { merged: true, branchName: "x" }),
       branch("b2", "e", { merged: true, branchName: "y" }),
     ];
-    expect(derive(issues).byId.e.epicStatus).toBe("done");
+    expect(derive(issues).byId.e.rootStatus).toBe("done");
   });
 });
 
 describe("derive - review coverage", () => {
   it("is false when a task is injected after the review", () => {
     const issues = [
-      epic("e"),
+      project("p"),
+      root("e"),
       branch("b", "e", {
         branchName: "feat/b",
         review: "passed",
@@ -180,11 +152,11 @@ describe("derive - review coverage", () => {
 });
 
 describe("derive - effective mergePolicy", () => {
-  it("inherits parent Story effective policy down a stack", () => {
+  it("gives every Story in a stack its work root's policy", () => {
     const issues = [
-      project("p", 0, { mergePolicy: "manual" }),
-      epic("e"),
-      branch("base", "e", { branchName: "feat/base", mergePolicy: "fast-forward" }),
+      project("p", 0, { mergePolicy: "merge" }),
+      root("e", "eff", "p", { mergePolicy: "fast-forward" }),
+      branch("base", "e", { branchName: "feat/base" }),
       branch("child", "e", { stackedOn: "base" }),
     ];
     const { byId } = derive(issues);
@@ -193,55 +165,33 @@ describe("derive - effective mergePolicy", () => {
   });
 });
 
-describe("derive - reconciliation needed", () => {
-  const stamp = (version: number) => ({ outline: "o", version });
-
-  it("ignores a merged root, a done epic, a nested story, and an archived root", () => {
+describe("derive - behind the outline", () => {
+  it("ignores merged Stories and roots whose open Stories cover the latest version", () => {
+    outlineVersions.set("eff", 3);
     const issues = [
       project("p"),
-      outline("o", "p", 1, { bodyVersion: 3 }),
-      epic("done-epic", "p", 2, { sourceOutline: stamp(1) }),
-      branch("done-child", "done-epic", { merged: true, sourceOutline: stamp(1) }),
-      branch("merged-root", "p", { merged: true, sourceOutline: stamp(1) }, 3),
-      branch("archived-root", "p", { archived: true, sourceOutline: stamp(1) }, 4),
-      epic("open-epic", "p", 5, { sourceOutline: stamp(3) }),
-      branch("nested", "open-epic", { sourceOutline: stamp(1) }),
+      root("landed"),
+      branch("landed-story", "landed", { merged: true, coversOutlineVersion: 1 }),
+      root("current"),
+      branch("current-story", "current", { coversOutlineVersion: 3 }),
     ];
     const derived = derive(issues).byId;
-    expect(derived["done-epic"].behind).toBe(false);
-    expect(derived["archived-root"].behind).toBe(true);
-    expect(derived.nested.behind).toBe(true);
-    expect(derived.o.reconciliationNeeded).toBe(false);
+    expect(derived.landed.behind).toBe(false);
+    expect(derived["landed-story"].behind).toBe(false);
+    expect(derived.current.behind).toBe(false);
   });
 
-  it("is true when an open linked root is behind", () => {
+  it("marks an open Story, its tasks, and its root behind an older outline version", () => {
+    outlineVersions.set("eff", 3);
     const issues = [
       project("p"),
-      outline("o", "p", 1, { bodyVersion: 3 }),
-      epic("open-epic", "p", 2, { sourceOutline: stamp(1) }),
+      root("open"),
+      branch("stale", "open", { coversOutlineVersion: 1 }),
+      commit("stale-task", "stale", { coversOutlineVersion: 1 }),
     ];
     const derived = derive(issues).byId;
-    expect(derived["open-epic"].behind).toBe(true);
-    expect(derived.o.reconciliationNeeded).toBe(true);
-    expect(derived.o.placementLive).toBe(false);
-  });
-});
-
-describe("derive - idea generatedOutlines", () => {
-  it("lists outlines in the same Project whose stored sourceIdea points at the Idea", () => {
-    const issues = [
-      project("p"),
-      idea("cap", "p"),
-      outline("o-first", "p", 0, { sourceIdea: "cap" }),
-      outline("o-second", "p", 2, { sourceIdea: "cap" }),
-      outline("o-other-idea", "p", 1, { sourceIdea: "other" }),
-      idea("other", "p", 1),
-      outline("o-wrong-project", "p2", 0, { sourceIdea: "cap" }),
-      project("p2"),
-    ];
-    expect(derive(issues).byId.cap.generatedOutlines).toEqual([
-      "o-first",
-      "o-second",
-    ]);
+    expect(derived.open.behind).toBe(true);
+    expect(derived.stale.behind).toBe(true);
+    expect(derived["stale-task"].behind).toBe(true);
   });
 });

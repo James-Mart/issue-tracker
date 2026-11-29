@@ -24,7 +24,7 @@ import { WorkspacePathInput } from "./workspace-path-input";
 function descriptionFor(isRename: boolean): string {
   return isRename
     ? "Update the project name shown across the plan."
-    : "Name the project and group related epics.";
+    : "Name the project and group related efforts.";
 }
 
 export function ProjectDialog() {

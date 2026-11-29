@@ -8,7 +8,7 @@ export type LeafTaskProgress = {
 
 /**
  * Shared row lookups for one `issues` snapshot: id map, children by `partOf`,
- * and leaf-task progress for Stories and Epics. Build once when `issues`
+ * and leaf-task progress for Stories and work roots. Build once when `issues`
  * changes; row helpers read this object and do not scan the array.
  */
 export type TreeRowIndexes = {
@@ -65,8 +65,8 @@ function summedStoryProgress(
 }
 
 /**
- * Leaf-task progress for a row. Stories and in-snapshot Epics are map hits.
- * An Epic that is not in the snapshot sums its indexed story children.
+ * Leaf-task progress for a row. Stories and in-snapshot work roots are map
+ * hits. A work root that is not in the snapshot sums its indexed Stories.
  */
 export function leafTaskProgressOf(
   issue: IssueRecord,
@@ -74,7 +74,7 @@ export function leafTaskProgressOf(
 ): LeafTaskProgress | undefined {
   const stored = indexes.leafTaskProgress.get(issue.id);
   if (stored) return stored;
-  if (issue.kind !== "epic" || indexes.byId.has(issue.id)) return undefined;
+  if (issue.kind !== "root" || indexes.byId.has(issue.id)) return undefined;
   return summedStoryProgress(
     indexes.childrenByParent.get(issue.id),
     indexes.leafTaskProgress,
@@ -104,7 +104,7 @@ export function buildTreeRowIndexes(
   }
 
   for (const issue of issues) {
-    if (issue.kind !== "epic") continue;
+    if (issue.kind !== "root") continue;
     const progress = summedStoryProgress(
       childrenByParent.get(issue.id),
       leafTaskProgress,

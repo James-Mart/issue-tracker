@@ -24,7 +24,7 @@ const ROOT_MERGE_ROW_CLASS =
 
 const CONTROL_WIDTH_CLASS = "w-full sm:max-w-[13rem]";
 
-type RootIssue = Extract<IssueDetail, { kind: "epic" | "story" }>;
+type RootIssue = Extract<IssueDetail, { kind: "root" }>;
 
 function trunkPlaceholder(trunk: string): string {
   return `${trunk} (project trunk)`;
@@ -35,8 +35,8 @@ function inheritOptionLabel(policy: MergePolicy): string {
 }
 
 /**
- * Row inputs for an Epic or project-level root Story. Missing lock or a
- * missing project parent means the rows are not shown.
+ * Row inputs for a work root. Missing lock or a missing project parent means
+ * the rows are not shown.
  */
 export function rootMergeSettingsFor(
   issue: RootIssue,

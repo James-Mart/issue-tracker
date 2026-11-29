@@ -4,29 +4,25 @@ import { parseApplyDoc } from "./apply-schema";
 describe("parseApplyDoc", () => {
   it("rejects unknown keys", () => {
     const result = parseApplyDoc({
-      project: { id: "p", title: "P", bogus: 1 },
+      project: "p",
+      effort: "e",
+      root: { id: "r", bogus: 1 },
     });
     expect(result.ok).toBe(false);
   });
 
   it("detects a duplicate id nested deep in the tree", () => {
     const result = parseApplyDoc({
-      project: {
-        id: "p",
-        title: "P",
+      project: "p",
+      effort: "e",
+      root: {
+        id: "r",
         children: [
           {
-            kind: "epic",
-            id: "e",
-            title: "E",
-            children: [
-              {
-                kind: "story",
-                id: "b",
-                title: "B",
-                children: [{ kind: "task", id: "b", title: "collides with story" }],
-              },
-            ],
+            kind: "story",
+            id: "b",
+            title: "B",
+            children: [{ kind: "task", id: "b", title: "collides with story" }],
           },
         ],
       },

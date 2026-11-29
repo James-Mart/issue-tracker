@@ -64,7 +64,6 @@ import {
   GUEST_REFUSED_CONVERSATION_PROMPT,
 } from "./guest-agent-launch.js";
 import { list, readIssueOrThrow, update } from "./issues.js";
-import { refuseArchivedIdeaPlanning } from "./archived-idea-planning.js";
 import { queueDeparturePatch } from "./work-queue.js";
 import { uniqueSlug } from "./slug.js";
 import { refuseIfNoFreeSlot } from "./work-slots.js";
@@ -444,8 +443,6 @@ export async function createIssueChannelSession(
     if (input.channel === "implementing") {
       refuseIfNoFreeSlot(projectId, issueId, list());
     }
-    refuseArchivedIdeaPlanning(issueId, input.channel);
-
     for (const existing of channelPredecessors(issueId, input.channel)) {
       archiveIdleConversation(existing, sessions);
     }
@@ -506,17 +503,6 @@ export async function startFirstPrompt(
     );
   } finally {
     firstPrompt.claim.release();
-  }
-}
-
-/** True when the conversation transcript has at least one persisted line. */
-export function conversationHasTranscript(conversationId: string): boolean {
-  const path = transcriptPathOf(conversationId);
-  try {
-    return statSync(path).size > 0;
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
-    throw err;
   }
 }
 

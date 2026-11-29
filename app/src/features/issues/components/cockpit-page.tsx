@@ -87,9 +87,7 @@ function cockpitMainHasRows(buckets: FlowBuckets): boolean {
   const mainKeys = COCKPIT_MAIN_SECTION_KEYS.filter(
     (key): key is keyof FlowBuckets => key !== "needsAttention",
   );
-  if (mainKeys.some((key) => rest[key].length > 0)) return true;
-  // Ready still renders its empty hint when unqueued blocked roots exist.
-  return buckets.blocked.length > 0;
+  return mainKeys.some((key) => rest[key].length > 0);
 }
 
 function CockpitHeader({
@@ -169,22 +167,22 @@ const SECTION_SCOPED_BUCKETS: ReadonlySet<FlowBucketKey> = new Set([
   "needsAttention",
 ]);
 
-/** Title node that opens the epic. The group stays expanded. */
-function EpicGroupTitle({
+/** Title node that opens the work root. The group stays expanded. */
+function RootGroupTitle({
   projectId,
-  epicId,
+  rootId,
   title,
 }: {
   projectId: string;
-  epicId: string;
+  rootId: string;
   title: string;
 }) {
   return (
     <RailNode state="ready" edge="solid" className="items-start py-1">
       <Link
-        to={issuePath(projectId, epicId)}
+        to={issuePath(projectId, rootId)}
         state={COCKPIT_ISSUE_BACK_STATE}
-        data-testid="epic-group-title"
+        data-testid="root-group-title"
         title={title}
         className="min-w-0 max-w-full truncate text-[13px] font-medium text-foreground hover:underline"
       >
@@ -262,7 +260,7 @@ function sectionGroupKey(sectionGroup: SectionGroup): string {
   if (sectionGroup.head.kind === "none") {
     return `none:${sectionGroup.items[0].issue.id}`;
   }
-  return `${sectionGroup.head.kind}:${sectionGroup.head.epicId}`;
+  return `${sectionGroup.head.kind}:${sectionGroup.head.rootId}`;
 }
 
 function CockpitSectionGroupRail({
@@ -290,7 +288,7 @@ function CockpitSectionGroupRail({
   ) => ReactNode;
 }) {
   const head = sectionGroup.head;
-  const epicId = head.kind === "none" ? undefined : head.epicId;
+  const rootId = head.kind === "none" ? undefined : head.rootId;
   return (
     <CockpitFlowRail
       items={sectionGroup.items}
@@ -304,30 +302,30 @@ function CockpitSectionGroupRail({
       listClassName="gap-1"
       leading={
         head.kind === "title" ? (
-          <EpicGroupTitle
+          <RootGroupTitle
             projectId={projectId}
-            epicId={head.epicId}
-            title={epicHeadingTitle(byId, head.epicId)}
+            rootId={head.rootId}
+            title={rootHeadingTitle(byId, head.rootId)}
           />
         ) : undefined
       }
       railProps={{
-        "data-epic-group": head.kind,
-        ...(epicId != null ? { "data-epic-id": epicId } : null),
+        "data-root-group": head.kind,
+        ...(rootId != null ? { "data-root-id": rootId } : null),
       }}
     />
   );
 }
 
-function epicHeadingTitle(
+function rootHeadingTitle(
   byId: Map<string, IssueRecord>,
-  epicId: string,
+  rootId: string,
 ): string {
-  const epic = byId.get(epicId);
-  if (epic?.kind !== "epic") {
-    throw new Error(`Cockpit epic heading ${epicId} is missing`);
+  const root = byId.get(rootId);
+  if (root?.kind !== "root") {
+    throw new Error(`Cockpit work root heading ${rootId} is missing`);
   }
-  return epic.title;
+  return root.title;
 }
 
 /** Display name for a cockpit project id. */
@@ -467,7 +465,7 @@ export function CockpitPage() {
         queueChrome={queueChrome}
         launchFault={
           fault?.issueId === item.issue.id
-            ? cockpitLaunchFaultMessage(item.issue.title, fault.kind)
+            ? cockpitLaunchFaultMessage(item.issue.title)
             : undefined
         }
         to={issuePath(projectId, item.issue.id)}
@@ -505,7 +503,7 @@ export function CockpitPage() {
               />
               {sectionScoped ? (
                 <div
-                  data-testid="cockpit-epic-groups"
+                  data-testid="cockpit-root-groups"
                   className={cn(
                     "flex flex-col",
                     compact ? "mt-1 gap-3" : "mt-1.5 gap-4",

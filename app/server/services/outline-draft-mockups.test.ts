@@ -1,7 +1,8 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { writeEffortRecord } from "./effort-store.test-helpers.js";
 import { writeReplayScratch, writeStoredIssue } from "./outline-replay-fixtures.js";
 
 const captures = vi.hoisted(() => ({
@@ -11,6 +12,7 @@ const captures = vi.hoisted(() => ({
 vi.mock("./outline-captures.js", () => captures);
 
 const AT = "2026-07-09T14:00:00.000Z";
+const EFFORT = "spec";
 let root: string;
 let issuesDir: string;
 
@@ -29,6 +31,9 @@ beforeEach(() => {
   vi.stubEnv("ISSUES_DIR", issuesDir);
   captures.captureOutlineDirections.mockReset();
   writeIssue("p", { kind: "project", title: "P", order: 0, createdAt: AT, updatedAt: AT });
+  writeEffortRecord(issuesDir, { id: EFFORT, partOf: "p", title: "Spec" });
+  mkdirSync(join(issuesDir, EFFORT, "outline"), { recursive: true });
+  writeFileSync(join(issuesDir, EFFORT, "outline", "1.md"), "# Spec\n");
 });
 
 afterEach(() => {
@@ -36,48 +41,35 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-async function seedPackedDraft(): Promise<{ outlineId: string; tree: string }> {
-  const { putAttachment } = await import("./attachments.js");
-  const { create } = await import("./issues.js");
+async function seedPackedDraft(): Promise<void> {
+  const { replaceOutlineAttachment } = await import("./attachments.js");
   const { writeOutlineDraft } = await import("./outline-draft-store.js");
   const { packOutlineTree } = await import("./outline-replay-tree.js");
   const { replayTreeDir } = await import("./outline-mockup-store.js");
-  const outline = await create({
-    kind: "outline",
-    title: "Spec",
-    partOf: "p",
-    description: "# Spec\n",
-  });
-  writeIssue("story", {
-    kind: "story",
-    title: "Story",
-    partOf: "p",
-    sourceOutline: { outline: outline.id, version: 1 },
-    order: 2,
-    createdAt: AT,
-    updatedAt: AT,
-  });
-  const tree = replayTreeDir(outline.id);
-  writeScratch(tree, ["a", "c"]);
-  await putAttachment(outline.id, "mockup-a.tar.gz", Buffer.from("old-a"));
-  await putAttachment(outline.id, "mockup-c.tar.gz", Buffer.from("idea-c"));
-  writeOutlineDraft(outline.id, {
+  writeScratch(replayTreeDir(EFFORT), ["a", "c"]);
+  await replaceOutlineAttachment(EFFORT, "mockup-a.tar.gz", Buffer.from("old-a"));
+  await replaceOutlineAttachment(EFFORT, "mockup-c.tar.gz", Buffer.from("idea-c"));
+  writeOutlineDraft(EFFORT, {
     body: "draft\n",
     review: "review",
     submission: "submission",
   });
-  await packOutlineTree(outline.id);
-  return { outlineId: outline.id, tree };
+  await packOutlineTree(EFFORT);
+}
+
+async function outlineFile(name: string): Promise<Buffer> {
+  const { outlineMockupFilePath } = await import("./outline-artifact-paths.js");
+  return readFileSync(outlineMockupFilePath(EFFORT, name));
 }
 
 it("publishing keeps rewritten bundles, drops backups, and stores held captures", async () => {
-  const { getAttachment, listAttachments } = await import("./attachments.js");
+  const { outlineMockupFilesDir } = await import("./outline-artifact-paths.js");
   const { saveOutlineDraftVersion } = await import("./outline-draft.js");
   const { readOutlineDraft } = await import("./outline-draft-store.js");
   const { liveReplayDirectionIds } = await import("./outline-attachments.js");
   const { outlineCapturesDir } = await import("./outline-mockup-store.js");
-  const { outlineId } = await seedPackedDraft();
-  const packedA = (await getAttachment(outlineId, "mockup-a.tar.gz")).bytes;
+  await seedPackedDraft();
+  const packedA = await outlineFile("mockup-a.tar.gz");
   captures.captureOutlineDirections.mockImplementation(async (id: string) => {
     const dir = outlineCapturesDir(id);
     mkdirSync(dir, { recursive: true });
@@ -91,19 +83,15 @@ it("publishing keeps rewritten bundles, drops backups, and stores held captures"
     ];
   });
 
-  await saveOutlineDraftVersion(outlineId);
+  await saveOutlineDraftVersion(EFFORT);
 
-  expect(captures.captureOutlineDirections).toHaveBeenCalledWith(outlineId, { fromPack: true });
-  const names = listAttachments(outlineId).map((attachment) => attachment.name);
-  expect((await getAttachment(outlineId, "mockup-a.tar.gz")).bytes).toEqual(packedA);
+  expect(captures.captureOutlineDirections).toHaveBeenCalledWith(EFFORT, { fromPack: true });
+  const names = readdirSync(outlineMockupFilesDir(EFFORT));
+  expect(await outlineFile("mockup-a.tar.gz")).toEqual(packedA);
   expect(names).toContain("mockup-c.tar.gz");
   expect(names).not.toContain("mockup-a.backup.tar.gz");
-  expect((await getAttachment(outlineId, "mockup-a-screen-phone.png")).bytes).toEqual(
-    Buffer.from("phone"),
-  );
-  expect((await getAttachment(outlineId, "mockup-c-screen-desktop.png")).bytes).toEqual(
-    Buffer.from("desktop"),
-  );
-  expect(liveReplayDirectionIds(outlineId).sort()).toEqual(["a", "c"]);
-  expect(readOutlineDraft(outlineId)).toBeUndefined();
+  expect(await outlineFile("mockup-a-screen-phone.png")).toEqual(Buffer.from("phone"));
+  expect(await outlineFile("mockup-c-screen-desktop.png")).toEqual(Buffer.from("desktop"));
+  expect(liveReplayDirectionIds(EFFORT).sort()).toEqual(["a", "c"]);
+  expect(readOutlineDraft(EFFORT)).toBeUndefined();
 });

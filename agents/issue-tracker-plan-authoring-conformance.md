@@ -32,8 +32,8 @@ when that rule lives there.
 Also **Read**:
 
 - `/root/.cursor/plugins/local/issue-tracker/skills/issue-tracker-authoring/SKILL.md`
-  — **Epic grain**, **Merge-policy delivery prose**, and **Promoted mockup
-  artifacts**.
+  — **Work root grain**, **Merge-policy delivery prose**, and **Promoted
+  mockup artifacts**.
 - `/root/.cursor/plugins/local/issue-tracker/SPEC.md` — anchors
   `#parent-prose-must-not-restate-descendant-lists` and `#attachments`.
 
@@ -43,8 +43,8 @@ Also **Read**:
 
 - **Plan-facing prose** — plan body **Describe the work**. The `problem` names
   the plan-facing content and states that it is deleted. Emit `error`.
-  A cross-cutting contract in concrete shape (names, fields, behavior) is
-  plan body **Epic contracts**, not this finding.
+  A contract several Stories build against, in concrete shape (names, fields,
+  behavior), is plan body **Shared contracts**, not this finding.
 
 ### Compression target
 
@@ -52,11 +52,10 @@ Also **Read**:
   paths**.
 - **Too little** — plan body **Compression target** and **Seams**.
 
-### Work root shape
+### Where context lives
 
-- **Missing background** — plan body **Work root shape**. Flag a work root
-  whose description lacks one or both required headings (`# Background`,
-  `# Proposal`). The `problem` names each missing heading.
+- **Restated context** — plan body **Where context lives**. Flag a Story
+  that restates an Effort outline section instead of linking to it. The `problem` names the restated section.
 
 ### Plan prose
 
@@ -75,65 +74,21 @@ Also **Read**:
 
 ### Grain and delivery
 
-- **Parent enumeration** — a Project, Epic, or Story restates the per-unit
+- **Parent enumeration** — a Project or Story restates the per-unit
   child list
   (`/root/.cursor/plugins/local/issue-tracker/SPEC.md#parent-prose-must-not-restate-descendant-lists`).
 - **Grain problems** — plan body **Grain: Story vs Task**.
-- **Epic grain (soft)** — authoring **Epic grain: project-level Story vs
-  Epic**. Emit `warning` findings (never `error`) for these shapes only;
-  scope each rule by work-root kind (`<rootKind>` from the shared check-base):
-  1. **Single-Story Epic, no stacks** — only when `<rootKind>` is `epic`. The
-     Epic under review has exactly one root Story (`partOf` that Epic, no
-     `stackedOn`) and no Story in the Epic has `stackedOn` / is a stack fork
-     point. State in `problem` that authoring prefers a project-level Story
-     for this shape. Do **not** flag multi-root Epics or Epics that contain
-     any stacking. Skip this rule entirely when the polish work root is a
-     project-level Story.
-  2. **Project-level stack** — only when `<rootKind>` is `story`. The
-     project-level Story under review (or another same-Project Story in the
-     tree) either has `stackedOn` or is the `stackedOn` target of another
-     same-Project Story. State in `problem` that authoring prefers wrapping
-     stacks in an Epic. Do **not** flag a lone project-level Story with no
-     stack edges. Skip this rule entirely when the polish work root is an
-     Epic.
 - **Merge-policy delivery prose** — when a Story's effective `mergePolicy` is
-  `merge` or `manual`, flag pull-request-assuming language in Epic / Story /
-  Task prose
+  `merge` or `manual`, flag pull-request-assuming language in Story / Task
+  prose
   (authoring **Merge-policy delivery prose**). Examples: "in the PR", "the pull
   request", "open a PR", "PR review". Emit `error`.
-
-### Epic grain finding shape (fixtures)
-
-Check-contract elements only (`severity`, `issueId`, `problem`). Examples:
-
-Single-Story Epic (flag the Epic):
-
-```json
-{
-  "severity": "warning",
-  "issueId": "solo-epic",
-  "problem": "Epic has a single root Story and no stacks; authoring prefers a project-level Story for this shape."
-}
-```
-
-Project-level stack (flag the stacked Story or stack root under review):
-
-```json
-{
-  "severity": "warning",
-  "issueId": "stacked-child",
-  "problem": "Project-level Story participates in a stack; authoring prefers wrapping stacks in an Epic."
-}
-```
-
-No finding: Epic with two+ root Stories; Epic with any `stackedOn` edge; lone
-project-level Story with no stack edges.
 
 Do **not** flag near-verbatim duplicated blocks across nodes — that is
 `issue-tracker-plan-dry`.
 
 Omit nits that are already clearly conforming. Prefer `error` for **Plan-facing
-prose**, **Too much detail**, **Too little**, **Missing background**, **Tracker
+prose**, **Too much detail**, **Too little**, **Restated context**, **Tracker
 jargon**, **File path**, **Open choice**, and **Parent enumeration**. Prefer
-`warning` for **Grain problems** and **Epic grain (soft)**. **Merge-policy
+`warning` for **Grain problems**. **Merge-policy
 delivery prose** is `error`.

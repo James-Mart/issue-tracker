@@ -70,21 +70,11 @@ export function DeleteIssueDialog() {
             ?
           </DialogDescription>
         </DialogHeader>
-        {plan && (plan.repoint.length > 0 || plan.unblock.length > 0) ? (
-          <ul className="space-y-1 text-sm text-muted-foreground">
-            {plan.repoint.length > 0 ? (
-              <li>
-                Repoints {plan.repoint.length} branch
-                {plan.repoint.length === 1 ? "" : "es"} to a new fork point.
-              </li>
-            ) : null}
-            {plan.unblock.length > 0 ? (
-              <li>
-                Drops this from {plan.unblock.length} branch
-                {plan.unblock.length === 1 ? "'s" : "es'"} blocked-by list.
-              </li>
-            ) : null}
-          </ul>
+        {plan && plan.repoint.length > 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Repoints {plan.repoint.length} branch
+            {plan.repoint.length === 1 ? "" : "es"} to a new fork point.
+          </p>
         ) : null}
         <DialogFooter>
           <Button variant="ghost" onClick={() => clearDelete()}>

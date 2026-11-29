@@ -1,8 +1,10 @@
-import { mkdirSync, readFileSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { join } from "path";
 import type { ActiveRun, AgentSessions } from "./agent-sessions.js";
+import { writeWorkRoot } from "./effort-store.test-helpers.js";
 
 const AT = "2026-07-09T14:00:00.000Z";
+const EFFORT = "p-effort";
 
 /** Disk seed helpers shared by the work-queue launcher and manual enqueue tests. */
 export function workQueueDisk(issuesDir: string) {
@@ -15,7 +17,9 @@ export function workQueueDisk(issuesDir: string) {
   }
 
   function readRaw(id: string): Record<string, unknown> {
-    return JSON.parse(readFileSync(join(issuesDir, id, "issue.json"), "utf8"));
+    const root = join(issuesDir, EFFORT, "roots", id, "root.json");
+    const path = existsSync(root) ? root : join(issuesDir, id, "issue.json");
+    return JSON.parse(readFileSync(path, "utf8"));
   }
 
   function seedProject(fields: Record<string, unknown> = {}): void {
@@ -31,21 +35,13 @@ export function workQueueDisk(issuesDir: string) {
     });
   }
 
-  function seedEpic(
+  /** Work root `id` of Effort `p-effort` in Project `p`. */
+  function seedRoot(
     id: string,
     order: number,
     fields: Record<string, unknown> = {},
   ): void {
-    writeIssue(id, {
-      kind: "epic",
-      title: id,
-      partOf: "p",
-      order,
-      blockedBy: [],
-      ...fields,
-      createdAt: AT,
-      updatedAt: AT,
-    });
+    writeWorkRoot(issuesDir, { id, effort: EFFORT, project: "p", order, ...fields });
   }
 
   function seedStory(
@@ -77,7 +73,7 @@ export function workQueueDisk(issuesDir: string) {
     });
   }
 
-  return { readRaw, seedProject, seedEpic, seedStory, seedTask };
+  return { readRaw, seedProject, seedRoot, seedStory, seedTask };
 }
 
 /** Stable wrappers so tests can rebind the temp issues dir in `beforeEach`. */
@@ -93,8 +89,8 @@ export function bindWorkQueueDisk() {
     seedProject(fields?: Record<string, unknown>) {
       disk.seedProject(fields);
     },
-    seedEpic(id: string, order: number, fields?: Record<string, unknown>) {
-      disk.seedEpic(id, order, fields);
+    seedRoot(id: string, order: number, fields?: Record<string, unknown>) {
+      disk.seedRoot(id, order, fields);
     },
     seedStory(
       id: string,

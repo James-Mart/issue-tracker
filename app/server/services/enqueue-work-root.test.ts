@@ -10,7 +10,7 @@ import {
 let rootDir: string;
 let issuesDir: string;
 const disk = bindWorkQueueDisk();
-const { seedProject, seedEpic } = disk;
+const { seedProject, seedRoot } = disk;
 
 beforeEach(() => {
   rootDir = mkdtempSync(join(tmpdir(), "issue-tracker-enqueue-"));
@@ -38,7 +38,7 @@ async function load() {
 describe("enqueueWorkRoot", () => {
   it("starts an eligible root immediately with only the work-loop message", async () => {
     seedProject();
-    seedEpic("ship", 1);
+    seedRoot("ship", 1);
     const { sessions } = fakeLauncherSessions();
     const { enqueueWorkRoot, listConversations, readConversation, implementingSessionMessage, implementingResumePrompt } =
       await load();
@@ -46,7 +46,7 @@ describe("enqueueWorkRoot", () => {
     const root = await enqueueWorkRoot("ship", sessions);
 
     expect(root.id).toBe("ship");
-    expect(root.kind === "epic" && root.workQueuedAt).toBeUndefined();
+    expect(root.kind === "root" && root.workQueuedAt).toBeUndefined();
     const metas = listConversations();
     expect(metas.map((meta) => meta.issueId)).toEqual(["ship"]);
     expect(metas[0]?.title).toBe("Implement ship");

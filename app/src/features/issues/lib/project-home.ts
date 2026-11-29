@@ -8,7 +8,6 @@ import type { SupportingDocPreviewTab } from "./supporting-docs";
 export type ProjectHomePeer =
   | "structure"
   | "overview"
-  | "outlines"
   | "supportingDocs";
 
 export type ProjectHomeBarActive = ProjectHomePeer | "review";
@@ -16,7 +15,6 @@ export type ProjectHomeBarActive = ProjectHomePeer | "review";
 export const PROJECT_HOME_PEER_LABELS: Record<ProjectHomePeer, string> = {
   structure: "Structure",
   overview: "Overview",
-  outlines: "Outlines",
   supportingDocs: "Supporting docs",
 };
 
@@ -70,7 +68,7 @@ export function resolveProjectHomeTab(
 ): ProjectHomeSelection {
   const hasDocs = previewableKeys.length > 0;
   if (value == null || value === "structure") return { peer: "structure" };
-  if (value === "overview" || value === "outlines") return { peer: value };
+  if (value === "overview") return { peer: value };
   if (value === "supportingDocs") {
     // The peer is absent when nothing is previewable, so this value is not
     // a home-bar peer and resolves to Structure.
@@ -123,7 +121,7 @@ export function projectHomeSearchAfterResolve(
       assign("tab", null);
       assign("doc", null);
     }
-  } else if (raw === "overview" || raw === "outlines") {
+  } else if (raw === "overview") {
     assign("doc", null);
   } else if (!onSupportingDocs) {
     assign("tab", null);
@@ -203,7 +201,6 @@ export function projectHomeTitleSuffix(
 ): string | undefined {
   if (tabParam == null || tabParam === "structure") return undefined;
   if (tabParam === "overview") return "Overview";
-  if (tabParam === "outlines") return "Outlines";
   if (tabParam === "supportingDocs" || isSupportingDocKey(tabParam)) {
     return "Supporting docs";
   }

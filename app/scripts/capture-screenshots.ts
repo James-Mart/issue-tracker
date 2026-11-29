@@ -14,7 +14,7 @@ import { projectPath } from "../src/features/issues/lib/links";
 const DIALOGS = [
   "new-project",
   "rename-project",
-  "new-epic",
+  "new-effort",
   "new-story",
   "delete-issue",
   "restart-live-turns",
@@ -22,12 +22,13 @@ const DIALOGS = [
 ] as const;
 
 type DialogId = (typeof DIALOGS)[number];
-type IssueKind = "project" | "epic" | "idea" | "story" | "task";
+type IssueKind = "project" | "root" | "story" | "task" | "review";
 
 type IssueRecord = {
   id: string;
   kind: IssueKind;
   partOf?: string | null;
+  effort?: string;
   archived?: boolean;
   title?: string;
   branchName?: string;
@@ -374,18 +375,16 @@ function storyUnderProject(
   byId: Map<string, IssueRecord>,
 ): boolean {
   if (story.kind !== "story" || story.archived === true) return false;
-  if (story.partOf === projectId) return true;
-  const parent = story.partOf ? byId.get(story.partOf) : undefined;
-  return Boolean(parent && parent.kind === "epic" && parent.partOf === projectId && parent.archived !== true);
+  const root = story.partOf ? byId.get(story.partOf) : undefined;
+  return Boolean(root && root.kind === "root" && root.partOf === projectId && root.archived !== true);
 }
 
 function samplesForProject(issues: IssueRecord[], projectId: string) {
   const byId = new Map(issues.map((i) => [i.id, i]));
   const active = (i: IssueRecord) => i.archived !== true;
 
-  const epic = issues.find((i) => i.kind === "epic" && active(i) && i.partOf === projectId);
-  const idea = issues.find((i) => i.kind === "idea" && active(i) && i.partOf === projectId);
-  const story = issues.find((i) => i.kind === "story" && active(i) && i.partOf === projectId);
+  const root = issues.find((i) => i.kind === "root" && active(i) && i.partOf === projectId);
+  const story = issues.find((i) => storyUnderProject(i, projectId, byId));
   const storyWithBranch = issues.find((i) => {
     if (i.kind !== "story" || !active(i) || i.merged === true || !i.branchName)
       return false;
@@ -397,7 +396,7 @@ function samplesForProject(issues: IssueRecord[], projectId: string) {
     return Boolean(parent && storyUnderProject(parent, projectId, byId));
   });
 
-  return { epic, idea, story, task, storyWithBranch };
+  return { effortId: root?.effort, root, story, task, storyWithBranch };
 }
 
 function expandAll(projectId: string, samples: ReturnType<typeof samplesForProject>): string[] {
@@ -408,7 +407,12 @@ function expandAll(projectId: string, samples: ReturnType<typeof samplesForProje
     `/projects/${projectId}/issues/${projectId}`,
   ];
 
-  for (const kind of ["epic", "idea", "story", "task"] as const) {
+  if (samples.effortId) {
+    paths.push(`/projects/${projectId}/issues/${samples.effortId}`);
+  } else {
+    console.warn(`warn: no effort sample under project ${projectId}; skipping detail shot`);
+  }
+  for (const kind of ["root", "story", "task"] as const) {
     const sample = samples[kind];
     if (sample) {
       paths.push(`/projects/${projectId}/issues/${sample.id}`);
@@ -447,9 +451,9 @@ async function openRenameProjectDialog(page: Page, projectId: string): Promise<v
   await page.getByTestId("project-dialog").waitFor({ state: "visible" });
 }
 
-async function openNewEpicDialog(page: Page): Promise<void> {
+async function openNewEffortDialog(page: Page): Promise<void> {
   await page.getByRole("main").getByRole("button", { name: "New" }).click();
-  await page.getByRole("menuitem", { name: "New epic" }).click();
+  await page.getByRole("menuitem", { name: "New effort" }).click();
   await page.getByTestId("new-issue-dialog").waitFor({ state: "visible" });
 }
 
@@ -469,7 +473,7 @@ function dialogPrepPath(
       return "/";
     case "rename-project":
       return `/projects/${projectId}`;
-    case "new-epic":
+    case "new-effort":
     case "new-story":
     case "delete-issue":
       return `/projects/${projectId}?lens=structure`;
@@ -500,16 +504,16 @@ async function openDialog(
     case "rename-project":
       await openRenameProjectDialog(page, projectId);
       break;
-    case "new-epic":
-      await openNewEpicDialog(page);
+    case "new-effort":
+      await openNewEffortDialog(page);
       break;
     case "new-story":
       await openNewStoryDialog(page);
       break;
     case "delete-issue": {
-      const target = samples.epic ?? samples.story;
+      const target = samples.story;
       if (!target) {
-        throw new Error(`no epic or story under project ${projectId} for delete-issue`);
+        throw new Error(`no story under project ${projectId} for delete-issue`);
       }
       const row = page.locator(".group", {
         has: page.locator(`a[href*="/issues/${target.id}"]`),

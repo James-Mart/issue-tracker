@@ -38,13 +38,7 @@ function failureLog(status: OutlineMockupStackStatus): string {
   return tail ? `> ${status.command}\n${tail}` : `> ${status.command}`;
 }
 
-function StartDetail({
-  status,
-  host,
-}: {
-  status: OutlineMockupStackStatus;
-  host: "outline" | "effort";
-}) {
+function StartDetail({ status }: { status: OutlineMockupStackStatus }) {
   const session = status.sessionId ? (
     <span className="whitespace-nowrap font-mono text-xs text-foreground/90">
       {status.sessionId}
@@ -53,7 +47,7 @@ function StartDetail({
   if (status.authorRun === "clean" && session && status.directions.length > 0) {
     return (
       <>
-        Restore this {host}&apos;s saved bundle into session {session} and start the stack.
+        Restore this effort&apos;s saved bundle into session {session} and start the stack.
         Storybook opens on this host — not embedded in the tab.
       </>
     );
@@ -68,18 +62,18 @@ function StartDetail({
   }
   return (
     <>
-      This {host} has saved mockups. Storybook opens on this host once a forked mockup-author
+      This effort has saved mockups. Storybook opens on this host once a forked mockup-author
       session is bound.
     </>
   );
 }
 
-function EmptyStack({ host }: { host: "outline" | "effort" }) {
+function EmptyStack() {
   return (
     <div data-testid="outline-mockups-empty">
       <ShellState
         className="border-0 bg-transparent px-4 py-8 shadow-none"
-        title={`No mockups for this ${host}.`}
+        title="No mockups for this effort."
         detail={EMPTY_DETAIL}
       />
     </div>
@@ -90,12 +84,10 @@ function StartStack({
   status,
   pending,
   onStart,
-  host,
 }: {
   status: OutlineMockupStackStatus;
   pending: boolean;
   onStart: () => void;
-  host: "outline" | "effort";
 }) {
   return (
     <Card
@@ -104,7 +96,7 @@ function StartStack({
     >
       <h2 className="text-base font-semibold text-foreground">Storybook is not running.</h2>
       <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-        <StartDetail status={status} host={host} />
+        <StartDetail status={status} />
       </p>
       <DirectionsList ids={status.directions} />
       <ButtonRow className="mt-4 shell:mt-6">
@@ -236,19 +228,17 @@ function LiveStack({
   );
 }
 
-/** Stack controls for one outline. The forked session's chat sits beside this. */
+/** Stack controls for one Effort. The forked session's chat sits beside this. */
 export function OutlineMockupsStack({
   status,
   pending,
   onStart,
   onStop,
-  host = "outline",
 }: {
   status: OutlineMockupStackStatus;
   pending: boolean;
   onStart: () => void;
   onStop: () => void;
-  host?: "outline" | "effort";
 }) {
   if (status.phase === "live") {
     return <LiveStack status={status} pending={pending} onStop={onStop} />;
@@ -258,8 +248,8 @@ export function OutlineMockupsStack({
   }
   if (status.canRestore) {
     return (
-      <StartStack status={status} pending={pending} onStart={onStart} host={host} />
+      <StartStack status={status} pending={pending} onStart={onStart} />
     );
   }
-  return <EmptyStack host={host} />;
+  return <EmptyStack />;
 }

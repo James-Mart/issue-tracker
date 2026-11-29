@@ -1,10 +1,11 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync } from "fs";
+import { spawnSync } from "child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "fs";
+import { tmpdir } from "os";
 import { dirname, join } from "path";
 import { IssueError } from "./errors.js";
 import { effortOutlineDir, requireEffortDirectory } from "./effort-store.js";
 import { serialize } from "./issues.js";
 import { replaceFileAtomically, withIssuesStoreLock } from "./issues-store-lock.js";
-import { diffOutlineBodies, parseOutlineVersion } from "./outline-body.js";
 import {
   assertNoPendingOutlineDraft,
   draftMatchesSavedBody,
@@ -118,12 +119,12 @@ function writeNextVersion(effortId: string, latest: number, body: string): numbe
 
 /** Positive outline version, or a validation error when `raw` is not one. */
 export function parseEffortOutlineVersion(raw: string): number {
-  try {
-    return parseOutlineVersion(raw);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    throw new IssueError("validation", message);
-  }
+  const invalid = () =>
+    new IssueError("validation", `version must be a positive integer (got ${JSON.stringify(raw)})`);
+  if (!/^[1-9]\d*$/.test(raw)) throw invalid();
+  const version = Number(raw);
+  if (!Number.isSafeInteger(version)) throw invalid();
+  return version;
 }
 
 function withSavedVersions<T>(effortId: string, read: (versions: number[]) => T): T {
@@ -202,4 +203,40 @@ export function outlineDiff(effortId: string, from: number, to: number): string 
       readSavedBody(effortId, to, latest),
     );
   });
+}
+
+/** Unified diff of outline body `fromVersion` against `toVersion`. */
+function diffOutlineBodies(
+  fromVersion: number,
+  fromBody: string,
+  toVersion: number,
+  toBody: string,
+): string {
+  const dir = mkdtempSync(join(tmpdir(), "outline-diff-"));
+  try {
+    const fromPath = join(dir, "from");
+    const toPath = join(dir, "to");
+    writeFileSync(fromPath, fromBody);
+    writeFileSync(toPath, toBody);
+    const result = spawnSync(
+      "diff",
+      [
+        "-u",
+        "--label",
+        `version/${fromVersion}`,
+        "--label",
+        `version/${toVersion}`,
+        fromPath,
+        toPath,
+      ],
+      { encoding: "utf8" },
+    );
+    if (result.error) throw result.error;
+    if (result.status !== 0 && result.status !== 1) {
+      throw new Error(result.stderr || "diff failed");
+    }
+    return result.stdout ?? "";
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }

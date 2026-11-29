@@ -5,10 +5,8 @@ import { projectContaining } from "./subtree.js";
 
 export type LabelCascadePatch = { id: string; labels: string[] };
 
-function isAssignable(
-  issue: Issue,
-): issue is Extract<Issue, { kind: "epic" | "idea" | "story" }> {
-  return issue.kind === "epic" || issue.kind === "idea" || issue.kind === "story";
+function isAssignable(issue: Issue): issue is Extract<Issue, { kind: "story" }> {
+  return issue.kind === "story";
 }
 
 /** Catalog ids removed when replacing a Project's `labels` array. */
@@ -43,8 +41,8 @@ export function singleCatalogIdRename(
 }
 
 /**
- * When a Project catalog drops ids, strip those ids from every Epic / Idea /
- * Story assignment in the same Project.
+ * When a Project catalog drops ids, strip those ids from every Story
+ * assignment in the same Project.
  */
 export function planLabelCatalogCascade(
   existing: Issue,

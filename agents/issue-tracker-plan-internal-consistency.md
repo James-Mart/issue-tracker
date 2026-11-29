@@ -31,7 +31,8 @@ and consult `vision` and `codingStandards` per that file
 
 **Tree contradictions and cohesion gaps** within the work-root tree:
 
-- Hard contradictions across Epic / Story / Task prose (purpose, vision,
+- Hard contradictions across Story / Task prose, or with the Effort outline
+  sections a Story links to (purpose, vision,
   APIs, names, counts, scope, done-when, etc.)
 - Cohesion gaps: a parent claim with no descendant support, or a descendant
   claim outside / misaligned with parent scope
@@ -58,7 +59,7 @@ and consult `vision` and `codingStandards` per that file
 - Conflict with a supporting doc → the tree node whose claim conflicts;
   `problem` quotes the doc key and both excerpts.
 
-**Out of scope for this agent.** Cross-Epic consistency other than via
-supporting docs; `designSystem` (guidelines — enforced at implementation time,
+**Out of scope for this agent.** Consistency with other work roots other
+than via supporting docs; `designSystem` (guidelines — enforced at implementation time,
 not plan polish); what other check agents uniquely flag; inventing fixes
 (detection-only — coordinator remediates).

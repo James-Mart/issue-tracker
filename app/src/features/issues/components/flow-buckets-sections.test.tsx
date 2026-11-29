@@ -5,52 +5,36 @@ import { partitionCockpitBuckets } from "./flow-buckets-sections";
 
 const t0 = "2026-07-01T00:00:00.000Z";
 
-function idea(id: string): IssueRecord {
-  return {
-    id,
-    kind: "idea",
-    title: id,
-    partOf: "p",
-    order: 0,
-    createdAt: t0,
-    updatedAt: t0,
-    archived: false,
-    decompositionGate: false,
-    executionGate: "auto",
-    outOfBand: false,
-  };
-}
-
-function story(id: string): Extract<IssueRecord, { kind: "story" }> {
+function story(id: string, needsAttention = false): IssueRecord {
   return {
     id,
     kind: "story",
     title: id,
-    partOf: "p",
+    partOf: "r",
     order: 0,
     createdAt: t0,
     updatedAt: t0,
     branchName: id,
     merged: false,
     reviewedTasks: [],
-    needsAttention: false,
-    attentionReason: null,
+    needsAttention,
+    attentionReason: needsAttention ? "check" : null,
     archived: false,
   };
 }
 
-function epic(id: string, needsAttention = false): IssueRecord {
+function root(id: string, needsAttention = false): IssueRecord {
   return {
     id,
-    kind: "epic",
+    kind: "root",
     title: id,
     partOf: "p",
+    effort: "eff",
     order: 0,
     createdAt: t0,
     updatedAt: t0,
     needsAttention,
     attentionReason: needsAttention ? "check" : null,
-    blockedBy: [],
     archived: false,
   };
 }
@@ -63,12 +47,9 @@ function emptyBuckets(
   overrides: Partial<FlowBuckets> = {},
 ): FlowBuckets {
   return {
-    planning: [],
     readyToLand: [],
-    outlineWorkToPlace: [],
     ready: [],
     queue: [],
-    blocked: [],
     recentlyMerged: [],
     ...overrides,
   };
@@ -76,14 +57,14 @@ function emptyBuckets(
 
 describe("partitionCockpitBuckets", () => {
   it("lifts needs-attention rows out of lifecycle buckets", () => {
-    const flagged = row(epic("flagged", true), {
+    const flagged = row(root("flagged", true), {
       blocked: false,
-      epicStatus: "todo",
+      rootStatus: "todo",
     });
-    const ready = row(epic("ready"), { blocked: false, epicStatus: "todo" });
-    const inFlight = row(epic("flight"), {
+    const ready = row(root("ready"), { blocked: false, rootStatus: "todo" });
+    const inFlight = row(root("flight"), {
       blocked: false,
-      epicStatus: "in-progress",
+      rootStatus: "in-progress",
     });
 
     const partitioned = partitionCockpitBuckets(
@@ -104,29 +85,29 @@ describe("partitionCockpitBuckets", () => {
     ]);
   });
 
-  it("lifts awaiting-direction Ideas and leaves an implementing Story in place", () => {
-    const awaiting = row(idea("awaiting"), {
+  it("lifts a flagged ready-to-land Story and keeps a flagged queued root at its position", () => {
+    const landing = row(story("landing", true), {
       blocked: false,
-      ideaStatus: "awaiting-direction",
+      storyStatus: "pr-open",
     });
-    const implementing = row(story("implementing"), {
+    const queued = row(root("queued", true), {
       blocked: false,
-      storyStatus: "in-progress",
+      rootStatus: "in-progress",
     });
 
     const partitioned = partitionCockpitBuckets(
       emptyBuckets({
-        ready: [awaiting],
-        queue: [implementing],
+        readyToLand: [landing],
+        queue: [queued],
       }),
     );
 
     expect(partitioned.needsAttention.map((item) => item.issue.id)).toEqual([
-      "awaiting",
+      "landing",
     ]);
-    expect(partitioned.buckets.ready).toEqual([]);
+    expect(partitioned.buckets.readyToLand).toEqual([]);
     expect(partitioned.buckets.queue.map((item) => item.issue.id)).toEqual([
-      "implementing",
+      "queued",
     ]);
   });
 });

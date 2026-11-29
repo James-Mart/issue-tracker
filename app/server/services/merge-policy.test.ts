@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs"
 import { tmpdir } from "os";
 import { join } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { writeWorkRoot } from "./effort-store.test-helpers.js";
 
 const AT = "2026-07-09T14:00:00.000Z";
 let dir: string;
@@ -16,6 +17,16 @@ beforeEach(() => {
   vi.resetModules();
   vi.stubEnv("ISSUES_DIR", dir);
   writeIssue("p", { kind: "project", title: "P", order: 0, createdAt: AT, updatedAt: AT });
+  writeWorkRoot(dir, { id: "r", effort: "p-effort", project: "p" });
+  writeIssue("s", {
+    kind: "story",
+    title: "S",
+    partOf: "r",
+    order: 0,
+    merged: false,
+    createdAt: AT,
+    updatedAt: AT,
+  });
 });
 
 afterEach(() => {
@@ -28,41 +39,26 @@ async function loadService() {
 }
 
 describe("project mergePolicy", () => {
-  it("accepts mergePolicy on a root Story and inherits when unset", async () => {
-    writeIssue("s", {
-      kind: "story",
-      title: "S",
-      partOf: "p",
-      order: 0,
-      merged: false,
-      createdAt: AT,
-      updatedAt: AT,
-    });
+  it("accepts mergePolicy on a work root, whose Stories inherit it", async () => {
     const { update, list } = await loadService();
     await update("p", { mergePolicy: "merge" });
     expect(list().derived.s?.mergePolicy).toBe("merge");
-    await update("s", { mergePolicy: "manual" });
+    await update("r", { mergePolicy: "manual" });
     expect(list().derived.s?.mergePolicy).toBe("manual");
   });
+
 });
 
 describe("mergePolicy ceiling", () => {
-  it("rejects raising a trunk Story above the Project ceiling", async () => {
-    writeIssue("s", {
-      kind: "story",
-      title: "S",
-      partOf: "p",
-      order: 0,
-      merged: false,
-      createdAt: AT,
-      updatedAt: AT,
-    });
+  it("rejects raising a trunk work root above the Project ceiling", async () => {
     const { update } = await loadService();
     await update("p", { mergePolicy: "pull-request" });
-    await expect(update("s", { mergePolicy: "merge" })).rejects.toThrow(
+    await expect(update("r", { mergePolicy: "merge" })).rejects.toThrow(
       /mergePolicy "merge" exceeds ceiling "pull-request" from parent "p"/,
     );
-    const raw = JSON.parse(readFileSync(join(dir, "s", "issue.json"), "utf8"));
+    const raw = JSON.parse(
+      readFileSync(join(dir, "p-effort", "roots", "r", "root.json"), "utf8"),
+    );
     expect(raw).not.toHaveProperty("mergePolicy");
   });
 });

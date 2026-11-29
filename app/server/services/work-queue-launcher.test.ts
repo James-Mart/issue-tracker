@@ -11,7 +11,7 @@ import {
 let rootDir: string;
 let issuesDir: string;
 const disk = bindWorkQueueDisk();
-const { readRaw, seedProject, seedEpic, seedStory, seedTask } = disk;
+const { readRaw, seedProject, seedRoot, seedStory, seedTask } = disk;
 
 /** An `implementing` session on the root with no run, as a paused loop leaves it. */
 async function openIdleSession(rootId: string): Promise<string> {
@@ -57,8 +57,8 @@ async function loadConversations() {
 describe("implementing work-queue launcher", () => {
   it("starts the oldest queued root and holds the next when the cap is 1", async () => {
     seedProject();
-    seedEpic("older", 1, { workQueuedAt: "2026-07-01T00:00:00.000Z" });
-    seedEpic("newer", 2, { workQueuedAt: "2026-07-02T00:00:00.000Z" });
+    seedRoot("older", 1, { workQueuedAt: "2026-07-01T00:00:00.000Z", workQueuePosition: 1 });
+    seedRoot("newer", 2, { workQueuedAt: "2026-07-02T00:00:00.000Z", workQueuePosition: 2 });
     const { sessions, started } = fakeLauncherSessions();
     const { drainWorkQueue } = await loadLauncher();
     const { listConversations } = await loadConversations();
@@ -82,37 +82,36 @@ describe("implementing work-queue launcher", () => {
 
   it("archives finished roots' sessions even when nothing is queued", async () => {
     seedProject();
-    seedStory("merged-story", "p", 1, { merged: true });
-    seedStory("landing-story", "p", 2);
+    seedRoot("landing-root", 2);
+    seedStory("landing-story", "landing-root", 0);
     seedTask("landing-task", "landing-story", "done");
-    seedEpic("landed-epic", 3);
-    seedStory("landed-child", "landed-epic", 0, { merged: true });
-    seedEpic("open-epic", 4);
-    seedStory("open-child", "open-epic", 0);
+    seedRoot("landed-root", 3);
+    seedStory("landed-child", "landed-root", 0, { merged: true });
+    seedRoot("open-root", 4);
+    seedStory("open-child", "open-root", 0);
     seedTask("open-task", "open-child", "todo");
     const finished = [
-      await openIdleSession("merged-story"),
-      await openIdleSession("landing-story"),
-      await openIdleSession("landed-epic"),
+      await openIdleSession("landing-root"),
+      await openIdleSession("landed-root"),
     ];
-    const open = await openIdleSession("open-epic");
+    const open = await openIdleSession("open-root");
     const { sessions } = fakeLauncherSessions();
     const { drainWorkQueue } = await loadLauncher();
 
     await drainWorkQueue(sessions);
 
     const archived = await archivedById();
-    expect(finished.map((id) => archived.get(id))).toEqual([true, true, true]);
+    expect(finished.map((id) => archived.get(id))).toEqual([true, true]);
     expect(archived.get(open)).toBe(false);
   });
 
   it("keeps a failed start queued in its slot until needsAttention is cleared", async () => {
     seedProject();
-    seedEpic("older", 1, {
+    seedRoot("older", 1, {
       workQueuedAt: "2026-07-01T00:00:00.000Z",
       workQueuePosition: 1,
     });
-    seedEpic("newer", 2, {
+    seedRoot("newer", 2, {
       workQueuedAt: "2026-07-02T00:00:00.000Z",
       workQueuePosition: 2,
     });

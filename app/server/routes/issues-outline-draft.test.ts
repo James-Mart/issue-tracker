@@ -4,6 +4,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentSessions } from "../services/agent-sessions.js";
+import { writeEffortRecord, writeWorkRoot } from "../services/effort-store.test-helpers.js";
 import { fakeLauncherSessions } from "../services/queue-launcher.test-helpers.js";
 
 const AT = "2026-07-09T14:00:00.000Z";
@@ -22,20 +23,12 @@ function writeIssue(id: string, body: Record<string, unknown>): void {
   );
 }
 
-function writeOutline(description: string): void {
-  writeIssue("spec", {
-    kind: "outline",
-    title: "Feature outline",
-    partOf: "p",
-    bodyVersion: 3,
-    order: 1,
-    archived: false,
-    createdAt: AT,
-    updatedAt: AT,
-  });
-  writeFileSync(join(issuesDir, "spec", "description.md"), description);
-  mkdirSync(join(issuesDir, "spec", "versions"), { recursive: true });
-  writeFileSync(join(issuesDir, "spec", "versions", "3.md"), description);
+/** Effort `spec` whose latest outline is version 3, with work root `r`. */
+function writeOutlinedEffort(body: string): void {
+  writeEffortRecord(issuesDir, { id: "spec", partOf: "p", title: "Feature" });
+  mkdirSync(join(issuesDir, "spec", "outline"), { recursive: true });
+  writeFileSync(join(issuesDir, "spec", "outline", "3.md"), body);
+  writeWorkRoot(issuesDir, { id: "r", effort: "spec", project: "p" });
 }
 
 async function request(
@@ -65,11 +58,11 @@ beforeEach(async () => {
     createdAt: AT,
     updatedAt: AT,
   });
-  writeOutline("saved\n");
+  writeOutlinedEffort("saved\n");
   writeIssue("story-open", {
     kind: "story",
     title: "Open story",
-    partOf: "p",
+    partOf: "r",
     order: 2,
     merged: false,
     createdAt: AT,
@@ -147,17 +140,15 @@ describe("outline draft HTTP API", () => {
     });
 
     const detail = (await (await request("GET", "/api/issues/spec")).json()) as {
-      bodyVersion: number;
-      description: string;
+      outline?: { version: number; body: string };
       pendingDraft?: unknown;
     };
-    expect(detail.bodyVersion).toBe(4);
-    expect(detail.description).toBe("next\n");
+    expect(detail.outline).toMatchObject({ version: 4, body: "next\n" });
     expect(detail.pendingDraft).toBeUndefined();
-    expect(readFileSync(join(issuesDir, "spec", "versions", "3.md"), "utf8")).toBe(
+    expect(readFileSync(join(issuesDir, "spec", "outline", "3.md"), "utf8")).toBe(
       "saved\n",
     );
-    expect(readFileSync(join(issuesDir, "spec", "versions", "4.md"), "utf8")).toBe(
+    expect(readFileSync(join(issuesDir, "spec", "outline", "4.md"), "utf8")).toBe(
       "next\n",
     );
   });

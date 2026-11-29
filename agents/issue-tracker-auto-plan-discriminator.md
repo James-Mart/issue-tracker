@@ -21,17 +21,14 @@ before anyone has planned it.
 
 **Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
 
-**No tracker writes.** Read-only `issue` commands only (`summary`, `view`,
+**No tracker writes.** Read-only `issue` commands only (`summary`, `effort idea view`, `view`,
 `tree`, `get`). Do not run any mutating `issue` command.
 
 ## Bootstrap
 
-1. Run `issue summary <issueId>` for Project → … context (Epic may be absent
-   when the source is a project-level Story or Idea).
-2. Run `issue view <issueId>` for the full `description.md`.
-3. When parent Epic/Story prose is needed for scoring context, take those ids
-   from the summary ancestry chain and run `issue view <id>`.
-4. Optionally **light** read-only workspace peek — only when `issue summary`
+1. Run `issue summary <issueId>` for Project → Effort context.
+2. Run `issue effort idea view <issueId>` for the Effort's idea text.
+3. Optionally **light** read-only workspace peek — only when `issue summary`
    prints a `Workspace:` line under the Project. Use that path as cwd for a few
    targeted reads or greps when the issue text alone is insufficient. Per
    **SPEC § Project workspace**: never peek from the ambient cwd. When
@@ -42,7 +39,7 @@ before anyone has planned it.
 
 ## Inputs (from invoking prompt)
 
-- **Source issue id** (+ title / context from the auto-plan skill prompt)
+- **Source Effort id** (+ title / context from the auto-plan skill prompt)
 - **Scope envelope** (optional) — labelled `Includes:`, `Excludes:`, and
   `Blast radius:` statements after the source issue id when the caller
   supplies them

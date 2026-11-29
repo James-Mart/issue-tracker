@@ -16,23 +16,18 @@ const project = (id: string): Issue => ({
   updatedAt: AT,
 });
 
-const epic = (
-  id: string,
-  partOf = "p",
-  extra: Partial<Extract<Issue, { kind: "epic" }>> = {},
-): Issue => ({
+const root = (id: string, partOf = "p"): Issue => ({
   id,
-  kind: "epic",
+  kind: "root",
   title: id,
   partOf,
+  effort: "eff",
   order: 0,
-  blockedBy: [],
   needsAttention: false,
   attentionReason: null,
   archived: false,
   createdAt: AT,
   updatedAt: AT,
-  ...extra,
 });
 
 const branch = (
@@ -72,11 +67,11 @@ const commit = (id: string, partOf: string, extra: Partial<Extract<Issue, { kind
 });
 
 describe("planDeletion - containment cascade", () => {
-  it("deletes a project, its epics, branches, and their commits transitively", () => {
+  it("deletes a project, its work roots, Stories, and their Tasks transitively", () => {
     const plan = planDeletion(
       [
         project("p"),
-        epic("e", "p"),
+        root("e", "p"),
         branch("b", "e"),
         commit("c", "b"),
       ],
@@ -84,7 +79,6 @@ describe("planDeletion - containment cascade", () => {
     );
     expect([...plan.deleteIds].sort()).toEqual(["b", "c", "e", "p"]);
     expect(plan.repoint).toEqual([]);
-    expect(plan.unblock).toEqual([]);
   });
 });
 
@@ -92,7 +86,7 @@ describe("planDeletion - stackedOn splice", () => {
   it("splices a mid-stack branch to its grandparent fork point", () => {
     const plan = planDeletion(
       [
-        epic("e"),
+        root("e"),
         branch("a", "e"),
         branch("b", "e", { stackedOn: "a" }),
         branch("c", "e", { stackedOn: "b" }),

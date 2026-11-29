@@ -7,7 +7,7 @@ import { resolveSummaryWorkspace } from "./summary.js";
 
 const AT = "2026-07-09T14:00:00.000Z";
 
-/** Project → Epic → Story. */
+/** Project → work root → Story. */
 const storyIssues: Issue[] = [
   {
     id: "p",
@@ -22,10 +22,10 @@ const storyIssues: Issue[] = [
   },
   {
     id: "e",
-    kind: "epic",
-    title: "Epic",
+    kind: "root",
+    title: "e",
     partOf: "p",
-    blockedBy: [],
+    effort: "eff",
     needsAttention: false,
     attentionReason: null,
     archived: false,

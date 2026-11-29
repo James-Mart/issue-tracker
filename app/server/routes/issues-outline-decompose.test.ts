@@ -4,6 +4,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentSessions } from "../services/agent-sessions.js";
+import { writeEffortRecord } from "../services/effort-store.test-helpers.js";
 import { fakeLauncherSessions } from "../services/queue-launcher.test-helpers.js";
 
 const AT = "2026-07-09T14:00:00.000Z";
@@ -20,6 +21,13 @@ function writeIssue(id: string, body: Record<string, unknown>): void {
     join(issuesDir, id, "issue.json"),
     JSON.stringify({ id, ...body }),
   );
+}
+
+/** Effort `spec` at outline version 3 with the given plan settings. */
+function writeSpec(settings: Record<string, unknown> = {}): void {
+  writeEffortRecord(issuesDir, { id: "spec", partOf: "p", title: "Feature", ...settings });
+  mkdirSync(join(issuesDir, "spec", "outline"), { recursive: true });
+  writeFileSync(join(issuesDir, "spec", "outline", "3.md"), "saved\n");
 }
 
 async function postDecompose(
@@ -64,16 +72,7 @@ beforeEach(async () => {
     createdAt: AT,
     updatedAt: AT,
   });
-  writeIssue("spec", {
-    kind: "outline",
-    title: "Feature outline",
-    partOf: "p",
-    bodyVersion: 3,
-    order: 1,
-    archived: false,
-    createdAt: AT,
-    updatedAt: AT,
-  });
+  writeSpec();
 
   sessions = fakeLauncherSessions().sessions;
   const { createApp } = await import("../app.js");
@@ -98,19 +97,7 @@ afterEach(async () => {
 
 describe("POST /api/issues/:id/outline/decompose", () => {
   it("reads the stored execution gate and merge policy and refuses them in the body", async () => {
-    writeIssue("spec", {
-      kind: "outline",
-      title: "Feature outline",
-      partOf: "p",
-      bodyVersion: 3,
-      executionGate: true,
-      codeApprovalRequired: false,
-      mergePolicy: "pull-request",
-      order: 1,
-      archived: false,
-      createdAt: AT,
-      updatedAt: AT,
-    });
+    writeSpec({ executionGate: true, codeApprovalRequired: false, mergePolicy: "pull-request" });
 
     const refused = await postDecompose("spec", { executionGate: "off" });
     expect(refused.status).toBe(400);
@@ -127,7 +114,7 @@ describe("POST /api/issues/:id/outline/decompose", () => {
       model: string;
     };
     expect(body).toMatchObject({
-      title: "Decompose Feature outline",
+      title: "Decompose Feature",
       model: "cursor-grok-4.7",
     });
 
@@ -139,10 +126,10 @@ describe("POST /api/issues/:id/outline/decompose", () => {
       channel: "decomposition",
       outlineRole: "decomposer",
       model: "cursor-grok-4.7",
-      title: "Decompose Feature outline",
+      title: "Decompose Feature",
     });
     await expectDecomposeTranscript(meta!.id, {
-      outlineId: "spec",
+      effortId: "spec",
       version: 3,
       executionGate: "on",
       mergePolicy: "pull-request",
@@ -150,18 +137,7 @@ describe("POST /api/issues/:id/outline/decompose", () => {
   });
 
   it("resolves auto from codeApprovalRequired", async () => {
-    writeIssue("spec", {
-      kind: "outline",
-      title: "Feature outline",
-      partOf: "p",
-      bodyVersion: 3,
-      executionGate: "auto",
-      codeApprovalRequired: true,
-      order: 1,
-      archived: false,
-      createdAt: AT,
-      updatedAt: AT,
-    });
+    writeSpec({ executionGate: "auto", codeApprovalRequired: true });
 
     const res = await postDecompose("spec", {});
     expect(res.status).toBe(201);
@@ -170,7 +146,7 @@ describe("POST /api/issues/:id/outline/decompose", () => {
     const [meta] = listConversations();
     expect(meta?.id).toBe(body.id);
     await expectDecomposeTranscript(meta!.id, {
-      outlineId: "spec",
+      effortId: "spec",
       version: 3,
       executionGate: "on",
     });

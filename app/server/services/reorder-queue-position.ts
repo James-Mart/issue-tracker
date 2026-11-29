@@ -15,7 +15,6 @@ import {
 import { projectContaining } from "./subtree.js";
 import { refuseWorkQueueConflict } from "./work-queue.js";
 import {
-  implementingWorkRootFromIssue,
   slotHoldingRootIds,
   type WorkRoot,
 } from "./work-slots.js";
@@ -28,8 +27,7 @@ export interface QueuePositionResult {
 
 /**
  * Move a waiting work root to `index` (zero-based) among its Project's
- * waiting roots. An order that would put a waiting root ahead of one it is
- * `blockedBy` is refused.
+ * waiting roots.
  */
 export async function reorderQueuePosition(
   id: string,
@@ -44,9 +42,7 @@ export async function reorderQueuePosition(
     const { issues } = readAll();
     const byId = new Map(issues.map((issue) => [issue.id, issue]));
     const current = byId.get(id);
-    const root = current
-      ? implementingWorkRootFromIssue(current, byId)
-      : undefined;
+    const root = isWorkRootKind(current) ? current : undefined;
     if (!root) {
       throw new IssueError(
         "validation",
@@ -108,13 +104,6 @@ export async function reorderQueuePosition(
       }
       return item;
     });
-    const blocker = firstWaitingOrderBlocker(next);
-    if (blocker) {
-      refuseWorkQueueConflict(
-        "blocked",
-        `Blocked by ${blocker.title}, so it must be queued after it`,
-      );
-    }
     const positions = waitingPositions(waiting);
     const now = new Date().toISOString();
     const writes: IssueWrite[] = [];
@@ -153,7 +142,7 @@ export function waitingRoots(
     if (!isWorkRootKind(issue)) continue;
     if (projectContaining(issue, byId) !== projectId) continue;
     if (slots.has(issue.id)) continue;
-    if (queueStage(issue, derived[issue.id], issues, derived, byId) !== "waiting") {
+    if (queueStage(issue, derived[issue.id], issues, derived) !== "waiting") {
       continue;
     }
     waiting.push(issue);
@@ -187,30 +176,4 @@ function waitingPositions(waiting: WorkRoot[]): number[] {
     positions.push(root.workQueuePosition);
   }
   return positions;
-}
-
-/**
- * First waiting root that would sit ahead of a root it is `blockedBy`.
- * Blockers that are not themselves waiting are already ahead of this band.
- */
-export function firstWaitingOrderBlocker(
-  ordered: WorkRoot[],
-): { title: string } | undefined {
-  const indexOf = new Map(ordered.map((root, place) => [root.id, place]));
-  for (const root of ordered) {
-    if (root.kind !== "epic") continue;
-    for (const blockerId of root.blockedBy) {
-      const blockerAt = indexOf.get(blockerId);
-      const rootAt = indexOf.get(root.id);
-      if (blockerAt === undefined || rootAt === undefined || rootAt >= blockerAt) {
-        continue;
-      }
-      const blocker = ordered[blockerAt];
-      if (!blocker) {
-        throw new Error(`blocker "${blockerId}" is missing from the waiting order`);
-      }
-      return { title: blocker.title };
-    }
-  }
-  return undefined;
 }

@@ -1,5 +1,5 @@
 import type { IssueRecord } from "@server/schemas";
-import { storyDependencyIds, bySequence, isProjectBoardChild } from "@server/order";
+import { bySequence } from "@server/order";
 
 export interface IssueNode {
   issue: IssueRecord;
@@ -48,7 +48,7 @@ export function issueBelongsToProject(
 }
 
 // Issues belonging to a project: the project node (when present) plus every
-// issue whose `partOf` chain reaches it (epics, their branches, commits, etc.).
+// issue whose `partOf` chain reaches it (work roots, their Stories, Tasks, etc.).
 export function filterToProject(
   issues: readonly IssueRecord[],
   projectId: string | null,
@@ -78,11 +78,11 @@ export function filterToProject(
 }
 
 function storyDeps(story: IssueRecord, siblings: Set<string>): string[] {
-  if (story.kind !== "story") return [];
-  return storyDependencyIds(story).filter((id) => siblings.has(id));
+  if (story.kind !== "story" || !story.stackedOn) return [];
+  return siblings.has(story.stackedOn) ? [story.stackedOn] : [];
 }
 
-/** Sibling order for Structure (and Epic rail Stories): deps among Stories, else sequence. */
+/** Sibling order for a work root's Stories: `stackedOn` among Stories, else sequence. */
 export function orderSiblings(children: IssueRecord[]): IssueRecord[] {
   const sequenced = [...children].sort(bySequence);
   if (!sequenced.every((child) => child.kind === "story")) return sequenced;
@@ -105,8 +105,8 @@ export function orderSiblings(children: IssueRecord[]): IssueRecord[] {
 }
 
 /**
- * Nest parent for Structure / Epic rail: same-container `stackedOn` Story
- * target wins; otherwise `partOf` (via `parentOf`).
+ * Nest parent for the work tree: same-root `stackedOn` Story target wins;
+ * otherwise `partOf` (via `parentOf`).
  */
 export function nestParentOf(
   issue: IssueRecord,
@@ -132,9 +132,10 @@ function orderChildren(children: IssueRecord[]): IssueRecord[] {
   return [...tasks, ...stories];
 }
 
+/** Nest `issues` under each of `roots` by `nestParentOf`. */
 export function buildTree(
   issues: IssueRecord[],
-  roots?: IssueRecord[],
+  roots: IssueRecord[],
 ): IssueNode[] {
   const byId = new Map(issues.map((issue) => [issue.id, issue]));
 
@@ -152,8 +153,5 @@ export function buildTree(
     children: orderChildren(childrenOf.get(issue.id) ?? []).map(toNode),
   });
 
-  const rootIssues =
-    roots ??
-    issues.filter((issue) => isProjectBoardChild(issue, byId)).sort(bySequence);
-  return rootIssues.map(toNode);
+  return roots.map(toNode);
 }

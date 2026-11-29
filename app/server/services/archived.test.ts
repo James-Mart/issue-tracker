@@ -1,7 +1,8 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { writeWorkRoot } from "./effort-store.test-helpers.js";
 
 const AT = "2026-07-09T14:00:00.000Z";
 
@@ -14,7 +15,8 @@ describe("archived on-disk (migration + cascade/create)", () => {
   }
 
   function readIssue(id: string): Record<string, unknown> {
-    return JSON.parse(readFileSync(join(dir, id, "issue.json"), "utf8"));
+    const root = join(dir, "p-effort", "roots", id, "root.json");
+    return JSON.parse(readFileSync(existsSync(root) ? root : join(dir, id, "issue.json"), "utf8"));
   }
 
   function seedTree(opts: { withArchivedDefaults?: boolean } = {}): void {
@@ -32,16 +34,7 @@ describe("archived on-disk (migration + cascade/create)", () => {
       createdAt: AT,
       updatedAt: AT,
     });
-    writeIssue("e", {
-      kind: "epic",
-      title: "E",
-      partOf: "p",
-      blockedBy: [],
-      order: 0,
-      createdAt: AT,
-      updatedAt: AT,
-      ...defaults,
-    });
+    writeWorkRoot(dir, { id: "e", effort: "p-effort", project: "p" });
     writeIssue("b", {
       kind: "story",
       title: "B",

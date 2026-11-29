@@ -66,7 +66,7 @@ const test = base.extend<Record<string, never>, { diffThreadApp: DiffThreadApp }
           const story = await create({
             kind: "story",
             title: "Diff thread story",
-            partOf: "seed-epic-a",
+            partOf: "seed-root",
           });
           const task = await create({
             kind: "task",

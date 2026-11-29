@@ -9,11 +9,14 @@ import {
   writeFileSync,
 } from "fs";
 import { tmpdir } from "os";
-import { join } from "path";
+import { join, relative } from "path";
 import { afterEach, beforeEach, vi } from "vitest";
-import type { EpicChildNode, ProjectApplyDoc } from "./apply-schema.js";
+import type { EffortApplyDoc } from "./apply-schema.js";
+import { writeEffortRecord, writeWorkRoot } from "./effort-store.test-helpers.js";
 
 export const AT = "2026-07-09T14:00:00.000Z";
+export const PROJECT = "proj";
+export const EFFORT = "eff";
 
 export let dir: string;
 
@@ -22,27 +25,50 @@ export function writeIssue(id: string, body: Record<string, unknown>): void {
   writeFileSync(join(dir, id, "issue.json"), JSON.stringify({ id, ...body }));
 }
 
-export function readIssue(id: string): Record<string, unknown> {
-  return JSON.parse(readFileSync(join(dir, id, "issue.json"), "utf8"));
+/** Project `PROJECT` holding Effort `EFFORT`. */
+export function seedProjectEffort(): void {
+  writeIssue(PROJECT, { kind: "project", title: "Project", order: 0, createdAt: AT, updatedAt: AT });
+  writeEffortRecord(dir, { id: EFFORT, partOf: PROJECT, title: "Effort" });
 }
 
-// A stable, order-independent snapshot of every file the service writes, used to
+/** A work root of `EFFORT`; the Project and Effort are written when absent. */
+export function seedWorkRoot(id: string, fields: Record<string, unknown> = {}): void {
+  if (!existsSync(join(dir, PROJECT))) seedProjectEffort();
+  writeWorkRoot(dir, { id, effort: EFFORT, project: PROJECT, ...fields });
+}
+
+/** Directory holding `id`'s record: top-level, or a root or item of an Effort. */
+export function recordDir(id: string): string {
+  if (existsSync(join(dir, id, "issue.json"))) return join(dir, id);
+  for (const name of readdirSync(dir)) {
+    for (const nest of ["roots", "items"]) {
+      const candidate = join(dir, name, nest, id);
+      if (existsSync(candidate)) return candidate;
+    }
+  }
+  return join(dir, id);
+}
+
+export function readIssue(id: string): Record<string, unknown> {
+  const at = recordDir(id);
+  const file = existsSync(join(at, "root.json")) ? "root.json" : "issue.json";
+  return JSON.parse(readFileSync(join(at, file), "utf8"));
+}
+
+// A stable, order-independent snapshot of every file in the store, used to
 // assert that a rejected apply leaves the on-disk state byte-for-byte unchanged.
 export function snapshot(): string {
   if (!existsSync(dir)) return "{}";
-  const tree: Record<string, Record<string, string>> = {};
-  for (const id of readdirSync(dir).sort()) {
-    const idDir = join(dir, id);
-    // Skip migration marker files (and any other non-issue entries).
-    if (!statSync(idDir).isDirectory()) continue;
-    const files: Record<string, string> = {};
-    for (const file of ["issue.json", "description.md", "comments.jsonl"]) {
-      const path = join(idDir, file);
-      if (existsSync(path)) files[file] = readFileSync(path, "utf8");
+  const files: Record<string, string> = {};
+  const walk = (at: string) => {
+    for (const name of readdirSync(at).sort()) {
+      const path = join(at, name);
+      if (statSync(path).isDirectory()) walk(path);
+      else files[relative(dir, path)] = readFileSync(path, "utf8");
     }
-    tree[id] = files;
-  }
-  return JSON.stringify(tree);
+  };
+  walk(dir);
+  return JSON.stringify(files);
 }
 
 export async function loadService() {
@@ -51,47 +77,25 @@ export async function loadService() {
   return { apply, ...issues };
 }
 
-export function epicChildren(doc: ProjectApplyDoc): EpicChildNode[] {
-  return (doc.project.children ?? []).filter(
-    (child): child is EpicChildNode => child.kind === "epic",
-  );
-}
-
-// A representative tree: project > two epics. `epic-a` has two root branches,
-// one carrying a commit and a stacked child; the stacked edge (b1s -> b1) lives
-// inside the epic. Epic-level `blockedBy` covers the forward-reference case:
-// `epic-a` blocks on `epic-b`, which the doc declares *after* it in the same
-// project, and the two are distinct so the dependency graph stays acyclic.
-export function baseDoc(): ProjectApplyDoc {
+// One work root under the seeded Effort. `b1` carries a task and a stacked
+// child Story (b1s -> b1); `b2` sits beside it.
+export function baseDoc(): EffortApplyDoc {
   return {
-    project: {
-      id: "proj",
-      title: "Project",
-      description: "Project overview\n",
+    project: PROJECT,
+    effort: EFFORT,
+    root: {
+      id: "root-a",
       children: [
         {
-          kind: "epic",
-          id: "epic-a",
-          title: "Epic A",
-          blockedBy: ["epic-b"],
+          kind: "story",
+          id: "b1",
+          title: "Branch one",
           children: [
-            {
-              kind: "story",
-              id: "b1",
-              title: "Branch one",
-              children: [
-                { kind: "task", id: "c1", title: "Commit one" },
-                { kind: "story", id: "b1s", title: "Stacked on one" },
-              ],
-            },
-            { kind: "story", id: "b2", title: "Branch two" },
+            { kind: "task", id: "c1", title: "Commit one" },
+            { kind: "story", id: "b1s", title: "Stacked on one" },
           ],
         },
-        {
-          kind: "epic",
-          id: "epic-b",
-          title: "Epic B",
-        },
+        { kind: "story", id: "b2", title: "Branch two" },
       ],
     },
   };

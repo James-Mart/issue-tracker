@@ -4,9 +4,11 @@ import { join } from "path";
 import { afterEach, beforeEach, vi } from "vitest";
 import type { ReviewSubmission } from "../schemas/review.js";
 import type { AgentSessions } from "./agent-sessions.js";
+import { writeWorkRoot } from "./effort-store.test-helpers.js";
 
 export const AT = "2026-07-09T14:00:00.000Z";
 export const REVIEW_ID = "11111111-1111-4111-8111-111111111111";
+export const EFFORT_ID = "spec";
 
 export function onlySubmission(view: { submissions: ReviewSubmission[] }): ReviewSubmission {
   return view.submissions[0]!;
@@ -35,14 +37,7 @@ export function seedReviewTasking(): void {
     createdAt: AT,
     updatedAt: AT,
   });
-  writeReviewTaskingIssue("e", {
-    kind: "epic",
-    title: "E",
-    partOf: "p",
-    order: 0,
-    createdAt: AT,
-    updatedAt: AT,
-  });
+  writeWorkRoot(issuesDir, { id: "e", effort: EFFORT_ID, project: "p" });
   writeReviewTaskingIssue("s", {
     kind: "story",
     title: "S",
@@ -65,29 +60,13 @@ export function seedReviewTasking(): void {
   });
 }
 
-export const OUTLINE_ID = "spec";
-
-/** Outline `spec` at version 1, with Story `s` linked to it. */
+/** Effort `spec` at outline version 1, with Story `s` covering that version. */
 export function seedOutlinedStory(): void {
-  writeReviewTaskingIssue(OUTLINE_ID, {
-    kind: "outline",
-    title: "Spec",
-    partOf: "p",
-    bodyVersion: 1,
-    order: 1,
-    archived: false,
-    createdAt: AT,
-    updatedAt: AT,
-  });
-  writeFileSync(join(issuesDir, OUTLINE_ID, "description.md"), "saved\n");
-  mkdirSync(join(issuesDir, OUTLINE_ID, "versions"), { recursive: true });
-  writeFileSync(join(issuesDir, OUTLINE_ID, "versions", "1.md"), "saved\n");
+  mkdirSync(join(issuesDir, EFFORT_ID, "outline"), { recursive: true });
+  writeFileSync(join(issuesDir, EFFORT_ID, "outline", "1.md"), "saved\n");
   const storyPath = join(issuesDir, "s", "issue.json");
   const story = JSON.parse(readFileSync(storyPath, "utf8")) as Record<string, unknown>;
-  writeFileSync(
-    storyPath,
-    JSON.stringify({ ...story, sourceOutline: { outline: OUTLINE_ID, version: 1 } }),
-  );
+  writeFileSync(storyPath, JSON.stringify({ ...story, coversOutlineVersion: 1 }));
 }
 
 export function writeReviewSubmissions(submissions: unknown[]): void {

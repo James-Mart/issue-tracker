@@ -12,12 +12,11 @@ import {
 import { previewableSupportingDocs } from "../lib/supporting-docs";
 import { ProjectHomeBar } from "./project-home-bar";
 import { ProjectStructureSection } from "./project-structure-section";
-import { ProjectOutlinesTab } from "./project-outlines-tab";
 import { ProjectSettingsOverview } from "./project-settings-overview";
 import { SupportingDocsHome } from "./supporting-docs-home";
 
 /**
- * Project-issue home: Structure, Overview, Outlines, Supporting docs, and
+ * Project-issue home: Structure, Overview, Supporting docs, and
  * Code review. Structure is the address with no `tab`. Code review leaves
  * for `/projects/:id/review`.
  */
@@ -88,9 +87,6 @@ export function ProjectHome({
       >
         {selection.peer === "overview" ? (
           <ProjectSettingsOverview issue={issue} upload={upload} />
-        ) : null}
-        {selection.peer === "outlines" ? (
-          <ProjectOutlinesTab projectId={projectId} />
         ) : null}
         {selection.peer === "supportingDocs" && doc ? (
           <SupportingDocsHome

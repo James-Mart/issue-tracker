@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { writeWorkRoot } from "./effort-store.test-helpers.js";
 
 const STAMP = "2026-01-01T00:00:00.000Z";
 
@@ -89,7 +90,7 @@ describe("agent-stack worktree resolution", () => {
         baseUrl: "http://127.0.0.1:$AGENT_STACK_PORT",
       },
     });
-    writeIssue("e", { kind: "epic", partOf: "p", blockedBy: [] });
+    writeWorkRoot(issuesDir, { id: "e", effort: "p-effort", project: "p" });
     writeIssue("s", {
       kind: "story",
       partOf: "e",

@@ -18,17 +18,17 @@ function project(id: string): Issue {
   };
 }
 
-function epic(
+function root(
   id: string,
-  extra: Partial<Extract<Issue, { kind: "epic" }>> = {},
+  extra: Partial<Extract<Issue, { kind: "root" }>> = {},
 ): Issue {
   return {
     id,
-    kind: "epic",
+    kind: "root",
     title: id,
     partOf: "p",
+    effort: "eff",
     order: 0,
-    blockedBy: [],
     needsAttention: false,
     attentionReason: null,
     archived: false,
@@ -65,11 +65,11 @@ function asStory(issue: Issue): Extract<Issue, { kind: "story" }> {
 }
 
 describe("resolveMergeBase", () => {
-  it("uses an Epic's mergeBaseOverride for a first-layer Story", () => {
-    const e = epic("e", { mergeBaseOverride: "feat/epic-base" });
+  it("uses a work root's mergeBaseOverride for a first-layer Story", () => {
+    const e = root("e", { mergeBaseOverride: "feat/root-base" });
     const story = asStory(branch("b", { partOf: "e" }));
     expect(resolveMergeBase(story, [project("p"), e, story])).toBe(
-      "feat/epic-base",
+      "feat/root-base",
     );
   });
 

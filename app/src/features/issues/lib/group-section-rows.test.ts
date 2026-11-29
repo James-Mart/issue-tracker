@@ -5,18 +5,18 @@ import { groupSectionRows } from "./group-section-rows";
 
 const t0 = "2026-07-01T00:00:00.000Z";
 
-function epic(id: string, title: string): IssueRecord {
+function root(id: string): IssueRecord {
   return {
     id,
-    kind: "epic",
-    title,
+    kind: "root",
+    title: id,
     partOf: "p",
+    effort: "eff",
     order: 0,
     createdAt: t0,
     updatedAt: t0,
     needsAttention: false,
     attentionReason: null,
-    blockedBy: [],
     archived: false,
   };
 }
@@ -44,19 +44,19 @@ function row(issue: IssueRecord): FlowItem {
 }
 
 describe("groupSectionRows", () => {
-  const claims = epic("claims", "AuthDelegate stack");
+  const claims = root("claims");
   const byId = new Map<string, IssueRecord>([[claims.id, claims]]);
 
-  it("heads the same epic with its card in one section and a title in the other", () => {
+  it("heads the same work root with its card in one section and a title in the other", () => {
     const card = row(claims);
     const flagged = row(story("flagged", "claims"));
     const quiet = row(story("quiet", "claims"));
 
     expect(groupSectionRows([flagged, card], byId)).toEqual([
-      { head: { kind: "card", epicId: "claims" }, items: [card, flagged] },
+      { head: { kind: "card", rootId: "claims" }, items: [card, flagged] },
     ]);
     expect(groupSectionRows([quiet], byId)).toEqual([
-      { head: { kind: "title", epicId: "claims" }, items: [quiet] },
+      { head: { kind: "title", rootId: "claims" }, items: [quiet] },
     ]);
   });
 });

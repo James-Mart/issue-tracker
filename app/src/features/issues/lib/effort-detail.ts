@@ -32,3 +32,14 @@ export function effortArtifactPhrase(
 ): string {
   return present ? `has ${label}` : `no ${label}`;
 }
+
+/** Saved outline version, shown as `v3`. */
+export function outlineVersionLabel(bodyVersion: number): string {
+  return `v${bodyVersion}`;
+}
+
+/** Version cell. A version at the Effort's latest outline reads `v4 · latest`. */
+export function linkedRootVersionLabel(version: number, latest: number): string {
+  const label = outlineVersionLabel(version);
+  return version === latest ? `${label} · latest` : label;
+}

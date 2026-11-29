@@ -2,7 +2,7 @@ import { hasArchived } from "../kind.js";
 import type { Issue } from "../schemas.js";
 import { ancestorChain } from "./subtree.js";
 
-/** True when the issue is an archived Epic / Idea / Story / Task. */
+/** True when the issue is an archived work root / Story / Task. */
 export function isArchived(issue: Issue): boolean {
   return hasArchived(issue) && issue.archived;
 }
@@ -22,7 +22,7 @@ export function visibleIssues<T extends Issue>(
 
 /**
  * Structure-lens issues for the cockpit and the default `issue tree`
- * (every visible issue except reviews). Not the `outline` issue kind.
+ * (every visible issue except reviews).
  */
 export function outlineIssues<T extends Issue>(
   issues: T[],

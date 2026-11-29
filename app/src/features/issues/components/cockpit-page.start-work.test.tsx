@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { ApiError } from "@/lib/api/errors";
 import type { DerivedState, IssueRecord } from "@server/schemas";
-import { OUTLINE_WORK_TO_PLACE_LABEL } from "../lib/derived";
 import { resetCockpitLaunchStore } from "../store/use-cockpit-launch-store";
 import { CockpitPage } from "./cockpit-page";
 import { TopBar } from "./top-bar";
@@ -132,38 +131,18 @@ function project(id: string): IssueRecord {
   };
 }
 
-function outline(
-  id: string,
-  partOf: string,
-  title: string,
-  outOfBand = false,
-): IssueRecord {
+function workRoot(id: string, partOf: string): IssueRecord {
   return {
     id,
-    kind: "outline",
-    title,
+    kind: "root",
+    title: id,
     partOf,
-    bodyVersion: 1,
-    outOfBand,
-    archived: false,
-    order: 0,
-    createdAt: t0,
-    updatedAt: t0,
-  };
-}
-
-function epic(id: string, partOf: string, title = id): IssueRecord {
-  return {
-    id,
-    kind: "epic",
-    title,
-    partOf,
+    effort: `${partOf}-effort`,
     order: 0,
     createdAt: t0,
     updatedAt: t0,
     needsAttention: false,
     attentionReason: null,
-    blockedBy: [],
     archived: false,
   };
 }
@@ -213,12 +192,12 @@ describe("CockpitPage start work", () => {
   it("rolls a failed work launch back to Ready with a named fault while another row stays startable", () => {
     mockState.issues = [
       project("p-a"),
-      epic("ready-epic", "p-a", "Auth hardening"),
-      epic("other-epic", "p-a", "Push notifications"),
+      workRoot("auth-hardening", "p-a"),
+      workRoot("push-notifications", "p-a"),
     ];
     mockState.derived = {
-      "ready-epic": { blocked: false, epicStatus: "todo" },
-      "other-epic": { blocked: false, epicStatus: "todo" },
+      "auth-hardening": { blocked: false, rootStatus: "todo" },
+      "push-notifications": { blocked: false, rootStatus: "todo" },
     };
 
     const { container } = mountCockpit();
@@ -234,11 +213,11 @@ describe("CockpitPage start work", () => {
     });
 
     expect(section(container, "queue")).toBeNull();
-    expect(section(container, "ready")?.textContent).toContain("Auth hardening");
+    expect(section(container, "ready")?.textContent).toContain("auth-hardening");
     expect(
       container.querySelector('[data-testid="flow-row-launch-fault"]')
         ?.textContent,
-    ).toBe("Auth hardening — Couldn't queue this work. Queue it again.");
+    ).toBe("auth-hardening — Couldn't queue this work. Queue it again.");
     expect(container.querySelector('[data-live="true"]')).toBeNull();
     expect(container.querySelector('[data-live="false"]')?.textContent).toContain(
       "all quiet",
@@ -253,10 +232,10 @@ describe("CockpitPage start work", () => {
   it("silently follows a later issues GET that disagrees with optimistic placement", () => {
     mockState.issues = [
       project("p-a"),
-      epic("ready-epic", "p-a", "Auth hardening"),
+      workRoot("auth-hardening", "p-a"),
     ];
     mockState.derived = {
-      "ready-epic": { blocked: false, epicStatus: "todo" },
+      "auth-hardening": { blocked: false, rootStatus: "todo" },
     };
 
     const { container, root } = mountCockpit();
@@ -271,11 +250,11 @@ describe("CockpitPage start work", () => {
       mutateOptions().onSuccess?.({ id: "sess-1" });
     });
     expect(section(container, "queue")?.textContent).toContain(
-      "Auth hardening",
+      "auth-hardening",
     );
 
     mockState.derived = {
-      "ready-epic": { blocked: false, epicStatus: "todo" },
+      "auth-hardening": { blocked: false, rootStatus: "todo" },
     };
     act(() => {
       root.render(
@@ -289,76 +268,10 @@ describe("CockpitPage start work", () => {
     });
 
     expect(section(container, "queue")).toBeNull();
-    expect(section(container, "ready")?.textContent).toContain("Auth hardening");
+    expect(section(container, "ready")?.textContent).toContain("auth-hardening");
     expect(container.querySelector('[data-testid="flow-row-launch-fault"]')).toBeNull();
     expect(container.querySelector('[data-live="false"]')?.textContent).toContain(
       "all quiet",
     );
-  });
-});
-
-describe("CockpitPage outline work to place", () => {
-  it("lists each outline once and opens Overview", () => {
-    mockState.issues = [
-      project("p-a"),
-      project("p-b"),
-      outline("gate", "p-a", "Gated plan"),
-      outline("behind", "p-a", "Behind plan"),
-      outline("both", "p-a", "Both signals"),
-      outline("live", "p-a", "Placement running"),
-      outline("band", "p-a", "Out of band plan", true),
-      outline("open", "p-a", "Still planning"),
-      outline("other", "p-b", "Other project plan"),
-      epic("ready-epic", "p-a", "Auth hardening"),
-    ];
-    mockState.derived = {
-      gate: { blocked: false, readyToDecompose: true },
-      behind: { blocked: false, reconciliationNeeded: true },
-      both: {
-        blocked: false,
-        readyToDecompose: true,
-        reconciliationNeeded: true,
-      },
-      live: {
-        blocked: false,
-        readyToDecompose: true,
-        reconciliationNeeded: true,
-        placementLive: true,
-      },
-      band: { blocked: false, reconciliationNeeded: true },
-      open: { blocked: false, readyToDecompose: false },
-      other: { blocked: false, readyToDecompose: true },
-      "ready-epic": { blocked: false, epicStatus: "todo" },
-    };
-
-    const { container } = mountCockpit();
-    const group = section(container, "outlineWorkToPlace");
-    const ready = section(container, "ready");
-
-    expect(group?.textContent).toContain(OUTLINE_WORK_TO_PLACE_LABEL);
-    expect(group?.textContent).not.toContain("Ready to decompose");
-    expect(group?.textContent).toContain("Gated plan");
-    expect(group?.textContent).toContain("Behind plan");
-    expect(group?.textContent).toContain("Both signals");
-    expect(group?.textContent).toContain("Out of band plan");
-    expect(group?.textContent).toContain("Other project plan");
-    expect(group?.textContent).toContain("Project p-a");
-    expect(group?.textContent).toContain("Project p-b");
-    expect(group?.textContent).not.toContain("Placement running");
-    expect(group?.textContent).not.toContain("Still planning");
-    for (const id of ["gate", "behind", "both", "band"]) {
-      expect(
-        group?.querySelectorAll(`a[href="/projects/p-a/issues/${id}"]`),
-      ).toHaveLength(1);
-      expect(
-        group?.querySelector(`a[href="/projects/p-a/issues/${id}?tab=decomposition"]`),
-      ).toBeNull();
-    }
-    expect(
-      group?.querySelectorAll('a[href="/projects/p-b/issues/other"]'),
-    ).toHaveLength(1);
-    expect(ready?.textContent).toContain("Ready for implementation");
-    expect(ready?.textContent).toContain("Auth hardening");
-    expect(ready?.textContent).not.toContain("Gated plan");
   });
 });

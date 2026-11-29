@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs"
 import { tmpdir } from "os";
 import { join } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { writeWorkRoot } from "./effort-store.test-helpers.js";
 
 const AT = "2026-07-09T14:00:00.000Z";
 let dir: string;
@@ -26,22 +27,8 @@ beforeEach(() => {
     createdAt: AT,
     updatedAt: AT,
   });
-  writeIssue("e1", {
-    kind: "epic",
-    title: "E1",
-    partOf: "p",
-    order: 0,
-    createdAt: AT,
-    updatedAt: AT,
-  });
-  writeIssue("e2", {
-    kind: "epic",
-    title: "E2",
-    partOf: "p",
-    order: 1,
-    createdAt: AT,
-    updatedAt: AT,
-  });
+  writeWorkRoot(dir, { id: "e1", effort: "p-effort", project: "p" });
+  writeWorkRoot(dir, { id: "e2", effort: "p-effort", project: "p", order: 1 });
   // e1 stack: a (root) -> b -> c
   writeIssue("a", {
     kind: "story",

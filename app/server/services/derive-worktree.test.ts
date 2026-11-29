@@ -11,6 +11,7 @@ import { join } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WORKTREE_ROOT } from "../worktree-constants.js";
 import type { ProjectStoryWorktree } from "../schemas.js";
+import { writeWorkRoot } from "./effort-store.test-helpers.js";
 
 const AT = "2026-07-09T14:00:00.000Z";
 const GIT = [
@@ -67,14 +68,7 @@ function seedProject(extra: Record<string, unknown> = {}): void {
     updatedAt: AT,
     ...extra,
   });
-  writeIssue("e", {
-    kind: "epic",
-    title: "E",
-    partOf: PROJECT_ID,
-    order: 0,
-    createdAt: AT,
-    updatedAt: AT,
-  });
+  writeWorkRoot(dir, { id: "e", effort: PROJECT_ID + "-effort", project: PROJECT_ID });
 }
 
 function writeStory(id: string, extra: Record<string, unknown> = {}): void {

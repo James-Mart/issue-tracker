@@ -62,18 +62,18 @@ vi.mock("../hooks/use-confirm-channel-live-run", () => ({
 
 const t0 = "2026-07-01T00:00:00.000Z";
 
-function epic(id: string): Extract<IssueRecord, { kind: "epic" }> {
+function workRoot(id: string): Extract<IssueRecord, { kind: "root" }> {
   return {
     id,
-    kind: "epic",
+    kind: "root",
     title: id,
     partOf: "project-a",
+    effort: "eff",
     order: 0,
     createdAt: t0,
     updatedAt: t0,
     needsAttention: false,
     attentionReason: null,
-    blockedBy: [],
     archived: false,
   };
 }
@@ -111,7 +111,7 @@ afterEach(() => {
 
 describe("FlowRowActions queue", () => {
   it("queues the ready root without opening a live-run dialog", () => {
-    const item = flowItem(epic("ship-epic"), { blocked: false, epicStatus: "todo" });
+    const item = flowItem(workRoot("ship-root"), { blocked: false, rootStatus: "todo" });
     const renderActions = () => (
       <MemoryRouter initialEntries={["/"]}>
         <FlowRowActions item={item} />
@@ -130,7 +130,7 @@ describe("FlowRowActions queue", () => {
       ).click();
     });
 
-    expect(mutate).toHaveBeenCalledWith("ship-epic");
+    expect(mutate).toHaveBeenCalledWith("ship-root");
     expect(
       container.querySelector('[data-testid="channel-kill-live-run-dialog"]'),
     ).toBeNull();

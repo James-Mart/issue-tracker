@@ -1,4 +1,5 @@
 import type { Issue, IssueDetail } from "../schemas.js";
+import { isWorkRootKind } from "../kind.js";
 import type { AgentSessions } from "./agent-sessions.js";
 import {
   archiveIdleConversation,
@@ -18,14 +19,12 @@ import {
   type IssueWrite,
 } from "./issues.js";
 import {
-  firstWaitingOrderBlocker,
   waitingRoots,
 } from "./reorder-queue-position.js";
 import { projectContaining } from "./subtree.js";
 import { nextQueuePosition, refuseWorkQueueConflict } from "./work-queue.js";
 import {
   implementingTurnIsLive,
-  implementingWorkRootFromIssue,
   slotHoldingRootIds,
   type WorkRoot,
 } from "./work-slots.js";
@@ -51,9 +50,7 @@ export async function resumeParkedWorkRoot(
     const { issues } = readAll();
     const byId = new Map(issues.map((issue) => [issue.id, issue]));
     const current = byId.get(id);
-    const root = current
-      ? implementingWorkRootFromIssue(current, byId)
-      : undefined;
+    const root = isWorkRootKind(current) ? current : undefined;
     if (!root) {
       throw new IssueError(
         "validation",
@@ -90,13 +87,6 @@ export async function resumeParkedWorkRoot(
     });
     const waiting = waitingRoots(projectId, issues, derived.byId, byId, slots);
     const ordered = [root, ...waiting];
-    const blocker = firstWaitingOrderBlocker(ordered);
-    if (blocker) {
-      refuseWorkQueueConflict(
-        "blocked",
-        `Blocked by ${blocker.title}, so it must be queued after it`,
-      );
-    }
     const now = new Date().toISOString();
     const positions = waitingPositions(waiting, projectId, issues, byId);
     const writes: IssueWrite[] = [];

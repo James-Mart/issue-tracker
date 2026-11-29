@@ -1,8 +1,9 @@
 import { create } from "zustand";
-import type { IssueKind } from "@server/schemas";
+/** What the New dialog creates: an Effort, or a Story or Task inside one. */
+export type NewIssueKind = "effort" | "story" | "task";
 
 interface NewIssueTarget {
-  presetKind?: IssueKind;
+  presetKind?: NewIssueKind;
   presetParent?: string;
   presetStackedOn?: string;
 }

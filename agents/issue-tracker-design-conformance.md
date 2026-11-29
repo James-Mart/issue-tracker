@@ -57,13 +57,13 @@ Otherwise run **## Round**, spawning the author. That is the first draft.
 
 **Read**
 `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-mockup-outline.md`
-and resolve `<outlineId>` per that file.
+and resolve `<effortId>` per that file.
 
-From `/root/.cursor/plugins/local/issue-tracker/app`, when `<outlineId>`
-is known, run `npm run outline-mockups -- directions <outlineId>`. When
+From `/root/.cursor/plugins/local/issue-tracker/app`, when `<effortId>`
+is known, run `npm run outline-mockups -- directions <effortId>`. When
 that prints at least one id, the outline holds bundles: the author's
 workspace is the replay tree, and a finished return has already packed it.
-Follow **Outline review**. When `<outlineId>` is unknown or that command
+Follow **Outline review**. When `<effortId>` is unknown or that command
 prints nothing, follow **Planning-scratch review**.
 
 1. **Author.** Delegate the Author stub. Keep the nested agent id as
@@ -79,7 +79,7 @@ prints nothing, follow **Planning-scratch review**.
 
 The author's pack is the save. A running Storybook updates in place.
 
-1. `npm run outline-mockups -- capture <outlineId>`
+1. `npm run outline-mockups -- capture <effortId>`
    The printed lines are the PNG paths. Judge each capture the way
    **Planning-scratch review** step 2 does.
 2. When a capture does not conform and fewer than three feedback rounds
@@ -119,14 +119,14 @@ The author's pack is the save. A running Storybook updates in place.
 
 ## Acceptance
 
-Resolve `<outlineId>` the way **## Round** does. From
-`/root/.cursor/plugins/local/issue-tracker/app`, when `<outlineId>` is
-known, run `npm run outline-mockups -- directions <outlineId>`.
+Resolve `<effortId>` the way **## Round** does. From
+`/root/.cursor/plugins/local/issue-tracker/app`, when `<effortId>` is
+known, run `npm run outline-mockups -- directions <effortId>`.
 
 When that prints at least one id, the author's pack already saved every
 accepted direction, including one accepted after the first save. From that
 same directory run
-`npm run outline-mockups -- accept <outlineId> <chosenDirectionId> <issueId>`.
+`npm run outline-mockups -- accept <effortId> <chosenDirectionId> <issueId>`.
 That saves the chosen direction's bundle from the replay tree: onto the
 outline when the direction is already accepted or `<issueId>` is the
 outline, and onto the issue when the direction is new. `harness.json`,

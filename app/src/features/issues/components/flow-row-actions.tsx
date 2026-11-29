@@ -3,7 +3,6 @@ import type { DerivedState, IssueRecord } from "@server/schemas";
 import { Button } from "@/components/ui/button";
 import type { FlowItem } from "../lib/flow";
 import {
-  isCapturedIdeaFlowItem,
   isParkedQueueWorkFlowItem,
   isPausedQueueWorkFlowItem,
   isReadyWorkFlowItem,
@@ -11,7 +10,6 @@ import {
   isWaitingQueueWorkFlowItem,
 } from "../lib/flow";
 import { ImplementingFlowRowLaunch } from "./implementing-launch-control";
-import { PlanningFlowRowLaunch } from "./planning-launch-control";
 import { QueueDequeueControl } from "./queue-dequeue-control";
 import { ParkedResumeControl, QueueParkControl } from "./queue-park-control";
 import {
@@ -32,7 +30,6 @@ export function FlowRowActions({
 }) {
   const prUrl =
     item.issue.kind === "story" ? item.issue.prUrl : undefined;
-  const capturedIdea = isCapturedIdeaFlowItem(item) ? item.issue : undefined;
   const readyWork = isReadyWorkFlowItem(item, issues, derived)
     ? item.issue
     : undefined;
@@ -43,9 +40,6 @@ export function FlowRowActions({
 
   return (
     <>
-      {capturedIdea ? (
-        <PlanningFlowRowLaunch issue={capturedIdea} />
-      ) : null}
       {runningWork ? <QueuePauseControl issueId={runningWork.id} /> : null}
       {pausedWork ? (
         <>

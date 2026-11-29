@@ -2,8 +2,9 @@ import { existsSync, readdirSync, readFileSync } from "fs";
 import { join, relative } from "path";
 import { z } from "zod";
 import { issuesDir } from "../config.js";
-import { conversationMetaSchema, parseIssue, type Issue } from "../schemas.js";
+import { conversationMetaSchema } from "../schemas.js";
 import type { Effort } from "../schemas/effort.js";
+import { parseLegacyIssue, type LegacyIssue } from "../schemas/legacy-issue.js";
 import { storedConversationMetas } from "./conversation-ids.js";
 import { readDelegationLines } from "./delegation-log.js";
 import { containedIssueRecords } from "./effort-contents.js";
@@ -78,7 +79,7 @@ interface PlannedEffort {
 }
 
 interface Planning {
-  legacy: Map<string, Issue>;
+  legacy: Map<string, LegacyIssue>;
   /** Every id and Effort directory in the store, plus each id this plan claims. */
   taken: Set<string>;
   efforts: Map<string, PlannedEffort>;
@@ -106,16 +107,16 @@ function entryNames(dir: string): string[] {
   return onDisk(dir) ? readdirSync(join(issuesDir, dir)).sort() : [];
 }
 
-function legacyIssuesOfKind<K extends Issue["kind"]>(
+function legacyIssuesOfKind<K extends LegacyIssue["kind"]>(
   planning: Planning,
   kind: K,
-): Extract<Issue, { kind: K }>[] {
+): Extract<LegacyIssue, { kind: K }>[] {
   return [...planning.legacy.values()].filter(
-    (issue): issue is Extract<Issue, { kind: K }> => issue.kind === kind,
+    (issue): issue is Extract<LegacyIssue, { kind: K }> => issue.kind === kind,
   );
 }
 
-function byCreated(a: Issue, b: Issue): number {
+function byCreated(a: LegacyIssue, b: LegacyIssue): number {
   return a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
 }
 
@@ -123,8 +124,8 @@ function byCreated(a: Issue, b: Issue): number {
  * Every top-level `issue.json`. One that does not parse, or a directory that
  * is neither an issue nor an Effort, stops the migration.
  */
-function readLegacyIssues(): Map<string, Issue> {
-  const legacy = new Map<string, Issue>();
+function readLegacyIssues(): Map<string, LegacyIssue> {
+  const legacy = new Map<string, LegacyIssue>();
   for (const id of storeDirectoryNames()) {
     if (isEffortDirectory(id)) continue;
     const path = join(issuesDir, id, "issue.json");
@@ -135,7 +136,7 @@ function readLegacyIssues(): Map<string, Issue> {
     } catch (err) {
       refuse(id, `invalid issue.json: ${err instanceof Error ? err.message : String(err)}`);
     }
-    const parsed = parseIssue(raw);
+    const parsed = parseLegacyIssue(raw);
     if (!parsed.ok) refuse(id, parsed.message);
     if (parsed.issue.id !== id) refuse(id, `issue.json id "${parsed.issue.id}" does not match directory name`);
     legacy.set(id, parsed.issue);
@@ -364,7 +365,7 @@ function nestedReviewRewrite(storyId: string, storyDir: string): MigrationStep |
   } catch {
     refuse(storyId, `${path} is not JSON`);
   }
-  const parsed = parseIssue(raw);
+  const parsed = parseLegacyIssue(raw);
   if (!parsed.ok || parsed.issue.kind !== "review") refuse(storyId, `${path} is not a review`);
   return {
     op: "write",

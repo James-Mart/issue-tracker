@@ -1,47 +1,24 @@
 import type { ConversationChannel } from "@server/schemas";
-import type {
-  CockpitLaunchFault,
-  CockpitLaunchKind,
-  CockpitLaunchPending,
-} from "./cockpit-launch-sync";
+import type { CockpitLaunchFault, CockpitLaunchPending } from "./cockpit-launch-sync";
 
-/** Channel tab the Issue detail launch instrument drives for a launch kind. */
-export function channelForLaunchKind(
-  kind: CockpitLaunchKind,
-): ConversationChannel {
-  return kind === "work" ? "implementing" : "planning";
-}
+/** Channel tab the Issue detail launch instrument drives: every launch starts the work loop. */
+export const LAUNCH_CHANNEL: ConversationChannel = "implementing";
 
 /** True when pending/ack should light this issue's channel instrument. */
 export function launchOverlaysChannel(
   issueId: string,
   channel: ConversationChannel,
-  overlay: { issueId: string; kind: CockpitLaunchKind } | null | undefined,
+  overlay: { issueId: string } | null | undefined,
 ): boolean {
   if (!overlay || overlay.issueId !== issueId) return false;
-  return channelForLaunchKind(overlay.kind) === channel;
+  return channel === LAUNCH_CHANNEL;
 }
-
-/** Waiting line on both channel tabs while the launch's session does not exist yet. */
-const LAUNCH_WAITING_LINE =
-  "The transcript opens here as soon as the session appears.";
 
 /** Pending body copy while a new launch's session does not exist yet. */
-export function detailLaunchPendingCopy(kind: CockpitLaunchKind): {
-  title: string;
-  detail: string;
-} {
-  if (kind === "work") {
-    return {
-      title: "Starting the work loop…",
-      detail: LAUNCH_WAITING_LINE,
-    };
-  }
-  return {
-    title: "Starting the planning session…",
-    detail: LAUNCH_WAITING_LINE,
-  };
-}
+export const DETAIL_LAUNCH_PENDING_COPY = {
+  title: "Starting the work loop…",
+  detail: "The transcript opens here as soon as the session appears.",
+};
 
 type LaunchSessionCandidate = {
   id: string;
@@ -90,15 +67,8 @@ export function detailLaunchFaultCopy(fault: CockpitLaunchFault): {
   message: string;
   hint: string;
 } {
-  if (fault.kind === "work") {
-    return {
-      message: fault.errorMessage?.trim() || "Couldn't queue this work.",
-      hint: "Queue the work again.",
-    };
-  }
-  const why = fault.errorMessage?.trim() || "the session was not created";
   return {
-    message: `Session create rejected — ${why}.`,
-    hint: "Start the planning session again.",
+    message: fault.errorMessage?.trim() || "Couldn't queue this work.",
+    hint: "Queue the work again.",
   };
 }

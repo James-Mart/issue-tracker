@@ -7,13 +7,11 @@ import {
 import { toast } from "sonner";
 import { deleteConversation } from "@/features/agents/api/client";
 import { agentsKeys } from "@/features/agents/api/keys";
-import { reviewKeys } from "@/features/reviews/api/keys";
 import { request } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
 import {
   createChannelSession,
   startEffortPlanningSession,
-  startOutlinePlanningSession,
   type CreateChannelSessionBody,
   type CreateChannelSessionResult,
   type StartedChannelSession,
@@ -28,8 +26,6 @@ import {
   type CreateInput,
   type IssueDetail,
   type IssuePatch,
-  type OutlineCheck,
-  type OutlinePendingDraft,
   type IssueRecord,
   type IssuesResponse,
   type MergeStoryBody,
@@ -38,18 +34,14 @@ import {
   type ThreadView,
   isInclusionThreadEvent,
 } from "@server/schemas";
+import type { EffortDetail, EffortPatchBody } from "@server/services/efforts";
 import type { Attachment } from "@server/services/attachments";
 import type { DeletionResult } from "@server/services/deletion";
 import { subtreeIds } from "@server/services/subtree";
 import { attachmentsApiPath } from "../lib/attachments";
-import {
-  PLACEMENT_FIRST_STEP,
-  type PlacementAction,
-} from "../lib/placement-actions";
 import type { OutboxComment } from "../lib/comment-outbox";
 import { useCommentEditStore } from "../store/use-comment-edit-store";
 import { useCommentOutboxStore } from "../store/use-comment-outbox-store";
-import { deletePartialPlanSessions } from "../lib/delete-partial-plan";
 import { parseRunsInFlightRefusal } from "../lib/restart-refusal";
 import { nextWaitingOrder, withWaitingOrder } from "../lib/queue-reorder";
 import { issuesKeys } from "./keys";
@@ -96,6 +88,36 @@ export function useCreateIssue() {
     mutationFn: (input) =>
       request<IssueRecord>("/api/issues", { method: "POST", body: input }),
     onError: (err) => toast.error(messageOf(err)),
+    onSettled: () => qc.invalidateQueries({ queryKey: issuesKeys.list() }),
+  });
+}
+
+/** Create an Effort in a Project; its idea text starts as `description`. */
+export function useCreateEffort() {
+  const qc = useQueryClient();
+  return useMutation<
+    { id: string },
+    Error,
+    { title: string; partOf: string; description?: string }
+  >({
+    mutationFn: (input) =>
+      request<{ id: string }>("/api/issues", {
+        method: "POST",
+        body: { kind: "effort", ...input },
+      }),
+    onError: (err) => toast.error(messageOf(err)),
+    onSettled: () => qc.invalidateQueries({ queryKey: issuesKeys.list() }),
+  });
+}
+
+/** Patch an Effort's settings; the detail cache takes the returned Effort. */
+export function useUpdateEffort() {
+  const qc = useQueryClient();
+  return useMutation<EffortDetail, Error, { id: string; patch: EffortPatchBody }>({
+    mutationFn: ({ id, patch }) =>
+      request<EffortDetail>(`/api/issues/${id}`, { method: "PATCH", body: patch }),
+    onError: (err) => toast.error(messageOf(err)),
+    onSuccess: (data) => qc.setQueryData(issuesKeys.detail(data.id), data),
     onSettled: () => qc.invalidateQueries({ queryKey: issuesKeys.list() }),
   });
 }
@@ -423,27 +445,6 @@ export function useMoveStory() {
   });
 }
 
-export interface ReorderBoardResult {
-  order: string[];
-}
-
-export function useReorderBoardChild() {
-  const qc = useQueryClient();
-  return useMutation<
-    ReorderBoardResult,
-    Error,
-    { id: string; before: string }
-  >({
-    mutationFn: ({ id, before }) =>
-      request<ReorderBoardResult>(`/api/issues/${id}/reorder`, {
-        method: "POST",
-        body: { before },
-      }),
-    onError: (err) => toast.error(messageOf(err)),
-    onSettled: () => qc.invalidateQueries({ queryKey: issuesKeys.list() }),
-  });
-}
-
 export function useEnqueueWorkRoot(
   issueId: string,
   options?: {
@@ -658,19 +659,6 @@ export function useStartEffortPlanningSession(effortId: string) {
   });
 }
 
-/** Start a planner from New planning session. */
-export function useStartOutlinePlanningSession(outlineId: string) {
-  const qc = useQueryClient();
-  return useMutation<
-    StartedChannelSession,
-    Error,
-    { brief: string; researchStory?: string }
-  >({
-    mutationFn: (body) => startOutlinePlanningSession(outlineId, body),
-    ...planningSessionCacheHandlers(qc, outlineId),
-  });
-}
-
 /**
  * Start a decomposer on the outline's decomposition channel at its latest
  * version. Optional `from` is the saved version the new root's diff begins
@@ -694,96 +682,6 @@ export function useDecomposeOutline(outlineId: string) {
     onSettled: () => {
       invalidateStartedChannelSession(qc, outlineId, "decomposition");
     },
-  });
-}
-
-export type RootPlacement = { rootId: string; action: PlacementAction };
-
-/**
- * Start Update (decomposer, reconciler, then plan polish) or Reconcile only
- * (reconciler, then plan polish) on one behind open root.
- */
-export function usePlaceOnRoot(outlineId: string) {
-  const qc = useQueryClient();
-  return useMutation<StartedChannelSession, Error, RootPlacement>({
-    mutationFn: ({ rootId, action }) =>
-      request<StartedChannelSession>(
-        `/api/issues/${encodeURIComponent(outlineId)}/roots/${encodeURIComponent(rootId)}/${action}`,
-        { method: "POST", body: {} },
-      ),
-    onError: (err) => toast.error(messageOf(err)),
-    onSuccess: (data, { action }) => {
-      rememberStartedChannelSession(qc, outlineId, "decomposition", {
-        ...data,
-        outlineRole: PLACEMENT_FIRST_STEP[action],
-      });
-    },
-    onSettled: () => {
-      invalidateStartedChannelSession(qc, outlineId, "decomposition");
-      qc.invalidateQueries({ queryKey: issuesKeys.list() });
-      qc.invalidateQueries({ queryKey: issuesKeys.detail(outlineId) });
-    },
-  });
-}
-
-function outlineDraftApiPath(outlineId: string): string {
-  return `/api/issues/${encodeURIComponent(outlineId)}/outline-draft`;
-}
-
-function clearPendingDraft(qc: QueryClient, outlineId: string): void {
-  qc.setQueryData<IssueDetail>(issuesKeys.detail(outlineId), (prev) =>
-    prev && prev.kind === "outline" ? { ...prev, pendingDraft: undefined } : prev,
-  );
-}
-
-function refreshSettledDraft(qc: QueryClient, outlineId: string): void {
-  qc.invalidateQueries({ queryKey: issuesKeys.detail(outlineId) });
-  qc.invalidateQueries({ queryKey: issuesKeys.list() });
-  qc.invalidateQueries({ queryKey: reviewKeys.details() });
-}
-
-/** Rewrite an outline's open draft. Does not add a version. */
-export function useSetOutlineDraft(outlineId: string) {
-  const qc = useQueryClient();
-  return useMutation<OutlinePendingDraft, Error, string>({
-    mutationFn: (body) =>
-      request<OutlinePendingDraft>(outlineDraftApiPath(outlineId), {
-        method: "PUT",
-        body: { body },
-      }),
-    onError: (err) => toast.error(messageOf(err)),
-    onSuccess: (data) => {
-      qc.setQueryData<IssueDetail>(issuesKeys.detail(outlineId), (prev) =>
-        prev && prev.kind === "outline" ? { ...prev, pendingDraft: data } : prev,
-      );
-    },
-  });
-}
-
-/** Settle the open draft's outline-check gate as yes. */
-export function useApproveOutlineDraft(outlineId: string) {
-  const qc = useQueryClient();
-  return useMutation<OutlineCheck, Error, void>({
-    mutationFn: () =>
-      request<OutlineCheck>(`${outlineDraftApiPath(outlineId)}/approve`, {
-        method: "POST",
-        body: {},
-      }),
-    onError: (err) => toast.error(messageOf(err)),
-    onSuccess: () => clearPendingDraft(qc, outlineId),
-    onSettled: () => refreshSettledDraft(qc, outlineId),
-  });
-}
-
-/** Settle the open draft's outline-check gate as not-now. */
-export function useDiscardOutlineDraft(outlineId: string) {
-  const qc = useQueryClient();
-  return useMutation<void, Error, void>({
-    mutationFn: () =>
-      request<void>(outlineDraftApiPath(outlineId), { method: "DELETE" }),
-    onError: (err) => toast.error(messageOf(err)),
-    onSuccess: () => clearPendingDraft(qc, outlineId),
-    onSettled: () => refreshSettledDraft(qc, outlineId),
   });
 }
 
@@ -973,21 +871,6 @@ export function useHumanDone(storyId: string) {
       qc.invalidateQueries({ queryKey: issuesKeys.detail(storyId) });
       qc.invalidateQueries({ queryKey: issuesKeys.comments(storyId) });
       qc.invalidateQueries({ queryKey: issuesKeys.list() });
-    },
-  });
-}
-
-export function useDeletePartialPlan(issueId: string) {
-  const qc = useQueryClient();
-  return useMutation<void, Error, void>({
-    mutationFn: () => deletePartialPlanSessions(issueId),
-    onError: (err) => toast.error(messageOf(err)),
-    onSettled: () => {
-      qc.invalidateQueries({ queryKey: issuesKeys.list() });
-      qc.invalidateQueries({
-        queryKey: issuesKeys.channelSessions(issueId, "planning"),
-      });
-      qc.invalidateQueries({ queryKey: agentsKeys.conversationsPrefix() });
     },
   });
 }

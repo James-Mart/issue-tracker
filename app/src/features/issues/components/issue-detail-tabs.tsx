@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
-import type { ConversationChannel, IssueDetail, IssueKind } from "@server/schemas";
+import type { ConversationChannel, IssueDetail } from "@server/schemas";
 import { RosterActiveRunIndicator } from "@/features/agents/components/conversation-list-item";
 import { TabButton } from "@/components/ui/tab-button";
 import { TabCountPill } from "@/components/ui/tab-count-pill";
@@ -14,7 +14,7 @@ import {
   cockpitLaunchOverlayForIssue,
   overlayCockpitLaunchAck,
 } from "../lib/cockpit-launch-sync";
-import { channelForLaunchKind } from "../lib/detail-launch-sync";
+import { LAUNCH_CHANNEL } from "../lib/detail-launch-sync";
 import {
   AGENTS_DETAIL_TAB,
   DIFF_DETAIL_TAB,
@@ -28,7 +28,6 @@ import { useCockpitLaunchStore } from "../store/use-cockpit-launch-store";
 import type { ChannelTabIndicator } from "../lib/channel-tab-indicator";
 import { AgentRunsPanel } from "./agent-runs-panel";
 import { ChannelTranscriptPanel } from "./channel-transcript-panel";
-import { OutlineMockupsPanel } from "./outline-mockups-panel";
 import { IssueChangePanel } from "./issue-change-panel";
 
 function isAgentsTab(
@@ -50,22 +49,19 @@ function isChannelTab(
 }
 
 /**
- * Page-level tab bar below the persistent header. Overview always; channel
- * tabs (an outline has Planning and Decomposition, and Mockups when it is in
- * the set), plus Agents and Diff.
+ * Page-level tab bar below the persistent header. Overview always; the
+ * kind's channel tab, plus Agents and Diff.
  * With Overview alone, no bar renders. The project issue uses the home bar
  * instead.
  */
 export function IssueDetailTabs({
   issue,
   projectId,
-  parentKind,
   tabs,
   overview,
 }: {
   issue: IssueDetail;
   projectId: string;
-  parentKind?: IssueKind;
   tabs: readonly IssueDetailTab[];
   overview: ReactNode;
 }) {
@@ -98,7 +94,7 @@ export function IssueDetailTabs({
       const pending = state.pending;
       if (!pending || pending === prev.pending) return;
       if (pending.issueId !== issue.id) return;
-      const next = channelForLaunchKind(pending.kind);
+      const next = LAUNCH_CHANNEL;
       if (!tabs.some((tab) => tab.key === next)) return;
       setSearchParams(
         (params) => {
@@ -198,29 +194,17 @@ export function IssueDetailTabs({
             role="tabpanel"
             className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
           >
-            {tab.channel === "mockups" ? (
-              <OutlineMockupsPanel
-                issueId={issue.id}
-                projectId={projectId}
-                mobileFullViewport={mobileChannelChrome}
-                onBackToOverview={
-                  mobileChannelChrome ? onBackToOverview : undefined
-                }
-              />
-            ) : (
-              <ChannelTranscriptPanel
-                issueId={issue.id}
-                issue={issue}
-                channel={tab.channel}
-                label={tab.label}
-                projectId={projectId}
-                parentKind={parentKind}
-                mobileFullViewport={mobileChannelChrome}
-                onBackToOverview={
-                  mobileChannelChrome ? onBackToOverview : undefined
-                }
-              />
-            )}
+            <ChannelTranscriptPanel
+              issueId={issue.id}
+              issue={issue}
+              channel={tab.channel}
+              label={tab.label}
+              projectId={projectId}
+              mobileFullViewport={mobileChannelChrome}
+              onBackToOverview={
+                mobileChannelChrome ? onBackToOverview : undefined
+              }
+            />
           </div>
         );
       })}

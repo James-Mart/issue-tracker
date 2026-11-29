@@ -5,81 +5,28 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Link } from "react-router-dom";
 import type { IssueRecord } from "@server/schemas";
 import { Button } from "@/components/ui/button";
 import { Rail, type RailPassThroughProps, type RailSpine } from "@/components/ui/rail";
 import { cn } from "@/lib/utils/cn";
 import { issueRailNodeState } from "../lib/rail-state";
-import { parentOf } from "../lib/build-tree";
 import {
   buildTreeRowIndexes,
   type TreeRowIndexes,
 } from "../lib/tree-row-indexes";
-import { OUTLINE_WORK_TO_PLACE_LABEL } from "../lib/derived";
 import {
   flowItemNeedsAttention,
   type FlowBuckets,
   type FlowItem,
 } from "../lib/flow";
-import { projectHomePeerHref } from "../lib/project-home";
 import { BucketHeadingToggle } from "./section-heading-toggle";
 
 export type FlowBucketKey = keyof FlowBuckets | "needsAttention";
 
 export const FLOW_BUCKET_PREVIEW_LIMIT = 5;
 
-export const READY_EMPTY_COPY =
-  "Nothing ready. Unblock a dependency, or add work in Structure.";
-
-/** Cockpit heading for epics and stories that can start implementation. */
+/** Cockpit heading for work roots that can start implementation. */
 export const READY_FOR_IMPLEMENTATION_LABEL = "Ready for implementation";
-
-function blockedProjectIds(blocked: FlowItem[]): string[] {
-  const ids = new Set<string>();
-  for (const item of blocked) {
-    const projectId = parentOf(item.issue);
-    if (projectId) ids.add(projectId);
-  }
-  return [...ids];
-}
-
-/** Empty Ready copy: existing line, or a blocked-work hint when that bucket has rows. */
-export function readyEmptyCopy(blocked: FlowItem[]): {
-  text: string;
-  href: string | null;
-} {
-  const projectIds = blockedProjectIds(blocked);
-  if (projectIds.length === 1) {
-    return {
-      text: "Nothing ready. Blocked work is waiting in Structure.",
-      href: projectHomePeerHref(projectIds[0]!, "structure"),
-    };
-  }
-  if (projectIds.length > 1) {
-    return {
-      text: "Nothing ready. Blocked work is waiting.",
-      href: null,
-    };
-  }
-  return { text: READY_EMPTY_COPY, href: null };
-}
-
-function ReadyEmptyState({ blocked }: { blocked: FlowItem[] }) {
-  const { text, href } = readyEmptyCopy(blocked);
-  if (!href) {
-    return <p className="mt-3 text-sm text-muted-foreground">{text}</p>;
-  }
-  return (
-    <p className="mt-3 text-sm text-muted-foreground">
-      Nothing ready. Blocked work is waiting in{" "}
-      <Link to={href} className="text-[hsl(var(--current))] hover:underline">
-        Structure
-      </Link>
-      .
-    </p>
-  );
-}
 
 export type FlowBucketDef = {
   key: FlowBucketKey;
@@ -108,23 +55,10 @@ export const FLOW_BUCKET_DEFS: FlowBucketDef[] = [
     hideWhenEmpty: true,
   },
   {
-    key: "outlineWorkToPlace",
-    label: OUTLINE_WORK_TO_PLACE_LABEL,
-    hideWhenEmpty: true,
-    compact: true,
-  },
-  {
     key: "ready",
     label: READY_FOR_IMPLEMENTATION_LABEL,
-    empty: READY_EMPTY_COPY,
     hideWhenEmpty: true,
     compact: true,
-  },
-  {
-    key: "planning",
-    label: "Planning",
-    hideWhenEmpty: true,
-    previewLimit: FLOW_BUCKET_PREVIEW_LIMIT,
   },
   {
     key: "recentlyMerged",
@@ -152,14 +86,10 @@ export function partitionCockpitBuckets(buckets: FlowBuckets): {
   return {
     needsAttention,
     buckets: {
-      planning: take(buckets.planning),
       readyToLand: take(buckets.readyToLand),
-      // Outlines stay in this group; they are not attention rows.
-      outlineWorkToPlace: buckets.outlineWorkToPlace,
       ready: take(buckets.ready),
       // A flagged root stays in the queue at its position.
       queue: buckets.queue,
-      blocked: take(buckets.blocked),
       recentlyMerged: take(buckets.recentlyMerged),
     },
   };
@@ -313,7 +243,6 @@ export function FlowPreviewedItems({
 function FlowBucketSection({
   def,
   items,
-  blocked,
   idPrefix,
   renderRow,
   renderItems,
@@ -323,7 +252,6 @@ function FlowBucketSection({
 }: {
   def: FlowBucketDef;
   items: FlowItem[];
-  blocked: FlowItem[];
   idPrefix: string;
   renderRow?: (item: FlowItem) => ReactNode;
   renderItems?: FlowBucketItemsRenderer;
@@ -336,14 +264,11 @@ function FlowBucketSection({
   const count = items.length;
   const hideWhenEmpty = def.hideWhenEmpty;
   const compact = def.compact;
-  const readyBlockedHint = def.key === "ready" && count === 0 && blocked.length > 0;
 
-  if (hideWhenEmpty && count === 0 && !readyBlockedHint) return null;
+  if (hideWhenEmpty && count === 0) return null;
 
   const body =
-    count === 0 && def.key === "ready" ? (
-      <ReadyEmptyState blocked={blocked} />
-    ) : count === 0 && def.empty ? (
+    count === 0 && def.empty ? (
       <p className="mt-3 text-sm text-muted-foreground">{def.empty}</p>
     ) : (
       <BucketList
@@ -431,7 +356,6 @@ export function FlowBucketsSections({
           key={def.key}
           def={def}
           items={bucketItems(def.key, displayBuckets, needsAttention)}
-          blocked={buckets.blocked}
           idPrefix={idPrefix}
           renderRow={renderRow}
           renderItems={renderItems}

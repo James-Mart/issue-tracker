@@ -1,8 +1,14 @@
+import { isWorkRootKind } from "../kind.js";
 import { parseIssue, type Issue } from "../schemas.js";
 import { TASK_RUNTIME_OPTIONAL_KEYS } from "../fields.js";
 import { nextSiblingOrder } from "../order.js";
 import type { ApplyDoc, DesiredIssue } from "./apply-schema.js";
-import { flattenApplyDoc, isStoryDoc } from "./apply-schema.js";
+import {
+  EFFORT_APPLY_DOC_SHAPE,
+  flattenStoryDoc,
+  isStoryDoc,
+  storyNotInEffortError,
+} from "./apply-schema.js";
 import { ancestorIsArchived } from "./archived-visibility.js";
 import { IssueError } from "./errors.js";
 import { checkIntegrity } from "./integrity.js";
@@ -16,7 +22,6 @@ import {
   type IssueWrite,
 } from "./issues.js";
 import { latestOutlineVersionIfAny } from "./effort-outline.js";
-import { effortOfItem } from "./work-root-coverage.js";
 
 export interface AppendSummary {
   created: string[];
@@ -30,7 +35,7 @@ function storyIdMismatchError(docStoryId: string, storyId: string): string {
 const STACKED_STORY_APPEND_ERROR =
   "append refuses kind: story children; a stacked Story is not an append";
 
-const STORY_FORM_REQUIRED_ERROR = "append requires a story-form apply doc";
+const STORY_FORM_REQUIRED_ERROR = `append requires a story-form apply doc (project + story) for a Story inside an Effort; new work goes in an effort-form apply doc (${EFFORT_APPLY_DOC_SHAPE})`;
 
 export const MERGED_STORY_APPEND_ERROR = (storyId: string) =>
   `cannot append tasks to merged Story "${storyId}"`;
@@ -110,29 +115,24 @@ export function appendTasks({
     }
 
     const now = new Date().toISOString();
-    const desired = flattenApplyDoc(doc);
-    if (desired.some((node) => node.kind === "story" && node.id !== storyId)) {
-      throw new IssueError("validation", STACKED_STORY_APPEND_ERROR);
-    }
-
     const { issues } = readAll();
     const onDiskById = new Map(issues.map((issue) => [issue.id, issue]));
     const target = onDiskById.get(storyId);
     if (!target) {
       throw new IssueError("not_found", `story "${storyId}" does not exist`);
     }
-    if (target.kind !== "story") {
-      throw new IssueError(
-        "validation",
-        `"${storyId}" must be a story, not a ${target.kind}`,
-      );
+    const root = target.kind === "story" ? onDiskById.get(target.partOf) : undefined;
+    if (target.kind !== "story" || !isWorkRootKind(root)) {
+      throw new IssueError("validation", storyNotInEffortError(storyId));
     }
     if (target.merged) {
       throw new IssueError("validation", MERGED_STORY_APPEND_ERROR(storyId));
     }
-    const effortId = effortOfItem(target, onDiskById);
-    const coversOutlineVersion =
-      effortId === undefined ? undefined : latestOutlineVersionIfAny(effortId);
+    const desired = flattenStoryDoc(doc, root.id);
+    if (desired.some((node) => node.kind === "story" && node.id !== storyId)) {
+      throw new IssueError("validation", STACKED_STORY_APPEND_ERROR);
+    }
+    const coversOutlineVersion = latestOutlineVersionIfAny(root.effort);
 
     const created: string[] = [];
     const updated: string[] = [];

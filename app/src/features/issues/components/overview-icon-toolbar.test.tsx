@@ -13,9 +13,9 @@ const derivedState = vi.hoisted(() => ({
 }));
 
 vi.mock("../api/mutations", () => ({
-  useCreateIssue: () => ({
+  useCreateEffort: () => ({
     mutate: vi.fn(),
-    mutateAsync: vi.fn().mockResolvedValue({ id: "idea-1", kind: "idea" }),
+    mutateAsync: vi.fn().mockResolvedValue({ id: "effort-1" }),
     isPending: false,
   }),
   useUpdateIssue: () => ({
@@ -77,7 +77,7 @@ function story(
     id: "story-oauth-hardening",
     kind: "story",
     title: "OAuth callback hardening",
-    partOf: "epic-a",
+    partOf: "root-a",
     order: 0,
     createdAt: t0,
     updatedAt: t0,
@@ -109,7 +109,7 @@ function mountToolbar(issue: Extract<IssueDetail, { kind: "story" }>): {
           <Route
             path="/projects/:projectId/issues/:id"
             element={
-              <OverviewIconToolbar issue={issue} parentKind="epic" />
+              <OverviewIconToolbar issue={issue} />
             }
           />
         </Routes>

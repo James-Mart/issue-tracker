@@ -3,6 +3,7 @@ import type { Server } from "http";
 import { tmpdir } from "os";
 import { join } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { writeEffortRecord } from "../services/effort-store.test-helpers.js";
 
 const AT = "2026-07-09T14:00:00.000Z";
 
@@ -15,27 +16,12 @@ function writeIssue(id: string, body: Record<string, unknown>): void {
   writeFileSync(join(dir, id, "issue.json"), JSON.stringify({ id, ...body }));
 }
 
-function writeOutline(
-  id: string,
-  description: string,
-  versions: Record<number, string>,
-  bodyVersion: number,
-): void {
-  writeIssue(id, {
-    kind: "outline",
-    title: id,
-    partOf: "p",
-    bodyVersion,
-    order: 0,
-    archived: false,
-    createdAt: AT,
-    updatedAt: AT,
-  });
-  writeFileSync(join(dir, id, "description.md"), description);
-  const versionsDir = join(dir, id, "versions");
-  mkdirSync(versionsDir, { recursive: true });
+/** Effort `id` holding one saved outline file per entry of `versions`. */
+function writeOutlinedEffort(id: string, versions: Record<number, string>): void {
+  writeEffortRecord(dir, { id, partOf: "p" });
+  mkdirSync(join(dir, id, "outline"), { recursive: true });
   for (const [version, body] of Object.entries(versions)) {
-    writeFileSync(join(versionsDir, `${version}.md`), body);
+    writeFileSync(join(dir, id, "outline", `${version}.md`), body);
   }
 }
 
@@ -52,7 +38,7 @@ beforeEach(async () => {
     createdAt: AT,
     updatedAt: AT,
   });
-  writeOutline("spec", "beta\n", { 1: "alpha\n", 2: "beta\n" }, 2);
+  writeOutlinedEffort("spec", { 1: "alpha\n", 2: "beta\n" });
 
   const { createApp } = await import("../app.js");
   const app = createApp();
@@ -75,7 +61,10 @@ afterEach(async () => {
 });
 
 describe("outline body HTTP API", () => {
-  it("serves the latest outline body from description.md", async () => {
+  it("serves each saved outline version of an Effort", async () => {
+    const first = await fetch(`${baseUrl}/api/issues/spec/outline/body?version=1`);
+    expect(first.status).toBe(200);
+    expect(await first.json()).toEqual({ version: 1, body: "alpha\n" });
     const latest = await fetch(`${baseUrl}/api/issues/spec/outline/body?version=2`);
     expect(latest.status).toBe(200);
     expect(await latest.json()).toEqual({ version: 2, body: "beta\n" });

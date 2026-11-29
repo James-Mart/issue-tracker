@@ -4,7 +4,6 @@ import type { IssueDetail, IssueRecord } from "@server/schemas";
 import { taskHeadCommit } from "@server/services/commit-sha";
 import { Rail, RailNode } from "@/components/ui/rail";
 import { useIssuesWithArchived } from "../hooks/use-issues-with-archived";
-import { issuesById } from "../lib/build-tree";
 import {
   type IssueBackLocationState,
   issueBackNavigateState,
@@ -22,12 +21,10 @@ type TaskRecord = Extract<IssueRecord, { kind: "task" }>;
 function TaskRailLabel({
   task,
   projectId,
-  byId,
   showAppendedCaption,
 }: {
   task: TaskRecord;
   projectId: string;
-  byId: Map<string, IssueRecord>;
   showAppendedCaption: boolean;
 }) {
   const location = useLocation();
@@ -37,11 +34,6 @@ function TaskRailLabel({
     (location.state as IssueBackLocationState | null)?.issueBackStack,
   );
   const shortSha = taskHeadCommit(task)?.slice(0, 7);
-  const sourceIdeaId = task.sourceIdea;
-  const sourceIdeaTitle =
-    sourceIdeaId != null
-      ? (byId.get(sourceIdeaId)?.title ?? sourceIdeaId)
-      : undefined;
 
   return (
     <span className="flex min-w-0 flex-col gap-0.5">
@@ -67,15 +59,6 @@ function TaskRailLabel({
           </span>
         ) : null}
       </span>
-      {sourceIdeaTitle ? (
-        <span
-          className="font-mono text-[11px] text-muted-foreground"
-          data-testid="task-source-idea"
-        >
-          from{" "}
-          <span className="text-[hsl(var(--current))]">{sourceIdeaTitle}</span>
-        </span>
-      ) : null}
     </span>
   );
 }
@@ -92,7 +75,6 @@ function StoryTaskRailView({
     () => storyTasksForRail(issue.id, issues),
     [issue.id, issues],
   );
-  const byId = useMemo(() => issuesById(issues), [issues]);
   const appendedBoundaryId = useMemo(
     () => firstAppendedTaskId(tasks),
     [tasks],
@@ -113,7 +95,6 @@ function StoryTaskRailView({
             <TaskRailLabel
               task={task}
               projectId={projectId}
-              byId={byId}
               showAppendedCaption={task.id === appendedBoundaryId}
             />
           }

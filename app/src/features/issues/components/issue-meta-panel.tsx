@@ -7,7 +7,7 @@ import { isArchived } from "@server/services/archived-visibility";
 import { type LabelAssignableIssue } from "../lib/project-labels";
 import {
   overviewPropertyRows,
-  type EpicMergeSettingsPanel,
+  type RootMergeSettingsPanel,
   type OverviewPropertyRowId,
 } from "../lib/overview-property-panels";
 import { useSupplementedById } from "../hooks/use-supplemented-by-id";
@@ -21,10 +21,6 @@ import { IssueAssigneeField } from "./issue-assignee-field";
 import { IssueLockedField } from "./issue-locked-field";
 import { IssueAssignmentLabelsField } from "./issue-assignment-labels-field";
 import { IssuePartOfField } from "./issue-part-of-field";
-import { IssueGeneratedIssuesField } from "./issue-generated-issues-field";
-import { IssueSourceIdeaField } from "./issue-source-idea-field";
-import { IssueSourceOutlineField } from "./issue-source-outline-field";
-import { IssueStakeholderField } from "./issue-stakeholder-field";
 import { CompactMetaBlock } from "./compact-meta";
 import {
   buildStoryGitStackModel,
@@ -38,7 +34,6 @@ import {
   rootMergeSettingsFor,
 } from "./issue-root-merge-settings";
 import { MetaRow } from "./meta-row";
-import { outlineGateRow } from "./outline-gate-settings";
 
 function isRenderableNode(
   node: ReactNode,
@@ -73,29 +68,9 @@ function renderOverviewPropertyRow(
           label="Parent issue"
           value={
             <IssuePartOfField
-              issue={issue as Extract<
-                IssueDetail,
-                { kind: "epic" | "story" | "task" }
-              >}
+              issue={issue as Extract<IssueDetail, { kind: "story" | "task" }>}
             />
           }
-        />
-      );
-    case "sourceIdea":
-      return (
-        <IssueSourceIdeaField
-          key="sourceIdea"
-          issue={issue as Extract<IssueDetail, { kind: "epic" | "story" }>}
-        />
-      );
-    case "sourceOutline":
-      return (
-        <IssueSourceOutlineField
-          key="sourceOutline"
-          issue={issue as Extract<
-            IssueDetail,
-            { kind: "epic" | "story" | "task" }
-          >}
         />
       );
     case "assignee":
@@ -123,41 +98,6 @@ function renderOverviewPropertyRow(
           }
         />
       );
-    case "stakeholder":
-      return (
-        <MetaRow
-          key="stakeholder"
-          label={FIELD_LABELS.stakeholder}
-          value={
-            <IssueStakeholderField
-              issue={issue as Extract<IssueDetail, { kind: "idea" }>}
-            />
-          }
-        />
-      );
-    case "generatedIssues":
-      return (
-        <IssueGeneratedIssuesField
-          key="generatedIssues"
-          issue={issue as Extract<IssueDetail, { kind: "idea" }>}
-        />
-      );
-    case "executionGate":
-    case "codeApprovalRequired":
-    case "outOfBand":
-      if (issue.kind === "outline") {
-        return outlineGateRow(id, issue);
-      }
-      if (id === "codeApprovalRequired") {
-        return (
-          <MetaRow
-            key="codeApprovalRequired"
-            label={FIELD_LABELS.codeApprovalRequired}
-            value="Yes"
-          />
-        );
-      }
-      return null;
     case "needsAttention":
       return (
         <MetaRow
@@ -167,7 +107,7 @@ function renderOverviewPropertyRow(
             <IssueNeedsAttentionField
               issue={issue as Extract<
                 IssueDetail,
-                { kind: "epic" | "story" | "task" }
+                { kind: "root" | "story" | "task" }
               >}
             />
           }
@@ -182,7 +122,7 @@ function renderOverviewPropertyRow(
             <IssueAttentionReasonField
               issue={issue as Extract<
                 IssueDetail,
-                { kind: "epic" | "story" | "task" }
+                { kind: "root" | "story" | "task" }
               >}
             />
           }
@@ -206,7 +146,7 @@ function renderOverviewPropertyRow(
       return (
         <RootMergeSettingsRows
           key="merge-settings"
-          issue={issue as Extract<IssueDetail, { kind: "epic" | "story" }>}
+          issue={issue as Extract<IssueDetail, { kind: "root" }>}
           {...bundle}
         />
       );
@@ -296,32 +236,32 @@ function IssueMetaPanelSections({
   );
 }
 
-function EpicIssueMetaPanelLoaded({
+function RootIssueMetaPanelLoaded({
   issue,
   catalog,
   data,
 }: {
-  issue: Extract<IssueDetail, { kind: "epic" }>;
+  issue: Extract<IssueDetail, { kind: "root" }>;
   catalog: ProjectLabel[];
   data: IssuesResponse;
 }) {
-  const { epicMerge, mergeSettingsBundle } = useMemo(() => {
+  const { rootMerge, mergeSettingsBundle } = useMemo(() => {
     const settings = rootMergeSettingsFor(issue, data);
     if (!settings) {
       return {
-        epicMerge: "omit" as EpicMergeSettingsPanel,
+        rootMerge: "omit" as RootMergeSettingsPanel,
         mergeSettingsBundle: undefined as MergeSettingsBundle | undefined,
       };
     }
     return {
-      epicMerge: (settings.lock.locked ? "fixed" : "editable") as EpicMergeSettingsPanel,
+      rootMerge: (settings.lock.locked ? "fixed" : "editable") as RootMergeSettingsPanel,
       mergeSettingsBundle: settings,
     };
   }, [issue, data]);
 
   const { editable: editableIds, fixed: fixedIds } = overviewPropertyRows(
     issue,
-    epicMerge,
+    rootMerge,
   );
 
   return (
@@ -335,17 +275,17 @@ function EpicIssueMetaPanelLoaded({
   );
 }
 
-function EpicIssueMetaPanelBody({
+function RootIssueMetaPanelBody({
   issue,
   catalog,
 }: {
-  issue: Extract<IssueDetail, { kind: "epic" }>;
+  issue: Extract<IssueDetail, { kind: "root" }>;
   catalog: ProjectLabel[];
 }) {
   const { data } = useIssuesWithArchived(isArchived(issue));
   if (!data) return null;
   return (
-    <EpicIssueMetaPanelLoaded issue={issue} catalog={catalog} data={data} />
+    <RootIssueMetaPanelLoaded issue={issue} catalog={catalog} data={data} />
   );
 }
 
@@ -450,8 +390,8 @@ export function IssueMetaPanel({
   issue: IssueDetail;
   catalog?: ProjectLabel[];
 }) {
-  if (issue.kind === "epic") {
-    return <EpicIssueMetaPanelBody issue={issue} catalog={catalog} />;
+  if (issue.kind === "root") {
+    return <RootIssueMetaPanelBody issue={issue} catalog={catalog} />;
   }
 
   if (issue.kind === "story" || issue.kind === "task") {

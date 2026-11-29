@@ -1,5 +1,5 @@
 import type { Command } from "commander";
-import { coerceBoolean, coerceEnum, coerceExecutionGate, coerceJson } from "./cli-coerce.js";
+import { coerceBoolean, coerceEnum, coerceJson } from "./cli-coerce.js";
 import {
   coerceNeedsAttentionSetPatch,
   formatModes,
@@ -10,8 +10,6 @@ import {
 import { readCliFileArg } from "./cli-io.js";
 import { resolveRuntimeSet, RUNTIME_PHASES_HELP } from "./cli-runtime-set.js";
 import { resolveSecretsSet } from "./cli-project-secrets.js";
-import { assertAllowedAgentModelSlug } from "./server/agent-model-slugs.js";
-import { articleForKind } from "./server/kind.js";
 import {
   isClearableSetField,
   KIND_GET_FIELDS,
@@ -52,7 +50,6 @@ import {
   type SupportingDocRef,
   type SupportingDocs,
   formatZodError,
-  sourceOutlineSchema,
   inspirationAppEntrySchema,
   inspirationAppsSchema,
   personaEntrySchema,
@@ -95,7 +92,7 @@ export function assertKind<K extends IssueKind>(expected: K, id: string): Detail
   const detail = read(id);
   if (!isDetailOfKind(detail, expected)) {
     throw new Error(
-      `"${id}" is ${articleForKind(detail.kind)} ${detail.kind}, not ${articleForKind(expected)} ${expected}`,
+      `"${id}" is a ${detail.kind}, not a ${expected}`,
     );
   }
   return detail;
@@ -136,17 +133,6 @@ function coerceArrayPatch(
   return {
     [field]: parseStringArraySet(field, value, arrayOpts, current),
   } as IssuePatch;
-}
-
-function parseSourceOutline(raw: string, field: string): { outline: string; version: number } {
-  const parsed = coerceJson(raw, field);
-  const result = sourceOutlineSchema.safeParse(parsed);
-  if (!result.success) {
-    throw new Error(
-      `invalid ${field}: ${formatZodError(result.error, "expected { outline, version }")}`,
-    );
-  }
-  return result.data;
 }
 
 function parseLabelObject(raw: string): ProjectLabel {
@@ -642,9 +628,6 @@ export function coerceSetPatch(
   switch (spec.type) {
     case "string":
       return { [storeKey]: raw } as IssuePatch;
-    case "agentModelSlug":
-      assertAllowedAgentModelSlug(raw);
-      return { [storeKey]: raw } as IssuePatch;
     case "commits": {
       const parsed = coerceJson(raw, field);
       if (!Array.isArray(parsed) || !parsed.every((item) => typeof item === "string")) {
@@ -657,12 +640,8 @@ export function coerceSetPatch(
     }
     case "boolean":
       return { [storeKey]: coerceBoolean(raw, field) } as IssuePatch;
-    case "executionGate":
-      return { executionGate: coerceExecutionGate(raw) };
     case "enum":
       return { [storeKey]: coerceEnum(raw, field, spec.values) } as IssuePatch;
-    case "sourceOutline":
-      return { sourceOutline: parseSourceOutline(raw, field) };
   }
 }
 

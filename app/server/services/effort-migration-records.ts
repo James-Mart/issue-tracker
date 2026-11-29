@@ -1,16 +1,17 @@
 import type { Issue } from "../schemas.js";
 import type { Effort } from "../schemas/effort.js";
+import type { LegacyIssueOfKind } from "../schemas/legacy-issue.js";
 import type { ReviewPrSource } from "../schemas/review-state.js";
 import { parsedEffort } from "./efforts.js";
 import { lockedPullRequestStory, parsedOfKind } from "./pull-request-effort.js";
 import type { RootIssue } from "./work-root-record.js";
 
-export type Idea = Extract<Issue, { kind: "idea" }>;
-export type Outline = Extract<Issue, { kind: "outline" }>;
-export type Epic = Extract<Issue, { kind: "epic" }>;
-export type Story = Extract<Issue, { kind: "story" }>;
-export type Task = Extract<Issue, { kind: "task" }>;
-export type Review = Extract<Issue, { kind: "review" }>;
+export type Idea = LegacyIssueOfKind<"idea">;
+export type Outline = LegacyIssueOfKind<"outline">;
+export type Epic = LegacyIssueOfKind<"epic">;
+export type Story = LegacyIssueOfKind<"story">;
+export type Task = LegacyIssueOfKind<"task">;
+export type Review = LegacyIssueOfKind<"review">;
 
 /** What an Epic or a project-level root Story holds for its work, and a work root now holds. */
 const ROOT_HELD_FIELDS = [
@@ -185,7 +186,7 @@ export function storyInRoot(
   partOf: string,
   epicVersion: number | undefined,
   prUrl: string | undefined,
-): Story {
+): Extract<Issue, { kind: "story" }> {
   const { sourceIdea: _idea, sourceOutline, ...kept } = story;
   for (const field of ROOT_HELD_FIELDS) delete kept[field];
   return parsedOfKind("story", {
@@ -196,7 +197,7 @@ export function storyInRoot(
   });
 }
 
-export function taskInEffort(task: Task): Task {
+export function taskInEffort(task: Task): Extract<Issue, { kind: "task" }> {
   const { sourceIdea: _idea, sourceOutline, ...kept } = task;
   return parsedOfKind("task", {
     ...kept,
@@ -208,7 +209,7 @@ export function taskInEffort(task: Task): Task {
  * A Review stored under Story `story`. Pull-request facts live on the Story.
  * A recorded checkout stays until the boot worktree pass removes it.
  */
-export function reviewUnderStory(review: Review, story: string): Review {
+export function reviewUnderStory(review: Review, story: string): Extract<Issue, { kind: "review" }> {
   const { pr: _pr, worktreeSetupFailed: _failed, ...kept } = review;
   return parsedOfKind("review", { ...kept, story });
 }
@@ -219,7 +220,7 @@ export function pullRequestStory(
   pr: ReviewPrSource,
   id: string,
   rootId: string,
-): Story {
+): Extract<Issue, { kind: "story" }> {
   return lockedPullRequestStory(pr, {
     id,
     partOf: rootId,

@@ -3,6 +3,7 @@ import type { Server } from "http";
 import { tmpdir } from "os";
 import { join } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { writeWorkRoot } from "../services/effort-store.test-helpers.js";
 
 const AT = "2026-07-09T14:00:00.000Z";
 const SHA = "0123456789abcdef0123456789abcdef01234567";
@@ -31,14 +32,7 @@ beforeEach(async () => {
     createdAt: AT,
     updatedAt: AT,
   });
-  writeIssue("e", {
-    kind: "epic",
-    title: "E",
-    partOf: "p",
-    order: 0,
-    createdAt: AT,
-    updatedAt: AT,
-  });
+  writeWorkRoot(dir, { id: "e", effort: "p-effort", project: "p" });
   writeIssue("b", {
     kind: "story",
     title: "B",

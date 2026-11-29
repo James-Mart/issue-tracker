@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DerivedState, IssueDetail, IssueRecord } from "@server/schemas";
 import { GitStackPanel } from "./git-stack-panel";
+import { RootMergeSettingsRows, rootMergeSettingsFor } from "./issue-root-merge-settings";
 
 vi.mock("../api/mutations", () => ({
   useUpdateIssue: () => ({ mutateAsync: vi.fn() }),
@@ -34,28 +35,21 @@ const project: IssueRecord = {
   updatedAt: t0,
 };
 
-function story(
-  overrides: Partial<Extract<IssueDetail, { kind: "story" }>> = {},
-): Extract<IssueDetail, { kind: "story" }> {
-  return {
-    kind: "story",
-    id: "root-story",
-    title: "Root",
-    partOf: "platform",
-    order: 0,
-    archived: false,
-    needsAttention: false,
-    attentionReason: null,
-    merged: false,
-    reviewedTasks: [],
-    branchName: "story/root",
-    createdAt: t0,
-    updatedAt: t0,
-    description: "",
-    version: "v1",
-    ...overrides,
-  };
-}
+const workRoot: Extract<IssueDetail, { kind: "root" }> = {
+  kind: "root",
+  id: "ship",
+  title: "ship",
+  partOf: "platform",
+  effort: "platform-effort",
+  order: 0,
+  archived: false,
+  needsAttention: false,
+  attentionReason: null,
+  createdAt: t0,
+  updatedAt: t0,
+  description: "",
+  version: "v1",
+};
 
 const queryState: {
   issues: IssueRecord[];
@@ -93,23 +87,19 @@ afterEach(() => {
   queryState.derived = {};
 });
 
-describe("GitStackPanel merge base", () => {
-  it("replaces the read-only merge-base row on a project-level root story", () => {
-    queryState.derived = {
-      "root-story": {
-        blocked: false,
-        mergeBase: "feature-base",
-        mergeSettingsLock: { locked: false },
-      },
-    };
-    const { container } = mount(<GitStackPanel issue={story()} />);
+describe("work root merge settings", () => {
+  it("edits the merge base and policy on a work root", () => {
+    const settings = rootMergeSettingsFor(workRoot, {
+      issues: [project, workRoot],
+      derived: { ship: { blocked: false, mergeSettingsLock: { locked: false } } },
+    });
+    if (!settings) throw new Error("expected merge settings for the work root");
+    const { container } = mount(<RootMergeSettingsRows issue={workRoot} {...settings} />);
     const button = container.querySelector("[data-testid=merge-base-field] button");
 
     expect(button).toBeInstanceOf(HTMLButtonElement);
     expect(button?.textContent).toContain("develop (project trunk)");
-    expect(container.textContent).not.toContain("feature-base");
     expect(container.textContent).toContain("Merge policy");
     expect(container.textContent).toContain("Inherit (Pull request)");
-    expect(container.textContent).toContain("story/root");
   });
 });

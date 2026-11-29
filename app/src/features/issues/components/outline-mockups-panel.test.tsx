@@ -119,7 +119,7 @@ it("keeps the forked author's chat on the empty state", () => {
   fixtures.sessions = [session("agent-mockup")];
   const view = mount();
   root = view.root;
-  expect(view.container.textContent).toContain("No mockups for this outline.");
+  expect(view.container.textContent).toContain("No mockups for this effort.");
   expect(
     view.container
       .querySelector("[data-testid='conversation-thread']")

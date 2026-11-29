@@ -3,7 +3,7 @@ import { issueDetailChannelLabel } from "../lib/issue-detail-tabs";
 import { issueChannelPath } from "../lib/links";
 
 /**
- * The one busy reason on an idle outline channel: the other channel's run
+ * The one busy reason on an idle Effort channel: the other channel's run
  * is live. The run name opens that channel's tab.
  */
 export function OutlineChannelBusyNote({
@@ -11,14 +11,11 @@ export function OutlineChannelBusyNote({
   issueId,
   channel,
   runTitle,
-  host = "outline",
 }: {
   projectId: string;
   issueId: string;
   channel: "planning" | "decomposition";
   runTitle: string;
-  /** Page the live run belongs to. */
-  host?: "outline" | "effort";
 }) {
   return (
     <p
@@ -32,7 +29,7 @@ export function OutlineChannelBusyNote({
       >
         {runTitle}
       </Link>{" "}
-      is live on this {host}.
+      is live on this effort.
     </p>
   );
 }

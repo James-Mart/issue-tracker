@@ -29,8 +29,7 @@ for `needsAttention` only.
 ## Bootstrap
 
 Run `issue summary <id>` **before any** `git`/`gh` to rebuild Project → … →
-Task context (Epic may be absent when the Task's Story / work root is
-project-level). Honor the unset escalation, per **SPEC § Project
+Task context. Honor the unset escalation, per **SPEC § Project
 workspace**. **Never** probe or run git — including the first `git
 status` — in the ambient Cursor cwd. Mode includes name the cwd for
 each `git`/`gh` command: start-branch is CLI-only; record-commit and
@@ -48,7 +47,7 @@ via kind get per **## Git facts** below — never from the spawn prompt,
   record-commit)
 - **Mode:** `start-branch`, `record-commit`, or `finish-branch`
 
-The stub passes **only** Mode + issue id. Do not expect Epic id, `mergeBase`,
+The stub passes **only** Mode + issue id. Do not expect a work root id, `mergeBase`,
 or `branchName` in the prompt.
 
 ## Git facts
