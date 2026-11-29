@@ -7,33 +7,9 @@ export const STORY_STATUSES = [
   "pr-open",
   "merged",
 ] as const;
-export const EPIC_STATUSES = ["todo", "in-progress", "done"] as const;
-export const IDEA_STATUSES = [
-  "captured",
-  "planning",
-  "outlined",
-  "planned",
-  "awaiting-direction",
-] as const;
+export const ROOT_STATUSES = ["todo", "in-progress", "done"] as const;
 export type StoryStatus = (typeof STORY_STATUSES)[number];
-export type EpicStatus = (typeof EPIC_STATUSES)[number];
-export type IdeaStatus = (typeof IDEA_STATUSES)[number];
-
-export const IDEA_PLAN_OUTPUT_STATUSES = [
-  "outlined",
-  "planned",
-] as const satisfies readonly IdeaStatus[];
-
-export function ideaHasPlanOutput(status: IdeaStatus | undefined): boolean {
-  return (
-    status !== undefined &&
-    (IDEA_PLAN_OUTPUT_STATUSES as readonly IdeaStatus[]).includes(status)
-  );
-}
-
-export function ideaStatusNeedsAttention(status: IdeaStatus | undefined): boolean {
-  return status === "awaiting-direction" || ideaHasPlanOutput(status);
-}
+export type RootStatus = (typeof ROOT_STATUSES)[number];
 
 export interface DerivedWorktree {
   path?: string;
@@ -74,11 +50,10 @@ export type MergeSettingsLock =
 export interface DerivedState {
   blocked: boolean;
   storyStatus?: StoryStatus;
-  /** On Epics and work roots, from their Stories. */
-  epicStatus?: EpicStatus;
+  /** On work roots, from their Stories. */
+  rootStatus?: RootStatus;
   /** Work root only. True when it holds a Story and every Story it holds is merged. */
   merged?: boolean;
-  ideaStatus?: IdeaStatus;
   /** True when any issue-anchored conversation on this issue is live. */
   liveRun?: boolean;
   /** Non-archived `implementing` session on this issue. */
@@ -91,39 +66,15 @@ export interface DerivedState {
   mergeBase?: string;
   /** Effective merge policy (stored override else inherited from parent). */
   mergePolicy?: MergePolicy;
-  /** Epic, root project-level Story, and Story-with-task provenance ids for this Idea. */
-  planRoots?: string[];
-  /** Outlines in the same Project whose stored `sourceIdea` is this Idea. */
-  generatedOutlines?: string[];
   /**
-   * Outline only. `concludedAt` is set, `outOfBand` is not true, no root
-   * links the outline, and no decomposition session has a live run. The
-   * live-run clause is applied by `list()`, not the pure `derive()` pass.
-   */
-  readyToDecompose?: boolean;
-  /**
-   * Outline only. True when an open linked root is behind. `behind` on that
-   * root stays derived from its `sourceOutline`.
-   */
-  reconciliationNeeded?: boolean;
-  /**
-   * Outline only. True while a per-root placement chain is stored, or while
-   * a decomposer run is live. The live-run clause is applied by `list()`.
-   */
-  placementLive?: boolean;
-  /** True when sourceIdea names an Idea present in the set and the root has no `releasedAt`. */
-  planNotFinal?: boolean;
-  /**
-   * True when `sourceOutline` names a version older than that outline's latest
-   * and the item is unmerged. Epics, Stories, and Tasks. A Story or Task in an
-   * Effort is behind when it is unmerged and its `coversOutlineVersion` is
-   * unset or older than the Effort's latest outline version. A work root is
-   * behind when any open Story in it is.
+   * A Story or Task is behind when it is unmerged and its
+   * `coversOutlineVersion` is unset or older than its Effort's latest outline
+   * version. A work root is behind when any open Story in it is.
    */
   behind?: boolean;
   /**
-   * Present on Epics and project-level root Stories. The reason matches the
-   * `merge-settings-locked` error `setRootMergeSettings` throws in human mode.
+   * Present on work roots. The reason matches the `merge-settings-locked`
+   * error `setRootMergeSettings` throws in human mode.
    */
   mergeSettingsLock?: MergeSettingsLock;
 }

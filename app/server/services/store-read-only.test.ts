@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { writeWorkRoot } from "./effort-store.test-helpers.js";
 
 let root: string;
 let issuesDir: string;
@@ -44,6 +45,7 @@ function seedProject(id: string): void {
       2,
     )}\n`,
   );
+  writeWorkRoot(issuesDir, { id: "r", effort: `${id}-effort`, project: id });
 }
 
 describe("ISSUE_TRACKER_STORE_READ_ONLY", () => {
@@ -53,17 +55,17 @@ describe("ISSUE_TRACKER_STORE_READ_ONLY", () => {
 
     const { list, create } = await import("./issues.js");
 
-    expect(list().issues.map((issue) => issue.id)).toEqual(["demo"]);
+    expect(list().issues.map((issue) => issue.id).sort()).toEqual(["demo", "r"]);
 
     await expect(
-      create({ kind: "idea", title: "New", partOf: "demo" }),
+      create({ kind: "story", title: "New", partOf: "r" }),
     ).rejects.toMatchObject({
       code: "read_only",
       status: 403,
     });
 
     expect(readdirSync(issuesDir).sort()).toEqual(before);
-    expect(existsSync(join(issuesDir, "new"))).toBe(false);
+    expect(existsSync(join(issuesDir, "demo-effort", "items", "new"))).toBe(false);
   });
 
   it("accepts writes when guest is set beside read-only", async () => {
@@ -73,7 +75,7 @@ describe("ISSUE_TRACKER_STORE_READ_ONLY", () => {
 
     const { create } = await import("./issues.js");
     await expect(
-      create({ kind: "idea", title: "New", partOf: "demo" }),
-    ).resolves.toMatchObject({ id: "new", kind: "idea" });
+      create({ kind: "story", title: "New", partOf: "r" }),
+    ).resolves.toMatchObject({ id: "new", kind: "story" });
   });
 });

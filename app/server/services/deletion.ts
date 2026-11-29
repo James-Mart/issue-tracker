@@ -9,29 +9,12 @@ export interface Repoint {
   to?: string;
 }
 
-export interface Unblock {
-  id: string;
-  // The Epic's `blockedBy` with every deleted id removed.
-  blockedBy: string[];
-}
-
-export interface DropSourceIdea {
-  id: string;
-}
-
-export interface DropSourceOutline {
-  id: string;
-}
-
 /** Fields the deletion planner reads. Issue records satisfy this. */
 export interface DeletionMember {
   id: string;
   kind: string;
   partOf?: string;
   stackedOn?: string;
-  blockedBy?: string[];
-  sourceIdea?: string | null;
-  sourceOutline?: { outline: string } | null;
   story?: string;
 }
 
@@ -42,12 +25,6 @@ export interface DeletionPlan {
   // Surviving branches whose `stackedOn` pointed into the delete set, spliced to
   // the deleted branch's own fork point.
   repoint: Repoint[];
-  // Surviving Epics whose `blockedBy` had entries in the delete set removed.
-  unblock: Unblock[];
-  // Surviving Epics, root Stories, Tasks, and Outlines whose `sourceIdea` pointed into the delete set.
-  dropSourceIdea: DropSourceIdea[];
-  // Surviving Epics, Stories, and Tasks whose `sourceOutline` named a deleted outline.
-  dropSourceOutline: DropSourceOutline[];
 }
 
 export interface RetainedWorktree {
@@ -59,9 +36,6 @@ export interface RetainedWorktree {
 export interface DeletionResult {
   deleted: string[];
   repointed: Repoint[];
-  unblocked: Unblock[];
-  droppedSourceIdea: DropSourceIdea[];
-  droppedSourceOutline: DropSourceOutline[];
   // Worktrees that refused automatic removal (no `--discard`) and remain on disk.
   retainedWorktrees: RetainedWorktree[];
 }
@@ -106,22 +80,15 @@ export function expandDeletionSet(
   return deleteSet;
 }
 
-// How every surviving foreign reference into `deleteSet` resolves:
-//   - Branch `stackedOn` (always within one Epic): spliced to the deleted
-//     branch's own fork point, walking up until a surviving branch (or
-//     `undefined` = Project trunk).
-//   - Epic `blockedBy` (the only cross-container edge): the deleted ids are
-//     dropped, no inheritance.
-//   - Epic / root Story / Task / Outline `sourceIdea`: the field is cleared when
-//     the Idea is deleted, no inheritance.
-//   - Epic / Story / Task `sourceOutline`: the field is cleared when the outline
-//     is deleted.
-// `partOf` never needs repair: anything that points into the delete set via
-// `partOf` is itself contained and therefore also deleted.
+// A surviving Story `stackedOn` a deleted Story (always within one work root)
+// is spliced to the deleted Story's own fork point, walking up until a
+// surviving Story (or `undefined` = the root's merge base). `partOf` never
+// needs repair: anything that points into the delete set via `partOf` is itself
+// contained and therefore also deleted.
 export function repairForeignReferences(
   issues: readonly DeletionMember[],
   deleteSet: ReadonlySet<string>,
-): Pick<DeletionPlan, "repoint" | "unblock" | "dropSourceIdea" | "dropSourceOutline"> {
+): Pick<DeletionPlan, "repoint"> {
   const byId = new Map(issues.map((issue) => [issue.id, issue]));
 
   // Follow `stackedOn` up from a deleted branch until a surviving branch is
@@ -141,44 +108,13 @@ export function repairForeignReferences(
   };
 
   const repoint: Repoint[] = [];
-  const unblock: Unblock[] = [];
-  const dropSourceIdea: DropSourceIdea[] = [];
-  const dropSourceOutline: DropSourceOutline[] = [];
   for (const issue of issues) {
     if (deleteSet.has(issue.id)) continue;
-    // Branch `stackedOn` splices within its Epic.
     if (issue.kind === "story" && issue.stackedOn && deleteSet.has(issue.stackedOn)) {
       repoint.push({ id: issue.id, to: survivingForkPoint(issue.stackedOn) });
     }
-    // Epic `blockedBy` is the only cross-container edge; drop deleted ids.
-    // Default at the access site so the pure planner tolerates in-memory epics
-    // that were never parsed (fixtures may omit `blockedBy`).
-    if (issue.kind === "epic" && (issue.blockedBy ?? []).some((dep) => deleteSet.has(dep))) {
-      unblock.push({
-        id: issue.id,
-        blockedBy: (issue.blockedBy ?? []).filter((dep) => !deleteSet.has(dep)),
-      });
-    }
-    if (
-      (issue.kind === "epic" ||
-        issue.kind === "story" ||
-        issue.kind === "task" ||
-        issue.kind === "outline") &&
-      issue.sourceIdea &&
-      deleteSet.has(issue.sourceIdea)
-    ) {
-      dropSourceIdea.push({ id: issue.id });
-    }
-    if (
-      (issue.kind === "epic" || issue.kind === "story" || issue.kind === "task") &&
-      issue.sourceOutline &&
-      deleteSet.has(issue.sourceOutline.outline)
-    ) {
-      dropSourceOutline.push({ id: issue.id });
-    }
   }
-
-  return { repoint, unblock, dropSourceIdea, dropSourceOutline };
+  return { repoint };
 }
 
 // Pure, filesystem-free planner for deleting an issue.
@@ -199,21 +135,6 @@ export function applyDeletionPlan(
   for (const { id: bid, to } of plan.repoint) {
     const patch = patchOf.get(bid) ?? {};
     patch.stackedOn = to ?? null;
-    patchOf.set(bid, patch);
-  }
-  for (const { id: bid, blockedBy } of plan.unblock) {
-    const patch = patchOf.get(bid) ?? {};
-    patch.blockedBy = blockedBy;
-    patchOf.set(bid, patch);
-  }
-  for (const { id: bid } of plan.dropSourceIdea) {
-    const patch = patchOf.get(bid) ?? {};
-    patch.sourceIdea = null;
-    patchOf.set(bid, patch);
-  }
-  for (const { id: bid } of plan.dropSourceOutline) {
-    const patch = patchOf.get(bid) ?? {};
-    patch.sourceOutline = null;
     patchOf.set(bid, patch);
   }
 

@@ -8,19 +8,15 @@ import type { GhSpawner } from "../server/services/delivery.js";
 import type { CreateInput, IssueRecord, IssuePatch } from "../server/schemas.js";
 
 // Deterministic seed tree with stable ids/titles: project `seed-proj` holding
-// `seed-epic-a`, which holds `seed-story`.
+// Effort `seed-effort`, whose work root `seed-root` holds `seed-story`.
+const SEED_PROJECT_TITLE = "Seed proj";
+const SEED_EFFORT_TITLE = "Seed effort";
 const seedDoc = {
-  project: {
-    id: "seed-proj",
-    title: "Seed Project",
-    children: [
-      {
-        kind: "epic",
-        id: "seed-epic-a",
-        title: "Epic A",
-        children: [{ kind: "story", id: "seed-story", title: "Seed story" }],
-      },
-    ],
+  project: "seed-proj",
+  effort: "seed-effort",
+  root: {
+    id: "seed-root",
+    children: [{ kind: "story", id: "seed-story", title: "Seed story" }],
   },
 };
 
@@ -69,6 +65,7 @@ export async function bootSeededApp(
   const { parseApplyDoc } = await import("../server/services/apply-schema.js");
   const { apply } = await import("../server/services/apply.js");
   const { create, update } = await import("../server/services/issues.js");
+  const { createEffort } = await import("../server/services/efforts.js");
 
   if (options.ghSpawner) {
     const { setGhSpawnerForTests } = await import(
@@ -77,6 +74,8 @@ export async function bootSeededApp(
     setGhSpawnerForTests(options.ghSpawner);
   }
 
+  await create({ kind: "project", title: SEED_PROJECT_TITLE });
+  await createEffort({ projectId: seedDoc.project, title: SEED_EFFORT_TITLE });
   const parsed = parseApplyDoc(seedDoc);
   if (!parsed.ok) throw new Error(`invalid seed doc: ${parsed.message}`);
   await apply(parsed.doc);

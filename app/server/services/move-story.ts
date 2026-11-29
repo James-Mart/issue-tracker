@@ -46,8 +46,8 @@ function requireIssue(issues: Issue[], id: string): Issue {
  *
  * - Target Story → restack onto it (reparent the stack into the target's
  *   `partOf` parent when that parent differs).
- * - Target Epic or Project → reparent the stack into that container; clears the
- *   root's `stackedOn` (unstack when the container is already the current one).
+ * - Target work root → reparent the stack into that root; clears the dragged
+ *   Story's `stackedOn` (unstack when the root is already the current one).
  */
 export function moveStory(
   id: string,
@@ -58,14 +58,10 @@ export function moveStory(
     const source = asStory(requireIssue(issues, id), "move-story source");
 
     const target = requireIssue(issues, targetId);
-    if (
-      target.kind !== "story" &&
-      target.kind !== "epic" &&
-      target.kind !== "project"
-    ) {
+    if (target.kind !== "story" && target.kind !== "root") {
       throw new IssueError(
         "validation",
-        `move-story target must be a story, epic, or project, not a ${target.kind}`,
+        `move-story target must be a story or work root, not a ${target.kind}`,
       );
     }
 
@@ -117,8 +113,7 @@ export function moveStory(
       // keep relative order — their sibling buckets move as a unit.
       if (
         storyId === source.id &&
-        siblingGroupKey(story, prospective) !==
-          siblingGroupKey(existing, prospective)
+        siblingGroupKey(story) !== siblingGroupKey(existing)
       ) {
         story.order = nextSiblingOrder(
           [...prospective.values()],

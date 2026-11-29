@@ -2,7 +2,7 @@
 // argv: <issuesDir> <command> [...args]
 //
 // Commands:
-//   create-idea <partOf> <title>  — create sibling; print JSON { id, order }
+//   create-story <partOf> <title> — create sibling; print JSON { id, order }
 //   read-detail <id>              — print JSON { title, description, version }
 //   partial-publish <id> <signal> <continue> <newTitle> <newDesc>
 //                                 — under lock: write json, signal, wait, write desc
@@ -24,11 +24,11 @@ function waitForFile(path: string): void {
 }
 
 async function main(): Promise<void> {
-  if (command === "create-idea") {
+  if (command === "create-story") {
     const partOf = process.argv[4]!;
     const title = process.argv[5]!;
     const { create } = await import("./issues.js");
-    const created = await create({ kind: "idea", title, partOf });
+    const created = await create({ kind: "story", title, partOf });
     process.stdout.write(`${JSON.stringify({ id: created.id, order: created.order })}\n`);
     return;
   }

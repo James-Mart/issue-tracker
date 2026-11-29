@@ -1,10 +1,10 @@
 import type { DerivedState, Issue } from "../schemas.js";
-import { isStoryContainer } from "../kind.js";
+import { isWorkRootKind } from "../kind.js";
 
 /**
  * True when an issue is complete for progress and open-root checks:
- * task done, story merged (derived status or the stored flag), epic or work
- * root done.
+ * task done, story merged (derived status or the stored flag), work root
+ * done.
  */
 export function isIssueComplete(
   issue: Issue,
@@ -14,6 +14,6 @@ export function isIssueComplete(
   if (issue.kind === "story") {
     return state?.storyStatus === "merged" || issue.merged === true;
   }
-  if (isStoryContainer(issue)) return state?.epicStatus === "done";
+  if (isWorkRootKind(issue)) return state?.rootStatus === "done";
   return false;
 }

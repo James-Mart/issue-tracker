@@ -7,7 +7,7 @@ import { bindWorkQueueDisk } from "./queue-launcher.test-helpers.js";
 let rootDir: string;
 let issuesDir: string;
 const disk = bindWorkQueueDisk();
-const { seedProject, seedEpic, readRaw } = disk;
+const { seedProject, seedRoot, readRaw } = disk;
 
 const queued = (position: number, fields: Record<string, unknown> = {}) => ({
   workQueuedAt: "2026-07-01T00:00:00.000Z",
@@ -37,9 +37,9 @@ async function load() {
 describe("reorderQueuePosition", () => {
   it("moves a waiting root and returns the project's waiting order", async () => {
     seedProject();
-    seedEpic("first", 1, queued(1));
-    seedEpic("second", 2, queued(2));
-    seedEpic("third", 3, queued(3));
+    seedRoot("first", 1, queued(1));
+    seedRoot("second", 2, queued(2));
+    seedRoot("third", 3, queued(3));
     mkdirSync(join(issuesDir, "q"), { recursive: true });
     writeFileSync(
       join(issuesDir, "q", "issue.json"),
@@ -54,7 +54,7 @@ describe("reorderQueuePosition", () => {
         updatedAt: "2026-07-09T14:00:00.000Z",
       }),
     );
-    seedEpic("foreign", 1, { partOf: "q", ...queued(1) });
+    seedRoot("foreign", 1, { partOf: "q", ...queued(1) });
     const { reorderQueuePosition } = await load();
 
     const result = await reorderQueuePosition("third", 0);

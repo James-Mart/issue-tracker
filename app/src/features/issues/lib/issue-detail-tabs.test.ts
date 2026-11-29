@@ -1,47 +1,42 @@
 import { expect, it } from "vitest";
 import type { Issue } from "@server/schemas";
-import { outlineOffersMockupsTab, tabsForIssueDetail } from "./issue-detail-tabs";
+import { tabsForIssueDetail } from "./issue-detail-tabs";
 
-const outline = {
-  id: "spec",
-  kind: "outline",
+const AT = "2026-07-09T14:00:00.000Z";
+
+const root = {
+  id: "root",
+  kind: "root",
+  title: "root",
   partOf: "p",
-  title: "Spec",
-  bodyVersion: 1,
+  effort: "eff",
   order: 0,
-  createdAt: "2026-08-01T00:00:00.000Z",
-  updatedAt: "2026-08-01T00:00:00.000Z",
-} as Issue;
+  needsAttention: false,
+  attentionReason: null,
+  archived: false,
+  createdAt: AT,
+  updatedAt: AT,
+} satisfies Issue;
 
-it("hides Mockups until the outline has a session or something to restore", () => {
-  expect(tabsForIssueDetail(outline).map((tab) => tab.key)).toEqual([
-    "overview",
-    "planning",
-    "decomposition",
-  ]);
-  expect(
-    tabsForIssueDetail(outline, undefined, { showMockups: true }).map((tab) => tab.key),
-  ).toEqual(["overview", "planning", "decomposition", "mockups"]);
+const story = {
+  id: "story",
+  kind: "story",
+  title: "Story",
+  partOf: "root",
+  order: 0,
+  merged: false,
+  reviewedTasks: [],
+  needsAttention: false,
+  attentionReason: null,
+  archived: false,
+  createdAt: AT,
+  updatedAt: AT,
+} satisfies Issue;
+
+it("gives a work root its implementing channel tab", () => {
+  expect(tabsForIssueDetail(root).map((tab) => tab.key)).toEqual(["overview", "implementing"]);
 });
 
-it("offers the tab for a forked session, a restorable stack, or a saved direction", () => {
-  expect(
-    outlineOffersMockupsTab({
-      canRestore: false,
-      directions: [],
-    }),
-  ).toBe(false);
-  expect(
-    outlineOffersMockupsTab({
-      sessionId: "agent-mockup",
-      canRestore: false,
-      directions: [],
-    }),
-  ).toBe(true);
-  expect(
-    outlineOffersMockupsTab({
-      canRestore: false,
-      directions: ["split-index-canvas"],
-    }),
-  ).toBe(true);
+it("gives a Story its activity and diff tabs", () => {
+  expect(tabsForIssueDetail(story).map((tab) => tab.key)).toEqual(["overview", "agents", "diff"]);
 });

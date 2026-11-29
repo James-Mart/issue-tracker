@@ -28,32 +28,27 @@ vi.mock("./channel-transcript-panel", () => ({
   ChannelTranscriptPanel: () => <div data-testid="channel-transcript-panel" />,
 }));
 
-vi.mock("./outline-mockups-panel", () => ({
-  OutlineMockupsPanel: () => <div data-testid="outline-mockups-panel" />,
-}));
-
 const t0 = "2026-08-01T00:00:00.000Z";
 
-function idea(): IssueDetail {
+function workRoot(): IssueDetail {
   return {
-    id: "capture",
-    kind: "idea",
-    title: "Capture",
+    id: "ship",
+    kind: "root",
+    title: "ship",
     partOf: "issue-tracker",
+    effort: "capture",
     order: 0,
     createdAt: t0,
     updatedAt: t0,
+    needsAttention: false,
+    attentionReason: null,
     archived: false,
-    decompositionGate: false,
-    executionGate: "auto",
-    outOfBand: false,
     description: "",
-    labels: [],
     version: "1",
   };
 }
 
-function mountTabs(issue: IssueDetail = idea()): HTMLDivElement {
+function mountTabs(issue: IssueDetail = workRoot()): HTMLDivElement {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -94,9 +89,9 @@ describe("IssueDetailTabs once-only launch channel open", () => {
     const container = mountTabs();
 
     act(() => {
-      useCockpitLaunchStore.getState().beginLaunch("capture", "planning");
+      useCockpitLaunchStore.getState().beginLaunch("ship", "work");
     });
-    expect(selectedTab(container)).toContain("Planning");
+    expect(selectedTab(container)).toContain("Implementing");
 
     act(() => {
       tabNamed(container, "Overview").click();
@@ -104,8 +99,8 @@ describe("IssueDetailTabs once-only launch channel open", () => {
 
     expect(selectedTab(container)).toContain("Overview");
     expect(useCockpitLaunchStore.getState().pending).toMatchObject({
-      issueId: "capture",
-      kind: "planning",
+      issueId: "ship",
+      kind: "work",
     });
   });
 
@@ -113,7 +108,7 @@ describe("IssueDetailTabs once-only launch channel open", () => {
     const container = mountTabs();
 
     act(() => {
-      useCockpitLaunchStore.getState().beginLaunch("other", "planning");
+      useCockpitLaunchStore.getState().beginLaunch("other", "work");
     });
 
     expect(selectedTab(container)).toContain("Overview");

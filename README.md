@@ -1,7 +1,7 @@
 # issue-tracker
 
 A local Cursor plugin: a dark shadcn/ui web app plus a CLI over a file-backed,
-hierarchical work tracker (**Project > Epic > Story > Task**) that maps
+hierarchical work tracker (**Project > Effort > work root > Story > Task**) that maps
 directly onto git stacked PRs. A directory per issue on disk is the source of
 truth; all writes funnel through one validated service layer so issues cannot be
 misconfigured. The server never writes to git — agents record git facts
@@ -9,9 +9,9 @@ misconfigured. The server never writes to git — agents record git facts
 to git only for read-only history inspection via `app/server/services/git-read.ts`.
 
 It replaces the giant "plan" doc: an agent authors a spec into a
-Project > Epic > Story > Task tree, then works the tree — updating state and
+Project > Effort > work root > Story > Task tree, then works the tree — updating state and
 conversing per issue — while a human watches live in the browser. A **Project**
-is the top-level container that groups related Epics; the web UI's sidebar
+is the top-level container that groups related Efforts; the web UI's sidebar
 selects one Project and scopes the tree and Ready view to it.
 
 ## Layout
@@ -30,11 +30,11 @@ selects one Project and scopes the tree and Ready view to it.
     panel, chat, live WebSocket updates).
 - `issues/` — one directory per issue; the on-disk source of truth.
 - `skills/issue-tracker/SKILL.md` — launch the issue-tracker web UI for the
-  file-backed Project > Epic > Story > Task work tracker.
+  file-backed Project > Effort > work root > Story > Task work tracker.
 - `skills/issue-tracker-authoring/SKILL.md` — author an issue-tracker plan tree
   compressed to shape, seams, dependencies, and contracts as one nested YAML
   doc and `apply` it, or append Tasks to an existing Story (git PR stacks,
-  Epic/Story/Task grain, turning a plan into tracked issues).
+  work root/Story/Task grain, turning a plan into tracked issues).
 - `SPEC.md` — the canonical glossary + design rationale, referenced by both
   skills.
 
@@ -172,9 +172,9 @@ without a refresh.
 - [SPEC.md](./SPEC.md) — glossary (Kinds, relationships, fan-in, derived
   state) and design rationale. Read this before changing tracker code.
 - [skills/issue-tracker/SKILL.md](./skills/issue-tracker/SKILL.md) — launch the
-  issue-tracker web UI for the file-backed Project > Epic > Story > Task work
+  issue-tracker web UI for the file-backed Project > Effort > work root > Story > Task work
   tracker.
 - [skills/issue-tracker-authoring/SKILL.md](./skills/issue-tracker-authoring/SKILL.md)
   — author a standalone issue-tracker plan tree as one nested YAML doc and
   `apply` it, or append Tasks to an existing Story (git PR stacks,
-  Epic/Story/Task grain, turning a plan into tracked issues).
+  work root/Story/Task grain, turning a plan into tracked issues).

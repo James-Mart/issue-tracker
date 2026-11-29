@@ -1,6 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, rmSync } from "fs";
 import { dirname, join } from "path";
-import { issuesDir } from "../config.js";
 import {
   outlinePendingDraftSchema,
   type OutlinePendingDraft,
@@ -13,11 +12,6 @@ import { removeDraftPredatedDirectionIds } from "./outline-draft-predated.js";
 /** A review-owned pending draft. Absent when the outline has none. */
 export function outlineDraftPath(id: string): string {
   return join(outlineDraftFilesDir(id), "draft.json");
-}
-
-/** Body-only draft from before drafts recorded a review owner. */
-export function legacyOutlineDraftPath(id: string): string {
-  return join(issuesDir, id, "draft.md");
 }
 
 /**

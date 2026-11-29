@@ -4,7 +4,7 @@ import { visibleIssues } from "@server/services/archived-visibility";
 import { partitionCockpitBuckets } from "../components/flow-buckets-sections";
 import { flowBuckets, isReadyWorkFlowItem } from "./flow";
 
-type EpicRecord = Extract<IssueRecord, { kind: "epic" }>;
+type RootRecord = Extract<IssueRecord, { kind: "root" }>;
 type StoryRecord = Extract<IssueRecord, { kind: "story" }>;
 
 const t0 = "2026-07-01T00:00:00.000Z";
@@ -23,33 +23,19 @@ function project(id: string): IssueRecord {
   };
 }
 
-function epic(id: string, partOf: string): EpicRecord {
+function root(id: string, partOf: string): RootRecord {
   return {
     id,
-    kind: "epic",
+    kind: "root",
     title: id,
     partOf,
+    effort: `${partOf}-effort`,
     order: 0,
     createdAt: t0,
     updatedAt: t0,
     needsAttention: false,
     attentionReason: null,
-    blockedBy: [],
     archived: false,
-  };
-}
-
-function outline(id: string): IssueRecord {
-  return {
-    id,
-    kind: "outline",
-    title: id,
-    partOf: "p",
-    bodyVersion: 1,
-    archived: false,
-    order: 0,
-    createdAt: t0,
-    updatedAt: t0,
   };
 }
 
@@ -76,41 +62,32 @@ function ids(items: { issue: IssueRecord }[]): string[] {
 }
 
 describe("flowBuckets", () => {
-  it("assigns each Story/Epic to exactly one bucket by precedence", () => {
+  it("assigns each work root to exactly one bucket by precedence", () => {
     const issues = [
       project("p"),
-      epic("blocked-epic", "p"),
-      story("blocked-story", "blocked-epic"),
-      epic("flight-epic", "p"),
-      story("flight-story", "flight-epic"),
-      story("pr-story", "flight-epic"),
-      epic("done-epic", "p"),
-      { ...story("merged-story", "done-epic"), mergedAt: t0 },
-      epic("ready-epic", "p"),
-      story("ready-story", "ready-epic"),
+      root("flight-root", "p"),
+      story("flight-story", "flight-root"),
+      story("pr-story", "flight-root"),
+      root("done-root", "p"),
+      { ...story("merged-story", "done-root"), merged: true, mergedAt: t0 },
+      root("ready-root", "p"),
+      story("ready-story", "ready-root"),
     ];
     const derived: Record<string, DerivedState> = {
-      "blocked-epic": { blocked: true, epicStatus: "in-progress" },
-      "blocked-story": { blocked: true, storyStatus: "pr-open" },
-      "flight-epic": { blocked: false, epicStatus: "in-progress" },
+      "flight-root": { blocked: false, rootStatus: "in-progress" },
       "flight-story": { blocked: false, storyStatus: "in-progress" },
       "pr-story": { blocked: false, storyStatus: "pr-open" },
-      "done-epic": { blocked: false, epicStatus: "done" },
+      "done-root": { blocked: false, rootStatus: "done" },
       "merged-story": { blocked: false, storyStatus: "merged" },
-      "ready-epic": { blocked: false, epicStatus: "todo" },
+      "ready-root": { blocked: false, rootStatus: "todo" },
       "ready-story": { blocked: false, storyStatus: "not-started" },
     };
 
     const buckets = flowBuckets(issues, derived, { projectId: "p" });
 
-    expect(ids(buckets.blocked).sort()).toEqual(
-      ["blocked-epic", "blocked-story"].sort(),
-    );
     expect(ids(buckets.queue)).toEqual([]);
-    expect(ids(buckets.recentlyMerged).sort()).toEqual(["done-epic"].sort());
-    expect(ids(buckets.ready).sort()).toEqual(
-      ["flight-epic", "ready-epic"].sort(),
-    );
+    expect(ids(buckets.recentlyMerged)).toEqual(["done-root"]);
+    expect(ids(buckets.ready).sort()).toEqual(["flight-root", "ready-root"]);
     expect(ids(buckets.readyToLand)).toEqual(["pr-story"]);
   });
 
@@ -118,14 +95,14 @@ describe("flowBuckets", () => {
     const issues = [
       project("project-a"),
       project("project-b"),
-      epic("a-live-ready", "project-a"),
-      { ...epic("a-archived-ready", "project-a"), archived: true },
-      epic("b-live-ready", "project-b"),
+      root("a-live-ready", "project-a"),
+      { ...root("a-archived-ready", "project-a"), archived: true },
+      root("b-live-ready", "project-b"),
     ];
     const derived: Record<string, DerivedState> = {
-      "a-live-ready": { blocked: false, epicStatus: "todo" },
-      "a-archived-ready": { blocked: false, epicStatus: "todo" },
-      "b-live-ready": { blocked: false, epicStatus: "todo" },
+      "a-live-ready": { blocked: false, rootStatus: "todo" },
+      "a-archived-ready": { blocked: false, rootStatus: "todo" },
+      "b-live-ready": { blocked: false, rootStatus: "todo" },
     };
 
     const visible = visibleIssues(issues, false);
@@ -133,8 +110,7 @@ describe("flowBuckets", () => {
     const cockpitReady = ids(
       partitionCockpitBuckets(flowBuckets(visible, derived, {})).buckets.ready,
     );
-    expect(cockpitReady.sort()).toEqual(["a-live-ready", "b-live-ready"].sort());
-    expect(cockpitReady).not.toContain("a-archived-ready");
+    expect(cockpitReady.sort()).toEqual(["a-live-ready", "b-live-ready"]);
 
     const projectAReady = ids(
       partitionCockpitBuckets(
@@ -144,80 +120,43 @@ describe("flowBuckets", () => {
     expect(projectAReady).toEqual(["a-live-ready"]);
   });
 
-  it("merges planning ideas ahead of captured ideas and leaves unqueued blocked roots out of the queue", () => {
+  it("orders the queue parked, running, paused, then waiting by position", () => {
     const issues = [
       project("p"),
+      root("idle", "p"),
       {
-        id: "captured",
-        kind: "idea" as const,
-        title: "captured",
-        partOf: "p",
-        order: 0,
-        createdAt: t0,
-        updatedAt: t0,
-        archived: false,
-        decompositionGate: false,
-        executionGate: "auto" as const,
-        outOfBand: false,
-      },
-      {
-        id: "planning",
-        kind: "idea" as const,
-        title: "planning",
-        partOf: "p",
-        order: 1,
-        createdAt: t0,
-        updatedAt: t0,
-        archived: false,
-        decompositionGate: false,
-        executionGate: "auto" as const,
-        outOfBand: false,
-      },
-      { ...epic("blocked-queued", "p"), workQueuedAt: t0, workQueuePosition: 2 },
-      epic("blocked-out", "p"),
-      {
-        ...epic("running", "p"),
+        ...root("running", "p"),
         needsAttention: true,
         attentionReason: "Auto-start failed: down",
       },
-      { ...epic("parked-later", "p"), workParkedAt: "2026-07-02T00:00:00.000Z" },
-      { ...epic("parked-earlier", "p"), workParkedAt: "2026-06-01T00:00:00.000Z" },
-      { ...epic("paused", "p"), workQueuePosition: 4 },
-      { ...epic("waiting-late", "p"), workQueuedAt: t0, workQueuePosition: 3 },
-      { ...epic("waiting-early", "p"), workQueuedAt: t0, workQueuePosition: 1 },
+      { ...root("parked-later", "p"), workParkedAt: "2026-07-02T00:00:00.000Z" },
+      { ...root("parked-earlier", "p"), workParkedAt: "2026-06-01T00:00:00.000Z" },
+      { ...root("paused", "p"), workQueuePosition: 4 },
+      { ...root("waiting-late", "p"), workQueuedAt: t0, workQueuePosition: 3 },
+      { ...root("waiting-middle", "p"), workQueuedAt: t0, workQueuePosition: 2 },
+      { ...root("waiting-early", "p"), workQueuedAt: t0, workQueuePosition: 1 },
     ];
     const derived: Record<string, DerivedState> = {
-      captured: { blocked: false, ideaStatus: "captured" },
-      planning: { blocked: false, ideaStatus: "planning" },
-      "blocked-queued": { blocked: true, epicStatus: "todo" },
-      "blocked-out": { blocked: true, epicStatus: "todo" },
-      running: { blocked: false, epicStatus: "in-progress", liveRun: true },
-      "parked-later": {
-        blocked: false,
-        epicStatus: "todo",
-        implementingOpen: true,
-      },
-      "parked-earlier": {
-        blocked: false,
-        epicStatus: "todo",
-        implementingOpen: true,
-      },
-      paused: { blocked: false, epicStatus: "todo", implementingOpen: true },
-      "waiting-late": { blocked: false, epicStatus: "todo" },
-      "waiting-early": { blocked: false, epicStatus: "todo" },
+      idle: { blocked: false, rootStatus: "todo" },
+      running: { blocked: false, rootStatus: "in-progress", liveRun: true },
+      "parked-later": { blocked: false, rootStatus: "todo", implementingOpen: true },
+      "parked-earlier": { blocked: false, rootStatus: "todo", implementingOpen: true },
+      paused: { blocked: false, rootStatus: "todo", implementingOpen: true },
+      "waiting-late": { blocked: false, rootStatus: "todo" },
+      "waiting-middle": { blocked: false, rootStatus: "todo" },
+      "waiting-early": { blocked: false, rootStatus: "todo" },
     };
 
     const buckets = flowBuckets(issues, derived, { projectId: "p" });
 
-    expect(ids(buckets.planning)).toEqual(["planning", "captured"]);
-    expect(ids(buckets.blocked)).toEqual(["blocked-out"]);
+    expect(ids(buckets.ready)).toEqual(["idle"]);
     expect(ids(buckets.queue)).toEqual([
       "parked-earlier",
       "parked-later",
       "running",
       "paused",
       "waiting-early",
-      "blocked-queued",
+      "waiting-middle",
       "waiting-late",
     ]);
     expect(
@@ -225,53 +164,16 @@ describe("flowBuckets", () => {
     ).not.toContain("running");
   });
 
-  it("lists an outline once when it is ready or a linked root is behind", () => {
-    const issues = [
-      project("p"),
-      outline("ready"),
-      outline("behind"),
-      outline("both"),
-      outline("live"),
-      outline("idle"),
-      epic("ready-epic", "p"),
-    ];
+  it("accepts a slotless root with an in-progress Story in Ready", () => {
+    const issues = [project("p"), root("open-root", "p"), story("open-story", "open-root")];
     const derived: Record<string, DerivedState> = {
-      ready: { blocked: false, readyToDecompose: true },
-      behind: { blocked: false, reconciliationNeeded: true },
-      both: {
-        blocked: false,
-        readyToDecompose: true,
-        reconciliationNeeded: true,
-      },
-      live: {
-        blocked: false,
-        readyToDecompose: true,
-        reconciliationNeeded: true,
-        placementLive: true,
-      },
-      idle: { blocked: false },
-      "ready-epic": { blocked: false, epicStatus: "todo" },
-    };
-
-    const buckets = flowBuckets(issues, derived, { projectId: "p" });
-
-    expect(ids(buckets.outlineWorkToPlace)).toEqual([
-      "ready",
-      "behind",
-      "both",
-    ]);
-    expect(ids(buckets.ready)).toEqual(["ready-epic"]);
-  });
-
-  it("accepts a slotless in-progress Story in Ready", () => {
-    const issues = [project("p"), story("open-story", "p")];
-    const derived: Record<string, DerivedState> = {
+      "open-root": { blocked: false, rootStatus: "in-progress" },
       "open-story": { blocked: false, storyStatus: "in-progress" },
     };
 
     const buckets = flowBuckets(issues, derived, { projectId: "p" });
 
-    expect(ids(buckets.ready)).toEqual(["open-story"]);
+    expect(ids(buckets.ready)).toEqual(["open-root"]);
     expect(ids(buckets.queue)).toEqual([]);
     expect(isReadyWorkFlowItem(buckets.ready[0]!, issues, derived)).toBe(true);
   });

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { forceRemoveWorktree } from "../worktree-test-cleanup.js";
+import { writeWorkRoot } from "./effort-store.test-helpers.js";
 
 const AT = "2026-07-09T14:00:00.000Z";
 
@@ -58,14 +59,7 @@ function seedProject(): void {
     createdAt: AT,
     updatedAt: AT,
   });
-  writeIssue("e", {
-    kind: "epic",
-    title: "E",
-    partOf: "p",
-    order: 0,
-    createdAt: AT,
-    updatedAt: AT,
-  });
+  writeWorkRoot(dir, { id: "e", effort: "p-effort", project: "p" });
   writeIssue("s", {
     kind: "story",
     title: "S",

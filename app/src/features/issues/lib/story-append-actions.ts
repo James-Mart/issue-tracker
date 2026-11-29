@@ -18,39 +18,22 @@ export function hasOpenUpdateFromMergeBaseTask(
   );
 }
 
-export const ADD_IDEA_HELPER =
-  "Creates an Idea in this Story's Project. Planning it opens a new root.";
+export const ADD_EFFORT_HELPER =
+  "Creates an effort in this Story's project. Planning it opens a new work root.";
 
-export const AMEND_OUTLINE_HELPER =
-  "Opens a planning session on this Story's outline.";
-
-export function followUpIdeaTitle(storyTitle: string): string {
+export function followUpEffortTitle(storyTitle: string): string {
   return `Follow-up to ${storyTitle}`;
 }
 
-/** Follow-up on an unmerged Story: amend its outline, or create an Idea. */
-export function storyFollowUpMode(story: {
-  merged: boolean;
-  sourceOutline?: { outline: string };
-}): "amend-outline" | "idea" | "none" {
-  if (story.merged) return "none";
-  if (story.sourceOutline) return "amend-outline";
-  return "idea";
-}
-
+/** An unmerged Story offers a follow-up Effort and, on a branch, an update from its merge base. */
 export function storyAppendActions(story: {
   merged: boolean;
   branchName?: string;
   hasOpenMergeBaseTask?: boolean;
-  sourceOutline?: { outline: string };
-}): { addIdea: boolean; amendOutline: boolean; updateFromMergeBase: boolean } {
-  const followUp = storyFollowUpMode(story);
-  if (followUp === "none") {
-    return { addIdea: false, amendOutline: false, updateFromMergeBase: false };
-  }
+}): { addEffort: boolean; updateFromMergeBase: boolean } {
+  if (story.merged) return { addEffort: false, updateFromMergeBase: false };
   return {
-    addIdea: followUp === "idea",
-    amendOutline: followUp === "amend-outline",
+    addEffort: true,
     updateFromMergeBase: Boolean(story.branchName && !story.hasOpenMergeBaseTask),
   };
 }

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough, type Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { writeWorkRoot } from "./effort-store.test-helpers.js";
 import { refreshStorePathsFromEnv } from "../config.js";
 import { resolveMergeBase } from "../resolve-merge-base.js";
 import { setGhSpawnerForTests, type GhSpawner } from "./delivery.js";
@@ -23,11 +24,10 @@ function writeIssue(id: string, body: Record<string, unknown>): void {
   writeFileSync(join(dir, id, "issue.json"), JSON.stringify({ id, ...body }));
 }
 
-function rawIssue(id: string): Record<string, unknown> {
-  return JSON.parse(readFileSync(join(dir, id, "issue.json"), "utf8")) as Record<
-    string,
-    unknown
-  >;
+function rawRoot(id: string): Record<string, unknown> {
+  return JSON.parse(
+    readFileSync(join(dir, "p-effort", "roots", id, "root.json"), "utf8"),
+  ) as Record<string, unknown>;
 }
 
 function mockChild(opts: {
@@ -78,7 +78,7 @@ function story(id: string, extra: Record<string, unknown> = {}): void {
   writeIssue(id, {
     kind: "story",
     title: id,
-    partOf: "p",
+    partOf: "root",
     order: 0,
     createdAt: AT,
     updatedAt: AT,
@@ -120,14 +120,19 @@ afterEach(() => {
 
 describe("revertLandedRootMergeBases", () => {
   it("clears a locked root override when its branch has merged into trunk", async () => {
-    story("root", {
-      mergeBaseOverride: "feat/base",
+    writeWorkRoot(dir, {
+      id: "root",
+      effort: "p-effort",
+      project: "p",
+      mergeBase: "feat/base",
       mergePolicy: "manual",
+    });
+    story("first", {
       prUrl: "https://github.com/acme/widgets/pull/9",
-      branchName: "feat/root",
+      branchName: "feat/first",
     });
     story("stacked", {
-      stackedOn: "root",
+      stackedOn: "first",
       branchName: "feat/stacked",
       order: 1,
     });
@@ -143,11 +148,10 @@ describe("revertLandedRootMergeBases", () => {
     expect(query).toContain('headRefName: "feat/base"');
     expect(query).toContain('baseRefName: "main"');
     expect(result).toEqual({ reverted: ["root"] });
-    expect(rawIssue("root")).not.toHaveProperty("mergeBaseOverride");
-    expect(rawIssue("root").mergePolicy).toBe("manual");
-    expect(rawIssue("root").prUrl).toBe("https://github.com/acme/widgets/pull/9");
-    expect(derivedMergeBase("root")).toBe("main");
-    expect(derivedMergeBase("stacked")).toBe("feat/root");
+    expect(rawRoot("root")).not.toHaveProperty("mergeBase");
+    expect(rawRoot("root").mergePolicy).toBe("manual");
+    expect(derivedMergeBase("first")).toBe("main");
+    expect(derivedMergeBase("stacked")).toBe("feat/first");
     expect(ghCalls).toHaveLength(1);
   });
 });

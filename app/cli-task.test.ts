@@ -10,6 +10,7 @@ import {
   nextAt,
   useCliTestFixtures,
   writeIssue,
+  writeRoot,
 } from "./cli.test-helpers.js";
 
 useCliTestFixtures();
@@ -20,15 +21,7 @@ describe("task get/set", () => {
 
   beforeEach(() => {
     writeIssue("p", { kind: "project", title: "Proj", createdAt: nextAt(), updatedAt: nextAt() });
-    writeIssue("e", {
-      kind: "epic",
-      title: "Epic",
-      partOf: "p",
-      order: 0,
-      blockedBy: [],
-      createdAt: nextAt(),
-      updatedAt: nextAt(),
-    });
+    writeRoot("e", "p");
     writeIssue("a", {
       kind: "story",
       title: "Branch A",
@@ -85,8 +78,8 @@ describe("task get/set", () => {
 
     const tree = await runIssueCli(["tree", "p"], { env: env() });
     expect(tree.status).toBe(0);
-    expect(tree.stdout).toMatch(/^ {6}task c1\b.*\bsha=bbbbbbb\b/m);
-    expect(tree.stdout).not.toMatch(/^ {6}task c1\b.*\bsha=0123456\b/m);
+    expect(tree.stdout).toMatch(/^ {8}task c1\b.*\bsha=bbbbbbb\b/m);
+    expect(tree.stdout).not.toMatch(/^ {8}task c1\b.*\bsha=0123456\b/m);
   });
 
   it("replaces the head commit with an amend of it and appends a child commit", async () => {

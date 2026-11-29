@@ -3,8 +3,8 @@ import { parentOf } from "./build-tree";
 import type { FlowItem } from "./flow";
 
 export type SectionGroupHead =
-  | { kind: "title"; epicId: string }
-  | { kind: "card"; epicId: string }
+  | { kind: "title"; rootId: string }
+  | { kind: "card"; rootId: string }
   | { kind: "none" };
 
 export type SectionGroup = {
@@ -15,24 +15,24 @@ export type SectionGroup = {
 type AnchoredGroup = SectionGroup & { anchor: number };
 
 /**
- * One headed group per epic in `rows`, plus one rail for each run of rows
- * with no epic. A group that includes the epic's card sits where that card
- * already sits and the card leads; otherwise the group sits where the epic's
- * first row already sits. Children keep their relative order. Rows with no
- * epic stay in the runs they already form.
+ * One headed group per work root in `rows`, plus one rail for each run of
+ * rows with no root. A group that includes the root's card sits where that
+ * card already sits and the card leads; otherwise the group sits where the
+ * root's first row already sits. Stories keep their relative order. Rows with
+ * no root stay in the runs they already form.
  */
 export function groupSectionRows(
   rows: readonly FlowItem[],
   byId: Map<string, IssueRecord>,
 ): SectionGroup[] {
-  const epics = new Map<string, AnchoredGroup>();
+  const roots = new Map<string, AnchoredGroup>();
   const unheaded: AnchoredGroup[] = [];
   let run: AnchoredGroup | null = null;
 
   for (let index = 0; index < rows.length; index++) {
     const row = rows[index];
-    const epicId = epicIdOfRow(row, byId);
-    if (epicId == null) {
+    const rootId = rootIdOfRow(row, byId);
+    if (rootId == null) {
       if (run == null) {
         run = { head: { kind: "none" }, items: [], anchor: index };
         unheaded.push(run);
@@ -42,21 +42,21 @@ export function groupSectionRows(
     }
 
     run = null;
-    let group = epics.get(epicId);
+    let group = roots.get(rootId);
     if (group == null) {
       group = {
         head:
-          row.issue.kind === "epic"
-            ? { kind: "card", epicId }
-            : { kind: "title", epicId },
+          row.issue.kind === "root"
+            ? { kind: "card", rootId }
+            : { kind: "title", rootId },
         items: [],
         anchor: index,
       };
-      epics.set(epicId, group);
+      roots.set(rootId, group);
     }
 
-    if (row.issue.kind === "epic") {
-      group.head = { kind: "card", epicId };
+    if (row.issue.kind === "root") {
+      group.head = { kind: "card", rootId };
       group.anchor = index;
       group.items.unshift(row);
     } else {
@@ -64,21 +64,21 @@ export function groupSectionRows(
     }
   }
 
-  return [...epics.values(), ...unheaded]
+  return [...roots.values(), ...unheaded]
     .sort((left, right) => left.anchor - right.anchor)
     .map(({ head, items }) => ({ head, items }));
 }
 
-/** Epic card id, or the parent epic of a child story. Rows with no epic return null. */
-function epicIdOfRow(
+/** Work root card id, or the work root of a Story row. Other rows return null. */
+function rootIdOfRow(
   row: FlowItem,
   byId: Map<string, IssueRecord>,
 ): string | null {
-  if (row.issue.kind === "epic") return row.issue.id;
+  if (row.issue.kind === "root") return row.issue.id;
   if (row.issue.kind !== "story") return null;
   const parentId = parentOf(row.issue);
   if (parentId == null) return null;
   const parent = byId.get(parentId);
-  if (parent?.kind !== "epic") return null;
+  if (parent?.kind !== "root") return null;
   return parent.id;
 }

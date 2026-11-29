@@ -1,24 +1,17 @@
 import type {
   StoryStatus,
   DerivedState,
-  EpicStatus,
+  RootStatus,
   Issue,
   MergePolicy,
   Problem,
 } from "../schemas.js";
-import { isStoryContainer } from "../kind.js";
-import { bySequence, bySequenceThenId } from "../order.js";
+import { bySequence } from "../order.js";
 import { resolveMergeBase } from "../resolve-merge-base.js";
 import { checkIntegrity } from "./integrity.js";
 import { effectiveMergePolicy, isMergePolicyNode } from "./merge-policy.js";
 import { mergeSettingsLockFor } from "./merge-settings-lock.js";
-import {
-  decomposeRootOf,
-  outlineReadyToDecompose,
-  type DecomposeRoot,
-} from "./decompose-readiness.js";
-import { stampedBoardRoots } from "./linked-roots.js";
-import { projectContaining, projectTrunk } from "./subtree.js";
+import { projectTrunk } from "./subtree.js";
 import {
   coversOlderOutline,
   effortOfItem,
@@ -31,43 +24,8 @@ export interface DeriveResult {
   problems: Problem[];
 }
 
-// An Epic counts as "done" (and so stops blocking its dependents) once its
-// derived status is `done` — all its Stories merged. The single source for
-// this predicate: consumed by the blocked pass below and by the UI's
-// per-dependency badge so both read the same rule.
-export function epicIsDone(state: DerivedState | undefined): boolean {
-  return state?.epicStatus === "done";
-}
-
 type Story = Extract<Issue, { kind: "story" }>;
 type Task = Extract<Issue, { kind: "task" }>;
-type Epic = Extract<Issue, { kind: "epic" }>;
-
-function planNotFinalOf(
-  issue: Epic | Story,
-  byId: Map<string, Issue>,
-): boolean {
-  if (!issue.sourceIdea) return false;
-  const idea = byId.get(issue.sourceIdea);
-  if (idea?.kind !== "idea") return false;
-  if (issue.kind === "story") {
-    if (issue.stackedOn) return false;
-    const parent = byId.get(issue.partOf);
-    if (parent?.kind !== "project") return false;
-  }
-  return !issue.releasedAt;
-}
-
-function stampOlderThanLatest(
-  issue: Epic | Story | Task,
-  byId: Map<string, Issue>,
-): boolean {
-  const stamp = issue.sourceOutline;
-  if (!stamp) return false;
-  const outline = byId.get(stamp.outline);
-  if (outline?.kind !== "outline") return false;
-  return stamp.version < outline.bodyVersion;
-}
 
 export function derive(issues: Issue[]): DeriveResult {
   const problems = checkIntegrity(issues);
@@ -92,7 +50,6 @@ export function derive(issues: Issue[]): DeriveResult {
 
   const latestOutlineOf = latestOutlineVersionLookup();
   const behindItsOutline = (item: Story | Task): boolean => {
-    if (stampOlderThanLatest(item, byId)) return true;
     const effortId = effortOfItem(item, byId);
     return effortId !== undefined && coversOlderOutline(item, latestOutlineOf(effortId));
   };
@@ -101,7 +58,7 @@ export function derive(issues: Issue[]): DeriveResult {
   // tip exists (it has a `branchName`) and the parent's tasks are all `done`
   // (no merge gate). A parent with no `branchName` is not-started: there is no
   // tip to fork yet, so the child stays blocked (guarding against the vacuous
-  // `[].every(...)` on a parent with zero tasks). A root Story (no
+  // `[].every(...)` on a parent with zero tasks). A first-layer Story (no
   // `stackedOn`) has no parent to wait on and is not blocked.
   const parentTipDone = (story: Story): boolean => {
     if (!story.stackedOn) return true;
@@ -159,7 +116,6 @@ export function derive(issues: Issue[]): DeriveResult {
       blocked: storyStatus === "not-started" && !parentTipDone(story),
       storyStatus,
       reviewCurrent: reviewCurrentOf(story),
-      planNotFinal: planNotFinalOf(story, byId),
       behind: behindItsOutline(story) && !story.merged,
       ...(mergeBase !== undefined ? { mergeBase } : {}),
       ...(mergeSettingsLock ? { mergeSettingsLock } : {}),
@@ -181,44 +137,28 @@ export function derive(issues: Issue[]): DeriveResult {
     };
   }
 
-  const epics = issues.filter((i) => i.kind === "epic");
-  for (const container of issues) {
-    if (!isStoryContainer(container)) continue;
-    const stories = storiesOf.get(container.id) ?? [];
+  for (const root of issues) {
+    if (root.kind !== "root") continue;
+    const stories = storiesOf.get(root.id) ?? [];
     const started = stories.some((s) => state[s.id]?.storyStatus !== "not-started");
-    const epicStatus: EpicStatus =
+    const rootStatus: RootStatus =
       stories.length > 0 && stories.every((s) => s.merged)
         ? "done"
         : started
           ? "in-progress"
           : "todo";
-    const mergeSettingsLock = mergeSettingsLockFor(container, issues, byId, stories);
-    state[container.id] = {
+    const mergeSettingsLock = mergeSettingsLockFor(root, issues, byId, stories);
+    state[root.id] = {
       blocked: false,
-      epicStatus,
-      ...(container.kind === "epic"
-        ? {
-            planNotFinal: planNotFinalOf(container, byId),
-            behind: stampOlderThanLatest(container, byId) && epicStatus !== "done",
-          }
-        : {
-            merged: epicStatus === "done",
-            behind: rootIsBehind(stories, latestOutlineOf(container.effort)),
-          }),
+      rootStatus,
+      merged: rootStatus === "done",
+      behind: rootIsBehind(stories, latestOutlineOf(root.effort)),
       ...(mergeSettingsLock ? { mergeSettingsLock } : {}),
     };
   }
 
-  // An Epic is blocked while any Epic it `blockedBy` is not done (done = all its
-  // Stories merged). Computed in a second pass so every Epic's status is known.
-  for (const epic of epics) {
-    const derived = state[epic.id];
-    if (derived)
-      derived.blocked = epic.blockedBy.some((dep) => !epicIsDone(state[dep]));
-  }
-
   for (const issue of issues) {
-    if (!isMergePolicyNode(issue)) continue;
+    if (!(isMergePolicyNode(issue) || issue.kind === "story")) continue;
     const mergePolicy = effectiveMergePolicy(issue.id, byId, effectivePolicyCache);
     const prior = state[issue.id];
     if (prior) {
@@ -226,79 +166,6 @@ export function derive(issues: Issue[]): DeriveResult {
     } else {
       state[issue.id] = { blocked: false, mergePolicy };
     }
-  }
-
-  for (const issue of issues) {
-    if (issue.kind !== "idea") continue;
-    const projectId = issue.partOf;
-    const rootsById = new Map<string, number>();
-    const addRoot = (id: string, order: number) => {
-      rootsById.set(id, order);
-    };
-    const generatedOutlineIssues: Extract<Issue, { kind: "outline" }>[] = [];
-    for (const candidate of issues) {
-      if (candidate.kind === "epic") {
-        if (
-          candidate.sourceIdea === issue.id &&
-          candidate.partOf === projectId
-        ) {
-          addRoot(candidate.id, candidate.order);
-        }
-      } else if (candidate.kind === "story") {
-        if (
-          candidate.sourceIdea === issue.id &&
-          !candidate.stackedOn &&
-          candidate.partOf === projectId
-        ) {
-          addRoot(candidate.id, candidate.order);
-        }
-      } else if (
-        candidate.kind === "outline" &&
-        candidate.sourceIdea === issue.id &&
-        candidate.partOf === projectId
-      ) {
-        generatedOutlineIssues.push(candidate);
-      }
-    }
-    for (const task of issues) {
-      if (task.kind !== "task" || task.sourceIdea !== issue.id) continue;
-      const story = byId.get(task.partOf);
-      if (story?.kind !== "story") continue;
-      if (projectContaining(story, byId) !== projectId) continue;
-      addRoot(story.id, story.order);
-    }
-    const roots = [...rootsById.entries()]
-      .map(([id, order]) => ({ id, order }))
-      .sort(bySequence);
-    generatedOutlineIssues.sort(bySequenceThenId);
-    const generatedOutlines = generatedOutlineIssues.map((outline) => outline.id);
-    state[issue.id] = {
-      blocked: false,
-      planRoots: roots.map((r) => r.id),
-      generatedOutlines,
-    };
-  }
-
-  const rootsByOutline = new Map<string, DecomposeRoot[]>();
-  const openBehindOutlines = new Set<string>();
-  for (const root of stampedBoardRoots(issues, state, true)) {
-    const bucket = rootsByOutline.get(root.outlineId) ?? [];
-    bucket.push(decomposeRootOf(root));
-    rootsByOutline.set(root.outlineId, bucket);
-    if (!root.archived && root.open && root.behind) {
-      openBehindOutlines.add(root.outlineId);
-    }
-  }
-  for (const issue of issues) {
-    if (issue.kind !== "outline") continue;
-    const existing = state[issue.id] ?? { blocked: false };
-    existing.readyToDecompose = outlineReadyToDecompose(
-      issue,
-      rootsByOutline.get(issue.id) ?? [],
-    );
-    existing.reconciliationNeeded = openBehindOutlines.has(issue.id);
-    existing.placementLive = issue.placementChain !== undefined;
-    state[issue.id] = existing;
   }
 
   return { byId: state, problems };

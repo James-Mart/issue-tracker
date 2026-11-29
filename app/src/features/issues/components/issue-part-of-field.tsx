@@ -25,7 +25,7 @@ function ParentIssueEditorView({
   supplement,
   resolve,
 }: {
-  issue: Extract<IssueDetail, { kind: "epic" | "story" | "task" }>;
+  issue: Extract<IssueDetail, { kind: "story" | "task" }>;
   onSave: (next: string) => Promise<void>;
   validate?: (next: string) => string | null;
   renderEdit?: (ctx: InlineFieldEditContext) => ReactNode;
@@ -211,7 +211,7 @@ function StoryPartOfField({
               void commit();
             }}
             options={options}
-            placeholder="Select Project or Epic"
+            placeholder="Select a work root"
           />
           <button
             type="button"
@@ -231,7 +231,7 @@ function StoryPartOfField({
 export function IssuePartOfField({
   issue,
 }: {
-  issue: Extract<IssueDetail, { kind: "epic" | "story" | "task" }>;
+  issue: Extract<IssueDetail, { kind: "story" | "task" }>;
 }) {
   const update = useUpdateIssue();
 

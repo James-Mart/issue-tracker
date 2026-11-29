@@ -61,15 +61,6 @@ export function fetchChannelSessions(
   });
 }
 
-/** List sessions anchored to an issue channel (updatedAt desc). */
-export async function listChannelSessions(
-  issueId: string,
-  channel: ConversationChannel,
-): Promise<ChannelSessionListItem[]> {
-  const body = await fetchChannelSessions([{ issueId, channel }]);
-  return sessionsForPair(body, issueId, channel);
-}
-
 /** Most recent non-archived session, or undefined when the channel is idle. */
 export function currentChannelSession(
   sessions: readonly ChannelSessionListItem[],
@@ -142,23 +133,12 @@ export type StartedChannelSession = {
 
 function requestStartPlanningSession(
   id: string,
-  body: { brief: string; researchStory?: string } | Record<string, never>,
+  body: { brief: string } | Record<string, never>,
 ): Promise<StartedChannelSession> {
   return request<StartedChannelSession>(
     `/api/issues/${encodeURIComponent(id)}/planning/sessions`,
     { method: "POST", body },
   );
-}
-
-/**
- * Start a planner on an outline. `brief` is required. `researchStory`, when
- * set, is the Story the planner reads.
- */
-export function startOutlinePlanningSession(
-  outlineId: string,
-  body: { brief: string; researchStory?: string },
-): Promise<StartedChannelSession> {
-  return requestStartPlanningSession(outlineId, body);
 }
 
 /**

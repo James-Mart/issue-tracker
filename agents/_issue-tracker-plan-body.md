@@ -55,17 +55,18 @@ Compressed:
 > client queues `{ noteId, body, baseVersion }`, and a stale `baseVersion` gets
 > `409` with the current note, which replaces the local edit.
 
-## Work root shape
+## Where context lives
 
-Every work root (Epic or project-level Story) opens with `# Background`
-(current state and what is wrong), then `# Proposal` (one or a few sentences
-on the improvement). Project-level Stories continue with approach and
-contracts after those sections.
+A work root has no description. The Effort's outline carries the background
+(current state and what is wrong) and the implementation by feature area;
+each Story links to the outline sections it builds on instead of restating
+them.
 
-## Epic contracts
+## Shared contracts
 
-Epic body may add cross-cutting contracts more than one child Story builds
-against, as concrete shape (names, fields, behavior).
+A contract more than one Story builds against lives in the Story that
+introduces it, as concrete shape (names, fields, behavior). Stories that
+build against it stack on that Story.
 
 ## Plan prose
 
@@ -84,17 +85,19 @@ against, as concrete shape (names, fields, behavior).
 
 ## Grain: Story vs Task
 
-- **Project** — the top-level container that groups related Epics, Ideas, and
-  project-level Stories. Organizational only (no status); its `description.md`
-  is a short overview of the whole product area.
-- **Epic** — work root per [Work root shape](#work-root-shape); may add
-  [Epic contracts](#epic-contracts). When to choose an Epic versus a
-  project-level Story is **Epic grain** in
-  `/root/.cursor/plugins/local/issue-tracker/skills/issue-tracker-authoring/SKILL.md`.
+- **Project** — the top-level container that groups related Efforts.
+  Organizational only (no status); its `description.md` is a short overview
+  of the whole product area.
+- **Effort** — one idea and its versioned outline
+  ([Where context lives](#where-context-lives)); its work roots carry the
+  plan.
+- **Work root** — the Stories one decomposition lands, with no prose of its
+  own (**Work root grain** in
+  `/root/.cursor/plugins/local/issue-tracker/skills/issue-tracker-authoring/SKILL.md`).
 - **Story** = one shippable unit: scope, approach, and the data-model or
-  interface contracts specific to it. May be `partOf` an Epic or the Project
-  (project-level Story). A project-level Story is a work root
-  ([Work root shape](#work-root-shape)). Several Tasks under that Story when the
+  interface contracts specific to it, including any
+  [shared contract](#shared-contracts) it introduces. Is `partOf` one work
+  root. Several Tasks under that Story when the
   shippable unit needs more than one commit (each Task is one commit of that
   unit). A Story may hold one Task when that Task is the whole shippable unit.
   No Story or Task is title-only, and the Story count is not merely the bullet
@@ -104,7 +107,7 @@ against, as concrete shape (names, fields, behavior).
   it introduces ([Compression target](#compression-target)). Must be a vertical
   slice — a standalone, buildable, testable cut of one capability
   (`/root/.cursor/plugins/local/issue-tracker/SPEC.md#kinds`). Tree nesting
-  supplies context, so a link from task to epic is unnecessary. **Tasks run
+  supplies context, so a link from task to Story is unnecessary. **Tasks run
   in the order they appear in the doc** (top-to-bottom); array position is
   implementation order. Authors leave `order` unset.
 

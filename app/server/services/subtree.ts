@@ -1,14 +1,15 @@
-import { type WorktreeIssue, channelForIssue, hasWorktree, isStoryContainer } from "../kind.js";
+import { type WorktreeIssue, channelForIssue, hasWorktree, isWorkRootKind } from "../kind.js";
 import type { Issue } from "../schemas.js";
 import { IssueError } from "./errors.js";
 
 // The set of ids in an issue's subtree: the root itself plus every issue
 // transitively `partOf` it. Rooted at a Project it yields the whole project
-// (epics, their branches, and those branches' commits); rooted at an Epic it
-// yields that Epic's branches and commits; rooted at a Branch it yields just
-// that branch and its commits (stacked children are `partOf` the Epic, so they
-// are not included). Shared by the CLI's project-scoped views and by `apply`,
-// which uses it to bound the reconcile/prune scope to the declared root.
+// (work roots, their Stories, and those Stories' Tasks); rooted at a work root
+// it yields that root's Stories and Tasks; rooted at a Story it yields just
+// that Story and its Tasks (stacked Stories are `partOf` the work root, so
+// they are not included). Shared by the CLI's project-scoped views and by
+// `apply`, which uses it to bound the reconcile/prune scope to the declared
+// root.
 export function subtreeIds(
   issues: Issue[],
   rootId: string,
@@ -99,50 +100,28 @@ export function owningStory(
   return story?.kind === "story" ? story : undefined;
 }
 
-/**
- * Nearest Epic on a Project → … → target chain, or the project-level Story
- * when the chain has no Epic.
- */
+/** The work root on a Project → … → target chain, or undefined when it has none. */
 export function nearestImplementingWorkRootId(
   chain: Issue[],
 ): string | undefined {
-  for (let i = chain.length - 1; i >= 0; i -= 1) {
-    const issue = chain[i]!;
-    const parentKind = chain[i - 1]?.kind;
-    const channel =
-      issue.kind === "story"
-        ? parentKind
-          ? channelForIssue(issue, parentKind)
-          : undefined
-        : channelForIssue(issue);
-    if (channel === "implementing") return issue.id;
-  }
-  return undefined;
+  return chain.find((issue) => channelForIssue(issue) === "implementing")?.id;
 }
 
 /**
- * Project id that contains an Epic/Idea/work root/Review/Outline (via `partOf`), a Story
- * (directly via Project or via Epic or work root), a Task (via its Story/Epic chain), or
- * undefined when the chain is broken.
+ * Project id that contains a work root or Review (via `partOf`), a Story (via
+ * its work root), a Task (via its Story's work root), or undefined when the
+ * chain is broken.
  */
 export function projectContaining(
   issue: Issue,
   byId: Map<string, Issue>,
 ): string | undefined {
-  if (
-    issue.kind === "epic" ||
-    issue.kind === "idea" ||
-    issue.kind === "root" ||
-    issue.kind === "review" ||
-    issue.kind === "outline"
-  ) {
+  if (issue.kind === "root" || issue.kind === "review") {
     return issue.partOf;
   }
   if (issue.kind === "story") {
     const parent = byId.get(issue.partOf);
-    if (parent?.kind === "project") return parent.id;
-    if (isStoryContainer(parent)) return parent.partOf;
-    return undefined;
+    return isWorkRootKind(parent) ? parent.partOf : undefined;
   }
   if (issue.kind === "task") {
     const parent = byId.get(issue.partOf);

@@ -62,7 +62,6 @@ export function resolveSummaryWorkspace(
   if (target?.kind === "review") {
     return reviewCheckoutPath(target, issues) ?? projectWorkspace;
   }
-  if (target?.kind === "idea") return projectWorkspace;
   return workspaceFromStory(storyForWorkspace(chain), projectWorkspace);
 }
 
@@ -148,7 +147,7 @@ function chainForSummary(id: string, issues: Issue[]): Issue[] {
 
 /**
  * Pure builder: walk `partOf` from `id` and attach structured fields.
- * Accepts any kind; a Branch/Epic/Project stops at that node rather than
+ * Accepts any kind; a work root or Project stops at that node rather than
  * inventing descendants.
  */
 export function buildSummary(

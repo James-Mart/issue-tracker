@@ -2,6 +2,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -9,9 +10,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { writeEffortRecord } from "./effort-store.test-helpers.js";
 import { writeReplayScratch, writeStoredIssue } from "./outline-replay-fixtures.js";
 
 const AT = "2026-07-09T14:00:00.000Z";
+const EFFORT = "spec";
 let root: string;
 let issuesDir: string;
 
@@ -29,15 +32,7 @@ beforeEach(() => {
   vi.resetModules();
   vi.stubEnv("ISSUES_DIR", issuesDir);
   writeIssue("p", { kind: "project", title: "P", order: 0, createdAt: AT, updatedAt: AT });
-  writeIssue("i", {
-    kind: "idea",
-    title: "I",
-    partOf: "p",
-    order: 1,
-    archived: false,
-    createdAt: AT,
-    updatedAt: AT,
-  });
+  writeEffortRecord(issuesDir, { id: EFFORT, partOf: "p" });
 });
 
 afterEach(() => {
@@ -45,29 +40,36 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-it("restores an outline's bundles into its replay tree with harness paths rebased from the source tree", async () => {
-  const { putAttachment } = await import("./attachments.js");
-  const { create } = await import("./issues.js");
+/** Mockup file names the Effort's outline holds, sorted. */
+async function outlineFileNames(): Promise<string[]> {
+  const { outlineMockupFilesDir } = await import("./outline-artifact-paths.js");
+  return readdirSync(outlineMockupFilesDir(EFFORT)).sort();
+}
+
+async function outlineFile(name: string): Promise<Buffer> {
+  const { outlineMockupFilePath } = await import("./outline-artifact-paths.js");
+  return readFileSync(outlineMockupFilePath(EFFORT, name));
+}
+
+it("restores an Effort's bundles into its replay tree with harness paths rebased from the source tree", async () => {
+  const { replaceOutlineAttachment } = await import("./attachments.js");
   const { packReplayBundle } = await import("./replay-bundle.js");
   const { restoreOutlineTree } = await import("./outline-replay-tree.js");
   const { replayTreeDir } = await import("./outline-mockup-store.js");
   const scratch = join(root, "scratch");
   writeScratch(scratch, ["a", "b"]);
   for (const directionId of ["a", "b"]) {
-    await putAttachment("i", `mockup-${directionId}.tar.gz`, packReplayBundle(scratch, directionId));
+    await replaceOutlineAttachment(
+      EFFORT,
+      `mockup-${directionId}.tar.gz`,
+      packReplayBundle(scratch, directionId),
+    );
   }
-  const outline = await create({
-    kind: "outline",
-    title: "O",
-    partOf: "p",
-    description: "# O\n",
-    sourceIdea: "i",
-  });
-  const tree = replayTreeDir(outline.id);
+  const tree = replayTreeDir(EFFORT);
   mkdirSync(join(tree, "draft-c"), { recursive: true });
   writeFileSync(join(tree, "draft-c", "keep.txt"), "kept");
 
-  expect(await restoreOutlineTree(outline.id)).toEqual({ directionIds: ["a", "b"] });
+  expect(await restoreOutlineTree(EFFORT)).toEqual({ directionIds: ["a", "b"] });
 
   const harness = JSON.parse(readFileSync(join(tree, "harness.json"), "utf8"));
   expect(harness.storiesGlobs).toEqual([
@@ -85,95 +87,68 @@ it("restores an outline's bundles into its replay tree with harness paths rebase
 });
 
 it("drops one direction's bundle and stories and leaves the shared tree and the other direction", async () => {
-  const { listAttachments, putAttachment } = await import("./attachments.js");
-  const { create } = await import("./issues.js");
+  const { replaceOutlineAttachment } = await import("./attachments.js");
   const { authorWorkspace, dropOutlineDirection } = await import("./outline-replay-tree.js");
   const { outlineMockupsRoot, replayTreeDir, writeAuthorRunState } = await import(
     "./outline-mockup-store.js"
   );
   mkdirSync(join(root, "conversations", "conv"), { recursive: true });
   writeFileSync(join(root, "conversations", "conv", "meta.json"), "{}\n");
-  const outline = await create({
-    kind: "outline",
-    title: "O",
-    partOf: "p",
-    description: "# O\n",
-    sourceIdea: "i",
-  });
-  const tree = replayTreeDir(outline.id);
+  const tree = replayTreeDir(EFFORT);
   writeScratch(tree, ["a", "b"]);
   mkdirSync(join(tree, "node_modules"), { recursive: true });
   writeFileSync(join(tree, "node_modules", "keep.txt"), "installed");
   const harness = readFileSync(join(tree, "harness.json"), "utf8");
   const manifest = readFileSync(join(tree, "package.json"), "utf8");
-  mkdirSync(join(outlineMockupsRoot(outline.id), "storybook"), { recursive: true });
-  writeFileSync(join(outlineMockupsRoot(outline.id), "storybook", "marker.txt"), "live");
-  writeAuthorRunState(outline.id, "running");
-  await putAttachment(outline.id, "mockup-a.tar.gz", Buffer.from("bundle-a"));
-  await putAttachment(outline.id, "mockup-b.tar.gz", Buffer.from("bundle-b"));
-  await putAttachment(outline.id, "mockup-a.backup.tar.gz", Buffer.from("backup-a"));
+  mkdirSync(join(outlineMockupsRoot(EFFORT), "storybook"), { recursive: true });
+  writeFileSync(join(outlineMockupsRoot(EFFORT), "storybook", "marker.txt"), "live");
+  writeAuthorRunState(EFFORT, "running");
+  await replaceOutlineAttachment(EFFORT, "mockup-a.tar.gz", Buffer.from("bundle-a"));
+  await replaceOutlineAttachment(EFFORT, "mockup-b.tar.gz", Buffer.from("bundle-b"));
+  await replaceOutlineAttachment(EFFORT, "mockup-a.backup.tar.gz", Buffer.from("backup-a"));
 
-  await dropOutlineDirection(outline.id, "a");
+  await dropOutlineDirection(EFFORT, "a");
 
-  const names = listAttachments(outline.id).map((attachment) => attachment.name);
-  expect(names).not.toContain("mockup-a.tar.gz");
-  expect(names).toEqual(["mockup-a.backup.tar.gz", "mockup-b.tar.gz"]);
+  expect(await outlineFileNames()).toEqual(["mockup-a.backup.tar.gz", "mockup-b.tar.gz"]);
   expect(existsSync(join(tree, "a"))).toBe(false);
   expect(readFileSync(join(tree, "b", "parts", "fixture.ts"), "utf8")).toContain('"b"');
   expect(readFileSync(join(tree, "harness.json"), "utf8")).toBe(harness);
   expect(readFileSync(join(tree, "package.json"), "utf8")).toBe(manifest);
   expect(readFileSync(join(tree, "node_modules", "keep.txt"), "utf8")).toBe("installed");
-  expect(readFileSync(join(outlineMockupsRoot(outline.id), "storybook", "marker.txt"), "utf8")).toBe(
+  expect(readFileSync(join(outlineMockupsRoot(EFFORT), "storybook", "marker.txt"), "utf8")).toBe(
     "live",
   );
-  expect(authorWorkspace(outline.id, "conv")).toBe(tree);
+  expect(authorWorkspace(EFFORT, "conv")).toBe(tree);
 });
 
 it("keeps an unpublished draft's overwritten bundles reversible", async () => {
-  const { getAttachment, putAttachment } = await import("./attachments.js");
-  const { create } = await import("./issues.js");
+  const { replaceOutlineAttachment } = await import("./attachments.js");
   const { writeOutlineDraft } = await import("./outline-draft-store.js");
   const { packOutlineTree } = await import("./outline-replay-tree.js");
   const { replayTreeDir } = await import("./outline-mockup-store.js");
-  const outline = await create({
-    kind: "outline",
-    title: "Spec",
-    partOf: "p",
-    description: "# Spec\n",
-  });
-  writeIssue("story", {
-    kind: "story",
-    title: "Story",
-    partOf: "p",
-    sourceOutline: { outline: outline.id, version: 1 },
-    order: 2,
-    createdAt: AT,
-    updatedAt: AT,
-  });
-  const tree = replayTreeDir(outline.id);
+  const tree = replayTreeDir(EFFORT);
   writeScratch(tree, ["a", "c"]);
-  await putAttachment(outline.id, "mockup-a.tar.gz", Buffer.from("old-a"));
-  await putAttachment(outline.id, "mockup-c.tar.gz", Buffer.from("idea-c"));
+  await replaceOutlineAttachment(EFFORT, "mockup-a.tar.gz", Buffer.from("old-a"));
+  await replaceOutlineAttachment(EFFORT, "mockup-c.tar.gz", Buffer.from("idea-c"));
 
-  writeOutlineDraft(outline.id, {
+  writeOutlineDraft(EFFORT, {
     body: "draft\n",
     review: "review",
     submission: "submission",
   });
 
-  const bytes = async (id: string, name: string) => (await getAttachment(id, name)).bytes;
-  expect(await bytes(outline.id, "mockup-c.tar.gz")).toEqual(Buffer.from("idea-c"));
+  expect(await outlineFile("mockup-c.tar.gz")).toEqual(Buffer.from("idea-c"));
 
-  expect(await packOutlineTree(outline.id)).toEqual({ directionIds: ["a", "c"] });
-  expect(await bytes(outline.id, "mockup-a.backup.tar.gz")).toEqual(Buffer.from("old-a"));
-  expect(await bytes(outline.id, "mockup-c.backup.tar.gz")).toEqual(Buffer.from("idea-c"));
+  expect(await packOutlineTree(EFFORT)).toEqual({ directionIds: ["a", "c"] });
+  expect(await outlineFile("mockup-a.backup.tar.gz")).toEqual(Buffer.from("old-a"));
+  expect(await outlineFile("mockup-c.backup.tar.gz")).toEqual(Buffer.from("idea-c"));
 
   writeFileSync(
     join(tree, "a", "a.stories.tsx"),
     `export default { title: "a/Screen" };\nexport const Changed = {};\n`,
   );
-  await packOutlineTree(outline.id);
+  await packOutlineTree(EFFORT);
 
-  expect(await bytes(outline.id, "mockup-a.backup.tar.gz")).toEqual(Buffer.from("old-a"));
-  expect(await bytes(outline.id, "mockup-c.backup.tar.gz")).toEqual(Buffer.from("idea-c"));
+  expect(await outlineFile("mockup-a.backup.tar.gz")).toEqual(Buffer.from("old-a"));
+  expect(await outlineFile("mockup-c.backup.tar.gz")).toEqual(Buffer.from("idea-c"));
 });

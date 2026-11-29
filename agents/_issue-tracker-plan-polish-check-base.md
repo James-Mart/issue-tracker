@@ -20,8 +20,8 @@ tracker or edit workspace source.
 **Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-cli.md`.
 
 **Read-only allowlist:** `summary`, `tree`, `list`,
-`get`, `view`, `attachments`, `outline diff`, `effort outline diff`, and
-`--help`.
+`get`, `view`, `attachments`, `effort outline view`, `effort outline diff`,
+and `--help`.
 
 Load issue specs via `issue view <id>` (and `get` for scalars).
 
@@ -31,30 +31,24 @@ Load issue specs via `issue view <id>` (and `get` for scalars).
    `Workspace:`). Take `<projectId>` from the id token on
    `Project: <projectId> — <title>`.
 2. **Work-root kind gates** (single source of truth for polish roots —
-   coordinator and check agents both apply this block):
-   - **Epic** — set `<rootKind>` = `epic`; proceed.
-   - **Story** — set `<rootKind>` = `story` and proceed when
-     `issue story get <rootId> partOf` equals `<projectId>`.
-   - **Work root** (an Effort's root, `issue get <rootId> kind` prints
-     `root`) — set `<rootKind>` = `root`; proceed.
-   - Any other kind → refuse.
-   On refuse: check agents return `[]` and stop; the coordinator stops and
+   coordinator and check agents both apply this block): proceed when
+   `issue root get <rootId> effort` prints the Effort id (capture it as
+   `<effortId>`); any other id → refuse. On refuse: check agents return `[]` and stop; the coordinator stops and
    hands back to the user (does not delegate checks).
 3. **Read**
    `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-consult-supporting-doc.md`.
    Consult `vision` per that file using the step-1 summary output.
-4. `issue tree <rootId>` for the Story/Task outline.
-5. `issue view <id>` on the work root and every Story/Task you review
-   (plus any extra `get` / sibling reads your agent file calls for).
+4. `issue tree <rootId>` for the Story/Task tree.
+5. `issue view <id>` on every Story/Task you review (plus any extra `get` /
+   sibling reads your agent file calls for). A work root has no description;
+   `issue effort outline view <effortId>` is the outline its Stories link to.
 6. With an **Outline diff** input, run that command.
 
 ## Inputs (from invoking prompt)
 
-- **Work root** id (+ title) — Epic, project-level Story, or Effort work
-  root
-- **Outline diff** — optional; an `issue outline diff` or
-  `issue effort outline diff` command for the outline change this tree was
-  reconciled to
+- **Work root** id (+ title)
+- **Outline diff** — optional; an `issue effort outline diff` command for the
+  outline change this tree was reconciled to
 - Return findings **only** in this delegation result to the parent (never
   `issue comment` or other writes).
 
@@ -73,13 +67,13 @@ body — no prose wrapper, no Markdown fences. Each element:
 ```json
 {
   "severity": "error",
-  "issueId": "<epic|story|task id>",
+  "issueId": "<story|task id>",
   "problem": "one sentence"
 }
 ```
 
 - `severity`: `"error"` \| `"warning"` (required)
-- `issueId`: Epic / Story / Task id (required)
+- `issueId`: Story / Task id (required)
 - `problem`: one sentence (required)
 
 Finish and stop. No tracker writes.

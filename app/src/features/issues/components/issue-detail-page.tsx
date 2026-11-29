@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation, useParams, useSearchParams } from "react-r
 import { tabTitleEntityName, useTabTitle } from "@/lib/tab-title/use-tab-title";
 import { ArrowLeft } from "lucide-react";
 import { isArchived } from "@server/services/archived-visibility";
-import type { IssueDetail, IssueKind, ProjectLabel } from "@server/schemas";
+import type { IssueDetail, ProjectLabel } from "@server/schemas";
 import type { EffortDetail } from "@server/services/efforts";
 import { ApiError } from "@/lib/api/errors";
 import {
@@ -15,8 +15,7 @@ import {
 import { PageShell } from "@/components/page-shell";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils/cn";
-import { useOutlineMockupStackQuery } from "../api/outline-mockups";
-import { useChannelSessionsQuery, useIssueDetailQuery, useIssuesQuery } from "../api/queries";
+import { useIssueDetailQuery, useIssuesQuery } from "../api/queries";
 import { useIssuesWithArchived } from "../hooks/use-issues-with-archived";
 import {
   MissingIssueRecords,
@@ -27,15 +26,12 @@ import {
   useIssueDetailFileUpload,
   type UploadAttachmentMutation,
 } from "../hooks/use-issue-detail-file-upload";
-import { kindHasOwnFlow } from "../lib/own-flow";
 import { issueBelongsToProject, issuesById } from "../lib/build-tree";
 import {
-  channelTabForIssue,
   issueDetailTabNeedsBoundedShell,
   issueDetailTabTitleSuffix,
   mobileChannelChromeForTab,
   resolveIssueDetailTab,
-  outlineOffersMockupsTab,
   tabsForIssueDetail,
   type IssueDetailTab,
 } from "../lib/issue-detail-tabs";
@@ -55,15 +51,11 @@ import { IssueDetailTabs } from "./issue-detail-tabs";
 import { ProjectHome } from "./project-home";
 import { StoryHumanRequestCard } from "./story-human-request-card";
 import { StoryTaskRail } from "./story-task-rail";
-import { EpicStoryRail } from "./epic-story-rail";
 import { IssueAttachmentsSection } from "./attachments-panel";
 import { IssueValidationSection } from "./validation-captures-panel";
 import { IssueDescriptionField } from "./issue-description-field";
-import { OutlineOverview } from "./outline-overview";
 import { IssueCommentsSection } from "./comments/comments-section";
-import { DeletePartialPlanDetailAction } from "./delete-partial-plan-control";
 import { OverviewIconToolbar } from "./overview-icon-toolbar";
-import { PlanningOverviewLaunch } from "./planning-launch-control";
 import { supportsAttachments } from "../lib/attachments";
 import { isEffortDetail } from "../lib/effort-detail";
 import { EffortPage } from "./effort-page";
@@ -74,97 +66,38 @@ const BOUNDED_DETAIL_SHELL_CLASS =
 
 /**
  * Own-flow area for `surfaces-detail-flow`. Story: single-spine task Rail.
- * Epic: single-spine child-Story Rail. Idea / Task / Project leave the slot
- * empty.
+ * Other kinds leave the slot empty.
  */
 function OwnFlowSlot({ issue }: { issue: IssueDetail }) {
-  if (!kindHasOwnFlow(issue.kind)) return null;
+  if (issue.kind !== "story") return null;
   return (
     <div data-region="own-flow">
-      {issue.kind === "story" ? <StoryTaskRail issue={issue} /> : null}
-      {issue.kind === "epic" ? <EpicStoryRail issue={issue} /> : null}
+      <StoryTaskRail issue={issue} />
     </div>
   );
-}
-
-function IssueOverviewLaunch({
-  issue,
-  parentKind,
-}: {
-  issue: IssueDetail;
-  parentKind?: IssueKind;
-}) {
-  const channel = channelTabForIssue(issue, parentKind);
-  const { data: sessions, isLoading } = useChannelSessionsQuery(
-    channel ? issue.id : "",
-    channel ?? "implementing",
-  );
-  if (!channel || isLoading) return null;
-  if (channel === "planning" && issue.kind === "idea") {
-    const hasPlanningSession = (sessions?.length ?? 0) > 0;
-    if (issue.archived && hasPlanningSession) return null;
-    return (
-      <div data-testid="issue-overview-launch">
-        <PlanningOverviewLaunch
-          issue={issue}
-          showLaunch={!hasPlanningSession}
-        />
-      </div>
-    );
-  }
-  return null;
 }
 
 function IssueOverviewPanel({
   issue,
   upload,
   catalog,
-  projectId,
-  parentKind,
 }: {
   issue: IssueDetail;
   upload?: UploadAttachmentMutation;
   catalog: ProjectLabel[];
-  projectId: string;
-  parentKind?: IssueKind;
 }) {
-  const { data: list } = useIssuesWithArchived(isArchived(issue));
-  const awaitingDirection =
-    issue.kind === "idea" &&
-    list?.derived?.[issue.id]?.ideaStatus === "awaiting-direction";
-
   return (
     <div className="flex flex-col gap-4">
       <IssueMetaPanel issue={issue} catalog={catalog} />
-      {issue.kind === "story" || issue.kind === "epic" ? (
-        <OverviewIconToolbar issue={issue} parentKind={parentKind} />
-      ) : null}
+      <OverviewIconToolbar issue={issue} />
       {issue.kind === "story" ? <StoryHumanRequestCard issue={issue} /> : null}
-      <IssueOverviewLaunch issue={issue} parentKind={parentKind} />
-      {awaitingDirection ? (
-        <DeletePartialPlanDetailAction issue={issue} />
-      ) : null}
       <OwnFlowSlot issue={issue} />
       <IssueAttachmentsSection issue={issue} upload={upload} />
       <IssueValidationSection issue={issue} />
-      {issue.kind === "outline" ? (
-        <OutlineOverview issue={issue} />
-      ) : (
-        <IssueDescriptionField issue={issue} upload={upload} />
-      )}
+      <IssueDescriptionField issue={issue} upload={upload} />
       <IssueCommentsSection issue={issue} />
     </div>
   );
-}
-
-function parentKindForIssue(
-  issue: IssueDetail,
-  projectId: string,
-  byId: Map<string, { kind: IssueKind }>,
-): IssueKind | undefined {
-  if (issue.kind !== "story") return undefined;
-  if (issue.partOf === projectId) return "project";
-  return byId.get(issue.partOf)?.kind;
 }
 
 function IssueDetailBody({
@@ -172,7 +105,6 @@ function IssueDetailBody({
   upload,
   catalog,
   projectId,
-  parentKind,
   tabs,
   compactChannelChrome,
 }: {
@@ -180,7 +112,6 @@ function IssueDetailBody({
   upload?: UploadAttachmentMutation;
   catalog: ProjectLabel[];
   projectId: string;
-  parentKind?: IssueKind;
   tabs: readonly IssueDetailTab[];
   compactChannelChrome: boolean;
 }) {
@@ -203,15 +134,12 @@ function IssueDetailBody({
         <IssueDetailTabs
           issue={issue}
           projectId={projectId}
-          parentKind={parentKind}
           tabs={tabs}
           overview={
             <IssueOverviewPanel
               issue={issue}
               upload={upload}
               catalog={catalog}
-              projectId={projectId}
-              parentKind={parentKind}
             />
           }
         />
@@ -226,7 +154,6 @@ function IssueDetailAttachable({
   projectId,
   backLink,
   catalog,
-  parentKind,
   tabs,
   boundShell,
   compactChannelChrome,
@@ -235,7 +162,6 @@ function IssueDetailAttachable({
   projectId: string;
   backLink: ReactNode;
   catalog: ProjectLabel[];
-  parentKind?: IssueKind;
   tabs: readonly IssueDetailTab[];
   boundShell: boolean;
   compactChannelChrome: boolean;
@@ -262,7 +188,6 @@ function IssueDetailAttachable({
         upload={upload}
         catalog={catalog}
         projectId={projectId}
-        parentKind={parentKind}
         tabs={tabs}
         compactChannelChrome={compactChannelChrome}
       />
@@ -429,26 +354,9 @@ function IssueDetailLoaded({
     [byId, projectId],
   );
 
-  const parentKind = useMemo(
-    () => parentKindForIssue(issue, projectId, byId),
-    [issue, projectId, byId],
-  );
-
   const [searchParams] = useSearchParams();
   const tabParam = searchParams.get("tab");
-  const mockupStack = useOutlineMockupStackQuery(
-    issue.kind === "outline" ? issue.id : undefined,
-  );
-  const detailTabs = useMemo(() => {
-    // Keep a Mockups deep link mounted until status loads, then drop it when
-    // this outline has neither a forked session nor anything to restore.
-    const showMockups =
-      issue.kind === "outline" &&
-      (mockupStack.data
-        ? outlineOffersMockupsTab(mockupStack.data)
-        : tabParam === "mockups");
-    return tabsForIssueDetail(issue, parentKind, { showMockups });
-  }, [issue, mockupStack.data, parentKind, tabParam]);
+  const detailTabs = useMemo(() => tabsForIssueDetail(issue), [issue]);
   const { boundShell, compactChannelChrome } = useIssueDetailShellFlags(
     issue,
     detailTabs,
@@ -487,7 +395,6 @@ function IssueDetailLoaded({
         projectId={projectId}
         backLink={backLink}
         catalog={catalog}
-        parentKind={parentKind}
         tabs={detailTabs}
         boundShell={boundShell}
         compactChannelChrome={compactChannelChrome}
@@ -523,7 +430,6 @@ function IssueDetailLoaded({
           issue={issue}
           catalog={catalog}
           projectId={projectId}
-          parentKind={parentKind}
           tabs={detailTabs}
           compactChannelChrome={compactChannelChrome}
         />

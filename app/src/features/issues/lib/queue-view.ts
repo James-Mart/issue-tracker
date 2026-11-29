@@ -1,5 +1,4 @@
 import type { DerivedState, IssueRecord } from "@server/schemas";
-import { issuesById } from "./build-tree";
 import { isWorkRootFinished } from "./derived";
 import { formatElapsedCompact } from "./format-relative-updated-at";
 
@@ -18,21 +17,13 @@ type QueueItem = {
   queueStage?: QueueStage;
 };
 
-function isProjectWorkRoot(
-  issue: IssueRecord,
-  byId: Map<string, IssueRecord>,
-): issue is IssueRecord & { kind: "epic" | "story" } {
-  if (issue.kind !== "epic" && issue.kind !== "story") return false;
-  return byId.get(issue.partOf)?.kind === "project";
-}
-
 function isRunning(state: DerivedState | undefined): boolean {
   if (state?.implementingLive) return true;
   return state?.liveRun === true && state.implementingOpen !== true;
 }
 
 export function holdsImplementingSlot(
-  issue: IssueRecord & { kind: "epic" | "story" },
+  issue: IssueRecord & { kind: "root" },
   state: DerivedState | undefined,
 ): boolean {
   if (state?.implementingLive || state?.liveRun || state?.implementingOpen) {
@@ -51,9 +42,8 @@ export function queueStage(
   state: DerivedState | undefined,
   issues: IssueRecord[],
   derived: Record<string, DerivedState>,
-  byId: Map<string, IssueRecord> = issuesById(issues),
 ): QueueStage | null {
-  if (!isProjectWorkRoot(issue, byId) || issue.archived) return null;
+  if (issue.kind !== "root" || issue.archived) return null;
   if (isWorkRootFinished(issue, issues, derived)) return null;
   if (issue.workParkedAt) return "parked";
 
@@ -69,9 +59,7 @@ export function queueStage(
 }
 
 function queuePosition(issue: IssueRecord): number {
-  if (issue.kind !== "epic" && issue.kind !== "story") {
-    return Number.MAX_SAFE_INTEGER;
-  }
+  if (issue.kind !== "root") return Number.MAX_SAFE_INTEGER;
   return issue.workQueuePosition ?? Number.MAX_SAFE_INTEGER;
 }
 
@@ -83,10 +71,7 @@ function requireQueueStage(item: QueueItem): QueueStage {
 }
 
 function parkedAt(issue: IssueRecord): string {
-  if (
-    (issue.kind === "epic" || issue.kind === "story") &&
-    issue.workParkedAt
-  ) {
+  if (issue.kind === "root" && issue.workParkedAt) {
     return issue.workParkedAt;
   }
   throw new Error(`parked queue item "${issue.id}" has no workParkedAt`);

@@ -1,11 +1,6 @@
 import { AGENT_RUNS_SURFACE_LABEL } from "@/features/agents/lib/agent-runs-surface-label";
-import { channelForIssue, offersOutlineChannels } from "@server/kind";
-import type {
-  ConversationChannel,
-  Issue,
-  IssueKind,
-  OutlineMockupStackStatus,
-} from "@server/schemas";
+import { channelForIssue } from "@server/kind";
+import type { ConversationChannel, Issue } from "@server/schemas";
 import type { OutlineChannel } from "./outline-session-role";
 
 export const DEFAULT_ISSUE_DETAIL_TAB = "overview" as const;
@@ -36,25 +31,9 @@ const ISSUE_DETAIL_TAB_LABELS = {
   mockups: "Mockups",
 } as const;
 
-/** Channel tab for an issue, when the kind offers one. */
-export function channelTabForIssue(
-  issue: Issue,
-  parentKind?: IssueKind,
-): ConversationChannel | undefined {
-  if (issue.kind === "story") {
-    if (parentKind === undefined) return undefined;
-    return channelForIssue(issue, parentKind);
-  }
-  return channelForIssue(issue);
-}
-
-/** Activity tab for Task and Story (once its parent is known) — kind-only, not data-dependent. */
-export function agentsTabForIssue(
-  issue: Issue,
-  parentKind?: IssueKind,
-): boolean {
-  if (issue.kind === "task") return true;
-  return issue.kind === "story" && parentKind !== undefined;
+/** Activity tab for Task and Story — kind-only, not data-dependent. */
+export function agentsTabForIssue(issue: Issue): boolean {
+  return issue.kind === "task" || issue.kind === "story";
 }
 
 /** Diff tab for Task and Story — kind-only, not data-dependent. */
@@ -62,53 +41,23 @@ export function diffTabForIssue(issue: Issue): boolean {
   return issue.kind === "task" || issue.kind === "story";
 }
 
-function appendChannelTab(
-  tabs: IssueDetailTab[],
-  channel: ConversationChannel,
-): void {
-  tabs.push({
-    key: channel,
-    label: ISSUE_DETAIL_TAB_LABELS[channel],
-    channel,
-  });
-}
-
 /**
- * The outline shows Mockups once a forked mockup-author session is bound or
- * a bundle can be restored (including a tree the author left on disk).
- */
-export function outlineOffersMockupsTab(
-  status: Pick<OutlineMockupStackStatus, "sessionId" | "canRestore" | "directions">,
-): boolean {
-  return status.sessionId !== undefined || status.canRestore || status.directions.length > 0;
-}
-
-/**
- * Page-level tab set for issue detail: Overview always; channel tabs,
- * Activity, and Diff. An outline has Planning and Decomposition, and Mockups
- * when `showMockups` is set. The project issue uses the home bar instead of
+ * Page-level tab set for issue detail: Overview always; the kind's channel
+ * tab, Activity, and Diff. The project issue uses the home bar instead of
  * this set.
  */
-export function tabsForIssueDetail(
-  issue: Issue,
-  parentKind?: IssueKind,
-  options?: { showMockups?: boolean },
-): IssueDetailTab[] {
+export function tabsForIssueDetail(issue: Issue): IssueDetailTab[] {
   const tabs: IssueDetailTab[] = [
     {
       key: DEFAULT_ISSUE_DETAIL_TAB,
       label: ISSUE_DETAIL_TAB_LABELS.overview,
     },
   ];
-  if (offersOutlineChannels(issue)) {
-    appendChannelTab(tabs, "planning");
-    appendChannelTab(tabs, "decomposition");
-    if (options?.showMockups) appendChannelTab(tabs, "mockups");
-  } else {
-    const channel = channelTabForIssue(issue, parentKind);
-    if (channel) appendChannelTab(tabs, channel);
+  const channel = channelForIssue(issue);
+  if (channel) {
+    tabs.push({ key: channel, label: ISSUE_DETAIL_TAB_LABELS[channel], channel });
   }
-  if (agentsTabForIssue(issue, parentKind)) {
+  if (agentsTabForIssue(issue)) {
     tabs.push({
       key: AGENTS_DETAIL_TAB,
       label: ISSUE_DETAIL_TAB_LABELS.agents,
@@ -152,16 +101,6 @@ export function issueDetailTabTitleSuffix(
   }
   if (tabParam == null) return undefined;
   return suffixForUnloadedTabKey(tabParam);
-}
-
-/** True when the tabs are an outline's Planning and Decomposition pair. */
-export function isOutlinePlanningDecompositionTabSet(
-  tabs: readonly IssueDetailTab[],
-): boolean {
-  return (
-    tabs.some((tab) => tab.key === "planning") &&
-    tabs.some((tab) => tab.key === "decomposition")
-  );
 }
 
 /** Visible name for a Planning, Decomposition, or Mockups tab. */

@@ -1,4 +1,4 @@
-# Mockup outline id
+# Mockup Effort id
 
 Not a spawnable agent (no frontmatter). Cross-cutting skill/agent-facing
 note. Callers **Read** this file from disk — a markdown link alone is not
@@ -8,6 +8,7 @@ Absolute path for this file (Read this exact path):
 
 `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-mockup-outline.md`
 
-`<outlineId>` is **Issue id** when that issue is an outline or an Effort. Otherwise it is
-the `outline` field of `issue get <issueId> sourceOutline` when that command
-prints JSON.
+`<effortId>` is **Issue id** when `issue summary <issueId>` prints an
+`Effort:` line for it. For a Story, it is `issue root get <rootId> effort`,
+where `<rootId>` is `issue story get <issueId> partOf`. Otherwise it is
+unknown.

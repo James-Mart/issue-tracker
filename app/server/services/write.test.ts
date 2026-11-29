@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs"
 import { tmpdir } from "os";
 import { join } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { writeWorkRoot } from "./effort-store.test-helpers.js";
 
 const AT = "2026-07-09T14:00:00.000Z";
 let dir: string;
@@ -16,14 +17,7 @@ beforeEach(() => {
   vi.resetModules();
   vi.stubEnv("ISSUES_DIR", dir);
   writeIssue("p", { kind: "project", title: "P", order: 0, createdAt: AT, updatedAt: AT });
-  writeIssue("e", {
-    kind: "epic",
-    title: "E",
-    partOf: "p",
-    order: 0,
-    createdAt: AT,
-    updatedAt: AT,
-  });
+  writeWorkRoot(dir, { id: "e", effort: "p-effort", project: "p" });
   writeIssue("a", {
     kind: "story",
     title: "A",
@@ -56,21 +50,6 @@ describe("validate-at-write on the service layer", () => {
   it("rejects an update that would introduce a stackedOn cycle", async () => {
     const { update } = await loadService();
     await expect(update("a", { stackedOn: "b" })).rejects.toThrow(/cycle/i);
-  });
-
-  it("rejects an update that would introduce an epic blockedBy cycle", async () => {
-    // e2 already blocks on e; blocking e on e2 in turn would close the cycle.
-    writeIssue("e2", {
-      kind: "epic",
-      title: "E2",
-      partOf: "p",
-      order: 1,
-      blockedBy: ["e"],
-      createdAt: AT,
-      updatedAt: AT,
-    });
-    const { update } = await loadService();
-    await expect(update("e", { blockedBy: ["e2"] })).rejects.toThrow(/cycle/i);
   });
 
   it("derives mergeBase from a merged parent's resolve (not branchName)", async () => {

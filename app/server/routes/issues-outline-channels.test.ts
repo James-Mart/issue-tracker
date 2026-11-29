@@ -8,6 +8,7 @@ import {
   createFakeAgentSdk,
 } from "../services/agent-sdk.fake.js";
 import type { AgentSessions } from "../services/agent-sessions.js";
+import { writeEffortRecord } from "../services/effort-store.test-helpers.js";
 import { skillPath } from "../../src/lib/plugin-paths.js";
 
 const AT = "2026-08-10T12:00:00.000Z";
@@ -51,21 +52,17 @@ beforeEach(async () => {
     createdAt: AT,
     updatedAt: AT,
   });
-  writeIssue("spec", {
-    kind: "outline",
-    title: "Feature outline",
+  writeEffortRecord(issuesRoot, {
+    id: "spec",
     partOf: "p",
-    bodyVersion: 3,
+    title: "Feature",
     executionGate: "auto",
     codeApprovalRequired: false,
     mergeBase: "main",
     mergePolicy: "pull-request",
-    outOfBand: false,
-    order: 0,
-    archived: false,
-    createdAt: AT,
-    updatedAt: AT,
   });
+  mkdirSync(join(issuesRoot, "spec", "outline"), { recursive: true });
+  writeFileSync(join(issuesRoot, "spec", "outline", "3.md"), "saved\n");
 
   vi.resetModules();
   vi.stubEnv("ISSUES_DIR", issuesRoot);
@@ -99,7 +96,7 @@ afterEach(async () => {
   rmSync(workspaceDir, { recursive: true, force: true });
 });
 
-describe("outline planning and decomposition channels", () => {
+describe("Effort planning and decomposition channels", () => {
   it("refuses a prompt on an idle planning session while a decomposer runs", async () => {
     const plannerId = await startedId(
       await post("/api/issues/spec/channels/planning/sessions", {
@@ -118,7 +115,7 @@ describe("outline planning and decomposition channels", () => {
       error: 'issue "spec" already has an active decomposition session',
       code: "conflict",
       holderIssueId: "spec",
-      holderIssueTitle: "Feature outline",
+      holderIssueTitle: "Feature",
     });
     expect(sessions.getActiveRun(plannerId)).toBeUndefined();
     expect(sessions.getActiveRun(decomposerId)).toBeTruthy();
@@ -136,7 +133,7 @@ describe("outline planning and decomposition channels", () => {
     expect(res.status).toBe(201);
     const body = (await res.json()) as { id: string; title: string; model: string };
     expect(body).toMatchObject({
-      title: "Plan Feature outline",
+      title: "Plan Feature",
       model: "cursor-grok-4.7",
     });
 
@@ -151,7 +148,7 @@ describe("outline planning and decomposition channels", () => {
     expect(JSON.parse(line).text).toBe(
       "Start a new planning session on spec in the issue tracker. " +
         `Read ${skillPath("issue-tracker-plan")} and follow it. ` +
-        "Outline: `spec`. Version: `3`. " +
+        "Effort: `spec`. Version: `3`. Decomposition gate: `false`. " +
         "Execution gate: `auto`. Code approval required: `false`. " +
         "Merge base: `main`. Merge policy: `pull-request`. Out of band: `false`.\n" +
         "Brief:\nTighten the lock copy",

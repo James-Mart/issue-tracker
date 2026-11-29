@@ -22,7 +22,7 @@ import {
 import { publishPrSyncFinished } from "./pr-sync-events.js";
 import { projectContaining, subtreeIds } from "./subtree.js";
 
-/** Epic cadence: one pass at boot, then every five minutes. */
+/** Cadence: one pass at boot, then every five minutes. */
 export const PR_SYNC_CADENCE_MS = 5 * 60 * 1000;
 
 /**

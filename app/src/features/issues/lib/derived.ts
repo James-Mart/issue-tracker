@@ -1,7 +1,7 @@
 import {
   type StoryStatus,
   type TaskStatus,
-  type EpicStatus,
+  type RootStatus,
   type ReviewStatus,
   type RetroStatus,
   type IssueRecord,
@@ -16,15 +16,8 @@ import {
   type TreeRowIndexes,
 } from "./tree-row-indexes";
 
-/** Outline is concluded, in band, and waiting on a human to decompose. */
+/** Effort is concluded, in band, and waiting on a human to decompose. */
 export const READY_TO_DECOMPOSE_LABEL = "Ready to decompose";
-
-/** Cockpit section for an outline that still has work to place. */
-export const OUTLINE_WORK_TO_PLACE_LABEL = "Outline work to place";
-
-export const READY_TO_DECOMPOSE_BADGE_VARIANT: NonNullable<
-  BadgeProps["variant"]
-> = "todo";
 
 export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
   todo: "todo",
@@ -58,14 +51,14 @@ export const STORY_STATUS_BADGE_VARIANT: Record<
   merged: "done",
 };
 
-export const EPIC_STATUS_LABEL: Record<EpicStatus, string> = {
+export const ROOT_STATUS_LABEL: Record<RootStatus, string> = {
   todo: "todo",
   "in-progress": "in progress",
   done: "done",
 };
 
-export const EPIC_STATUS_BADGE_VARIANT: Record<
-  EpicStatus,
+export const ROOT_STATUS_BADGE_VARIANT: Record<
+  RootStatus,
   NonNullable<BadgeProps["variant"]>
 > = {
   todo: "todo",
@@ -125,7 +118,7 @@ export { isIssueComplete };
 
 type TaskRecord = Extract<IssueRecord, { kind: "task" }>;
 
-/** Leaf tasks under a Story or Epic; empty for other kinds. */
+/** Leaf tasks under a Story or work root; empty for other kinds. */
 export function leafTasksOf(
   issue: IssueRecord,
   issues: IssueRecord[],
@@ -136,7 +129,7 @@ export function leafTasksOf(
         candidate.kind === "task" && candidate.partOf === issue.id,
     );
   }
-  if (issue.kind === "epic") {
+  if (issue.kind === "root") {
     const storyIds = new Set(
       issues
         .filter((candidate) => candidate.kind === "story" && candidate.partOf === issue.id)
@@ -163,7 +156,7 @@ function isReadyToLandWithProgress(
   if (issue.kind !== "story") return false;
   if (issue.merged || state?.storyStatus === "merged") return false;
   if (state?.storyStatus === "pr-open") return true;
-  const mergePolicy = state?.mergePolicy ?? issue.mergePolicy;
+  const mergePolicy = state?.mergePolicy;
   if (mergePolicy !== "manual" || issue.prUrl) return false;
   return (
     progress !== undefined &&
@@ -201,56 +194,54 @@ export function isReadyToLandFromIndexes(
   );
 }
 
-export function epicHasActivelyImplementingChild(
-  epicId: string,
+export function rootHasActivelyImplementingStory(
+  rootId: string,
   issues: IssueRecord[],
   derived: Record<string, DerivedState>,
 ): boolean {
-  return epicChildStories(epicId, issues).some((child) =>
-    storyIsActivelyImplementing(child, derived[child.id], issues),
+  return rootStories(rootId, issues).some((story) =>
+    storyIsActivelyImplementing(story, derived[story.id], issues),
   );
 }
 
-export function epicChildStories(
-  epicId: string,
+export function rootStories(
+  rootId: string,
   issues: IssueRecord[],
 ): Array<IssueRecord & { kind: "story" }> {
   return issues.filter(
     (candidate): candidate is IssueRecord & { kind: "story" } =>
-      candidate.kind === "story" && candidate.partOf === epicId,
+      candidate.kind === "story" && candidate.partOf === rootId,
   );
 }
 
-/** True when the Epic has an unmerged child Story and every one is Ready to land. */
-export function epicEveryUnmergedChildReadyToLand(
-  epicId: string,
+/** True when the work root has an unmerged Story and every one is Ready to land. */
+export function rootEveryUnmergedStoryReadyToLand(
+  rootId: string,
   issues: IssueRecord[],
   derived: Record<string, DerivedState>,
 ): boolean {
-  const unmerged = epicChildStories(epicId, issues).filter(
-    (child) => derived[child.id]?.storyStatus !== "merged" && !child.merged,
+  const unmerged = rootStories(rootId, issues).filter(
+    (story) => derived[story.id]?.storyStatus !== "merged" && !story.merged,
   );
   return (
     unmerged.length > 0 &&
-    unmerged.every((child) =>
-      isReadyToLandStory(child, derived[child.id], issues),
+    unmerged.every((story) =>
+      isReadyToLandStory(story, derived[story.id], issues),
     )
   );
 }
 
 /**
- * True when a work root's loop is finished: a Story merged or Ready to land,
- * an Epic or work root done or with every unmerged child Story Ready to land.
+ * True when a work root's loop is finished: done, or every unmerged Story in
+ * it is Ready to land.
  */
 export function isWorkRootFinished(
-  issue: IssueRecord & { kind: "epic" | "root" | "story" },
+  root: IssueRecord & { kind: "root" },
   issues: IssueRecord[],
   derived: Record<string, DerivedState>,
 ): boolean {
-  const state = derived[issue.id];
-  if (isIssueComplete(issue, state)) return true;
-  if (issue.kind === "story") return isReadyToLandStory(issue, state, issues);
-  return epicEveryUnmergedChildReadyToLand(issue.id, issues, derived);
+  if (isIssueComplete(root, derived[root.id])) return true;
+  return rootEveryUnmergedStoryReadyToLand(root.id, issues, derived);
 }
 
 /** True when a Story is in progress and not Ready to land. */

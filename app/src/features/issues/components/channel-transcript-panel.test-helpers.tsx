@@ -10,6 +10,7 @@ import type {
   IssueDetail,
   IssueRecord,
 } from "@server/schemas";
+import type { EffortDetail } from "@server/services/efforts";
 import { resetCockpitLaunchStore } from "../store/use-cockpit-launch-store";
 import { ChannelTranscriptPanel } from "./channel-transcript-panel";
 
@@ -70,22 +71,21 @@ vi.mock("../hooks/use-parked-root-resume", () => ({
   useParkedRootResume: () => undefined,
 }));
 
-vi.mock("./planning-launch-control", () => ({
-  PlanningChannelEmptyState: () => (
-    <div data-testid="planning-channel-empty-state" />
+vi.mock("./effort-channel-actions", () => ({
+  EffortPlanningChannelEmptyState: () => (
+    <div data-testid="effort-planning-channel-empty-state" />
   ),
-  PlanningNewRunControl: () => <div data-testid="planning-new-run" />,
-}));
-
-vi.mock("./outline-new-planning-session", () => ({
-  OutlineNewPlanningSessionControl: ({
+  EffortDecompositionEmptyState: () => (
+    <div data-testid="effort-decomposition-empty-state" />
+  ),
+  EffortNewPlanningSessionControl: ({
     disabled,
   }: {
     disabled?: boolean;
   }) => (
     <button
       type="button"
-      data-testid="outline-new-planning-session"
+      data-testid="effort-new-planning-session"
       disabled={disabled}
     >
       New planning session
@@ -172,6 +172,7 @@ export function mountPanel(
     channel?: ConversationChannel;
     label?: string;
     projectId?: string;
+    effort?: EffortDetail;
   },
 ): {
   container: HTMLDivElement;
@@ -190,8 +191,9 @@ export function mountPanel(
         <QueryClientProvider client={client}>
           <MemoryRouter>
             <ChannelTranscriptPanel
-              issueId={issue?.id ?? "capture"}
+              issueId={issue?.id ?? options?.effort?.id ?? "capture"}
               issue={issue}
+              effort={options?.effort}
               channel={options?.channel ?? "planning"}
               label={options?.label ?? "Planning"}
               projectId={options?.projectId}
@@ -205,20 +207,36 @@ export function mountPanel(
   return { container, root, rerender };
 }
 
-export const idea: Extract<IssueDetail, { kind: "idea" }> = {
-  kind: "idea",
-  id: "capture",
-  title: "Capture",
+export const workRoot: Extract<IssueDetail, { kind: "root" }> = {
+  kind: "root",
+  id: "ship",
+  title: "ship",
   partOf: "platform",
+  effort: "capture",
   order: 0,
+  needsAttention: false,
+  attentionReason: null,
   archived: false,
-  decompositionGate: false,
-  executionGate: "auto",
-  outOfBand: false,
   createdAt: "2026-08-01T00:00:00.000Z",
   updatedAt: "2026-08-01T00:00:00.000Z",
   description: "",
   version: "1",
+};
+
+export const effort: EffortDetail = {
+  kind: "effort",
+  id: "spec",
+  title: "Feature",
+  partOf: "platform",
+  archived: false,
+  needsAttention: false,
+  attentionReason: null,
+  decompositionGate: false,
+  executionGate: "auto",
+  outOfBand: false,
+  ideaText: "",
+  artifacts: { idea: true, outline: true, work: false, codeReview: false },
+  outline: { version: 3, body: "", versions: [1, 2, 3] },
 };
 
 afterEach(() => {

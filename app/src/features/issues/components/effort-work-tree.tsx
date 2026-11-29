@@ -31,7 +31,6 @@ import { DetailEyebrow, SETTINGS_HEADING_CLASS } from "./detail-section";
 import { PrChip, storyPrChipModelFromRow } from "./pr-chip";
 import { TaskStatusChips } from "./task-status-chips";
 
-/** Same step as `RAIL_INDENT` in `epic-story-rail.tsx`. */
 const RAIL_INDENT = 24;
 
 function RootSettingChip({

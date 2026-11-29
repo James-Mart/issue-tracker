@@ -6,11 +6,7 @@ import {
   overlayCockpitLaunchAck,
 } from "../lib/cockpit-launch-sync";
 import { useCockpitLaunchStore } from "../store/use-cockpit-launch-store";
-import {
-  AxisChips,
-  EpicAxisChips,
-  StoryAxisChips,
-} from "./axis-chips";
+import { RootAxisChips, StoryAxisChips } from "./axis-chips";
 import { TaskStatusChips } from "./task-status-chips";
 
 /** Kind-dispatched Foundations status chips for the detail header. */
@@ -59,27 +55,12 @@ export function IssueDetailStatusChips({
     );
   }
 
-  if (issue.kind === "epic") {
+  if (issue.kind === "root") {
     const state = derived?.[issue.id];
     return (
-      <EpicAxisChips
-        epicStatus={state?.epicStatus}
-        retro={issue.retro}
+      <RootAxisChips
+        rootStatus={state?.rootStatus}
         behind={state?.behind === true}
-        className={className}
-      />
-    );
-  }
-
-  if (issue.kind === "idea") {
-    const state = derived?.[issue.id];
-    const status = state?.ideaStatus;
-    if (status !== "planning" && status !== "awaiting-direction") {
-      return null;
-    }
-    return (
-      <AxisChips
-        chips={[{ variant: "inProgress", label: "planning" }]}
         className={className}
       />
     );

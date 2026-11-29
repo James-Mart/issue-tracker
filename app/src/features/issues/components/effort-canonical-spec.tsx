@@ -31,8 +31,8 @@ import {
   ideaFilesApiPath,
   markdownMentionsFile,
 } from "../lib/attachments";
+import { linkedRootVersionLabel } from "../lib/effort-detail";
 import { writeEffortChannelTabParam } from "../lib/issue-detail-tabs";
-import { linkedRootVersionLabel } from "../lib/project-outlines";
 import { useIssueTitle } from "../hooks/use-issue-title";
 import { DetailEyebrow } from "./detail-section";
 import { Markdown } from "./markdown";

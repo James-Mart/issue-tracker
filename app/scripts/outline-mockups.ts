@@ -25,36 +25,36 @@ import {
 function usage(): string {
   return `Usage: npm run outline-mockups -- <command> <args...>
 
-<outlineId> names an Outline issue or an Effort.
+<effortId> names the Effort whose outline holds the bundles.
 
-directions <outlineId>
+directions <effortId>
        Print each accepted direction id, one per line.
-restore <outlineId>
+restore <effortId>
        Restore every accepted direction's stories and the shared harness.json
        and package.json into the replay tree, then install.
-pack <outlineId>
+pack <effortId>
        Overwrite every accepted direction's bundle from the replay tree.
        With an unpublished draft, also pack every
        direction in the tree, and save a one-time backup of each bundle that
        predated the draft.
-workspace <outlineId> <conversationId>
+workspace <effortId> <conversationId>
        Print the directory the mockup author writes. The replay tree when
        the outline holds bundles, and the planning scratch otherwise.
-drop <outlineId> <directionId>
+drop <effortId> <directionId>
        Remove that direction's live bundle and delete its stories from the
        replay tree. harness.json, package.json, and other directions stay.
-accept <outlineId> <directionId> <issueId>
+accept <effortId> <directionId> <issueId>
        Save that direction's bundle from the replay tree. An accepted
        direction, or a direction accepted onto the outline, is written on
        the outline. A new direction is attached to the issue.
-author-run <outlineId> running|failed|clean
+author-run <effortId> running|failed|clean
        Record the mockup author's run state.
-bind <outlineId> <conversationId>
+bind <effortId> <conversationId>
        Serve the outline's Storybook at /mockups/<conversationId>/.
-view <outlineId>
+view <effortId>
        Hold the viewer lease, starting Storybook when down. Prints the lease
        id, then the public path.
-capture <outlineId> [--from-pack]
+capture <effortId> [--from-pack]
        Capture phone and desktop PNGs of every accepted direction under a
        capture lease and print one PNG path per line. --from-pack restores
        the packed bundles first.
@@ -87,60 +87,60 @@ async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
   switch (command) {
     case "directions": {
-      const [outlineId] = expectArgs(args, 1);
-      printLines(listAcceptedDirections(outlineId!).map((entry) => entry.directionId));
+      const [effortId] = expectArgs(args, 1);
+      printLines(listAcceptedDirections(effortId!).map((entry) => entry.directionId));
       return;
     }
     case "restore": {
-      const [outlineId] = expectArgs(args, 1);
-      printLines((await restoreOutlineTree(outlineId!)).directionIds);
+      const [effortId] = expectArgs(args, 1);
+      printLines((await restoreOutlineTree(effortId!)).directionIds);
       return;
     }
     case "pack": {
-      const [outlineId] = expectArgs(args, 1);
-      printLines((await packOutlineTree(outlineId!)).directionIds);
+      const [effortId] = expectArgs(args, 1);
+      printLines((await packOutlineTree(effortId!)).directionIds);
       return;
     }
     case "workspace": {
-      const [outlineId, conversationId] = expectArgs(args, 2);
-      printLines([authorWorkspace(outlineId!, conversationId!)]);
+      const [effortId, conversationId] = expectArgs(args, 2);
+      printLines([authorWorkspace(effortId!, conversationId!)]);
       return;
     }
     case "drop": {
-      const [outlineId, directionId] = expectArgs(args, 2);
-      await dropOutlineDirection(outlineId!, directionId!);
+      const [effortId, directionId] = expectArgs(args, 2);
+      await dropOutlineDirection(effortId!, directionId!);
       printLines([directionId!]);
       return;
     }
     case "accept": {
-      const [outlineId, directionId, issueId] = expectArgs(args, 3);
-      await acceptOutlineDirection(outlineId!, directionId!, issueId!);
+      const [effortId, directionId, issueId] = expectArgs(args, 3);
+      await acceptOutlineDirection(effortId!, directionId!, issueId!);
       printLines([directionId!]);
       return;
     }
     case "author-run": {
-      const [outlineId, state] = expectArgs(args, 2);
-      await noteAuthorRun(outlineId!, authorRunState(state));
+      const [effortId, state] = expectArgs(args, 2);
+      await noteAuthorRun(effortId!, authorRunState(state));
       return;
     }
     case "bind": {
-      const [outlineId, conversationId] = expectArgs(args, 2);
-      await bindMockupSession(outlineId!, conversationId!);
+      const [effortId, conversationId] = expectArgs(args, 2);
+      await bindMockupSession(effortId!, conversationId!);
       return;
     }
     case "view": {
-      const [outlineId] = expectArgs(args, 1);
-      const { leaseId, baseUrl } = await acquireViewerLease(outlineId!);
+      const [effortId] = expectArgs(args, 1);
+      const { leaseId, baseUrl } = await acquireViewerLease(effortId!);
       printLines([leaseId, baseUrl]);
       return;
     }
     case "capture": {
       const fromPack = args.includes("--from-pack");
-      const [outlineId] = expectArgs(
+      const [effortId] = expectArgs(
         args.filter((arg) => arg !== "--from-pack"),
         1,
       );
-      const captures = await captureOutlineDirections(outlineId!, { fromPack });
+      const captures = await captureOutlineDirections(effortId!, { fromPack });
       printLines(captures.map((capture) => capture.pngPath));
       return;
     }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { FIELD_LABELS } from "@server/fields";
-import { KINDS, PARENT_KINDS } from "@server/issue-constants";
+import { PARENT_KINDS } from "@server/issue-constants";
 import type { IssueKind } from "@server/schemas";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,7 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useCreateIssue } from "../api/mutations";
+import { useCreateEffort, useCreateIssue } from "../api/mutations";
 import { useIssuesQuery } from "../api/queries";
 import { useRouteProjectId } from "../hooks/use-route-project-id";
 import { issuesById, projectIdOf } from "../lib/build-tree";
@@ -32,28 +32,30 @@ import {
   issueBackNavigateState,
 } from "../lib/issue-back";
 import { issuePath } from "../lib/links";
-import { useIssueUiStore } from "../store/use-issue-ui-store";
+import { useIssueUiStore, type NewIssueKind } from "../store/use-issue-ui-store";
 import { KIND_LABEL } from "../lib/kind";
 import { PartOfTargetSelect } from "./part-of-target-select";
 
-// Projects are created from the sidebar, reviews from code review, and outlines
-// from `issue outline add`, not this dialog.
-const SELECTABLE_KINDS = KINDS.filter(
-  (kind) => kind !== "project" && kind !== "review" && kind !== "outline",
-);
+// Projects are created from the sidebar, reviews from code review, and work
+// roots by placing an Effort's outline, not this dialog.
+const SELECTABLE_KINDS: readonly NewIssueKind[] = ["effort", "story", "task"];
 
-function descriptionFor(kind: IssueKind): string {
+function kindLabel(kind: NewIssueKind): string {
+  return kind === "effort" ? "Effort" : KIND_LABEL[kind];
+}
+
+function parentKindsFor(kind: NewIssueKind): readonly IssueKind[] {
+  return kind === "effort" ? ["project"] : PARENT_KINDS[kind];
+}
+
+function descriptionFor(kind: NewIssueKind): string {
   switch (kind) {
-    case "idea":
-      return "Name the idea and capture it under this project.";
-    case "epic":
-      return "Add an Epic under this project.";
+    case "effort":
+      return "Name the effort and capture it under this project.";
     case "story":
-      return "Add a Story under a project or epic.";
+      return "Add a Story under a work root.";
     case "task":
       return "Add a Task under its Story.";
-    default:
-      return "Add it under its parent in the plan.";
   }
 }
 
@@ -65,12 +67,13 @@ export function NewIssueDialog() {
   const closeNew = useIssueUiStore((s) => s.closeNew);
   const { data } = useIssuesQuery();
   const createIssue = useCreateIssue();
+  const createEffort = useCreateEffort();
   const byId = useMemo(
     () => issuesById(data?.issues ?? []),
     [data?.issues],
   );
 
-  const [kind, setKind] = useState<IssueKind>("epic");
+  const [kind, setKind] = useState<NewIssueKind>("effort");
   const [title, setTitle] = useState("");
   const [parent, setParent] = useState<string>("");
   const [stackedOn, setStackedOn] = useState<string>("");
@@ -80,19 +83,21 @@ export function NewIssueDialog() {
 
   useEffect(() => {
     if (!target) return;
-    setKind(target.presetKind ?? "epic");
+    setKind(target.presetKind ?? "effort");
     setParent(target.presetParent ?? "");
     setStackedOn(target.presetStackedOn ?? "");
     setTitle("");
   }, [target]);
 
-  const parentKinds = PARENT_KINDS[kind];
+  const parentKinds = parentKindsFor(kind);
   const parentOptions = useMemo(
     () =>
-      (data?.issues ?? []).filter((issue) =>
-        parentKinds.includes(issue.kind),
+      (data?.issues ?? []).filter(
+        (issue) =>
+          parentKinds.includes(issue.kind) &&
+          (!routeProjectId || projectIdOf(issue.id, byId) === routeProjectId),
       ),
-    [data?.issues, parentKinds],
+    [byId, data?.issues, parentKinds, routeProjectId],
   );
 
   const needsParent = parentKinds.length > 0;
@@ -100,10 +105,33 @@ export function NewIssueDialog() {
   const canSubmit =
     title.trim().length > 0 &&
     (!needsParent || parent.length > 0) &&
-    !createIssue.isPending;
+    !createIssue.isPending &&
+    !createEffort.isPending;
+
+  const openCreated = (projectId: string | undefined, id: string) => {
+    if (projectId) {
+      const navigateState = issueBackNavigateState(
+        location.pathname,
+        location.search,
+        (location.state as IssueBackLocationState | null)?.issueBackStack,
+      );
+      navigate(
+        issuePath(projectId, id),
+        navigateState ? { state: navigateState } : undefined,
+      );
+    }
+    closeNew();
+  };
 
   const submit = () => {
     if (!canSubmit) return;
+    if (kind === "effort") {
+      createEffort.mutate(
+        { title: title.trim(), partOf: parent },
+        { onSuccess: ({ id }) => openCreated(parent, id) },
+      );
+      return;
+    }
     createIssue.mutate(
       {
         kind,
@@ -115,19 +143,7 @@ export function NewIssueDialog() {
         onSuccess: (issue) => {
           const withNew = new Map(byId);
           withNew.set(issue.id, issue);
-          const projectId = projectIdOf(issue.id, withNew) ?? routeProjectId;
-          if (projectId) {
-            const navigateState = issueBackNavigateState(
-              location.pathname,
-              location.search,
-              (location.state as IssueBackLocationState | null)?.issueBackStack,
-            );
-            navigate(
-              issuePath(projectId, issue.id),
-              navigateState ? { state: navigateState } : undefined,
-            );
-          }
-          closeNew();
+          openCreated(projectIdOf(issue.id, withNew) ?? routeProjectId, issue.id);
         },
       },
     );
@@ -137,7 +153,7 @@ export function NewIssueDialog() {
     <Dialog open={Boolean(target)} onOpenChange={(open) => !open && closeNew()}>
       <DialogContent data-testid="new-issue-dialog">
         <DialogHeader>
-          <DialogTitle>New {KIND_LABEL[kind].toLowerCase()}</DialogTitle>
+          <DialogTitle>New {kindLabel(kind).toLowerCase()}</DialogTitle>
           <DialogDescription>{descriptionFor(kind)}</DialogDescription>
         </DialogHeader>
 
@@ -148,7 +164,7 @@ export function NewIssueDialog() {
               <Select
                 value={kind}
                 onValueChange={(v) => {
-                  setKind(v as IssueKind);
+                  setKind(v as NewIssueKind);
                   setParent("");
                 }}
               >
@@ -158,7 +174,7 @@ export function NewIssueDialog() {
                 <SelectContent>
                   {SELECTABLE_KINDS.map((option) => (
                     <SelectItem key={option} value={option}>
-                      {KIND_LABEL[option]}
+                      {kindLabel(option)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -172,7 +188,7 @@ export function NewIssueDialog() {
               id="new-issue-title"
               value={title}
               autoFocus
-              placeholder={`Name the ${KIND_LABEL[kind].toLowerCase()}`}
+              placeholder={`Name the ${kindLabel(kind).toLowerCase()}`}
               onChange={(e) => setTitle(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && submit()}
             />

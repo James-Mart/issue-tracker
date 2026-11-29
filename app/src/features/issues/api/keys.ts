@@ -28,8 +28,6 @@ export const issuesKeys = {
     [...issuesKeys.all, "validation", id] as const,
   channelSessions: (issueId: string, channel: string) =>
     [...issuesKeys.all, "channelSessions", issueId, channel] as const,
-  planningWorkRoot: (ideaId: string) =>
-    [...issuesKeys.all, "planningWorkRoot", ideaId] as const,
   projectPullRequests: (projectId: string) =>
     [...issuesKeys.all, "projectPullRequests", projectId] as const,
   projectWorktrees: (projectId: string) =>
@@ -43,8 +41,6 @@ export const issuesKeys = {
     [...issuesKeys.change(issueId), "file", sha, path] as const,
   outlineBody: (issueId: string, version: number) =>
     [...issuesKeys.all, "outlineBody", issueId, version] as const,
-  outlineDiff: (issueId: string, from: number, to: number) =>
-    [...issuesKeys.all, "outlineDiff", issueId, from, to] as const,
   outlineMockups: (outlineId: string) =>
     [...issuesKeys.all, "outlineMockups", outlineId] as const,
 };

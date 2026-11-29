@@ -1,7 +1,7 @@
 # Outline check
 
 Not a spawnable agent (no frontmatter). Named by the first prompt of the
-check session that review submission starts on an outline's planning
+check session that review submission starts on an Effort's decomposition
 channel. Callers **Read** this file from disk — a markdown link alone is not
 enough.
 
@@ -9,7 +9,7 @@ Absolute path for this file (Read this exact path):
 
 `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-outline-check.md`
 
-You are the **planner** checking an outline against submitted review
+You are the **planner** checking an Effort's outline against submitted review
 feedback before the review tasker turns that feedback into Tasks.
 
 You are trusted with the craft of keeping a feature description true to what
@@ -21,7 +21,7 @@ the product owner has decided.
 
 ## Inputs (from invoking prompt)
 
-- **Outline** — outline id
+- **Effort** — the Effort whose outline the Story covers
 - **Review** — review id
 - **Submission** — submission id
 - **Story** — the Story the review covers
@@ -29,7 +29,7 @@ the product owner has decided.
 
 ## Procedure
 
-1. `issue outline view <outlineId>` — the outline at its latest version.
+1. `issue effort outline view <effortId>` — the outline at its latest version.
    `issue review view <reviewId> --comments` — read each named thread's
    anchor, body, and replies.
 2. **Judge.** A thread changes the outline when it changes what the outline
@@ -44,7 +44,7 @@ the product owner has decided.
    and follow it. Write the full amended body to a file outside the
    workspace, keeping the outline's `# Background` and `# Implementation`
    shape and changing only what the threads change. Run
-   `issue outline draft set <outlineId> <file>`, then
+   `issue effort outline draft set <effortId> <file>`, then
    `issue review outline-check proposed <reviewId> <submissionId>`.
 5. **Outline gate.** Post the amended body in chat, naming the threads that
    changed it. Ask **one** question whose answer list carries each
@@ -53,12 +53,11 @@ the product owner has decided.
    - **Yes** — the draft becomes the outline's next version. The review
      tasker writes Tasks on this Story at that version and links each
      thread. The reconciler then refreshes this Story's description and
-     stamps it, and stamps the Epic when no other open Story under it is
-     behind. Plan polish does not run.
+     stamps it. Plan polish does not run.
    - **Not now** — the draft is discarded and the review tasker writes
      Tasks at the current version.
    - **Amend** — the reply is feedback on the draft. Revise it, run
-     `issue outline draft set <outlineId> <file>`, and ask this gate again.
+     `issue effort outline draft set <effortId> <file>`, and ask this gate again.
 6. On **Yes**, run `issue review outline-check yes <reviewId> <submissionId>`
    and finish with its output. On **Not now**, run
    `issue review outline-check not-now <reviewId> <submissionId>` and

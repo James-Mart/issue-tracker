@@ -14,17 +14,17 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useCreateFollowUpIdea } from "@/features/issues/lib/use-create-follow-up-idea";
-import { ADD_IDEA_HELPER } from "@/features/issues/lib/story-append-actions";
+import { useCreateFollowUpEffort } from "@/features/issues/lib/use-create-follow-up-effort";
+import { ADD_EFFORT_HELPER } from "@/features/issues/lib/story-append-actions";
 
-export function ReviewFollowUpIdeaButton({
+export function ReviewFollowUpEffortButton({
   projectId,
   disabled,
 }: {
   projectId: string;
   disabled?: boolean;
 }) {
-  const { createFollowUpIdea, isPending: pending } = useCreateFollowUpIdea(projectId);
+  const { createFollowUpEffort, isPending: pending } = useCreateFollowUpEffort(projectId);
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
 
@@ -35,9 +35,9 @@ export function ReviewFollowUpIdeaButton({
     setTitle("");
   };
 
-  const submitFollowUpIdea = async () => {
+  const submitFollowUpEffort = async () => {
     if (pending) return;
-    await createFollowUpIdea(trimmedTitle);
+    await createFollowUpEffort(trimmedTitle);
     close();
   };
 
@@ -49,38 +49,38 @@ export function ReviewFollowUpIdeaButton({
         variant="outline"
         className="shrink-0"
         disabled={disabled || pending}
-        data-testid="review-follow-up-idea"
-        aria-describedby="review-follow-up-idea-helper"
+        data-testid="review-follow-up-effort"
+        aria-describedby="review-follow-up-effort-helper"
         onClick={() => setOpen(true)}
       >
         <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden />
-        Follow-up idea
+        Follow-up effort
       </Button>
       <p
-        id="review-follow-up-idea-helper"
+        id="review-follow-up-effort-helper"
         className="sr-only"
       >
-        {ADD_IDEA_HELPER}
+        {ADD_EFFORT_HELPER}
       </p>
       <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
-        <DialogContent data-testid="review-follow-up-idea-dialog">
+        <DialogContent data-testid="review-follow-up-effort-dialog">
           <DialogHeader>
-            <DialogTitle>New follow-up idea</DialogTitle>
-            <DialogDescription>{ADD_IDEA_HELPER}</DialogDescription>
+            <DialogTitle>New follow-up effort</DialogTitle>
+            <DialogDescription>{ADD_EFFORT_HELPER}</DialogDescription>
           </DialogHeader>
           <DialogFields>
             <DialogField>
-              <Label htmlFor="review-follow-up-idea-title">{FIELD_LABELS.title}</Label>
+              <Label htmlFor="review-follow-up-effort-title">{FIELD_LABELS.title}</Label>
               <Input
-                id="review-follow-up-idea-title"
+                id="review-follow-up-effort-title"
                 value={title}
                 autoFocus
-                data-testid="review-follow-up-idea-title"
+                data-testid="review-follow-up-effort-title"
                 onChange={(event) => setTitle(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" && trimmedTitle && !pending) {
                     event.preventDefault();
-                    void submitFollowUpIdea();
+                    void submitFollowUpEffort();
                   }
                 }}
               />
@@ -93,11 +93,11 @@ export function ReviewFollowUpIdeaButton({
             <Button
               type="button"
               variant="primary"
-              data-testid="review-follow-up-idea-confirm"
+              data-testid="review-follow-up-effort-confirm"
               disabled={!trimmedTitle || pending}
-              onClick={() => void submitFollowUpIdea()}
+              onClick={() => void submitFollowUpEffort()}
             >
-              Create idea
+              Create effort
             </Button>
           </DialogFooter>
         </DialogContent>

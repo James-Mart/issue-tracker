@@ -9,13 +9,13 @@ import { SLUG_RE } from "@server/slug";
 
 export const LABEL_DESCRIPTION_MAX = 120;
 
-export type LabelAssignableKind = "epic" | "idea" | "story";
+export type LabelAssignableKind = "story";
 export type LabelAssignableIssue = Extract<Issue, { kind: LabelAssignableKind }>;
 
 export function isLabelAssignableKind(
   kind: IssueKind,
 ): kind is LabelAssignableKind {
-  return kind === "epic" || kind === "idea" || kind === "story";
+  return kind === "story";
 }
 
 export function isLabelAssignableIssue(

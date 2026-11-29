@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { writeWorkRoot } from "./effort-store.test-helpers.js";
 
 const AT = "2026-07-09T14:00:00.000Z";
 const SERVICES_DIR = dirname(fileURLToPath(import.meta.url));
@@ -34,6 +35,7 @@ function seedProject(id: string): void {
       2,
     )}\n`,
   );
+  writeWorkRoot(dir, { id: "r", effort: `${id}-effort`, project: id });
 }
 
 function seedIssue(
@@ -89,8 +91,8 @@ describe("withIssuesStoreLock", () => {
   it("gives distinct sibling orders to two overlapping creates in separate processes", async () => {
     seedProject("p");
     const [first, second] = await Promise.all([
-      spawnHolder(["create-idea", "p", "First"]),
-      spawnHolder(["create-idea", "p", "Second"]),
+      spawnHolder(["create-story", "r", "First"]),
+      spawnHolder(["create-story", "r", "Second"]),
     ]);
     expect(first.status).toBe(0);
     expect(second.status).toBe(0);
@@ -107,7 +109,7 @@ describe("withIssuesStoreLock", () => {
       `${JSON.stringify({ pid: exited.pid })}\n`,
     );
     const { create } = await import("./issues.js");
-    const created = await create({ kind: "idea", title: "After stale lock", partOf: "p" });
+    const created = await create({ kind: "story", title: "After stale lock", partOf: "r" });
     expect(created.order).toBe(0);
     expect(existsSync(join(dir, ".store.lock"))).toBe(false);
   });
@@ -117,9 +119,9 @@ describe("withIssuesStoreLock", () => {
     seedIssue(
       "leaf",
       {
-        kind: "idea",
+        kind: "story",
         title: "Old title",
-        partOf: "p",
+        partOf: "r",
         order: 0,
         createdAt: AT,
         updatedAt: AT,

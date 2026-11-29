@@ -2,16 +2,15 @@
 name: issue-tracker-work
 disable-model-invocation: true
 description: >-
-  Coordinate implementation of an Epic or project-level Story by spawning
-  plugin subagents — do not implement yourself. Use when the user asks to
-  implement or work a tracker Epic/Story, or load issue-tracker-work with
-  `<epic-or-story-id>`.
+  Coordinate implementation of a work root by spawning plugin subagents — do
+  not implement yourself. Use when the user asks to implement or work a
+  tracker work root, or load issue-tracker-work with `<rootId>`.
 ---
 
 # Issue Tracker — Work the Stack
 
-Coordinate the implementation of one **work root** — an **Epic** or a
-**project-level Story** — without doing the implementation yourself. You (the
+Coordinate the implementation of one **work root** of an Effort without doing
+the implementation yourself. You (the
 agent invoked with the work root) are the **coordinator**. Your context is
 precious: delegate all implementation, verification, review, model assignment,
 and git to plugin subagents (`agents/*.md`).
@@ -45,7 +44,7 @@ appends:
 plan with `issue tree` and spawn subagents. Do **essentially no reasoning**:
 every coordinator step below is a CLI invocation or a fixed linear action —
 this skill is meant to be replaced by a deterministic script. Never set status
-on a Story or Epic — Story/Epic status derives automatically (see SPEC.md).
+on a Story or work root — both derive automatically (see SPEC.md).
 Task `status` / `commits` writes are subagent-owned — see **Field
 ownership**. Git and git-fact recording are delegated — see Rules. Task
 `assignee` holds the implementor **family key** (or a legacy model slug).
@@ -54,8 +53,8 @@ delegate `issue-tracker-implementor-<family>`; the pin comes from the role —
 see **## Delegation**.
 
 **Nomenclature:** **Task** / **Story** are issue-tracker kinds. **Work root**
-means the Epic or project-level Story id this skill was invoked with — the
-top-level unit Completion keys to. Delegation (app `delegate` /
+means the work root id this skill was invoked with — the top-level unit
+Completion keys to. Delegation (app `delegate` /
 IDE Cursor Task) is defined in **## Delegation**.
 
 **Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-cli.md`.
@@ -70,43 +69,33 @@ IDE Cursor Task) is defined in **## Delegation**.
 
 ## Argument
 
-An **Epic** id or a **project-level Story** id (`partOf` the Project). If none
-is given:
+A **work root** id. If none is given:
 
 1. **Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-resolve-project.md`
    and follow it. Never bare `issue list`.
-2. Run `issue tree <projectId>` to list Epics and **project-level** Stories and
-   ask which work root.
+2. Run `issue tree <projectId>` to list the Project's Efforts and their work
+   roots and ask which work root.
 
 This skill works exactly one work root; to work several at once, start several
 agents. There is no pick-up list — work starts only when the user chooses a
-root. An Epic that is `blockedBy` another Epic cannot start until that blocker
-is **fully merged** (all the blocker's Stories merged) — only start an Epic
-once `issue epic get <rootId> blocked` prints `false`. (`blockedBy` is
-Epic-only; a project-level Story has no such gate.) Because blockers clear at
-a human-paced Epic boundary (a merge round-trip), this fits the one-root-at-a-
-time model. Use the default `issues/` dir (do not set `ISSUES_DIR`) so the
-human sees changes live in the UI.
+root. Use the default `issues/` dir (do not set `ISSUES_DIR`) so the human
+sees changes live in the UI.
 
 ## CLI checks
 
 Run these commands in order (use `<rootId>` throughout):
 
-1. `issue tree <rootId>`. This outline **is** your plan. For an **Epic**, it
-   prints the Epic's Stories in **pure stacked depth-first** order over
-   `stackedOn` alone — a Story stacked on another is nested under it, and root
-   Stories (and same-level siblings) follow their stored order. For a
-   **project-level Story**, it prints that Story, its Tasks, and any Stories
-   stacked under it (same stacked depth-first order within the Project
-   container). `blockedBy` is an Epic-level edge and plays **no part** in Story
-   ordering (it only gates whether a whole Epic may start — see Argument).
-   Under each Story its Tasks print in sequence. Every Story line carries chips;
-   every Task line carries `status=` and, once done, `sha=`. **Chip legend
+1. `issue tree <rootId>`. This tree **is** your plan. It prints the work
+   root's Stories in **pure stacked depth-first** order over `stackedOn`
+   alone — a Story stacked on another is nested under it, and unstacked
+   Stories (and same-level siblings) follow their stored order. Under each
+   Story its Tasks print in sequence. Every Story line carries chips; every
+   Task line carries `status=` and, once done, `sha=`. **Chip legend
    (coordinator use):**
    - Walk order and Task sequence — top-to-bottom from this output; do not
      reorder by hand.
    - `mergeBase=<ref>` — derived git fork-point for the Story (Project
-     `trunk`, a root Story/Epic `mergeBaseOverride`, or a parent branch — or
+     `trunk`, the work root's `mergeBaseOverride`, or a parent branch — or
      `mergeBase=(unset)` when empty). Informational only; do not copy into git
      spawn stubs — the git agent reads `mergeBase` from
      `issue story get <storyId> mergeBase` (already layers override vs trunk).
@@ -115,42 +104,31 @@ Run these commands in order (use `<rootId>` throughout):
    - `branch=(unset)` — no git branch recorded yet; spawn start-branch (see
      Start a Story). Do **not** invent or substitute a branch name — not the
      Story id, not a guess from the title.
-   - `plan not final` — the root's plan polish is not finished; stop per CLI
-     checks step 5 rather than working Tasks.
+   - `released` on the root line — the root's plan is final; without it, stop
+     per CLI checks step 5 rather than working Tasks.
    - `pr=`, `merged`, `blocked` — progress signals only; ignore for spawn
      *inputs*.
 2. `issue summary <rootId>` — read `Project:` and `Workspace:`.
    **Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-workspace-gate.md`
    and apply it using this summary output (before spawning anything — every
    repo-touching subagent would immediately escalate without a workspace).
-3. Confirm the root kind from step 2 and bind `<rootKind>` (`epic` or `story`)
-   for the rest of the run:
-   - **Epic** — set `<rootKind>` = `epic`; proceed.
-   - **Story** — confirm it is **project-level** (`issue story get <rootId> partOf`
-     equals `<projectId>`; refuse Epic-child Stories — they are not work roots).
-     Set `<rootKind>` = `story`.
-   - Any other kind → refuse.
+3. Confirm the id is a work root (`issue root get <rootId> effort` prints the
+   Effort id). Any other kind → refuse.
 4. `issue list --in <projectId>` — read `problems`. If `problems` is
    non-empty, **stop and hand back to the user** — do not reason about or
    attempt fixes, and do not work a tree with integrity problems. (`list` /
    `tree` hide archived rows by default; pass `--show-archived` when you need
    them — see [SPEC.md](../../SPEC.md#archived-visibility).)
-5. For both root kinds (`<rootKind>` `epic` or `story`): `issue get <rootId>
-   planNotFinal` — if stdout is `true`, the root's plan is not final (it has
-   not been released). **Stop and hand back to the user** rather than working
-   any Task. What clears it: let the plan's polish finish, which ends with
-   `issue release <rootId>`.
-6. **Epic only** (`<rootKind>` = `epic`): `issue epic get <rootId> blocked` —
-   if stdout is `true`, the Epic is `blockedBy` a blocker that has not fully
-   merged, so — per Argument — it **cannot start**. Stop and hand back to the
-   user rather than working any Task. Skip this check when `<rootKind>` is
-   `story`.
+5. `issue root get <rootId> releasedAt` — if stdout is empty, the root's plan
+   is not final (it has not been released). **Stop and hand back to the
+   user** rather than working any Task. What clears it: let the plan's polish
+   finish, which ends with `issue release <rootId>`.
 
 ## Setup
 
 1. Mirror the Stories and their Tasks, in `issue tree` order, into your own
    todo list so you can track progress; keep exactly one Task `in_progress` at
-   a time. This mirror is a cache of the outline — re-sync it from a fresh
+   a time. This mirror is a cache of the tree — re-sync it from a fresh
    `issue tree <rootId>` each time control returns to you (see The loop).
 2. Delegate the plugin roles below via the Spawn stubs. Pass **only** the
    delegate arguments each stub lists (`role`, `issueId`, `prompt`; plus
@@ -189,7 +167,7 @@ Delegate that family's role; the pin comes from the role frontmatter — see
 never infer from discriminator chat or prior Tasks.
 
 Because `issue tree` lists each Story after the Story it is stacked on,
-walking the outline top-to-bottom always reaches a stacked Story only after its
+walking the tree top-to-bottom always reaches a stacked Story only after its
 parent's git branch and `done` tasks already exist: a stacked child's
 dependency is satisfied — and it may proceed — once its parent's Tasks are all
 `done` (it forks the parent's tip, so there is no merge gate).
@@ -246,8 +224,8 @@ a human is parked instead (see **Park a Story**).
 every subagent finishes and before you choose the next action — and re-sync your
 todo list to it. The tree is the live plan, not a one-time snapshot: Stories or
 Tasks can be injected into the in-progress work root mid-run (for example when
-someone applies an epic- or story-rooted doc), and only a fresh `issue tree`
-picks them up. Never act from a cached outline.
+someone applies an effort- or story-form doc), and only a fresh `issue tree`
+picks them up. Never act from a cached tree.
 
 ### Start a Story
 
@@ -397,7 +375,7 @@ and follow it.
 Pass each stub's delegate arguments (`role`, `issueId`, `prompt`; plus
 `resumeId` when resuming). Inline the fields each stub lists.
 Id labels in spawn prompts must be `Issue:` (or `Work root:` where noted) —
-never kind nouns (`Task:`, `Story:`, `Commit:`, `Branch:`, `Epic:`). Children
+never kind nouns (`Task:`, `Story:`, `Commit:`, `Branch:`, `Root:`). Children
 own static behavior via their `agents/*.md` files — do not paste workflow
 instructions here. Channel rules: **## Delegation** (do not re-Read the
 include here).
@@ -454,13 +432,13 @@ Git stubs (`start-branch`, `finish-branch`): coordinator passes
   finish a Story before the Stories stacked on it.
 - Re-read `issue tree <id>` every time control returns to you and re-sync
   your todo list, so Stories or Tasks injected into the in-progress work root
-  mid-run are picked up. Never act from a cached outline.
+  mid-run are picked up. Never act from a cached tree.
 - Per-Task entry gate and implementor spawn: see **Per-Task cycle** — single
   canonical definition. Story-review spawn/resume and reopen cap: see
   **Close a Story** — single canonical definition. Story-review remediation is
   Close-Story's job, through remediation Tasks.
 - Never let a validator edit workspace source (write scopes: Models table).
-- Never set status on a Story or Epic. Do not decide whether to open or merge a
+- Never set status on a Story or work root. Do not decide whether to open or merge a
   PR — that is the Story's effective `mergePolicy`, applied by
   `issue-tracker-git` on finish-branch. Always spawn finish-branch; never read
   or branch on the policy.

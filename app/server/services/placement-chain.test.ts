@@ -9,53 +9,24 @@ const AT = "2026-07-09T14:00:00.000Z";
 let rootDir: string;
 let issuesDir: string;
 
-function writeIssue(id: string, body: Record<string, unknown>): void {
-  mkdirSync(join(issuesDir, id), { recursive: true });
-  writeFileSync(join(issuesDir, id, "issue.json"), JSON.stringify({ id, ...body }));
-}
-
-function readIssue(id: string): Record<string, unknown> {
-  return JSON.parse(readFileSync(join(issuesDir, id, "issue.json"), "utf8"));
-}
-
 beforeEach(() => {
   rootDir = mkdtempSync(join(tmpdir(), "issue-tracker-placement-"));
   issuesDir = join(rootDir, "issues");
-  mkdirSync(issuesDir, { recursive: true });
-  writeFileSync(join(issuesDir, ".release-migrated"), "");
+  mkdirSync(join(issuesDir, "p"), { recursive: true });
+  writeFileSync(
+    join(issuesDir, "p", "issue.json"),
+    JSON.stringify({
+      id: "p",
+      kind: "project",
+      title: "P",
+      workspace: "/tmp/repo",
+      order: 0,
+      createdAt: AT,
+      updatedAt: AT,
+    }),
+  );
   vi.resetModules();
   vi.stubEnv("ISSUES_DIR", issuesDir);
-  writeIssue("p", {
-    kind: "project",
-    title: "P",
-    workspace: "/tmp/repo",
-    order: 0,
-    createdAt: AT,
-    updatedAt: AT,
-  });
-  writeIssue("spec", {
-    kind: "outline",
-    title: "Feature outline",
-    partOf: "p",
-    bodyVersion: 2,
-    executionGate: false,
-    codeApprovalRequired: false,
-    order: 1,
-    archived: false,
-    createdAt: AT,
-    updatedAt: AT,
-  });
-  writeFileSync(join(issuesDir, "spec", "description.md"), "version two\n");
-  writeIssue("root", {
-    kind: "epic",
-    title: "Root",
-    partOf: "p",
-    sourceOutline: { outline: "spec", version: 1 },
-    blockedBy: [],
-    order: 2,
-    createdAt: AT,
-    updatedAt: AT,
-  });
 });
 
 afterEach(() => {
@@ -65,83 +36,136 @@ afterEach(() => {
 
 async function load() {
   const chain = await import("./placement-chain.js");
+  const placement = await import("./effort-placement.js");
   const issues = await import("./issues.js");
+  const efforts = await import("./efforts.js");
+  const effortStore = await import("./effort-store.js");
+  const outline = await import("./effort-outline.js");
+  const { apply } = await import("./apply.js");
   const conversations = await import("./conversations.js");
   const launch = await import("../../src/features/issues/lib/outline-planning-launch.js");
   const transcript = await import("./conversation-transcript-seq.js");
   const fake = fakeLauncherSessions();
   const sessions = { ...fake.sessions, isBusy: () => false };
-  return { ...chain, ...issues, ...conversations, ...launch, ...transcript, sessions };
+  return {
+    ...chain,
+    ...placement,
+    ...issues,
+    ...efforts,
+    ...effortStore,
+    ...outline,
+    apply,
+    ...conversations,
+    ...launch,
+    ...transcript,
+    sessions,
+  };
+}
+
+/** An Effort at outline v2 whose one work root covers v1. */
+async function behindRoot(loaded: Awaited<ReturnType<typeof load>>): Promise<string> {
+  const { id } = await loaded.createEffort({
+    projectId: "p",
+    title: "Feature",
+    executionGate: false,
+    codeApprovalRequired: false,
+  });
+  await loaded.saveOutline(id, "version one\n");
+  await loaded.apply({
+    project: "p",
+    effort: id,
+    root: { id: "root", children: [{ kind: "story", id: "s", title: "S" }] },
+  });
+  await loaded.saveOutline(id, "version two\n");
+  return id;
 }
 
 describe("classifyPlacementRun", () => {
   it("runs polish after the reconciler and releases when polish finishes", async () => {
+    const loaded = await load();
     const {
-      startRootPlacement,
+      placeOutline,
       classifyPlacementRun,
       listConversations,
+      readConversationMeta,
       transcriptPathOf,
       outlinePolishSessionMessage,
-      update,
-      sessions,
+      readEffort,
+      saveOutline,
+      read,
       list,
-    } = await load();
-    const reconciler = await startRootPlacement("spec", "root", "reconcile", sessions);
-    await update("spec", { description: "version three\n" });
-    expect(readIssue("spec").placementChain).toMatchObject({ version: 2, step: "reconciler" });
-    expect(readIssue("spec").bodyVersion).toBe(3);
+      sessions,
+    } = loaded;
+    const effortId = await behindRoot(loaded);
+    const { sessionId } = await placeOutline(
+      effortId,
+      "root",
+      { action: "reconcile" },
+      sessions,
+    );
+    await saveOutline(effortId, "version three\n");
+    expect(readEffort(effortId).placementChain).toMatchObject({
+      version: 2,
+      step: "reconciler",
+    });
 
     expect(
-      await classifyPlacementRun(reconciler.id, { status: "finished" }, sessions),
+      await classifyPlacementRun(sessionId, { status: "finished" }, sessions),
     ).toBe(true);
-    expect(readIssue("spec").placementChain).toMatchObject({ step: "polish", version: 2 });
+    expect(readEffort(effortId).placementChain).toMatchObject({
+      step: "polish",
+      version: 2,
+    });
     const polish = listConversations().find((meta) => meta.outlineRole === "polish");
     expect(polish).toBeDefined();
+    expect(readConversationMeta(polish!.id).issueId).toBe(effortId);
     const line = readFileSync(transcriptPathOf(polish!.id), "utf8").trim();
     expect(JSON.parse(line).text).toBe(
-      outlinePolishSessionMessage({
-        outlineId: "spec",
-        rootId: "root",
-        from: 1,
-        version: 2,
-      }),
+      outlinePolishSessionMessage({ effortId, rootId: "root", from: 1, version: 2 }),
     );
 
-    expect(await classifyPlacementRun(polish!.id, { status: "finished" }, sessions)).toBe(true);
-    expect(readIssue("spec").placementChain).toBeUndefined();
-    expect(readIssue("root").releasedAt).toEqual(expect.any(String));
-    expect(readIssue("root").sourceOutline).toEqual({ outline: "spec", version: 1 });
+    expect(
+      await classifyPlacementRun(polish!.id, { status: "finished" }, sessions),
+    ).toBe(true);
+    expect(readEffort(effortId).placementChain).toBeUndefined();
+    const root = read("root");
+    expect(root.kind === "root" && root.releasedAt).toEqual(expect.any(String));
     expect(list().derived.root?.behind).toBe(true);
-    expect(list().derived.spec?.placementLive).toBe(false);
   });
 
-  it("releases with the outline's gate settings as they stand when polish finishes", async () => {
+  it("releases with the Effort's gate settings as they stand when polish finishes", async () => {
+    const loaded = await load();
     const {
-      startRootPlacement,
+      placeOutline,
       classifyPlacementRun,
       listConversations,
+      patchEffort,
       update,
+      read,
       sessions,
-    } = await load();
+    } = loaded;
     await update("p", { mergePolicy: "merge" });
-    const reconciler = await startRootPlacement("spec", "root", "reconcile", sessions);
-    await update("spec", { executionGate: true, codeApprovalRequired: true });
+    const effortId = await behindRoot(loaded);
+    const { sessionId } = await placeOutline(
+      effortId,
+      "root",
+      { action: "reconcile" },
+      sessions,
+    );
+    await patchEffort(effortId, { executionGate: true, codeApprovalRequired: true });
 
     expect(
-      await classifyPlacementRun(reconciler.id, { status: "finished" }, sessions),
+      await classifyPlacementRun(sessionId, { status: "finished" }, sessions),
     ).toBe(true);
     const polish = listConversations().find((meta) => meta.outlineRole === "polish");
     expect(polish).toBeDefined();
-    expect(await classifyPlacementRun(polish!.id, { status: "finished" }, sessions)).toBe(
-      true,
-    );
+    expect(
+      await classifyPlacementRun(polish!.id, { status: "finished" }, sessions),
+    ).toBe(true);
 
-    expect(readIssue("spec")).toMatchObject({
-      executionGate: true,
-      codeApprovalRequired: true,
-    });
-    expect(readIssue("root").releasedAt).toEqual(expect.any(String));
-    expect(readIssue("root").workQueuedAt).toBeUndefined();
-    expect(readIssue("root").mergePolicy).toBe("manual");
+    const root = read("root");
+    expect(root).toMatchObject({ kind: "root", mergePolicy: "manual" });
+    expect(root.kind === "root" && root.releasedAt).toEqual(expect.any(String));
+    expect(root.kind === "root" && root.workQueuedAt).toBeUndefined();
   });
 });

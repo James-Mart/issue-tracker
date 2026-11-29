@@ -1,4 +1,5 @@
 import type { IssueDetail } from "../schemas.js";
+import { isWorkRootKind } from "../kind.js";
 import { derive } from "./derive.js";
 import { IssueError } from "./errors.js";
 import { problemsFor } from "./integrity.js";
@@ -14,7 +15,6 @@ import { mergeIssue } from "./merge.js";
 import { projectContaining } from "./subtree.js";
 import { queueDeparturePatch, refuseWorkQueueConflict } from "./work-queue.js";
 import {
-  implementingWorkRootFromIssue,
   slotHoldingRootIds,
 } from "./work-slots.js";
 
@@ -32,9 +32,7 @@ export async function dequeueWorkRoot(id: string): Promise<IssueDetail> {
     const { issues } = readAll();
     const byId = new Map(issues.map((issue) => [issue.id, issue]));
     const current = byId.get(id);
-    const root = current
-      ? implementingWorkRootFromIssue(current, byId)
-      : undefined;
+    const root = isWorkRootKind(current) ? current : undefined;
     if (!root) {
       throw new IssueError(
         "validation",

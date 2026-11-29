@@ -6,6 +6,7 @@ import {
   nextAt,
   useCliTestFixtures,
   writeIssue,
+  writeRoot,
 } from "./cli.test-helpers.js";
 
 useCliTestFixtures();
@@ -18,14 +19,7 @@ describe("project labels catalog and assignments", () => {
       createdAt: nextAt(),
       updatedAt: nextAt(),
     });
-    writeIssue("e", {
-      kind: "epic",
-      title: "Epic",
-      partOf: "p",
-      blockedBy: [],
-      createdAt: nextAt(),
-      updatedAt: nextAt(),
-    });
+    writeRoot("e", "p");
     writeIssue("a", {
       kind: "story",
       title: "Story A",
@@ -60,22 +54,19 @@ describe("project labels catalog and assignments", () => {
       { id: "bug", color: "#ff0000" },
       { id: "feat", color: "#00ff00" },
     );
-    expect((await runIssueCli(["epic", "set", "e", "labels", "--add", "bug", "feat"], { env: env() })).status).toBe(
+    expect((await runIssueCli(["story", "set", "a", "labels", "--add", "bug", "feat"], { env: env() })).status).toBe(
       0,
     );
-    expect((await runIssueCli(["story", "set", "a", "labels", "--add", "bug"], { env: env() })).status).toBe(0);
 
     expect((await runIssueCli(["project", "set", "p", "labels", "--remove", "bug"], { env: env() })).status).toBe(
       0,
     );
-    expect(labelsOf("e")).toEqual(["feat"]);
-    expect(labelsOf("a")).toEqual([]);
+    expect(labelsOf("a")).toEqual(["feat"]);
 
-    expect((await runIssueCli(["epic", "set", "e", "labels", "--add", "feat"], { env: env() })).status).toBe(0);
     expect(
       (await runIssueCli(["project", "set", "p", "labels", "--rename", "feat", "feature"], { env: env() })).status,
     ).toBe(0);
-    expect(labelsOf("e")).toEqual(["feature"]);
+    expect(labelsOf("a")).toEqual(["feature"]);
     expect(catalogOf().map((l) => l.id)).toEqual(["feature"]);
   });
 });

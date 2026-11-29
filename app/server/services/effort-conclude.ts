@@ -14,7 +14,6 @@ import { readEffort, writeEffort } from "./effort-store.js";
 import { parsedEffort } from "./efforts.js";
 import { errorAfterCommit, IssueError } from "./errors.js";
 import { serialize } from "./issues.js";
-import { planGatesAllowDecomposer } from "./outline-plan-settings.js";
 import {
   codeGateVerdictSchema,
   type CodeGateVerdict,
@@ -97,6 +96,11 @@ export async function concludeEffort(
       `effort "${effortId}" concluded, but the decomposer did not start`,
     );
   }
+}
+
+/** Whether conclude starts a decomposer: in band, and the decomposition gate is off. */
+function planGatesAllowDecomposer(effort: Effort): boolean {
+  return !effort.outOfBand && !effort.decompositionGate;
 }
 
 type PreparedConclude = {

@@ -1,11 +1,9 @@
 import type { Command } from "commander";
 import {
-  readCliFileArg,
   resolveDescription,
   withCreateDescriptionOptions,
   type CreateDescriptionOpts,
 } from "./cli-io.js";
-import { assertAllowedAgentModelSlug } from "./server/agent-model-slugs.js";
 import { KIND_CAPABILITIES } from "./server/kind.js";
 import { PARENT_KINDS } from "./server/issue-constants.js";
 import {
@@ -21,7 +19,6 @@ type CreateOpts = CreateDescriptionOpts & {
   partOf?: string;
   assignee?: string;
   stackedOn?: string;
-  stakeholder?: string;
 };
 
 function withCreateKindOptions(cmd: Command, kind: IssueKind): Command {
@@ -40,12 +37,6 @@ function withCreateKindOptions(cmd: Command, kind: IssueKind): Command {
   if (kind === "story") {
     cmd = cmd.option("--stacked-on <story>", "fork-point story id");
   }
-  if (kind === "idea") {
-    cmd = cmd.option(
-      "--stakeholder <slug>",
-      "planning driver model slug (omit for manual planning)",
-    );
-  }
   return withCreateDescriptionOptions(cmd);
 }
 
@@ -54,16 +45,12 @@ function buildCreateInput(
   title: string,
   opts: CreateOpts,
 ): CreateInput {
-  if (opts.stakeholder !== undefined) {
-    assertAllowedAgentModelSlug(opts.stakeholder);
-  }
   return {
     kind,
     title,
     partOf: opts.partOf,
     stackedOn: opts.stackedOn,
     assignee: opts.assignee,
-    stakeholder: opts.stakeholder,
     description: resolveDescription(opts),
   };
 }
@@ -82,34 +69,6 @@ export function registerKindAdd(
       .description("start a review of a Story")
       .action((opts: { story: string }) =>
         run(async () => (await startStoryReview(opts.story)).review),
-      );
-    return;
-  }
-  if (kind === "outline") {
-    kindCmd
-      .command("add")
-      .description("create an outline under a project; the body is version 1")
-      .requiredOption("--in <projectId>", "parent project id")
-      .requiredOption("--title <title>", "outline title")
-      .requiredOption(
-        "--description-file <path>",
-        "read the outline body from a file (use - for stdin)",
-      )
-      .option(
-        "--source-idea <ideaId>",
-        "the Idea this outline was planned from; its replay bundles move onto the outline",
-      )
-      .action(
-        (opts: { in: string; title: string; descriptionFile: string; sourceIdea?: string }) =>
-          run(() =>
-            create({
-              kind: "outline",
-              title: opts.title,
-              partOf: opts.in,
-              description: readCliFileArg(opts.descriptionFile),
-              sourceIdea: opts.sourceIdea,
-            }),
-          ),
       );
     return;
   }

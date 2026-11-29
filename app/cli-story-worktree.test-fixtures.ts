@@ -11,6 +11,7 @@ import {
   nextAt,
   useCliTestFixtures,
   writeIssue,
+  writeRoot,
 } from "./cli.test-helpers.js";
 import { refreshStorePathsFromEnv } from "./server/config.js";
 import { resetConversationMetaIndexForTests } from "./server/services/conversation-meta-index.js";
@@ -127,14 +128,7 @@ export function seedProject(workspace?: string, setupCommand?: string): void {
     createdAt: nextAt(),
     updatedAt: nextAt(),
   });
-  writeIssue("e", {
-    kind: "epic",
-    title: "Epic",
-    partOf: "p",
-    blockedBy: [],
-    createdAt: nextAt(),
-    updatedAt: nextAt(),
-  });
+  writeRoot("e", "p");
 }
 
 export async function withIssuesDir<T>(fn: () => Promise<T>): Promise<T> {

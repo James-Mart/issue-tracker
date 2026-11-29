@@ -23,9 +23,6 @@ import { IssueError } from "./errors.js";
 import { nextSiblingOrder, siblingGroupKey } from "../order.js";
 import { derive } from "./derive.js";
 import { mergeImplementingOverlay } from "./implementing-status.js";
-import { markPlacementLiveDuringDecomposer } from "./placement-live.js";
-import { clearReadyDuringLiveDecomposition } from "./ready-to-decompose.js";
-import { planningStatusById } from "./planning-status.js";
 import { checkIntegrity, problemsFor } from "./integrity.js";
 import { mergeIssue } from "./merge.js";
 import { branchNameRenameError } from "./merge-base.js";
@@ -36,11 +33,6 @@ import {
 import { runStoreMigrations } from "./store-migrations.js";
 import { archiveReviewsOfClosingStories } from "./review-lifecycle.js";
 import { ancestorIsArchived } from "./archived-visibility.js";
-import {
-  assertOutlineBodySaveAllowed,
-  recordOutlineBody,
-} from "./outline-body.js";
-import { moveReplayBundlesFromIdea } from "./outline-attachments.js";
 import { applyDeletionPlan, planDeletion, type DeletionResult } from "./deletion.js";
 import { prepareDeletionSideEffects } from "./deletion-side-effects.js";
 import {
@@ -59,7 +51,6 @@ import { uniqueSlug } from "./slug.js";
 import { ancestorChain } from "./subtree.js";
 import {
   validateNonClearablePatch,
-  validateSourceIdeaPatch,
   validateSystemWrittenPatch,
   validateWorkRootPatch,
 } from "./patch.js";
@@ -80,7 +71,6 @@ import {
   singleCatalogIdRename,
   type LabelCascadePatch,
 } from "./labels.js";
-import { assertAllowedAgentModelSlug } from "../agent-model-slugs.js";
 import {
   assertMergedAtPatchAllowed,
   isStoryMergeFlip,
@@ -89,13 +79,8 @@ import {
 } from "./merge-consequences.js";
 import { assertStoreWritable, refusesStoreWrites } from "./store-read-only.js";
 import { replaceFileAtomically, withIssuesStoreLock } from "./issues-store-lock.js";
-import {
-  onDiskHasUnknownKeys,
-  readDescription,
-  toIssueDetail,
-  versionOf,
-} from "./issues-detail.js";
-import { assertIssueNotEffort, effortItemsDir, idsOccupyingStore } from "./effort-store.js";
+import { readDescription, toIssueDetail } from "./issues-detail.js";
+import { assertIssueNotEffort, idsOccupyingStore } from "./effort-store.js";
 import { issueDir, locateIssue, readIssueFile, recordPathForWrite } from "./issues-file.js";
 import { readSnapshot } from "./issues-snapshot.js";
 import { workRootRecordText } from "./work-root-record.js";
@@ -181,14 +166,7 @@ export function list(): IssuesResponse {
   }
   const { issues, problems, commentProblems } = readAll();
   const derived = derive(issues);
-  for (const [id, ideaStatus] of Object.entries(planningStatusById(issues))) {
-    const existing = derived.byId[id];
-    if (existing) existing.ideaStatus = ideaStatus;
-    else derived.byId[id] = { blocked: false, ideaStatus };
-  }
   mergeImplementingOverlay(issues, derived.byId);
-  clearReadyDuringLiveDecomposition(derived.byId);
-  markPlacementLiveDuringDecomposer(derived.byId);
   // Malformed comments.jsonl lines stay on the list. The snapshot revalidates
   // each file's stats and re-parses only files that changed, so an append from
   // any process shows up on the next list.
@@ -235,47 +213,11 @@ export function readReviewOrThrow(id: string): ReviewIssue {
   return issue;
 }
 
-type OutlineIssue = Extract<Issue, { kind: "outline" }>;
-
-/** Outline `id` from an already-loaded issue list, or the same refusal as `readOutlineOrThrow`. */
-export function readOutlineFromIssues(
-  issues: readonly Issue[],
-  id: string,
-): OutlineIssue {
-  return requireOutline(id, issues.find((issue) => issue.id === id));
-}
-
-export function readOutlineOrThrow(id: string): OutlineIssue {
-  return requireOutline(id, readIssueOrThrow(id));
-}
-
-function requireOutline(id: string, issue: Issue | undefined): OutlineIssue {
-  if (!issue) {
-    throw new IssueError("not_found", `unknown issue "${id}"`);
-  }
-  if (issue.kind !== "outline") {
-    throw new IssueError("validation", `issue "${id}" is not an outline`);
-  }
-  return issue;
-}
-
 /** Read a Story. Any other kind is refused. */
 export function readStoryOrThrow(id: string): Extract<Issue, { kind: "story" }> {
   const issue = readIssueOrThrow(id);
   if (issue.kind !== "story") {
     throw new IssueError("validation", `issue "${id}" is not a story`);
-  }
-  return issue;
-}
-
-/** Read an Idea. `as` is the noun in the refusal (`issue`, `source idea`). */
-export function readIdeaOrThrow(
-  id: string,
-  as = "issue",
-): Extract<Issue, { kind: "idea" }> {
-  const issue = readIssueOrThrow(id);
-  if (issue.kind !== "idea") {
-    throw new IssueError("validation", `${as} "${id}" is not an idea`);
   }
   return issue;
 }
@@ -295,7 +237,7 @@ export function requireKindCapability(
 }
 
 /** The text of an issue's record file: `root.json` for a work root, else `issue.json`. */
-function serializeIssue(issue: Issue): string {
+export function serializeIssue(issue: Issue): string {
   if (issue.kind === "root") return workRootRecordText(issue);
   return `${JSON.stringify(issue, null, 2)}\n`;
 }
@@ -326,9 +268,6 @@ export interface IssueWrite {
 export function commitIssueBatch(writes: IssueWrite[], deletes: string[]): void {
   assertStoreWritable();
   for (const { issue, description } of writes) {
-    if (description !== undefined && issue.kind === "outline") {
-      recordOutlineBody(issue, description);
-    }
     if (description !== undefined && issue.kind === "root") {
       throw new IssueError("validation", `work root "${issue.id}" has no description`);
     }
@@ -350,13 +289,7 @@ function assertWritable(target: Issue, all: Issue[]): void {
   }
 }
 
-/** Idea fields only server callers set; request bodies never reach them. */
-export type CreateOptions = { mergeBase?: string; queuePlan?: boolean };
-
-export function create(
-  input: CreateInput,
-  options: CreateOptions = {},
-): Promise<IssueRecord> {
+export function create(input: CreateInput): Promise<IssueRecord> {
   return serialize(() => {
     ensureMigrations();
     if (input.kind === "review") {
@@ -408,54 +341,17 @@ export function create(
       }
       draft.partOf = input.partOf;
     }
-    if (input.kind === "epic") draft.blockedBy = [];
-    if (input.kind === "idea") {
-      if (input.stakeholder) {
-        assertAllowedAgentModelSlug(input.stakeholder);
-        draft.stakeholder = input.stakeholder;
-      }
-      if (input.decompositionGate !== undefined) {
-        draft.decompositionGate = input.decompositionGate;
-      }
-      if (input.executionGate !== undefined) {
-        draft.executionGate = input.executionGate;
-      }
-      if (input.outOfBand !== undefined) {
-        draft.outOfBand = input.outOfBand;
-      }
-      if (input.codeApprovalRequired === true) {
-        draft.codeApprovalRequired = true;
-      }
-      if (options.mergeBase) draft.mergeBase = options.mergeBase;
-      if (input.stakeholder) {
-        const project = issues.find(
-          (issue) => issue.id === input.partOf && issue.kind === "project",
-        );
-        const autonomous = project?.kind === "project" && project.autonomous === true;
-        if (autonomous || options.queuePlan) draft.planQueuedAt = now;
-      }
-    }
     if (input.kind === "story") {
       draft.merged = false;
       if (input.stackedOn) draft.stackedOn = input.stackedOn;
     }
     if (input.kind === "task") draft.status = "todo";
-    if (input.kind === "outline") {
-      draft.bodyVersion = 1;
-      if (input.sourceIdea) draft.sourceIdea = input.sourceIdea;
-    }
     if (input.kind === "project") {
       if (input.workspace) {
         validateWorkspacePath(input.workspace);
         draft.workspace = input.workspace;
       }
       if (input.mergePolicy) draft.mergePolicy = input.mergePolicy;
-    }
-    if (
-      (input.kind === "epic" || input.kind === "story") &&
-      input.mergePolicy
-    ) {
-      draft.mergePolicy = input.mergePolicy;
     }
 
     const parsed = parseIssue(draft);
@@ -464,9 +360,6 @@ export function create(
     assertWritable(parsed.issue, issues);
     const description = input.description ?? `# ${title}\n`;
     commitIssueBatch([{ issue: parsed.issue, description }], []);
-    if (parsed.issue.kind === "outline" && parsed.issue.sourceIdea) {
-      moveReplayBundlesFromIdea(parsed.issue.sourceIdea, parsed.issue.id);
-    }
     return toRecord(parsed.issue);
   });
 }
@@ -505,12 +398,7 @@ function applyCascadePatches(
         `archived cascade target "${childId}" is missing or not archivable`,
       );
     }
-    if (
-      patch.labels !== undefined &&
-      child.kind !== "epic" &&
-      child.kind !== "idea" &&
-      child.kind !== "story"
-    ) {
+    if (patch.labels !== undefined && child.kind !== "story") {
       throw new IssueError(
         "validation",
         `label cascade target "${childId}" is missing or not assignable`,
@@ -601,9 +489,6 @@ export function update(
     const byId = new Map(issues.map((issue) => [issue.id, issue]));
 
     const { description, ...restPatch } = patch;
-    if (existing.kind === "outline" && description !== undefined) {
-      assertOutlineBodySaveAllowed(id);
-    }
     const jsonPatch = guardRootMergeSettingsPatch(
       existing,
       restPatch,
@@ -619,16 +504,7 @@ export function update(
     validateCommitsPatch(jsonPatch);
     validateNonClearablePatch(existing, jsonPatch);
     validateMergePolicyPatch(existing, jsonPatch, issues);
-    validateSourceIdeaPatch(existing, jsonPatch, issues);
     validateWorkRootPatch(existing, jsonPatch);
-    if (
-      existing.kind === "idea" &&
-      "stakeholder" in jsonPatch &&
-      jsonPatch.stakeholder !== undefined &&
-      jsonPatch.stakeholder !== null
-    ) {
-      assertAllowedAgentModelSlug(jsonPatch.stakeholder);
-    }
 
     const renameError = branchNameRenameError(existing, jsonPatch, issues);
     if (renameError) throw new IssueError("validation", renameError);
@@ -652,7 +528,7 @@ export function update(
     const storyMergeFlip = isStoryMergeFlip(existing, parsed.issue);
     assertMergedAtPatchAllowed(jsonPatch, storyMergeFlip);
 
-    // Moving a node to a new sibling group (a reparent via `partOf`, or a Branch
+    // Moving a node to a new sibling group (a reparent via `partOf`, or a Story
     // restack/unstack via `stackedOn`) can leave its old `order` colliding in the
     // new group; re-append there unless the caller set `order` explicitly. Keyed
     // off the one `siblingGroupKey` definition so it stays in lockstep with the
@@ -662,7 +538,7 @@ export function update(
     const orderPatched = "order" in jsonPatch;
     if (
       !orderPatched &&
-      siblingGroupKey(next, byId) !== siblingGroupKey(existing, byId)
+      siblingGroupKey(next) !== siblingGroupKey(existing)
     ) {
       const partOf = "partOf" in next ? next.partOf : undefined;
       const stackedOn = next.kind === "story" ? next.stackedOn : undefined;
@@ -805,11 +681,6 @@ export function update(
         : undefined;
     return {
       detail: toIssueDetail(parsed.issue, jsonText, finalDescription),
-      archivedOutline:
-        existing.kind === "outline" &&
-        !existing.archived &&
-        parsed.issue.kind === "outline" &&
-        parsed.issue.archived,
       attemptIds: storyIdsForLifecycleRemoval(
         existing,
         parsed.issue,
@@ -820,11 +691,7 @@ export function update(
       reviewWorktrees,
       syncStoryId,
     };
-  }).then(async ({ detail, archivedOutline, attemptIds, recordedPrProjectId, reviewWorktrees, syncStoryId }) => {
-    if (archivedOutline) {
-      const { removeOutlineReplayTree } = await import("./outline-storybook.js");
-      await removeOutlineReplayTree(id);
-    }
+  }).then(async ({ detail, attemptIds, recordedPrProjectId, reviewWorktrees, syncStoryId }) => {
     if (recordedPrProjectId) {
       const { refreshRecordedPrFacts } = await import("./pr-facts-read.js");
       await refreshRecordedPrFacts(recordedPrProjectId);
@@ -871,11 +738,9 @@ export function linkableTaskStatuses(
 // Deleting an issue removes the whole containment subtree (the issue plus every
 // descendant `partOf` it) and repairs every surviving foreign reference into it:
 // a branch stacked on a deleted branch is spliced to the deleted branch's own
-// fork point, deleted ids are dropped from any Epic's `blockedBy`, and
-// `sourceIdea` is cleared on surviving Epics, root Stories, Tasks, and Outlines.
-// `sourceOutline` is cleared on surviving Epics, Stories, and Tasks. The
-// prospective surviving set is validated before anything is written, so a
-// deletion that could not leave the graph valid is refused without side effects.
+// fork point. The prospective surviving set is validated before anything is
+// written, so a deletion that could not leave the graph valid is refused without
+// side effects.
 export async function remove(id: string): Promise<DeletionResult> {
   requireIssueLocated(id);
 
@@ -909,9 +774,6 @@ export async function remove(id: string): Promise<DeletionResult> {
     return {
       deleted: plan.deleteIds,
       repointed: plan.repoint,
-      unblocked: plan.unblock,
-      droppedSourceIdea: plan.dropSourceIdea,
-      droppedSourceOutline: plan.dropSourceOutline,
       retainedWorktrees,
     };
   });

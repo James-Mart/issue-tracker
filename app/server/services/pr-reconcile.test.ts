@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough, type Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { writeWorkRoot } from "./effort-store.test-helpers.js";
 import { refreshStorePathsFromEnv } from "../config.js";
 import { setGhSpawnerForTests, type GhSpawner } from "./delivery.js";
 import { setGitSpawnerForTests, type GitSpawner } from "./git-read.js";
@@ -120,13 +121,14 @@ function project(): void {
     createdAt: AT,
     updatedAt: AT,
   });
+  writeWorkRoot(dir, { id: "r", effort: "p-effort", project: "p" });
 }
 
 function story(id: string, extra: Record<string, unknown> = {}): void {
   writeIssue(id, {
     kind: "story",
     title: id,
-    partOf: "p",
+    partOf: "r",
     order: 0,
     merged: false,
     createdAt: AT,

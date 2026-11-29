@@ -116,7 +116,6 @@ export function StoryGitMetaScalars({
   issue,
   mergeBase,
   scalars: scalarsProp,
-  mergeSettings,
   beforeStackedOn,
   supplement,
 }: {
@@ -124,8 +123,6 @@ export function StoryGitMetaScalars({
   mergeBase?: string;
   /** When the caller already computed `storyGitMetaScalars`, pass it to avoid rebuilding. */
   scalars?: GitMetaScalar[];
-  /** Merge-base and merge-policy rows. Sits after the other git scalars, before stacked on. */
-  mergeSettings?: ReactNode;
   /** Sits with Branch and Merge base. `stackedOn` is always the last scalar. */
   beforeStackedOn?: ReactNode;
   supplement?: IssueSupplement;
@@ -136,7 +133,6 @@ export function StoryGitMetaScalars({
   return (
     <>
       {storyGitScalarRows(head, issue, mergeBase)}
-      {mergeSettings}
       {beforeStackedOn}
       {stackedOnMetaRow(issue, tail, supplement)}
     </>

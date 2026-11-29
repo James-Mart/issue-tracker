@@ -3,7 +3,6 @@ import type {
   ChannelSessionListItem,
   ConversationChannel,
   IssueDetail,
-  IssueKind,
 } from "@server/schemas";
 import type { EffortDetail } from "@server/services/efforts";
 import {
@@ -34,7 +33,7 @@ import {
 } from "../lib/cockpit-launch-sync";
 import {
   detailLaunchFaultCopy,
-  detailLaunchPendingCopy,
+  DETAIL_LAUNCH_PENDING_COPY,
   launchOverlaysChannel,
   launchTranscriptSession,
 } from "../lib/detail-launch-sync";
@@ -48,51 +47,13 @@ import {
   ImplementingChannelEmptyState,
   ImplementingNewRunControl,
 } from "./implementing-launch-control";
-import {
-  OUTLINE_PLANNING_EMPTY_DETAIL,
-  OUTLINE_PLANNING_EMPTY_TITLE,
-} from "../lib/outline-planning-launch";
-import {
-  PlanningChannelEmptyState,
-  PlanningNewRunControl,
-} from "./planning-launch-control";
 import { OutlineChannelBusyNote } from "./outline-channel-busy-note";
 import { OutlineReviewDraftNote } from "./outline-review-draft-note";
-import { OutlineDecompositionEmptyState } from "./outline-decomposition-empty";
-import { OutlineNewPlanningSessionControl } from "./outline-new-planning-session";
 import {
   EffortDecompositionEmptyState,
   EffortNewPlanningSessionControl,
   EffortPlanningChannelEmptyState,
 } from "./effort-channel-actions";
-import {
-  PlanningConcludedBanner,
-  PlanningReadOnlyBadge,
-  useConcludedPlanningOutline,
-} from "./planning-concluded-banner";
-
-type IdeaDetail = Extract<IssueDetail, { kind: "idea" }>;
-type OutlineDetail = Extract<IssueDetail, { kind: "outline" }>;
-
-function isPlanningIdea(
-  channel: ConversationChannel,
-  issue: IssueDetail | undefined,
-): issue is IdeaDetail {
-  return channel === "planning" && issue?.kind === "idea";
-}
-
-function outlineOnChannel(
-  channel: ConversationChannel,
-  issue: IssueDetail | undefined,
-): { issue: OutlineDetail; channel: "planning" | "decomposition" } | undefined {
-  if (
-    issue?.kind !== "outline" ||
-    (channel !== "planning" && channel !== "decomposition")
-  ) {
-    return undefined;
-  }
-  return { issue, channel };
-}
 
 function effortOnChannel(
   channel: ConversationChannel,
@@ -106,36 +67,6 @@ function effortOnChannel(
     return undefined;
   }
   return { effort, channel };
-}
-
-function OutlinePlanningChannelEmptyState({
-  label,
-  outline,
-  blocked,
-  onStarted,
-}: {
-  label: string;
-  outline: OutlineDetail;
-  blocked: boolean;
-  onStarted: (session: StartedChannelSession) => void;
-}) {
-  return (
-    <div data-testid="outline-planning-empty">
-      <ShellState
-        className="border-0 bg-transparent px-4 py-8 shadow-none"
-        eyebrow={label}
-        title={OUTLINE_PLANNING_EMPTY_TITLE}
-        detail={OUTLINE_PLANNING_EMPTY_DETAIL}
-      />
-      <div className="px-4 pb-4">
-        <OutlineNewPlanningSessionControl
-          outline={outline}
-          disabled={blocked}
-          onStarted={onStarted}
-        />
-      </div>
-    </div>
-  );
 }
 
 /** Placeholder until the channel-sessions list refetch includes the new id. */
@@ -195,7 +126,6 @@ export function ChannelTranscriptPanel({
   channel,
   label,
   projectId,
-  parentKind,
   mobileFullViewport = false,
   onBackToOverview,
 }: {
@@ -206,7 +136,6 @@ export function ChannelTranscriptPanel({
   channel: ConversationChannel;
   label: string;
   projectId?: string;
-  parentKind?: IssueKind;
   /** Phone-width issue channel: compact chrome under TopBar. */
   mobileFullViewport?: boolean;
   onBackToOverview?: () => void;
@@ -223,12 +152,7 @@ export function ChannelTranscriptPanel({
   const pendingLaunch =
     launchingThis && pending?.issueId === issueId ? pending : null;
   const effortView = effortOnChannel(channel, effort);
-  const outlineView = effortView ? undefined : outlineOnChannel(channel, issue);
-  const pairedChannel = effortView?.channel ?? outlineView?.channel;
-  const planningOutline =
-    outlineView && outlineView.channel === "planning"
-      ? outlineView.issue
-      : undefined;
+  const pairedChannel = effortView?.channel;
   const planningEffort =
     effortView?.channel === "planning" ? effortView.effort : undefined;
   const otherChannel = pairedChannel
@@ -254,16 +178,7 @@ export function ChannelTranscriptPanel({
   const launchFaultBanner = thisFault ? (
     <ChannelLaunchFaultBanner fault={thisFault} />
   ) : null;
-  const planningIdea = isPlanningIdea(channel, issue) ? issue : undefined;
-  const concludedOutline = useConcludedPlanningOutline(planningIdea);
-  const concludedBanner =
-    planningIdea?.archived && concludedOutline ? (
-      <PlanningConcludedBanner
-        outlineId={concludedOutline.id}
-        outlineTitle={concludedOutline.title}
-      />
-    ) : null;
-  const implementingWorkRoot = isImplementingWorkRoot(channel, issue, parentKind)
+  const implementingWorkRoot = isImplementingWorkRoot(channel, issue)
     ? issue
     : undefined;
 
@@ -278,14 +193,12 @@ export function ChannelTranscriptPanel({
         issueId={issueId}
         channel={otherChannel}
         runTitle={busyRun.title}
-        host={effortView ? "effort" : "outline"}
       />
     ) : null;
-  const draftHost = planningOutline ?? planningEffort;
-  const reviewDraftNote = draftHost?.pendingDraft ? (
+  const reviewDraftNote = planningEffort?.pendingDraft ? (
     <OutlineReviewDraftNote
-      projectId={draftHost.partOf}
-      reviewId={draftHost.pendingDraft.review}
+      projectId={planningEffort.partOf}
+      reviewId={planningEffort.pendingDraft.review}
     />
   ) : null;
   const launchFromList = pendingLaunch
@@ -405,13 +318,12 @@ export function ChannelTranscriptPanel({
   };
 
   if (pendingLaunch && !launchId) {
-    const copy = detailLaunchPendingCopy(pendingLaunch.kind);
     const pendingBody = (
       <ShellState
         className="border-0 bg-transparent px-4 py-8 shadow-none"
         eyebrow={label}
-        title={copy.title}
-        detail={copy.detail}
+        title={DETAIL_LAUNCH_PENDING_COPY.title}
+        detail={DETAIL_LAUNCH_PENDING_COPY.detail}
       />
     );
     return (
@@ -434,29 +346,7 @@ export function ChannelTranscriptPanel({
   }
 
   if (!selectedSession) {
-    const emptyAction = planningIdea?.archived ? (
-      concludedBanner ?? (
-        <ShellState
-          className="border-0 bg-transparent px-4 py-8 shadow-none"
-          eyebrow={label}
-          title="This Idea is archived."
-          detail="Its planning conversation is read-only."
-        />
-      )
-    ) : planningIdea ? (
-      <PlanningChannelEmptyState
-        issue={planningIdea}
-        channel={channel}
-        onStarted={onSessionStarted}
-      />
-    ) : planningOutline ? (
-      <OutlinePlanningChannelEmptyState
-        label={label}
-        outline={planningOutline}
-        blocked={Boolean(busyRun)}
-        onStarted={onSessionStarted}
-      />
-    ) : planningEffort ? (
+    const emptyAction = planningEffort ? (
       <EffortPlanningChannelEmptyState
         label={label}
         effort={planningEffort}
@@ -467,12 +357,6 @@ export function ChannelTranscriptPanel({
       <EffortDecompositionEmptyState
         label={label}
         effort={effortView.effort}
-        blocked={Boolean(busyRun)}
-      />
-    ) : outlineView?.channel === "decomposition" ? (
-      <OutlineDecompositionEmptyState
-        label={label}
-        outline={outlineView.issue}
         blocked={Boolean(busyRun)}
       />
     ) : implementingWorkRoot && projectId ? (
@@ -514,14 +398,7 @@ export function ChannelTranscriptPanel({
 
   const showSessionSelect = sessions.length >= 2;
   const showSessionControls = sessions.length >= 1;
-  const newPlanningSession = planningOutline ? (
-    <OutlineNewPlanningSessionControl
-      outline={planningOutline}
-      disabled={Boolean(busyRun)}
-      className="w-auto shrink-0"
-      onStarted={onSessionStarted}
-    />
-  ) : planningEffort ? (
+  const newPlanningSession = planningEffort ? (
     <EffortNewPlanningSessionControl
       effort={planningEffort}
       disabled={Boolean(busyRun)}
@@ -529,29 +406,13 @@ export function ChannelTranscriptPanel({
       onStarted={onSessionStarted}
     />
   ) : null;
-  const planningNewRun =
-    planningIdea && !planningIdea.archived ? (
-      <PlanningNewRunControl
-        issue={planningIdea}
-        channel={channel}
-        onStarted={onSessionStarted}
-      />
-    ) : null;
-  const readOnlyBadge = planningIdea?.archived ? <PlanningReadOnlyBadge /> : null;
-  const implementingNewRun =
+  const channelNewRun =
     implementingWorkRoot && projectId ? (
       <ImplementingNewRunControl issue={implementingWorkRoot} />
     ) : null;
-  const channelNewRun = planningNewRun ?? implementingNewRun;
-  const retroControl =
-    planningIdea || implementingWorkRoot ? (
-      <ChannelRetroControl
-        channel={channel}
-        session={selectedSession}
-        issue={planningIdea ?? implementingWorkRoot!}
-        parentKind={parentKind}
-      />
-    ) : null;
+  const retroControl = implementingWorkRoot ? (
+    <ChannelRetroControl session={selectedSession} workRoot={implementingWorkRoot} />
+  ) : null;
   const channelHeaderActions =
     retroControl || channelNewRun ? (
       <>
@@ -584,11 +445,10 @@ export function ChannelTranscriptPanel({
     ) : null;
 
   const sessionTrailing =
-    readOnlyBadge || channelHeaderActions || newPlanningSession ? (
+    channelHeaderActions || newPlanningSession ? (
       <>
         {channelHeaderActions}
         {newPlanningSession}
-        {readOnlyBadge}
       </>
     ) : null;
   const desktopHeader = showSessionControls ? (
@@ -617,9 +477,7 @@ export function ChannelTranscriptPanel({
         key={selectedSession.id}
         conversationId={selectedSession.id}
         meta={{ title: selectedSession.title, model: selectedSession.model }}
-        hideComposer={
-          selectedSession.archived || Boolean(planningIdea?.archived)
-        }
+        hideComposer={selectedSession.archived}
         composerDisabled={!selectedSession.archived && Boolean(busyRun)}
         composerDisabledPlaceholder={
           otherChannel
@@ -631,20 +489,12 @@ export function ChannelTranscriptPanel({
         parkedResume={parkedResume}
         onBack={mobileBack?.onBack}
         backAriaLabel={mobileBack?.backAriaLabel}
-        headerActions={
-          mobileFullViewport && (readOnlyBadge || overflowActions) ? (
-            <>
-              {readOnlyBadge}
-              {overflowActions}
-            </>
-          ) : undefined
-        }
+        headerActions={mobileFullViewport ? (overflowActions ?? undefined) : undefined}
         banner={
-          launchFaultBanner || concludedBanner || reviewDraftNote ? (
+          launchFaultBanner || reviewDraftNote ? (
             <>
               {reviewDraftNote}
               {launchFaultBanner}
-              {concludedBanner}
             </>
           ) : undefined
         }

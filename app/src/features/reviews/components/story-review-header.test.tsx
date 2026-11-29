@@ -13,7 +13,7 @@ const state = vi.hoisted(() => ({
   submit: vi.fn(),
   retry: vi.fn(),
   postEvent: vi.fn(),
-  createIssue: vi.fn(),
+  createEffort: vi.fn(),
   updateIssue: vi.fn(),
   navigate: vi.fn(),
 }));
@@ -48,11 +48,11 @@ vi.mock("@/features/issues/api/mutations", () => ({
     isPending: false,
     variables: undefined,
   }),
-  useCreateIssue: () => ({
-    mutate: state.createIssue,
+  useCreateEffort: () => ({
+    mutate: state.createEffort,
     mutateAsync: async (input: unknown) => {
-      state.createIssue(input);
-      return { id: "idea-new", kind: "idea" };
+      state.createEffort(input);
+      return { id: "effort-new" };
     },
     isPending: false,
   }),
@@ -173,7 +173,7 @@ beforeEach(() => {
   state.submit.mockReset();
   state.retry.mockReset();
   state.postEvent.mockReset();
-  state.createIssue.mockReset();
+  state.createEffort.mockReset();
   state.updateIssue.mockReset();
   state.navigate.mockReset();
 });
@@ -228,7 +228,7 @@ describe("StoryReviewHeader submit", () => {
     expect(container.querySelector('[data-testid="submit-review"]')).not.toBeNull();
   });
 
-  it("creates an ordinary Idea from the follow-up control", async () => {
+  it("creates an Effort from the follow-up control", async () => {
     mount(
       <StoryReviewHeader
         projectId="proj"
@@ -238,18 +238,17 @@ describe("StoryReviewHeader submit", () => {
         merged={false}
       />,
     );
-    click(document.body.querySelector('[data-testid="review-follow-up-idea"]'));
+    click(document.body.querySelector('[data-testid="review-follow-up-effort"]'));
     const title = document.body.querySelector<HTMLInputElement>(
-      '[data-testid="review-follow-up-idea-title"]',
+      '[data-testid="review-follow-up-effort-title"]',
     );
     if (!title) throw new Error("no title field");
     setInput(title, "  Grill the outline change  ");
     await act(async () => {
-      click(document.body.querySelector('[data-testid="review-follow-up-idea-confirm"]'));
+      click(document.body.querySelector('[data-testid="review-follow-up-effort-confirm"]'));
       await Promise.resolve();
     });
-    expect(state.createIssue).toHaveBeenCalledWith({
-      kind: "idea",
+    expect(state.createEffort).toHaveBeenCalledWith({
       title: "Grill the outline change",
       partOf: "proj",
     });
@@ -265,11 +264,9 @@ describe("StoryReviewHeader submit", () => {
         storyTitle="Story review workbench"
         review={review()}
         merged={true}
-        sourceOutline={{ outline: "spec" }}
       />,
     );
-    expect(document.body.querySelector('[data-testid="review-follow-up-idea"]')).toBeNull();
-    expect(document.body.querySelector('[data-testid="review-amend-outline"]')).toBeNull();
+    expect(document.body.querySelector('[data-testid="review-follow-up-effort"]')).toBeNull();
   });
 
   it("shows the failure under the branch line and retries every failed submission", () => {

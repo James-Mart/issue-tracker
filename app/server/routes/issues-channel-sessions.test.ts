@@ -10,6 +10,7 @@ import {
 import type { ConversationChannel } from "../schemas.js";
 import type { AgentSessions } from "../services/agent-sessions.js";
 import { channelSessionPairKey } from "../services/channel-session-list.js";
+import { writeEffortRecord, writeWorkRoot } from "../services/effort-store.test-helpers.js";
 
 const AT = "2026-08-10T12:00:00.000Z";
 
@@ -109,25 +110,8 @@ beforeEach(() => {
     createdAt: AT,
     updatedAt: AT,
   });
-  writeIssue("capture", {
-    kind: "idea",
-    title: "Capture",
-    partOf: "platform",
-    order: 0,
-    archived: false,
-    createdAt: AT,
-    updatedAt: AT,
-  });
-  writeIssue("ship-it", {
-    kind: "epic",
-    title: "Ship it",
-    partOf: "platform",
-    status: "open",
-    order: 0,
-    archived: false,
-    createdAt: AT,
-    updatedAt: AT,
-  });
+  writeEffortRecord(issuesRoot, { id: "capture", partOf: "platform", title: "Capture" });
+  writeWorkRoot(issuesRoot, { id: "ship-it", effort: "platform-effort", project: "platform" });
   writeIssue("child-story", {
     kind: "story",
     title: "Child story",
@@ -285,7 +269,7 @@ describe("channel sessions HTTP API", () => {
       error: expect.stringContaining("ship-it"),
       code: "conflict",
       holderIssueId: "ship-it",
-      holderIssueTitle: "Ship it",
+      holderIssueTitle: "ship-it",
     });
 
     const listed = await listSessions("ship-it", "implementing");
@@ -295,15 +279,11 @@ describe("channel sessions HTTP API", () => {
   });
 
   it("lets a paused root replace its session but refuses another root while it holds the only slot", async () => {
-    writeIssue("other-epic", {
-      kind: "epic",
-      title: "Other epic",
-      partOf: "platform",
-      status: "open",
+    writeWorkRoot(issuesRoot, {
+      id: "other-epic",
+      effort: "platform-effort",
+      project: "platform",
       order: 1,
-      archived: false,
-      createdAt: AT,
-      updatedAt: AT,
     });
     await startApp({ hold: true });
 

@@ -1,4 +1,4 @@
-import { ChevronDown, GitBranch, Layers, Lightbulb, Plus } from "lucide-react";
+import { ChevronDown, GitBranch, Lightbulb, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -9,12 +9,14 @@ import {
 import { useIssueUiStore } from "../store/use-issue-ui-store";
 
 const NEW_KIND_OPTIONS = [
-  { kind: "epic" as const, label: "Epic", icon: Layers },
-  { kind: "story" as const, label: "Story", icon: GitBranch },
-  { kind: "idea" as const, label: "Idea", icon: Lightbulb },
+  { kind: "effort" as const, label: "Effort", parent: "project" as const, icon: Lightbulb },
+  { kind: "story" as const, label: "Story", parent: "root" as const, icon: GitBranch },
 ];
 
-/** Shared toolbar create menu — opens `NewIssueDialog` with preset kind/parent. */
+/**
+ * Shared toolbar create menu — opens `NewIssueDialog` with a preset kind. An
+ * Effort is preset to this Project; a Story picks one of its work roots.
+ */
 export function OverviewNewMenu({ projectId }: { projectId: string }) {
   const openNew = useIssueUiStore((s) => s.openNew);
 
@@ -34,11 +36,14 @@ export function OverviewNewMenu({ projectId }: { projectId: string }) {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {NEW_KIND_OPTIONS.map(({ kind, label, icon: Icon }) => (
+        {NEW_KIND_OPTIONS.map(({ kind, label, parent, icon: Icon }) => (
           <DropdownMenuItem
             key={kind}
             onSelect={() =>
-              openNew({ presetKind: kind, presetParent: projectId })
+              openNew({
+                presetKind: kind,
+                presetParent: parent === "project" ? projectId : undefined,
+              })
             }
           >
             <Icon className="h-4 w-4" />

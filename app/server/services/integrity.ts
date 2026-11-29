@@ -4,21 +4,13 @@ import {
   type IssueKind,
   type Problem,
 } from "../schemas.js";
-import {
-  storyDependencyIds,
-  epicDependencyIds,
-  siblingGroupKey,
-} from "../order.js";
+import { siblingGroupKey } from "../order.js";
 import { projectContaining } from "./subtree.js";
 
-function checkDuplicateOrder(
-  issues: Issue[],
-  byId: Map<string, Issue>,
-  problems: Problem[],
-): void {
+function checkDuplicateOrder(issues: Issue[], problems: Problem[]): void {
   const buckets = new Map<string, Issue[]>();
   for (const issue of issues) {
-    const key = siblingGroupKey(issue, byId);
+    const key = siblingGroupKey(issue);
     const bucket = buckets.get(key) ?? [];
     bucket.push(issue);
     buckets.set(key, bucket);
@@ -68,51 +60,31 @@ function checkReferent(
   }
 }
 
-// A referent that must not only be `expectedKind` but also share the referring
-// issue's parent: a Story's `stackedOn` peer lives under the same parent
-// (Epic or Project), an Epic's `blockedBy` peer in the same Project. Wraps
-// `checkReferent` and adds the same-container guard so `stackedOn` and
-// `blockedBy` validation stay one shape.
-function checkReferentInSameContainer(
-  issue: Issue,
-  refId: string,
-  expectedKind: IssueKind,
-  relation: string,
-  container: string,
+// A Story's `stackedOn` peer must be a Story under the same work root.
+function checkStackedOnInSameRoot(
+  story: Extract<Issue, { kind: "story" }>,
+  stackedOn: string,
   byId: Map<string, Issue>,
   problems: Problem[],
 ): void {
-  checkReferent(issue, refId, [expectedKind], relation, byId, problems);
-  const referent = byId.get(refId);
-  const issueParent = "partOf" in issue ? issue.partOf : undefined;
-  const referentParent =
-    referent && "partOf" in referent ? referent.partOf : undefined;
-  if (referent?.kind === expectedKind && referentParent !== issueParent) {
+  checkReferent(story, stackedOn, ["story"], "stackedOn", byId, problems);
+  const referent = byId.get(stackedOn);
+  if (referent?.kind === "story" && referent.partOf !== story.partOf) {
     problems.push({
-      id: issue.id,
-      message: `${relation} "${refId}" must be in the same ${container}`,
+      id: story.id,
+      message: `stackedOn "${stackedOn}" must be in the same work root`,
     });
   }
 }
 
-function dependencyCycles(
+function stackCycles(
   issues: Issue[],
   byId: Map<string, Issue>,
 ): Set<string> {
   const edges = new Map<string, string[]>();
   for (const issue of issues) {
-    if (issue.kind === "story") {
-      edges.set(
-        issue.id,
-        storyDependencyIds(issue).filter(
-          (id) => byId.get(id)?.kind === "story",
-        ),
-      );
-    } else if (issue.kind === "epic") {
-      edges.set(
-        issue.id,
-        epicDependencyIds(issue).filter((id) => byId.get(id)?.kind === "epic"),
-      );
+    if (issue.kind === "story" && issue.stackedOn && byId.get(issue.stackedOn)?.kind === "story") {
+      edges.set(issue.id, [issue.stackedOn]);
     }
   }
 
@@ -159,107 +131,22 @@ export function checkIntegrity(issues: Issue[]): Problem[] {
       );
     }
     if (issue.kind === "story" && issue.stackedOn) {
-      const parent = byId.get(issue.partOf);
-      const container =
-        parent?.kind === "project"
-          ? "Project"
-          : parent?.kind === "epic"
-            ? "Epic"
-            : parent?.kind === "root"
-              ? "work root"
-              : "parent";
-      checkReferentInSameContainer(
-        issue,
-        issue.stackedOn,
-        "story",
-        "stackedOn",
-        container,
-        byId,
-        problems,
-      );
+      checkStackedOnInSameRoot(issue, issue.stackedOn, byId, problems);
     }
-    if (issue.kind === "epic") {
-      for (const dep of issue.blockedBy) {
-        checkReferentInSameContainer(
-          issue,
-          dep,
-          "epic",
-          "blockedBy",
-          "Project",
-          byId,
-          problems,
-        );
-      }
-    }
-    if (
-      (issue.kind === "epic" ||
-        issue.kind === "story" ||
-        issue.kind === "outline") &&
-      issue.sourceIdea
-    ) {
-      checkReferentInSameContainer(
-        issue,
-        issue.sourceIdea,
-        "idea",
-        "sourceIdea",
-        "Project",
-        byId,
-        problems,
-      );
-    }
-    if (issue.kind === "task" && issue.sourceIdea) {
-      checkReferent(issue, issue.sourceIdea, ["idea"], "sourceIdea", byId, problems);
-      const referent = byId.get(issue.sourceIdea);
-      const taskProject = projectContaining(issue, byId);
-      const ideaProject =
-        referent?.kind === "idea" ? referent.partOf : undefined;
-      if (referent?.kind === "idea" && taskProject !== ideaProject) {
-        problems.push({
-          id: issue.id,
-          message: `sourceIdea "${issue.sourceIdea}" must be in the same Project`,
-        });
-      }
-    }
-    checkSourceOutline(issue, byId, problems);
   }
 
-  for (const id of dependencyCycles(issues, byId)) {
+  for (const id of stackCycles(issues, byId)) {
     problems.push({
       id,
-      message: "part of a stackedOn/blockedBy dependency cycle",
+      message: "part of a stackedOn dependency cycle",
     });
   }
 
-  checkDuplicateOrder(issues, byId, problems);
+  checkDuplicateOrder(issues, problems);
   checkClosedCatalogLabels(issues, byId, problems);
   checkReviewSources(issues, byId, problems);
 
   return problems;
-}
-
-function checkSourceOutline(
-  issue: Issue,
-  byId: Map<string, Issue>,
-  problems: Problem[],
-): void {
-  if (issue.kind !== "epic" && issue.kind !== "story" && issue.kind !== "task") return;
-  const stamp = issue.sourceOutline;
-  if (!stamp) return;
-  checkReferent(issue, stamp.outline, ["outline"], "sourceOutline", byId, problems);
-  const referent = byId.get(stamp.outline);
-  if (referent?.kind !== "outline") return;
-  if (projectContaining(issue, byId) !== referent.partOf) {
-    problems.push({
-      id: issue.id,
-      message: `sourceOutline "${stamp.outline}" must be in the same Project`,
-    });
-  }
-  if (stamp.version > referent.bodyVersion) {
-    problems.push({
-      id: issue.id,
-      message: `sourceOutline version ${stamp.version} is not a version of "${stamp.outline}"`,
-    });
-  }
 }
 
 function checkReviewSources(
@@ -304,14 +191,7 @@ function checkClosedCatalogLabels(
   problems: Problem[],
 ): void {
   for (const issue of issues) {
-    if (
-      issue.kind !== "epic" &&
-      issue.kind !== "idea" &&
-      issue.kind !== "story"
-    ) {
-      continue;
-    }
-    if (!issue.labels?.length) continue;
+    if (issue.kind !== "story" || !issue.labels?.length) continue;
     const projectId = projectContaining(issue, byId);
     const project = projectId ? byId.get(projectId) : undefined;
     const catalog = new Set(

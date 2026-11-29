@@ -51,7 +51,7 @@ function waitingIdsByProject(items: readonly FlowItem[]): Map<string, string[]> 
   const map = new Map<string, string[]>();
   for (const item of items) {
     if (item.queueStage !== "waiting") continue;
-    if (item.issue.kind !== "epic" && item.issue.kind !== "story") continue;
+    if (item.issue.kind !== "root") continue;
     const list = map.get(item.issue.partOf) ?? [];
     list.push(item.issue.id);
     map.set(item.issue.partOf, list);

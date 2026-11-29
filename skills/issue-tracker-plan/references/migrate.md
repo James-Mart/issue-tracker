@@ -2,15 +2,16 @@
 
 ### Promoted mockup artifacts
 
-Outline decompose attaches mockup captures from this section. From
+A decomposer on an Effort attaches mockup captures from this section. From
 `/root/.cursor/plugins/local/issue-tracker/app`, run
-`npm run outline-mockups -- directions <outlineId>`.
+`npm run outline-mockups -- directions <effortId>`.
 
-When that prints a direction id, the outline has accepted directions.
+When that prints a direction id, the Effort has accepted directions.
 Follow **Fresh captures**.
 
-When that prints no direction id, the outline has no accepted directions.
-Follow **Chosen PNG archives**.
+When that prints no direction id, the Effort has no accepted directions and
+there is nothing to attach. **Chosen PNG archives** is the hand-authored
+path for directions a round attached to an ordinary issue.
 
 #### Direction and Story
 
@@ -33,13 +34,13 @@ Once per Story, after that Story's captures are attached.
 2. In that Story's prose, name each capture attached to that Story.
    Write the paragraph in your own words — not a stock block. It must
    make the **Captures** claims in **Chosen PNG archives**. The **Archive**
-   claims are for the archive that section copies onto the Story. The
-   live bundle stays on the outline.
+   claims are for the archive that section copies onto the Story. An
+   Effort's live bundle stays in the Effort's `outline/` directory.
 
 #### Fresh captures
 
 1. From `/root/.cursor/plugins/local/issue-tracker/app`, run
-   `npm run outline-mockups -- capture <outlineId> --from-pack`.
+   `npm run outline-mockups -- capture <effortId> --from-pack`.
 
    The command restores the packed bundles first, which drops a failed
    edit, then prints one absolute PNG path per line. Each basename is
@@ -51,12 +52,12 @@ Once per Story, after that Story's captures are attached.
 
    `issue attach <storyId> <pngPath>`
 
-   The Story holds those PNGs. The outline keeps no copy of them.
+   The Story holds those PNGs. The Effort keeps no copy of them.
    Follow **Capture prose** for that Story.
 
 #### Chosen PNG archives
 
-This promotes the source Idea's chosen PNG archives.
+This promotes chosen PNG archives a mockup round attached to an issue.
 
 When the grill included mockup rounds with chosen directions, after the
 plan lands work on a Story implementing a mocked surface, for each chosen
@@ -65,8 +66,8 @@ direction on that surface:
 1. From `/root/.cursor/plugins/local/issue-tracker/app`, run
    `npm run mockup-promote -- --from-issue <fromIssueId> --direction <directionId> --issue <storyId> --mode copy`
    where:
-   - `<fromIssueId>` — the source Idea this migration is from, where the round
-     already attached the chosen direction
+   - `<fromIssueId>` — the issue where the round already attached the chosen
+     direction
    - `<directionId>` — the direction the stakeholder chose for that surface,
      carried forward from the grill the same way the merge-base is (one round
      covers one surface, so there is exactly one chosen direction per surface)

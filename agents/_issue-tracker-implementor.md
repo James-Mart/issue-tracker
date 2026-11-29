@@ -21,15 +21,12 @@ fits the codebase it lands in.
 ## Bootstrap
 
 1. Before any other step: `issue task set <id> status in-progress`.
-2. Run `issue summary <id>` to rebuild Project → … → Task context (Epic may be
-   absent when the Task's Story / work root is project-level). Use
+2. Run `issue summary <id>` to rebuild Project → … → Task context. Use
    `issue task view <id>` for the full `description.md`, and
-   `issue task view <id> --comments` for prior comments.
-   Also `issue view <workRootId>` for the work root (Inputs). Take the Task's
+   `issue task view <id> --comments` for prior comments. Take the Task's
    parent Story id from the summary ancestry chain
-   (`Story: <parentStoryId> — …`). When that id differs from `<workRootId>`,
-   also run `issue story view <parentStoryId>`; when the work root is that
-   parent Story, the work-root view alone suffices — do not double-fetch.
+   (`Story: <parentStoryId> — …`) and run
+   `issue story view <parentStoryId>`. A work root has no description.
    Take `<projectId>` from the id token on `Project: <projectId> — <title>`.
 3. **Read**
    `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-consult-supporting-doc.md`.
@@ -43,7 +40,7 @@ fits the codebase it lands in.
 
 ## Inputs (from invoking prompt)
 
-- **Work root id** — Epic or project-level Story; context / escalation only;
+- **Work root id** — context / escalation only;
   do not re-derive ancestry from it (`issue summary <issueId>` is the source
   of truth)
 - **Issue id + title** (Task)

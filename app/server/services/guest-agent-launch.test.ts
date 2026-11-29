@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentCapabilities } from "./agent-sdk.js";
 import type { AgentSessions } from "./agent-sessions.js";
+import { writeEffortRecord, writeWorkRoot } from "./effort-store.test-helpers.js";
 import {
   GUEST_REFUSED_CHANNEL_SESSION,
   GUEST_REFUSED_CONVERSATION_MESSAGE,
@@ -101,10 +102,10 @@ describe("guest agent launch refusals", () => {
       maxImplementingRuns: 1,
       autonomous: true,
     });
-    writeIssue(issuesDir, "ship", {
-      kind: "epic",
-      title: "Ship",
-      partOf: "platform",
+    writeWorkRoot(issuesDir, {
+      id: "ship",
+      effort: "idea",
+      project: "platform",
       order: 1,
       workQueuedAt: QUEUED,
     });
@@ -121,12 +122,10 @@ describe("guest agent launch refusals", () => {
       status: "todo",
       order: 1,
     });
-    writeIssue(issuesDir, "idea", {
-      kind: "idea",
-      title: "Idea",
+    writeEffortRecord(issuesDir, {
+      id: "idea",
       partOf: "platform",
-      order: 2,
-      archived: false,
+      title: "Idea",
       stakeholder: "composer-2.5",
       planQueuedAt: QUEUED,
     });

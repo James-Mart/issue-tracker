@@ -24,7 +24,7 @@ const issueReadSchema = z.strictObject({
   field: z.string().min(1).optional().describe(
     "Required for get: a stored issue field or description.",
   ),
-  kind: z.enum(["project", "epic", "story", "task", "idea", "review"])
+  kind: z.enum(["project", "root", "story", "task", "review"])
     .optional().describe("Optional kind filter for list."),
 });
 

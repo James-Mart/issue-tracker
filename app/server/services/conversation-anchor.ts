@@ -1,5 +1,5 @@
 import { OUTLINE_CHANNELS } from "../../src/features/issues/lib/outline-session-role.js";
-import { channelForIssue, offersOutlineChannels, offersReviewChannel } from "../kind.js";
+import { channelForIssue, offersReviewChannel } from "../kind.js";
 import type { ConversationChannel } from "../schemas.js";
 import { isEffortDirectory, readEffort } from "./effort-store.js";
 import { IssueError } from "./errors.js";
@@ -44,17 +44,9 @@ export function validateAnchor(
 function channelsOfferedBy(anchorId: string): ConversationChannel[] {
   if (isEffortDirectory(anchorId)) return [...OUTLINE_CHANNELS];
   const issue = readIssueOrThrow(anchorId);
-  const parentKind =
-    issue.kind === "story" ? readIssueOrThrow(issue.partOf).kind : undefined;
-  const primary =
-    issue.kind === "story"
-      ? channelForIssue(issue, parentKind!)
-      : channelForIssue(issue);
+  const primary = channelForIssue(issue);
   const channels: ConversationChannel[] = [];
   if (primary) channels.push(primary);
-  if (offersOutlineChannels(issue)) {
-    channels.push(...OUTLINE_CHANNELS.filter((channel) => channel !== primary));
-  }
   if (offersReviewChannel(issue)) channels.push("review");
   return channels;
 }

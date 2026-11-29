@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { ReviewSubmission } from "../schemas/review.js";
 import type { AgentSessions } from "./agent-sessions.js";
 import {
+  EFFORT_ID,
   onlySubmission,
-  OUTLINE_ID,
   REVIEW_ID,
   seedOutlinedStory,
   seedReviewTasking,
@@ -21,6 +21,7 @@ async function load() {
   const submit = await import("./review-submit.js");
   const drafts = await import("./outline-draft.js");
   const draftStore = await import("./outline-draft-store.js");
+  const outline = await import("./effort-outline.js");
   return {
     ...tasking,
     ...check,
@@ -30,6 +31,7 @@ async function load() {
     ...submit,
     ...drafts,
     ...draftStore,
+    ...outline,
   };
 }
 
@@ -65,8 +67,8 @@ describe("review outline check", () => {
     const api = await load();
     const { threadId, submissionId, conversationId } = await submitAndCheck(api, sessions);
 
-    await api.setOutlineDraft(OUTLINE_ID, "amended\n");
-    expect(api.readOutlineDraft(OUTLINE_ID)).toEqual({
+    await api.setOutlineDraft(EFFORT_ID, "amended\n");
+    expect(api.readOutlineDraft(EFFORT_ID)).toEqual({
       body: "amended\n",
       review: REVIEW_ID,
       submission: submissionId,
@@ -84,11 +86,11 @@ describe("review outline check", () => {
     await expect(
       api.recordOutlineCheckVerdict(REVIEW_ID, submissionId, "yes"),
     ).resolves.toMatchObject({ status: "settled", version: 2, amended: true });
-    expect(api.readOutlineOrThrow(OUTLINE_ID).bodyVersion).toBe(2);
-    expect(api.readOutlineDraft(OUTLINE_ID)).toBeUndefined();
+    expect(api.latestOutlineVersion(EFFORT_ID)).toBe(2);
+    expect(api.readOutlineDraft(EFFORT_ID)).toBeUndefined();
 
     await api.classifyReviewTaskingRun(conversationId, { status: "finished" }, sessions);
-    expect(prompts[1]).toContain(`Outline: ${OUTLINE_ID}\nVersion: 2`);
+    expect(prompts[1]).toContain(`Effort: ${EFFORT_ID}\nVersion: 2`);
     const taskerConversation = current(api).conversationId!;
 
     const later = new Date(Date.parse(current(api).at) + 1000).toISOString();
@@ -111,7 +113,7 @@ describe("review outline check", () => {
     expect(current(api)).toMatchObject({ status: "done", taskIds: ["fix-name"] });
     expect(current(api).coordinatorResumed).toBeUndefined();
     const reconciler = prompts.find((prompt) => prompt.includes("_issue-tracker-reconciler"));
-    expect(reconciler).toContain(`Outline: \`${OUTLINE_ID}\`. Version: \`2\`.`);
+    expect(reconciler).toContain(`Effort: \`${EFFORT_ID}\`. Version: \`2\`.`);
     expect(reconciler).toContain("Root: `e`.");
     expect(reconciler).toContain("Story: `s`.");
     expect(prompts.some((prompt) => prompt.includes("Covered by"))).toBe(false);

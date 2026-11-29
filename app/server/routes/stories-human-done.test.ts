@@ -3,6 +3,7 @@ import type { Server } from "http";
 import { tmpdir } from "os";
 import { join } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { writeWorkRoot } from "../services/effort-store.test-helpers.js";
 
 const AT = "2026-07-09T14:00:00.000Z";
 const REQUEST = "- Input: the public webhook URL";
@@ -32,10 +33,11 @@ beforeEach(async () => {
     createdAt: AT,
     updatedAt: AT,
   });
+  writeWorkRoot(dir, { id: "r", effort: "p-effort", project: "p" });
   writeIssue("s", {
     kind: "story",
     title: "Story",
-    partOf: "p",
+    partOf: "r",
     order: 0,
     createdAt: AT,
     updatedAt: AT,

@@ -6,9 +6,15 @@ import {
 import { outlineChannelForRole } from "../schemas.js";
 import type { ConversationMessageSessions } from "./conversation-message.js";
 import { startIssueChannelSession } from "./conversations.js";
+import { assertEmptyRequestBody } from "./empty-request-body.js";
 import { effortArtifacts } from "./effort-artifacts.js";
 import { readEffort } from "./effort-store.js";
 import { IssueError } from "./errors.js";
+
+/** Body of `POST /outline/describe` on an Effort. Any field is refused. */
+export function assertEmptyDescribeBody(body: unknown): void {
+  assertEmptyRequestBody(body, "invalid describe body");
+}
 
 /**
  * Start the describer on an Effort's decomposition channel. It writes outline

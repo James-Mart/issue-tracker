@@ -179,7 +179,7 @@ export interface DependencyGraphProps<
   renderNode: (node: PlacedNode<N>) => React.ReactNode;
   /** Stroke, dash, and opacity for one edge — never inferred from the payload. */
   edgeStroke: (edge: E) => GraphEdgeStroke;
-  /** When set, each node links here (e.g. Epic detail). */
+  /** When set, each node links here (e.g. Story detail). */
   nodeHref?: (node: N) => string;
 }
 

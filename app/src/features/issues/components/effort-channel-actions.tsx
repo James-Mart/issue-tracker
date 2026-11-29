@@ -9,7 +9,7 @@ import type { StartedChannelSession } from "../api/channel-sessions";
 import {
   useDecomposeOutline,
   useStartEffortPlanningSession,
-  useUpdateIssue,
+  useUpdateEffort,
 } from "../api/mutations";
 import { useIssuesQuery } from "../api/queries";
 import { useIssuePatchAction } from "../hooks/use-issue-patch-action";
@@ -19,7 +19,7 @@ import {
   effortChannelDecompose,
   rootsOfEffort,
 } from "../lib/effort-work";
-import { outlineVersionLabel } from "../lib/project-outlines";
+import { outlineVersionLabel } from "../lib/effort-detail";
 import { ExecutionGateControl } from "./execution-gate-control";
 import { ExecutionGateEffectLine } from "./execution-gate-effect-line";
 import { GateToggleButton } from "./gate-toggle-button";
@@ -96,9 +96,8 @@ export function EffortNewPlanningSessionControl({
         New planning session
       </Button>
       <NewPlanningSessionDialog
-        outlineId={effort.id}
+        effortId={effort.id}
         bodyVersion={version}
-        host="effort"
         open={open}
         onOpenChange={setOpen}
         onStarted={onStarted}
@@ -152,7 +151,7 @@ export function EffortDecompositionEmptyState({
   /** The other channel has a live run, so Decompose would be refused. */
   blocked?: boolean;
 }) {
-  const update = useUpdateIssue();
+  const update = useUpdateEffort();
   const decompose = useDecomposeOutline(effort.id);
   const { saving, run } = useIssuePatchAction();
   const issues = useIssuesQuery("include");

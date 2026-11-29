@@ -3,7 +3,6 @@ import { existsSync, readFileSync } from "fs";
 import { join } from "path";
 import type { Issue, IssueDetail, IssueRecord } from "../schemas.js";
 import { issueDir, issueJsonPath } from "./issues-file.js";
-import { readOutlineDraft } from "./outline-draft-store.js";
 
 export function descriptionPath(id: string): string {
   return join(issueDir(id), "description.md");
@@ -41,13 +40,9 @@ export function toIssueDetail(
   jsonText: string,
   description: string,
 ): IssueDetail {
-  const detail: IssueDetail = {
+  return {
     ...(issue as IssueRecord),
     description,
     version: versionOf(jsonText, description),
   };
-  if (issue.kind !== "outline") return detail;
-  const pendingDraft = readOutlineDraft(issue.id);
-  if (pendingDraft === undefined) return detail;
-  return { ...detail, pendingDraft };
 }

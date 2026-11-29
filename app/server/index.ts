@@ -44,6 +44,12 @@ validateRoleBodies();
 
 await refreshAgentModelSlugCatalog();
 
+const { migrateStoreToEfforts } = await import("./services/effort-migration.js");
+const { efforts: regrouped } = migrateStoreToEfforts();
+if (regrouped.length > 0) {
+  console.log(`regrouped the issue store into ${regrouped.length} Efforts`);
+}
+
 const { startStoreBackupSnapshotDriver } = await import(
   "./services/store-backup-snapshot.js"
 );
@@ -65,9 +71,6 @@ const { startWorkQueueLauncher } = await import(
   "./services/work-queue-launcher.js"
 );
 startWorkQueueLauncher(agentSessions);
-
-const { startPlannerHandoffs } = await import("./services/planner-handoff.js");
-startPlannerHandoffs(agentSessions);
 
 const { registerPrSyncStep, startPrSyncDriver } = await import(
   "./services/pr-sync-driver.js"

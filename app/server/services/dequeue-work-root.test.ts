@@ -7,7 +7,7 @@ import { bindWorkQueueDisk } from "./queue-launcher.test-helpers.js";
 let rootDir: string;
 let issuesDir: string;
 const disk = bindWorkQueueDisk();
-const { seedProject, seedEpic, readRaw } = disk;
+const { seedProject, seedRoot, readRaw } = disk;
 
 beforeEach(() => {
   rootDir = mkdtempSync(join(tmpdir(), "issue-tracker-dequeue-"));
@@ -31,7 +31,7 @@ async function load() {
 describe("dequeueWorkRoot", () => {
   it("clears queue fields on a waiting root", async () => {
     seedProject();
-    seedEpic("waiting", 1, {
+    seedRoot("waiting", 1, {
       workQueuedAt: "2026-07-01T00:00:00.000Z",
       workQueuePosition: 1,
     });
@@ -40,8 +40,8 @@ describe("dequeueWorkRoot", () => {
     const root = await dequeueWorkRoot("waiting");
 
     expect(root.id).toBe("waiting");
-    expect(root.kind).toBe("epic");
-    if (root.kind !== "epic") throw new Error("expected epic");
+    expect(root.kind).toBe("root");
+    if (root.kind !== "root") throw new Error("expected root");
     expect(root.workQueuedAt).toBeUndefined();
     expect(root.workQueuePosition).toBeUndefined();
     expect(readRaw("waiting").workQueuedAt).toBeUndefined();

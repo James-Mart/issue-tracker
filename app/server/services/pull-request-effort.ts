@@ -1,6 +1,7 @@
 import { parseIssue, type Issue } from "../schemas.js";
 import type { Effort } from "../schemas/effort.js";
 import type { ReviewIssue } from "../schemas/review.js";
+import type { ReviewPrSource } from "../schemas/review-state.js";
 import type { PullRequestCommit } from "./change.js";
 import { idsOccupyingStore, writeEffort } from "./effort-store.js";
 import { parsedEffort } from "./efforts.js";
@@ -22,13 +23,21 @@ export type PullRequestEffortRecords = {
   tasks: Task[];
 };
 
-function parsedOfKind<K extends Issue["kind"]>(
+export function parsedOfKind<K extends Issue["kind"]>(
   kind: K,
   fields: Record<string, unknown>,
 ): Extract<Issue, { kind: K }> {
   const parsed = parseIssue({ ...fields, kind });
   if (!parsed.ok) throw new IssueError("validation", parsed.message);
   return parsed.issue as Extract<Issue, { kind: K }>;
+}
+
+/** The locked Story an outside pull request's work lives in, on its head branch. */
+export function lockedPullRequestStory(
+  pr: ReviewPrSource,
+  fields: Record<string, unknown> & { id: string; partOf: string; title: string },
+): Story {
+  return parsedOfKind("story", { ...fields, branchName: pr.headRef, prUrl: pr.url, locked: true });
 }
 
 /**
@@ -62,13 +71,10 @@ export function pullRequestEffortRecords(
     mergeBase: pr.baseRef,
   });
   const root = stampedWorkRoot(effort, claim(`pr-${pr.number}`), issues, now);
-  const story = parsedOfKind("story", {
+  const story = lockedPullRequestStory(pr, {
     id: claim(pr.headRef),
     partOf: root.id,
     title: resolved.title,
-    branchName: pr.headRef,
-    prUrl: pr.url,
-    locked: true,
     createdAt: now,
     updatedAt: now,
   });

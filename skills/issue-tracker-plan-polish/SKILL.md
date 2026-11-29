@@ -2,22 +2,20 @@
 name: issue-tracker-plan-polish
 disable-model-invocation: true
 description: >-
-  Polish an existing Epic, project-level Story, or Effort work root with
-  parallel checks, auto-apply of check fixes when safe, then one copyedit
+  Polish an existing work root with parallel checks, auto-apply of check fixes when safe, then one copyedit
   pass.
 ---
 
 # Issue Tracker — Plan Polish
 
-Polish one **work root** already in the tracker: an **Epic**, a
-**project-level Story**, or an Effort's work root. You are the
+Polish one **work root** of an Effort already in the tracker. You are the
 **coordinator**: spawn read-only check agents, compose a full apply doc
 from their findings (keep it internal), and auto-apply check fixes when
 safe. After that re-check loop exits, run one copyedit pass on each
 description and apply accepted suggestions. Then show a short findings
 + changes summary in chat. Checkers advise; the planner may stop
 continued polish (veto) when returns diminish — leftover findings still
-appear in the summary. Behavioral contract: Epic
+appear in the summary. Behavioral contract:
 **auto-plan-polish-confirm** invariants (auto-apply + post-summary;
 escalate only when unsafe) — do not restate that list here.
 
@@ -27,18 +25,16 @@ escalate only when unsafe) — do not restate that list here.
 
 ## Argument
 
-An **Epic** id (any `epicStatus` — not limited to `todo`), a
-**project-level Story** id (`partOf` the Project), or an Effort **work
-root** id.
+A **work root** id (any `rootStatus` — not limited to `todo`).
 
 A run that follows an outline change also carries an **outline diff**: the
-outline id or Effort id, `<from>`, and `<to>` versions.
+Effort id, `<from>`, and `<to>` versions.
 
 If none is given:
 
 1. **Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-resolve-project.md`
    and follow it. Never bare `issue list`.
-2. Run `issue tree <projectId>` and ask which Epic or project-level Story.
+2. Run `issue tree <projectId>` and ask which work root.
 
 ## Bootstrap
 
@@ -47,14 +43,12 @@ If none is given:
    and apply it using this summary output (before spawning anything).
    Apply **Work-root kind gates** from
    [`agents/_issue-tracker-plan-polish-check-base.md`](../../agents/_issue-tracker-plan-polish-check-base.md)
-   § Bootstrap (bind `<rootKind>`; do not restate that block here).
+   § Bootstrap (do not restate that block here).
 2. **Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-consult-supporting-doc.md`,
    then consult `vision` per that file using the step-1 summary output.
-3. `issue tree <rootId>` — full Story/Task outline (implementation
-   order).
-4. `issue view <rootId>` for the work-root description when preparing
-   the retained plan. Also `issue view <id>` for each child description
-   that preparation uses.
+3. `issue tree <rootId>` — full Story/Task tree (implementation order).
+4. `issue view <id>` for each Story and Task description that preparing
+   the retained plan uses. A work root has no description.
 
 ## Parallel check agents
 
@@ -89,11 +83,7 @@ paste workflow instructions here.
 > Work root: `<rootId>` (`<title>`).
 
 **Outline-diff line** — follows the work-root context line when the run
-carries an outline diff. When the diff names an outline id:
-
-> Outline diff: `issue outline diff <outlineId> <from> <to>`.
-
-When it names an Effort id:
+carries an outline diff:
 
 > Outline diff: `issue effort outline diff <effortId> <from> <to>`.
 
@@ -138,9 +128,8 @@ and follow it.
 ## Release
 
 When a root's polish completes successfully — aggregate → apply → summary
-finished without an unresolved escalate — and the root is a work root, or
-an Epic or project-level Story whose `issue get <rootId> sourceOutline`
-prints a value, run `issue release <rootId>` as the last step.
+finished without an unresolved escalate — run `issue release <rootId>` as
+the last step.
 
 On an escalation or any exit that is not a successful completion, leave the
 root unreleased.

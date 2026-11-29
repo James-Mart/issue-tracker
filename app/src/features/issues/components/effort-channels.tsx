@@ -8,13 +8,11 @@ import {
   issueDetailChannelLabel,
   writeEffortChannelTabParam,
 } from "../lib/issue-detail-tabs";
-import { channelForLaunchKind } from "../lib/detail-launch-sync";
 import {
   isOutlineChannel,
   OUTLINE_CHANNELS,
   type OutlineChannel,
 } from "../lib/outline-session-role";
-import { useCockpitLaunchStore } from "../store/use-cockpit-launch-store";
 import { ChannelTranscriptPanel } from "./channel-transcript-panel";
 import { DetailEyebrow } from "./detail-section";
 import { OutlineMockupsPanel } from "./outline-mockups-panel";
@@ -53,7 +51,6 @@ function EffortChannelTab({
 
 /**
  * Planning, Decomposition, and Mockups for one Effort, under the work tree.
- * Session actions match the outline page and address this Effort.
  */
 export function EffortChannels({
   effort,
@@ -77,23 +74,6 @@ export function EffortChannels({
       { replace: true },
     );
   }, [raw, setSearchParams]);
-
-  useEffect(() => {
-    return useCockpitLaunchStore.subscribe((state, prev) => {
-      const pending = state.pending;
-      if (!pending || pending === prev.pending) return;
-      if (pending.issueId !== effort.id) return;
-      const next = channelForLaunchKind(pending.kind);
-      if (!isOutlineChannel(next)) return;
-      setSearchParams(
-        (params) => {
-          if (selectedChannel(params.get("tab")) === next) return params;
-          return writeEffortChannelTabParam(params, next);
-        },
-        { replace: true },
-      );
-    });
-  }, [effort.id, setSearchParams]);
 
   return (
     <section className="flex flex-col gap-3" data-testid="effort-channels">
@@ -126,7 +106,6 @@ export function EffortChannels({
           <OutlineMockupsPanel
             issueId={effort.id}
             projectId={projectId}
-            host="effort"
           />
         ) : (
           <ChannelTranscriptPanel

@@ -338,22 +338,6 @@ export function copyAgentState(input: CopyAgentStateInput): void {
   );
 }
 
-/** The store's latest run by turn, which must have settled. */
-export function latestSettledRunId(storeDir: string): string {
-  const path = join(storeDir, JSONL_LOCAL_AGENT_STORE_FILES.runs);
-  let latest: LocalAgentRunDocument | undefined;
-  for (const run of readNdjsonRecords<LocalAgentRunDocument>(path)) {
-    if (!latest || compareRunsForTrim(run, latest) > 0) latest = run;
-  }
-  if (!latest) throw new Error(`no run in ${path}`);
-  if (!isTerminalRun(latest)) {
-    throw new Error(
-      `run "${latest.runId}" in ${path} is still in flight (${latest.status})`,
-    );
-  }
-  return latest.runId;
-}
-
 function writeJsonlLines(filePath: string, lines: readonly string[]): void {
   mkdirSync(dirname(filePath), { recursive: true });
   writeFileSync(
@@ -361,14 +345,6 @@ function writeJsonlLines(filePath: string, lines: readonly string[]): void {
     lines.length === 0 ? "" : `${lines.join("\n")}\n`,
     "utf8",
   );
-}
-
-/** Seed a new conversation's transcript with history it did not record itself. */
-export function writeInheritedTranscript(
-  conversationId: string,
-  events: readonly TranscriptEvent[],
-): void {
-  writeNdjsonRecords(transcriptPathOf(conversationId), events);
 }
 
 function copyTranscriptThroughFork(

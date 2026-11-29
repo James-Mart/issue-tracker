@@ -3,6 +3,7 @@ import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { writeEffortRecord } from "../services/effort-store.test-helpers.js";
 
 const AT = "2026-07-09T14:00:00.000Z";
 
@@ -26,17 +27,9 @@ beforeEach(async () => {
     createdAt: AT,
     updatedAt: AT,
   });
-  writeIssue("spec", {
-    kind: "outline",
-    title: "Spec",
-    partOf: "p",
-    bodyVersion: 1,
-    order: 0,
-    archived: false,
-    createdAt: AT,
-    updatedAt: AT,
-  });
-  writeFileSync(join(dir, "spec", "description.md"), "# Spec\n");
+  writeEffortRecord(dir, { id: "spec", partOf: "p", title: "Spec" });
+  mkdirSync(join(dir, "spec", "outline"), { recursive: true });
+  writeFileSync(join(dir, "spec", "outline", "1.md"), "# Spec\n");
 
   const { createApp } = await import("../app.js");
   const app = createApp();
@@ -56,7 +49,7 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-it("reads mockup stack status for an outline", async () => {
+it("reads mockup stack status for an Effort", async () => {
   const res = await fetch(`${baseUrl}/api/issues/spec/mockups`);
   expect(res.status).toBe(200);
   expect(await res.json()).toEqual({

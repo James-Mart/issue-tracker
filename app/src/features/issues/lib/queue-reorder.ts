@@ -71,7 +71,7 @@ export function withWaitingOrder(
   const seen = new Set<number>();
   for (const id of nextIds) {
     const issue = byId.get(id);
-    if (!issue || (issue.kind !== "epic" && issue.kind !== "story")) return null;
+    if (issue?.kind !== "root") return null;
     if (issue.workQueuePosition === undefined) return null;
     if (seen.has(issue.workQueuePosition)) return null;
     seen.add(issue.workQueuePosition);
@@ -83,7 +83,7 @@ export function withWaitingOrder(
   const next = issues.map((issue) => {
     const position = assigned.get(issue.id);
     if (position === undefined) return issue;
-    if (issue.kind !== "epic" && issue.kind !== "story") return issue;
+    if (issue.kind !== "root") return issue;
     if (issue.workQueuePosition === position) return issue;
     changed = true;
     return { ...issue, workQueuePosition: position };

@@ -2,29 +2,23 @@
 name: issue-tracker-auto-plan
 disable-model-invocation: true
 description: >-
-  Autonomously plan a single Idea or Effort as a hands-off stakeholder on opus 5.5
+  Autonomously plan a single Effort as a hands-off stakeholder on opus 5.5
   (`claude-opus-5-5-thinking-high`). Use
   when the user runs auto-plan or auto plan or wants hands-off planning of an
-  Idea or Effort id.
+  Effort id.
 ---
 
 # Issue Tracker — Auto-plan (stakeholder)
 
-Turn a seed issue into an outline, leaving an audit trail the human reviews
-afterward. You are the **stakeholder**: you answer the vanilla planner's grill
-from product intent (never from what code already does) and hold the grill
-open until every implied seam is opened. The planner concludes the Idea onto
-its outline, which archives the Idea and starts decomposition when the
-Idea's gates say so. You are a fresh stakeholder on that Idea, and the
-planner you delegate is a new one for this Idea. You resolve polish
-escalations and finalize with an audit report on the source Idea. When your
-run ends on a concluded Idea, the planner continues on the outline's
-Planning tab, where the human talks to it directly.
-Provenance (`sourceIdea`) lands on the resulting root from the decomposer's
-post-apply step — not from finalize. On an Effort, the planner saves outline
-version 1, records the code-gate verdict, and starts a decomposer when the
-Effort's gates say so. The Effort stays unarchived, and your audit trail lands on
-the Effort.
+Turn an Effort's idea into its outline, leaving an audit trail the human
+reviews afterward. You are the **stakeholder**: you answer the vanilla
+planner's grill from product intent (never from what code already does) and
+hold the grill open until every implied seam is opened. The planner saves
+outline version 1, records the code-gate verdict, and starts a decomposer when
+the Effort's gates say so. You are a fresh stakeholder on that Effort, and the
+planner you delegate is a new one for this Effort. You resolve polish
+escalations and finalize with an audit report on the Effort, which stays
+unarchived.
 You do **not** author the outline or the plan tree yourself — the planner's
 conclude starts the outline decomposer session, which authors and polishes
 the plan (`issue-tracker-plan`;
@@ -39,8 +33,7 @@ the spawned discriminator / planner.
 **Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
 
 **Allowed writes:** finalize `attach` +
-`comment` — `issue idea attach` and `issue idea comment` on the archived
-source Idea, or `issue comment` on the Effort. Standout-decisions comments use
+`comment` — `issue comment` on the Effort. Standout-decisions comments use
 `--role stakeholder`. The only other writes are those owned by skills this
 skill itself directs you to follow — today, **`issue-tracker-vision-docs`**
 on the **§ Subsystem vision consult** path. All other `issue` use is
@@ -48,7 +41,7 @@ read-only (`summary`, `view`, `tree`, `get`). Do not set any status.
 
 ## Argument
 
-A single **Idea** or **Effort** id (issue-id-only; the human authors the seed
+A single **Effort** id (issue-id-only; the human authors the idea
 beforehand). If none is given, ask the user for the id; do not guess or run a
 picker.
 
@@ -80,11 +73,10 @@ there is nothing to resume.
    (Presence only here; content judgment comes in the reads below.)
 4. **Kind gate** — apply
    [issue-tracker-plan § Bootstrap](../issue-tracker-plan/SKILL.md#bootstrap)
-   step 3 (Idea or Effort → proceed; any other kind → refuse). Treat a refuse
-   here as a **preflight-gate refusal**.
-5. `issue view <issueId>` — the full source `description.md`, or the
-   Effort's idea text.
-6. **Decomposition-gate flag** — `issue get <issueId> decompositionGate`.
+   step 1 (an `Effort:` line → proceed; any other target → refuse). Treat a
+   refuse here as a **preflight-gate refusal**.
+5. `issue effort idea view <issueId>` — the Effort's idea text.
+6. **Decomposition-gate flag** — `issue effort get <issueId> decompositionGate`.
    `true` → the human answers the append outline gate; `false` → the gate
    rubric decides who answers it. Carry the value through the run; do not
    re-read it.
@@ -193,7 +185,7 @@ the source issue's theme, and inspirationApps:
   `description` to judge relevance; prefer the conventional answer absent a
   project-specific reason to diverge.
 - **On-theme scope reshape.** Work with the planner to develop the proposal
-  into the Story/Epic that judgment warrants, as long as the result stays
+  into the scope that judgment warrants, as long as the result stays
   on-theme with the idea.
   - On-theme and worthwhile → accept.
   - Off-theme, not worthwhile, or unbounded → reject; bound by the vision doc
@@ -247,8 +239,8 @@ specifics and stop; otherwise proceed to Flow.
    returns its final message, then classify it:
 
    - **Concluded** — the message reports the code-gate verdict and whether a
-     decomposer started. An Idea's message names the outline id. An Effort's
-     message names the Effort id and the saved outline version.
+     decomposer started, and names the Effort id and the saved outline
+     version.
 
    The final message ends the relay loop; go to **## Finalize** without
    re-entering the planner.

@@ -7,6 +7,7 @@ import type { Server } from "node:http";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { writeWorkRoot } from "./effort-store.test-helpers.js";
 import type { AgentSessions } from "./agent-sessions.js";
 import {
   GUEST_REFUSED_MERGE,
@@ -95,12 +96,7 @@ beforeEach(async () => {
     workspace,
     setupCommand: `touch ${join(root, "setup-ran")}`,
   });
-  writeIssue(issuesDir, "ship", {
-    kind: "epic",
-    title: "Ship",
-    partOf: "platform",
-    order: 1,
-  });
+  writeWorkRoot(issuesDir, { id: "ship", effort: "platform-effort", project: "platform", order: 1 });
   writeIssue(issuesDir, "story", {
     kind: "story",
     title: "Story",

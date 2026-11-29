@@ -4,6 +4,7 @@ import { tmpdir } from "os";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { afterEach, beforeEach } from "vitest";
+import { writeWorkRoot } from "./server/services/effort-store.test-helpers.js";
 
 // Drive the CLI against a throwaway ISSUES_DIR. In-process cases use
 // runIssueCli; the --help cold-boot spawns the real `issue` bin from outside
@@ -29,6 +30,11 @@ export function nextAt(): string {
 export function writeIssue(id: string, body: Record<string, unknown>): void {
   mkdirSync(join(dir, id), { recursive: true });
   writeFileSync(join(dir, id, "issue.json"), JSON.stringify({ id, ...body }));
+}
+
+/** Work root `id` in Effort `<project>-effort`, written with the Effort when absent. */
+export function writeRoot(id: string, project: string, fields: Record<string, unknown> = {}): void {
+  writeWorkRoot(dir, { id, effort: `${project}-effort`, project, ...fields });
 }
 
 export function conversationsRoot(): string {

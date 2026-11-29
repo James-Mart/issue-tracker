@@ -23,10 +23,10 @@ vi.mock("../hooks/use-issues-with-archived", () => ({
       issues: [
         {
           id: "ship-it",
-          kind: "epic",
+          kind: "root",
           title: "Ship it",
           partOf: "platform",
-          blockedBy: [],
+          effort: "eff",
           order: 0,
           archived: false,
           needsAttention: false,
@@ -35,7 +35,7 @@ vi.mock("../hooks/use-issues-with-archived", () => ({
           updatedAt: "2026-08-10T12:00:00.000Z",
         },
       ],
-      derived: { "ship-it": { blocked: false, epicStatus: "todo" } },
+      derived: { "ship-it": { blocked: false, rootStatus: "todo" } },
     },
   }),
 }));
@@ -49,12 +49,12 @@ vi.mock("../api/mutations", () => ({
   }),
 }));
 
-const epic: ImplementingWorkRoot = {
-  kind: "epic",
+const workRoot: ImplementingWorkRoot = {
+  kind: "root",
   id: "ship-it",
   title: "Ship it",
   partOf: "platform",
-  blockedBy: [],
+  effort: "eff",
   order: 0,
   archived: false,
   needsAttention: false,
@@ -85,7 +85,7 @@ afterEach(() => {
 
 describe("ImplementingChannelEmptyState", () => {
   it("queues from the ListEnd control instead of creating a session", () => {
-    const { container } = mount(<ImplementingChannelEmptyState issue={epic} />);
+    const { container } = mount(<ImplementingChannelEmptyState issue={workRoot} />);
     const button = container.querySelector(
       '[data-testid="implementing-queue"]',
     ) as HTMLButtonElement;

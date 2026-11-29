@@ -1,7 +1,6 @@
 import type { Issue } from "../schemas.js";
 import type { AgentSessions } from "./agent-sessions.js";
 import type { ConversationMessageSessions } from "./conversation-message.js";
-import { derive } from "./derive.js";
 import {
   subscribeFrames,
   type ConversationFrame,
@@ -73,7 +72,7 @@ function canStart(root: WorkRoot, snapshot: LauncherSnapshot): boolean {
     return false;
   }
   const state = snapshot.derived[root.id];
-  return state !== undefined && !state.blocked && !state.planNotFinal;
+  return state !== undefined && !state.blocked;
 }
 
 function startableQueuedRoots(
@@ -225,7 +224,7 @@ async function runLauncherPass(
   // which would mutate the copied queue, so guest mode skips the pass.
   if (guestRefusesAgentLaunch()) return;
   const stored = readAll().issues;
-  const plans = queuedPlans(stored);
+  const plans = queuedPlans();
   if (plans.length === 0 && !hasQueuedWorkRoot(stored) && !hasOpenImplementingSession()) {
     return;
   }

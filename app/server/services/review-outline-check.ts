@@ -1,4 +1,7 @@
 import type { Issue } from "../schemas.js";
+import { latestOutlineVersion } from "./effort-outline.js";
+import { createEffortCheckSession } from "./effort-placement-session.js";
+import { requireEffortDirectory } from "./effort-store.js";
 import type {
   OutlineCheck,
   ReviewRecordView,
@@ -15,14 +18,12 @@ import {
 } from "./conversations.js";
 import { IssueError } from "./errors.js";
 import { readAll, readReviewOrThrow, serialize } from "./issues.js";
-import { currentOutlineVersion, requireOutlineArtifact } from "./outline-artifact.js";
 import { readOutlineDraft, writeOutlineDraft } from "./outline-draft-store.js";
 import {
   removePendingDraftForNotNow,
   rewriteOutlineDraftBody,
   saveOutlineDraftVersion,
 } from "./outline-draft.js";
-import { createOutlinePlanningSession } from "./outline-planning-session.js";
 import { patchStoredSubmission, readReviewView } from "./reviews.js";
 
 export const OUTLINE_CHECK_VERDICTS = ["unchanged", "proposed", "yes", "not-now"] as const;
@@ -35,10 +36,18 @@ export const OUTLINE_CHECK_RESUME_PROMPT =
 
 type CheckedSubmission = ReviewSubmission & { outlineCheck: OutlineCheck };
 
-/** The check a new submission starts with when its Story is linked to an outline. */
-export function initialOutlineCheck(story: Issue): OutlineCheck | undefined {
-  if (story.kind !== "story" || !story.sourceOutline) return undefined;
-  return { outline: story.sourceOutline.outline, status: "checking" };
+/**
+ * The check a new submission starts with when its Story covers a version of
+ * its Effort's outline. `outline` names that Effort.
+ */
+export function initialOutlineCheck(
+  story: Issue,
+  byId: ReadonlyMap<string, Issue>,
+): OutlineCheck | undefined {
+  if (story.kind !== "story" || story.coversOutlineVersion === undefined) return undefined;
+  const root = byId.get(story.partOf);
+  if (root?.kind !== "root") return undefined;
+  return { outline: root.effort, status: "checking" };
 }
 
 /** True while the check still holds the tasker back. */
@@ -52,7 +61,7 @@ export function outlineCheckPending(
 export function outlineCheckTaskerLines(submission: ReviewSubmission): string[] {
   const check = submission.outlineCheck;
   if (check?.version === undefined) return [];
-  return [`Outline: ${check.outline}`, `Version: ${check.version}`];
+  return [`Effort: ${check.outline}`, `Version: ${check.version}`];
 }
 
 function patchOutlineCheck(
@@ -79,8 +88,8 @@ function checkInProgress(submission: ReviewSubmission): OutlineCheck {
 
 /**
  * Re-enter the recorded check conversation on retry, or open a new check
- * session on the outline's decomposition channel. A new session refuses an
- * outline that already holds a pending draft, since the check writes that draft.
+ * session on the Effort's decomposition channel. A new session refuses an
+ * Effort that already holds a pending draft, since the check writes that draft.
  */
 export async function launchOutlineCheck(
   projectId: string,
@@ -106,15 +115,9 @@ export async function launchOutlineCheck(
       `outline "${check.outline}" already has a pending draft — approve or discard it, then retry`,
     );
   }
-  const { meta, firstPrompt } = await createOutlinePlanningSession(
-    {
-      outlineId: check.outline,
-      role: "check",
-      reviewId: review.id,
-      submissionId: submission.id,
-      storyId,
-      threadIds,
-    },
+  const { meta, firstPrompt } = await createEffortCheckSession(
+    check.outline,
+    { reviewId: review.id, submissionId: submission.id, storyId, threadIds },
     sessions,
   );
   try {
@@ -203,7 +206,7 @@ export async function recordOutlineCheckVerdict(
         `outline "${outlineId}" has a pending draft — record "proposed", or discard the draft`,
       );
     }
-    next = settledAtVersion(check, currentOutlineVersion(outlineId));
+    next = settledAtVersion(check, latestOutlineVersion(outlineId));
   } else if (verdict === "proposed") {
     requirePhase(check, ["checking", "waiting"], verdict);
     if (readOutlineDraft(outlineId) === undefined) {
@@ -216,7 +219,7 @@ export async function recordOutlineCheckVerdict(
   } else {
     requirePhase(check, ["waiting"], verdict);
     await removePendingDraftForNotNow(outlineId);
-    next = settledAtVersion(check, currentOutlineVersion(outlineId));
+    next = settledAtVersion(check, latestOutlineVersion(outlineId));
   }
   patchOutlineCheck(projectId, reviewId, submissionId, (current) => {
     if (current.status !== check.status) {
@@ -238,7 +241,7 @@ export function formatOutlineCheckVerdict(check: OutlineCheck): string {
  */
 export function setOutlineDraft(id: string, body: string): Promise<void> {
   return serialize(() => {
-    requireOutlineArtifact(id);
+    requireEffortDirectory(id);
     if (readOutlineDraft(id)) {
       rewriteOutlineDraftBody(id, body);
       return;
@@ -288,7 +291,7 @@ export async function settleOutlineDraft(
   outlineId: string,
   verdict: "yes" | "not-now",
 ): Promise<OutlineCheck> {
-  requireOutlineArtifact(outlineId);
+  requireEffortDirectory(outlineId);
   const draft = readOutlineDraft(outlineId);
   if (!draft) {
     throw new IssueError("validation", `outline "${outlineId}" has no pending draft`);

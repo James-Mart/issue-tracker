@@ -5,8 +5,8 @@ import { ApiError } from "@/lib/api/errors";
 import { channelSessionListItem } from "../test/channel-session-list-item";
 import { useCockpitLaunchStore } from "../store/use-cockpit-launch-store";
 import {
-  epicDetail,
-  epicRecord,
+  rootDetail,
+  rootRecord,
   mockState,
   mountDetail,
   mutate,
@@ -17,24 +17,23 @@ import {
   taskRecord,
 } from "./issue-detail-page.launch.test-helpers";
 
-describe("Issue detail launch — Epic implementing", () => {
-  function seedEpic(): void {
-    mockState.issue = epicDetail("auth-hardening", "p-a", "Auth hardening");
+describe("Issue detail launch — work root implementing", () => {
+  function seedRoot(): void {
+    mockState.issue = rootDetail("auth-hardening", "p-a");
     mockState.issues = [
       project("p-a"),
-      epicRecord("auth-hardening", "p-a", "Auth hardening"),
+      rootRecord("auth-hardening", "p-a"),
     ];
     mockState.derived = {
-      "auth-hardening": { blocked: false, epicStatus: "todo" },
+      "auth-hardening": { blocked: false, rootStatus: "todo" },
     };
   }
 
   it("restores the quiet ready instrument with a named 409 fault", () => {
-    seedEpic();
+    seedRoot();
     mockState.issues = [
       project("p-a"),
-      epicRecord("auth-hardening", "p-a", "Auth hardening"),
-      epicRecord("push", "p-a", "Push notifications"),
+      rootRecord("auth-hardening", "p-a"),
     ];
     const { container } = mountDetail(
       "/projects/p-a/issues/auth-hardening?tab=implementing",
@@ -49,7 +48,7 @@ describe("Issue detail launch — Epic implementing", () => {
     act(() => {
       mutateOptions().onError?.(
         new ApiError(
-          "Blocked by Push notifications, so it must be queued after it",
+          'work root "auth-hardening" is already queued',
           409,
         ),
       );
@@ -73,15 +72,15 @@ describe("Issue detail launch — Epic implementing", () => {
       container.querySelector('[data-testid="channel-launch-fault"]')
         ?.textContent,
     ).toContain(
-      "Blocked by Push notifications, so it must be queued after it",
+      'work root "auth-hardening" is already queued',
     );
   });
 
   it("does not create a session when resume send fails", () => {
-    seedEpic();
+    seedRoot();
     mockState.issues = [
       project("p-a"),
-      epicRecord("auth-hardening", "p-a", "Auth hardening"),
+      rootRecord("auth-hardening", "p-a"),
       storyRecord("story-1", "auth-hardening", "Story one"),
       taskRecord("task-1", "story-1", "todo"),
     ];

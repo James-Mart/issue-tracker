@@ -1,7 +1,7 @@
 import type { ConversationMeta, DerivedState, Issue } from "../schemas.js";
 import { listConversations } from "./conversations.js";
 import { isRunLive } from "./run-live.js";
-import { isStoryContainer } from "../kind.js";
+import { isWorkRootKind } from "../kind.js";
 
 export type ImplementingPresence = { live: boolean };
 
@@ -74,10 +74,6 @@ function sessionsByIssueChannel(channel: string): Map<string, string[]> {
   return byIssue;
 }
 
-function isProjectLevelStory(issue: Issue, byId: Map<string, Issue>): boolean {
-  return issue.kind === "story" && byId.get(issue.partOf)?.kind === "project";
-}
-
 function hasLiveRun(conversationIds: string[] | undefined): boolean {
   return conversationIds?.some((id) => isRunLive(id)) ?? false;
 }
@@ -88,14 +84,13 @@ export function hasActiveImplementingRun(issueId: string): boolean {
 }
 
 /**
- * After `derive()`, overlay live implementing sessions onto Epic / project-level
- * Story status and set `liveRun` on every issue in the graph.
+ * After `derive()`, overlay live implementing sessions onto work root status
+ * and set `liveRun` on every issue in the graph.
  */
 export function mergeImplementingOverlay(
   issues: Issue[],
   derived: Record<string, DerivedState>,
 ): void {
-  const byId = new Map(issues.map((issue) => [issue.id, issue]));
   const { liveRuns, implementingSessions, openImplementing } =
     conversationOverlayFacts(listConversations(), isRunLive);
 
@@ -113,19 +108,10 @@ export function mergeImplementingOverlay(
   }
 
   for (const issue of issues) {
-    if (isStoryContainer(issue)) {
-      if (!hasLiveRun(implementingSessions.get(issue.id))) continue;
-      const state = derived[issue.id];
-      if (!state || state.epicStatus === "done") continue;
-      state.epicStatus = "in-progress";
-      continue;
-    }
-    if (issue.kind !== "story" || !isProjectLevelStory(issue, byId)) continue;
+    if (!isWorkRootKind(issue)) continue;
     if (!hasLiveRun(implementingSessions.get(issue.id))) continue;
     const state = derived[issue.id];
-    if (!state) continue;
-    const status = state.storyStatus;
-    if (status === "merged" || status === "pr-open") continue;
-    state.storyStatus = "in-progress";
+    if (!state || state.rootStatus === "done") continue;
+    state.rootStatus = "in-progress";
   }
 }

@@ -1,4 +1,5 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "fs";
+import { requireEffortDirectory } from "./effort-store.js";
 import { join } from "path";
 import type { Issue } from "../schemas.js";
 import { attachmentFilenames, attachmentsDir } from "./attachment-paths.js";
@@ -13,7 +14,6 @@ import {
   openNamedFile,
   uniqueAttachmentBasename,
 } from "./named-file-store.js";
-import { requireOutlineArtifact } from "./outline-artifact.js";
 import { outlineMockupFilesDir } from "./outline-artifact-paths.js";
 import { assertOutlineAttachmentName } from "./outline-attachments.js";
 import { assertStoreWritable } from "./store-read-only.js";
@@ -37,11 +37,6 @@ export { attachmentPath } from "./attachment-paths.js";
 
 function requireAttachable(id: string): Issue {
   return requireKindCapability(id, "attachments");
-}
-
-/** Outlines accept only their allow-listed names; every other attachable kind accepts any safe name. */
-function assertWritableAttachmentName(issue: Issue, name: string): void {
-  if (issue.kind === "outline") assertOutlineAttachmentName(name);
 }
 
 function withAttachmentOp<T>(
@@ -106,32 +101,22 @@ export function putAttachment(
 ): Promise<Attachment> {
   return withAttachmentOp(id, name, (dir, issue) => {
     assertNamedFileBytes(bytes);
-    assertWritableAttachmentName(issue, name);
     mkdirSync(dir, { recursive: true });
     const taken = attachmentFilenames(dir);
-    if (issue.kind === "outline" && taken.includes(name)) {
-      throw new IssueError(
-        "conflict",
-        `attachment "${name}" already exists on outline "${id}"`,
-      );
-    }
     const stored = uniqueAttachmentBasename(name, taken);
     writeFileSync(join(dir, stored), bytes);
     return namedFileMeta(dir, stored);
   });
 }
 
-/**
- * An outline's mockup file op. The outline is an Outline issue or an
- * Effort, and the name is one an outline holds.
- */
+/** An Effort outline's mockup file op. The name is one an outline holds. */
 function withOutlineMockupFileOp<T>(
   outlineId: string,
   name: string,
   fn: (dir: string) => T,
 ): Promise<T> {
   return serialize(() => {
-    requireOutlineArtifact(outlineId);
+    requireEffortDirectory(outlineId);
     assertSafeAttachmentName(name);
     assertOutlineAttachmentName(name);
     return fn(outlineMockupFilesDir(outlineId));
@@ -160,7 +145,6 @@ export function replaceAttachment(
 ): Promise<Attachment> {
   return withAttachmentOp(id, name, (dir, issue) => {
     assertNamedFileBytes(bytes);
-    assertWritableAttachmentName(issue, name);
     const path = requireExistingAttachmentFile(dir, id, name);
     writeFileSync(path, bytes);
     return namedFileMeta(dir, name);

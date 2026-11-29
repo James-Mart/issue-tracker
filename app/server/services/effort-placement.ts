@@ -77,7 +77,7 @@ function startRedecompose(
   sessions: ConversationMessageSessions,
 ): Promise<ConversationMeta> {
   const effort = readEffort(effortId);
-  requireNoPlacement("effort", effort.id, effort.placementChain);
+  requireNoPlacement(effort.id, effort.placementChain);
   const version = latestOutlineVersion(effortId);
   const { issues } = readAll();
   requireEffortRoot(issues, effortId, rootId);

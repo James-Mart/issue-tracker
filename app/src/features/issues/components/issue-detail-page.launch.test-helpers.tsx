@@ -185,11 +185,9 @@ vi.mock("./issue-meta-panel", () => ({ IssueMetaPanel: () => null }));
 vi.mock("./attachments-panel", () => ({ IssueAttachmentsSection: () => null }));
 vi.mock("./issue-description-field", () => ({ IssueDescriptionField: () => null }));
 vi.mock("./comments/comments-section", () => ({ IssueCommentsSection: () => null }));
-vi.mock("./epic-story-rail", () => ({ EpicStoryRail: () => null }));
 vi.mock("./story-task-rail", () => ({
   StoryTaskRail: () => <div data-testid="story-task-rail">rail</div>,
 }));
-vi.mock("./delete-partial-plan-control", () => ({ DeletePartialPlanDetailAction: () => null }));
 vi.mock("./channel-retro-control", () => ({ ChannelRetroControl: () => null }));
 vi.mock("./agent-runs-panel", () => ({ AgentRunsPanel: () => null }));
 
@@ -211,28 +209,27 @@ export function project(id: string): IssueRecord {
   };
 }
 
-export function epicRecord(id: string, partOf: string, title: string): RecordOf<"epic"> {
+export function rootRecord(id: string, partOf: string): RecordOf<"root"> {
   return {
     id,
-    kind: "epic",
-    title,
+    kind: "root",
+    title: id,
     partOf,
+    effort: `${partOf}-effort`,
     order: 0,
     createdAt: t0,
     updatedAt: t0,
     needsAttention: false,
     attentionReason: null,
-    blockedBy: [],
     archived: false,
   };
 }
 
-export function epicDetail(id: string, partOf: string, title: string): IssueDetail {
+export function rootDetail(id: string, partOf: string): IssueDetail {
   return {
-    ...epicRecord(id, partOf, title),
+    ...rootRecord(id, partOf),
     description: "",
     version: "1",
-    labels: [],
   };
 }
 

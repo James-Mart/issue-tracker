@@ -5,7 +5,6 @@ import type { DerivedState, IssueRecord } from "@server/schemas";
 import { RailNode } from "@/components/ui/rail";
 import { cn } from "@/lib/utils/cn";
 import { AxisChips } from "./axis-chips";
-import { IdeaPlanSettings } from "./idea-plan-settings";
 import { isReadyToLandFromIndexes, leafTaskProgressCount } from "../lib/derived";
 import type { FlowItem } from "../lib/flow";
 import type { TreeRowIndexes } from "../lib/tree-row-indexes";
@@ -22,32 +21,18 @@ function flowRowStatusChips(
   item: FlowItem,
   indexes: TreeRowIndexes,
 ): ReactNode | undefined {
-  const chips: Array<{ variant: "todo" | "warn" | "inProgress"; label: string }> =
-    [];
-
-  if (item.issue.kind === "story") {
-    if (
-      !item.issue.prUrl &&
-      isReadyToLandFromIndexes(item.issue, item.state, indexes)
-    ) {
-      chips.push({ variant: "todo", label: "awaiting PR" });
-    }
-  } else if (item.issue.kind === "idea") {
-    const status = item.state?.ideaStatus;
-    if (status === "planning" || status === "awaiting-direction") {
-      chips.push({ variant: "inProgress", label: "planning" });
-    }
+  if (
+    item.issue.kind !== "story" ||
+    item.issue.prUrl ||
+    !isReadyToLandFromIndexes(item.issue, item.state, indexes)
+  ) {
+    return undefined;
   }
-
-  if (chips.length === 0) return undefined;
-  return <AxisChips chips={chips} />;
+  return <AxisChips chips={[{ variant: "todo", label: "awaiting PR" }]} />;
 }
 
-function queueWait(
-  item: FlowItem,
-): string | undefined {
-  if (item.issue.kind !== "epic" && item.issue.kind !== "story") return undefined;
-  return item.issue.workQueuedAt;
+function queueWait(item: FlowItem): string | undefined {
+  return item.issue.kind === "root" ? item.issue.workQueuedAt : undefined;
 }
 
 export interface FlowRowProps {
@@ -72,7 +57,7 @@ export interface FlowRowProps {
 
 /**
  * Cockpit flow row: state disc on the bucket rail, a reserved icon slot left
- * of the title, plan settings left of that slot, chips snug after the title.
+ * of the title, chips snug after the title.
  */
 export function FlowRow({
   item,
@@ -108,8 +93,6 @@ export function FlowRow({
   const attention = flowItemNeedsAttention(item);
   const attentionReason = attention ? flowItemAttentionReason(item) : null;
   const blocked = Boolean(item.state?.blocked);
-  const ideaIssue =
-    item.issue.kind === "idea" && !item.issue.archived ? item.issue : undefined;
   const meta =
     waitingSince ? (
       <time
@@ -175,9 +158,7 @@ export function FlowRow({
           data-queue-dragging={queueChrome?.dragging ? "true" : undefined}
           className={cn(
             "relative flex min-w-0 flex-1 flex-wrap items-start gap-2 rounded-lg border border-border bg-card px-3.5 py-[11px]",
-            ideaIssue
-              ? "items-center"
-              : "shell:flex-nowrap shell:items-center",
+            "shell:flex-nowrap shell:items-center",
             queueStage === "parked" && "opacity-60",
             queueChrome?.dragging && "opacity-50",
             queueChrome?.dropEdge === "before" &&
@@ -198,23 +179,10 @@ export function FlowRow({
               className="absolute inset-0 z-0 rounded-lg"
             />
           ) : null}
-          {ideaIssue ? (
-            <span
-              data-testid="cockpit-row-gates"
-              className={cn(
-                "relative z-[1] inline-flex max-w-full shrink-0 flex-wrap items-center gap-1",
-                to != null && "pointer-events-auto",
-              )}
-            >
-              <IdeaPlanSettings issue={ideaIssue} testIdPrefix="flow-row" />
-            </span>
-          ) : null}
           <div
             className={cn(
               "relative z-[1] flex max-w-full flex-1 items-start gap-2",
-              ideaIssue
-                ? "min-w-[12rem]"
-                : "min-w-[calc(2.75rem+5ch+0.5rem)] shell:min-w-0",
+              "min-w-[calc(2.75rem+5ch+0.5rem)] shell:min-w-0",
               to != null && "pointer-events-none",
             )}
           >

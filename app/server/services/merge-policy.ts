@@ -2,47 +2,33 @@ import { MERGE_POLICY_RANK } from "../fields.js";
 import type { Issue, IssuePatch, MergePolicy } from "../schemas.js";
 import { IssueError } from "./errors.js";
 import { mergeIssue } from "./merge.js";
-import { isStoryContainer, isWorkRootKind } from "../kind.js";
+import { isWorkRootKind } from "../kind.js";
 
-export type MergePolicyNode = Extract<Issue, { kind: "project" | "epic" | "root" | "story" }>;
+export type MergePolicyNode = Extract<Issue, { kind: "project" | "root" }>;
 
-/** Project, Epic, work root, or Story: the kinds that have a merge policy. */
+/** Project or work root: the kinds that store a merge policy. */
 export function isMergePolicyNode(issue: Issue | undefined): issue is MergePolicyNode {
-  return issue?.kind === "project" || isStoryContainer(issue) || issue?.kind === "story";
+  return issue?.kind === "project" || isWorkRootKind(issue);
 }
 
 /** Parent whose effective policy is this node's ceiling (when ceilinged). */
-export function mergePolicyParentId(issue: Issue): string | undefined {
-  if (isStoryContainer(issue)) return issue.partOf;
-  if (issue.kind === "story") return issue.stackedOn ?? issue.partOf;
-  return undefined;
+function mergePolicyParentId(issue: Issue): string | undefined {
+  return isWorkRootKind(issue) ? issue.partOf : undefined;
 }
 
-/**
- * Epic, work root, or root-level Story with an explicit non-trunk merge-base
- * override: no ceiling (Epic ceiling-direction exception).
- */
-export function isUnceilingedRoot(
+/** A work root with an explicit non-trunk merge-base override has no ceiling. */
+function isUnceilingedRoot(
   issue: Issue,
   byId: Map<string, Issue>,
 ): boolean {
-  if (isStoryContainer(issue)) {
-    const project = byId.get(issue.partOf);
-    if (project?.kind !== "project") return false;
-    const override = issue.mergeBaseOverride;
-    return override !== undefined && override !== project.trunk;
-  }
-  if (issue.kind === "story") {
-    if (issue.stackedOn) return false;
-    const parent = byId.get(issue.partOf);
-    if (parent?.kind !== "project") return false;
-    const override = issue.mergeBaseOverride;
-    return override !== undefined && override !== parent.trunk;
-  }
-  return false;
+  if (!isWorkRootKind(issue)) return false;
+  const project = byId.get(issue.partOf);
+  if (project?.kind !== "project") return false;
+  const override = issue.mergeBaseOverride;
+  return override !== undefined && override !== project.trunk;
 }
 
-/** Effective merge policy: stored value, else parent's effective. */
+/** Effective merge policy: stored value, else parent's effective. A Story's is its work root's. */
 export function effectiveMergePolicy(
   id: string,
   byId: Map<string, Issue>,
@@ -64,21 +50,13 @@ export function effectiveMergePolicy(
   let policy: MergePolicy;
   if (issue.kind === "project") {
     policy = issue.mergePolicy;
-  } else if (isStoryContainer(issue)) {
+  } else if (isWorkRootKind(issue)) {
     policy =
       issue.mergePolicy !== undefined
         ? issue.mergePolicy
         : effectiveMergePolicy(issue.partOf, byId, cache, visiting);
   } else if (issue.kind === "story") {
-    policy =
-      issue.mergePolicy !== undefined
-        ? issue.mergePolicy
-        : effectiveMergePolicy(
-            issue.stackedOn ?? issue.partOf,
-            byId,
-            cache,
-            visiting,
-          );
+    policy = effectiveMergePolicy(issue.partOf, byId, cache, visiting);
   } else {
     policy = "manual";
   }
@@ -113,7 +91,7 @@ function ceilingViolationMessage(
   );
 }
 
-/** Every epic/root/story/project must sit at or below its merge-policy ceiling. */
+/** Every work root must sit at or below its merge-policy ceiling. */
 export function assertMergePolicyLattice(issues: Issue[]): void {
   const byId = new Map(issues.map((issue) => [issue.id, issue]));
   const cache = new Map<string, MergePolicy>();

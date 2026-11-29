@@ -38,8 +38,7 @@ run any other mutating `issue` command.
 ## Bootstrap
 
 Run `issue summary <storyId>` (`<storyId>` is the spawn `Issue:` id from
-Inputs) for Project → … → Story context (Epic may be
-absent when the work root is a project-level Story). Use
+Inputs) for Project → … → Story context. Use
 `issue tree <workRootId>` (Work root id from Inputs) and
 `issue task view <id> --comments` on the Story's Tasks for their full specs
 and recorded rationale, and `issue story view <storyId> --comments` for
@@ -49,7 +48,7 @@ files, per **SPEC § Project workspace**.
 
 ## Inputs (from invoking prompt)
 
-- **Work root id** — Epic or project-level Story; context / escalation only;
+- **Work root id** — context / escalation only;
   do not re-derive ancestry from it (`issue summary <storyId>` is the source
   of truth)
 - **Issue id + title** (Story) — the spawn `Issue:` value; pass it to

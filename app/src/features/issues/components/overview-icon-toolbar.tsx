@@ -1,23 +1,19 @@
 import { type ReactNode, useState } from "react";
 import { useParams } from "react-router-dom";
 import { GitBranchPlus, MessageSquarePlus } from "lucide-react";
-import type { IssueDetail, IssueKind } from "@server/schemas";
+import type { IssueDetail } from "@server/schemas";
 import { Button } from "@/components/ui/button";
-import {
-  isImplementingWorkRoot,
-  type ImplementingWorkRoot,
-} from "@server/services/implementing-launch";
+import type { ImplementingWorkRoot } from "@server/services/implementing-launch";
 import { useUpdateFromMergeBase } from "../api/mutations";
 import { useIssuesQuery } from "../api/queries";
-import { useCreateFollowUpIdea } from "../lib/use-create-follow-up-idea";
+import { useCreateFollowUpEffort } from "../lib/use-create-follow-up-effort";
 import {
-  followUpIdeaTitle,
+  followUpEffortTitle,
   hasOpenUpdateFromMergeBaseTask,
   storyAppendActions,
 } from "../lib/story-append-actions";
 import type { OverviewWorkLoopAction } from "../lib/overview-work-loop-action";
 import { overviewQueueToolbarSkipped } from "../lib/overview-implementing-work-loop";
-import { AmendOutlineControl } from "./amend-outline-control";
 import { MergeBaseConfirmDialog } from "./merge-base-confirm-dialog";
 import { ParkedResumeControl } from "./queue-park-control";
 import {
@@ -92,31 +88,8 @@ function OverviewQueueToolbarButtons({
   return null;
 }
 
-function StoryOverviewQueueSlot({
-  issue,
-  parentKind,
-}: {
-  issue: StoryDetail;
-  parentKind?: IssueKind;
-}) {
-  const { sessionsLoading, workLoopAction } = useImplementingOverviewWorkLoop(
-    issue,
-    parentKind,
-  );
-  return (
-    <OverviewQueueToolbarButtons
-      issue={issue}
-      sessionsLoading={sessionsLoading}
-      workLoopAction={workLoopAction}
-    />
-  );
-}
-
-function EpicOverviewIconToolbar({ issue }: { issue: ImplementingWorkRoot }) {
-  const { sessionsLoading, workLoopAction } = useImplementingOverviewWorkLoop(
-    issue,
-    undefined,
-  );
+function RootOverviewIconToolbar({ issue }: { issue: ImplementingWorkRoot }) {
+  const { sessionsLoading, workLoopAction } = useImplementingOverviewWorkLoop(issue);
 
   if (overviewQueueToolbarSkipped(sessionsLoading, workLoopAction)) {
     return null;
@@ -134,23 +107,16 @@ function EpicOverviewIconToolbar({ issue }: { issue: ImplementingWorkRoot }) {
   );
 }
 
-function StoryOverviewIconToolbar({
-  issue,
-  parentKind,
-}: {
-  issue: StoryDetail;
-  parentKind?: IssueKind;
-}) {
+function StoryOverviewIconToolbar({ issue }: { issue: StoryDetail }) {
   const { projectId = "" } = useParams();
   const { data } = useIssuesQuery();
-  const { createFollowUpIdea, isPending: followUpPending } =
-    useCreateFollowUpIdea(projectId);
+  const { createFollowUpEffort, isPending: followUpPending } =
+    useCreateFollowUpEffort(projectId);
   const updateFromMergeBase = useUpdateFromMergeBase(issue.id);
 
   const append = storyAppendActions({
     merged: issue.merged,
     branchName: issue.branchName,
-    sourceOutline: issue.sourceOutline,
     hasOpenMergeBaseTask: hasOpenUpdateFromMergeBaseTask(
       data?.issues ?? [],
       issue.id,
@@ -159,18 +125,11 @@ function StoryOverviewIconToolbar({
   const mergeBase = data?.derived[issue.id]?.mergeBase;
   const [confirmOpen, setConfirmOpen] = useState(false);
 
-  const queueCandidate =
-    isImplementingWorkRoot("implementing", issue, parentKind) && !issue.merged;
+  const showToolbar = append.addEffort || append.updateFromMergeBase;
 
-  const showToolbar =
-    queueCandidate ||
-    append.addIdea ||
-    append.amendOutline ||
-    append.updateFromMergeBase;
-
-  const addIdea = () => {
-    if (!append.addIdea || followUpPending || !projectId) return;
-    void createFollowUpIdea(followUpIdeaTitle(issue.title));
+  const addEffort = () => {
+    if (!append.addEffort || followUpPending || !projectId) return;
+    void createFollowUpEffort(followUpEffortTitle(issue.title));
   };
 
   const openMergeBaseConfirm = () => {
@@ -194,56 +153,33 @@ function StoryOverviewIconToolbar({
     return null;
   }
 
-  const addIdeaButtonLabel = followUpPending
-    ? "Adding idea…"
-    : "Follow-up idea";
+  const addEffortButtonLabel = followUpPending
+    ? "Adding effort…"
+    : "Follow-up effort";
   const mergeBaseButtonLabel = updateFromMergeBase.isPending
     ? "Updating…"
     : "Update from merge base";
 
   return (
     <OverviewActionsToolbarShell>
-      {queueCandidate ? (
-        <StoryOverviewQueueSlot issue={issue} parentKind={parentKind} />
-      ) : null}
-      {append.addIdea ? (
+      {append.addEffort ? (
         <Button
           type="button"
           variant="default"
           size="icon-sm"
-          title={addIdeaButtonLabel}
-          aria-label={addIdeaButtonLabel}
+          title={addEffortButtonLabel}
+          aria-label={addEffortButtonLabel}
           aria-busy={followUpPending || undefined}
           data-testid={
             followUpPending
-              ? "overview-icon-toolbar-add-idea-pending"
-              : "overview-icon-toolbar-add-idea"
+              ? "overview-icon-toolbar-add-effort-pending"
+              : "overview-icon-toolbar-add-effort"
           }
           disabled={followUpPending}
-          onClick={addIdea}
+          onClick={addEffort}
         >
           <MessageSquarePlus className="h-3.5 w-3.5" />
         </Button>
-      ) : null}
-      {append.amendOutline && issue.sourceOutline ? (
-        <AmendOutlineControl
-          projectId={projectId}
-          storyId={issue.id}
-          outlineId={issue.sourceOutline.outline}
-          trigger={(openDialog) => (
-            <Button
-              type="button"
-              variant="default"
-              size="icon-sm"
-              title="Amend outline"
-              aria-label="Amend outline"
-              data-testid="overview-icon-toolbar-amend-outline"
-              onClick={openDialog}
-            >
-              <MessageSquarePlus className="h-3.5 w-3.5" />
-            </Button>
-          )}
-        />
       ) : null}
       {append.updateFromMergeBase && issue.branchName && mergeBase ? (
         <>
@@ -277,20 +213,8 @@ function StoryOverviewIconToolbar({
   );
 }
 
-export function OverviewIconToolbar({
-  issue,
-  parentKind,
-}: {
-  issue: IssueDetail;
-  parentKind?: IssueKind;
-}) {
-  if (issue.kind === "story") {
-    return (
-      <StoryOverviewIconToolbar issue={issue} parentKind={parentKind} />
-    );
-  }
-  if (issue.kind === "epic") {
-    return <EpicOverviewIconToolbar issue={issue} />;
-  }
+export function OverviewIconToolbar({ issue }: { issue: IssueDetail }) {
+  if (issue.kind === "story") return <StoryOverviewIconToolbar issue={issue} />;
+  if (issue.kind === "root") return <RootOverviewIconToolbar issue={issue} />;
   return null;
 }

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   baseDoc,
-  epicChildren,
   loadService,
   readIssue,
+  seedProjectEffort,
   useApplyTestFixtures,
 } from "./apply.test-fixtures.js";
 
@@ -11,11 +11,11 @@ useApplyTestFixtures();
 
 describe("apply — update preserves imperative progress state", () => {
   it("keeps progress fields and comments.jsonl when the doc updates a node", async () => {
+    seedProjectEffort();
     const { apply, update, appendComment, readComments } = await loadService();
     await apply(baseDoc());
 
     // Stamp imperative/runtime state that lives outside the doc.
-    await update("epic-a", { retro: "in-progress" });
     // `merged` lands before `worktreePath` so the merge flip has no checkout
     // to remove; lifecycle removal is covered in cli-story-worktree-lifecycle.
     await update("b2", { merged: true });
@@ -42,16 +42,12 @@ describe("apply — update preserves imperative progress state", () => {
 
     // Re-apply with changed titles so b2 and c1 actually go through the update path.
     const doc = baseDoc();
-    epicChildren(doc)[0].title = "Epic A renamed";
-    epicChildren(doc)[0].children![1].title = "Branch two renamed";
-    epicChildren(doc)[0].children![0].children![0].title = "Commit one renamed";
+    const [branchOne, branchTwo] = doc.root.children!;
+    branchTwo.title = "Branch two renamed";
+    branchOne.children![0].title = "Commit one renamed";
     const summary = await apply(doc);
-    expect(summary.updated.sort()).toEqual(["b2", "c1", "epic-a"]);
+    expect(summary.updated.sort()).toEqual(["b2", "c1"]);
     expect(summary.deleted).toEqual([]);
-
-    const epicA = readIssue("epic-a");
-    expect(epicA.title).toBe("Epic A renamed");
-    expect(epicA.retro).toBe("in-progress");
 
     const b2 = readIssue("b2");
     expect(b2.title).toBe("Branch two renamed");

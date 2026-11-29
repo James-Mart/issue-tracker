@@ -21,10 +21,6 @@ import {
 } from "./issue-git-meta-scalars";
 import { PrStatusPanel } from "./pr-status-panel";
 import { StoryWorktreeRowFromIssuesResponse } from "./story-worktree-row";
-import {
-  RootMergeSettingsRows,
-  rootMergeSettingsFor,
-} from "./issue-root-merge-settings";
 
 export type GitStackPanelSection = "editable" | "fixed" | "both";
 
@@ -32,10 +28,7 @@ export type StoryGitStackModel = {
   mergeBase?: string;
   storyScalars: GitMetaScalar[];
   beforeStackedOn: ReactNode;
-  settingsNode: ReactNode | null;
   prNode: ReactNode | null;
-  locked: boolean;
-  hasMergeSettings: boolean;
 };
 
 /** Pure story-git derived UI (shared by Overview split and standalone stack panel). */
@@ -44,32 +37,19 @@ export function buildStoryGitStackModel(
   data: IssuesResponse,
   projectId: string,
 ): StoryGitStackModel {
-  const mergeSettings = rootMergeSettingsFor(issue, data);
-  const mergeBase = mergeSettings ? undefined : data.derived[issue.id]?.mergeBase;
+  const mergeBase = data.derived[issue.id]?.mergeBase;
   const storyScalars = storyGitMetaScalars(issue, mergeBase);
   const beforeStackedOn = (
     <StoryCodeReviewRow projectId={projectId} story={issue} />
   );
-  const settingsNode = mergeSettings ? (
-    <RootMergeSettingsRows issue={issue} {...mergeSettings} />
-  ) : null;
   const prNode = issue.prUrl ? (
     <PrStatusPanel
       story={{ ...issue, prUrl: issue.prUrl }}
       projectId={projectId}
     />
   ) : null;
-  const locked = mergeSettings?.lock.locked ?? false;
 
-  return {
-    mergeBase,
-    storyScalars,
-    beforeStackedOn,
-    settingsNode,
-    prNode,
-    locked,
-    hasMergeSettings: mergeSettings != null,
-  };
+  return { mergeBase, storyScalars, beforeStackedOn, prNode };
 }
 
 function renderStoryGitPanel(
@@ -79,15 +59,7 @@ function renderStoryGitPanel(
   model: StoryGitStackModel,
   worktreeRow: ReactNode,
 ): ReactNode {
-  const {
-    mergeBase,
-    storyScalars,
-    beforeStackedOn,
-    settingsNode,
-    prNode,
-    locked,
-    hasMergeSettings,
-  } = model;
+  const { mergeBase, storyScalars, beforeStackedOn, prNode } = model;
 
   const resolution = (
     <IssueLinkResolution
@@ -105,7 +77,6 @@ function renderStoryGitPanel(
           issue={issue}
           mergeBase={mergeBase}
           scalars={storyScalars}
-          mergeSettings={settingsNode}
           beforeStackedOn={beforeStackedOn}
           supplement={supplement}
         />
@@ -116,24 +87,9 @@ function renderStoryGitPanel(
   }
 
   if (panel === "editable") {
-    if (!hasMergeSettings) {
-      return (
-        <>
-          {resolution}
-          {beforeStackedOn}
-          <StoryGitStackedOnRow
-            issue={issue}
-            mergeBase={mergeBase}
-            scalars={storyScalars}
-            supplement={supplement}
-          />
-        </>
-      );
-    }
     return (
       <>
         {resolution}
-        {!locked ? settingsNode : null}
         {beforeStackedOn}
         <StoryGitStackedOnRow
           issue={issue}
@@ -152,7 +108,6 @@ function renderStoryGitPanel(
         mergeBase={mergeBase}
         scalars={storyScalars}
       />
-      {hasMergeSettings && locked ? settingsNode : null}
       {prNode}
       {worktreeRow}
     </>

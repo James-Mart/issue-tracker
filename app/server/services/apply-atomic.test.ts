@@ -4,7 +4,9 @@ import { describe, expect, it } from "vitest";
 import {
   baseDoc,
   dir,
+  EFFORT,
   loadService,
+  seedProjectEffort,
   snapshot,
   useApplyTestFixtures,
 } from "./apply.test-fixtures.js";
@@ -12,27 +14,29 @@ import {
 useApplyTestFixtures();
 
 describe("apply — atomic rejection", () => {
-  it("makes no partial writes when the prospective graph is invalid", async () => {
+  it("makes no partial writes when a later node is refused", async () => {
+    seedProjectEffort();
     const { apply } = await loadService();
     await apply(baseDoc());
 
     const before = snapshot();
 
-    // A new epic that blocks on a non-existent epic. Valid shape, but the whole
-    // prospective set fails integrity, so nothing may be written.
+    // A new work root whose first Story is new and whose second reuses an id
+    // from another root. The mint and the first Story are staged before the
+    // refusal, so nothing may be written.
     const doc = baseDoc();
-    doc.project.children!.push({
-      kind: "epic",
-      id: "epic-c",
-      title: "Epic C",
-      blockedBy: ["ghost"],
-      children: [{ kind: "story", id: "b3", title: "Branch three" }],
-    });
+    doc.root = {
+      id: "root-c",
+      children: [
+        { kind: "story", id: "b3", title: "Branch three" },
+        { kind: "story", id: "b1", title: "Branch one" },
+      ],
+    };
 
-    await expect(apply(doc)).rejects.toThrow(/unknown issue "ghost"/);
+    await expect(apply(doc)).rejects.toThrow(/already exists outside the target root "root-c"/);
 
-    expect(existsSync(join(dir, "epic-c"))).toBe(false);
-    expect(existsSync(join(dir, "b3"))).toBe(false);
+    expect(existsSync(join(dir, EFFORT, "roots", "root-c"))).toBe(false);
+    expect(existsSync(join(dir, EFFORT, "items", "b3"))).toBe(false);
     expect(snapshot()).toBe(before);
   });
 });

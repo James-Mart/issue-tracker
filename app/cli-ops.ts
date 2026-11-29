@@ -3,7 +3,6 @@ import { basename } from "path";
 import type { Command } from "commander";
 import { assigneeOf } from "./server/assignee.js";
 import {
-  articleForKind,
   hasAttention,
   hasPartOf,
   isWorkRootKind,
@@ -29,7 +28,6 @@ import {
   setThreadInclusion,
 } from "./server/services/thread-events.js";
 import { CHIP_UNSET } from "./server/services/merge-base.js";
-import { outlineBodyForView } from "./server/services/outline-body.js";
 import {
   appendComment,
   list,
@@ -80,7 +78,7 @@ export type MergeStoryOptions = {
 };
 
 function mergeKindRefusal(kind: IssueKind, id: string): string {
-  return `"${id}" is ${articleForKind(kind)} ${KIND_LABEL[kind]}; merge is only valid on a Story (issue merge <storyId>)`;
+  return `"${id}" is a ${KIND_LABEL[kind]}; merge is only valid on a Story (issue merge <storyId>)`;
 }
 
 /** Merge a Story's GitHub PR via `gh pr merge --merge`. */
@@ -122,7 +120,6 @@ export async function mergeStory(
 
 type ViewOptions = {
   comments?: boolean;
-  version?: string;
 };
 
 function commentAuthor(message: Comment): string {
@@ -217,26 +214,12 @@ function labelIdsForView(detail: IssueDetail): string[] {
   if (detail.kind === "project") {
     return (detail.labels ?? []).map((label) => label.id);
   }
-  if (detail.kind === "epic" || detail.kind === "idea" || detail.kind === "story") {
-    return detail.labels ?? [];
-  }
+  if (detail.kind === "story") return detail.labels ?? [];
   return [];
 }
 
 async function printIssueView(id: string, opts: ViewOptions = {}): Promise<void> {
   const detail = read(id);
-  let description = detail.description;
-  let shownVersion: number | undefined;
-  if (detail.kind === "outline") {
-    const view = outlineBodyForView(
-      detail.id,
-      detail.bodyVersion,
-      detail.description,
-      opts.version,
-    );
-    description = view.body;
-    shownVersion = view.shownVersion;
-  }
   const lines = [
     `id: ${detail.id}`,
     `kind: ${detail.kind}`,
@@ -271,12 +254,6 @@ async function printIssueView(id: string, opts: ViewOptions = {}): Promise<void>
   }
   if (hasPartOf(detail)) lines.push(`partOf: ${detail.partOf}`);
   if (detail.kind === "root") lines.push(`effort: ${detail.effort}`);
-  if (detail.kind === "outline" && shownVersion !== undefined) {
-    lines.push(`version: ${shownVersion}`);
-  }
-  if (detail.kind === "epic" && detail.blockedBy.length > 0) {
-    lines.push(`blockedBy: ${detail.blockedBy.join(", ")}`);
-  }
   if (isWorkRootKind(detail)) {
     if (detail.workQueuedAt) lines.push(`workQueuedAt: ${detail.workQueuedAt}`);
     if (detail.workQueuePosition !== undefined) {
@@ -286,12 +263,12 @@ async function printIssueView(id: string, opts: ViewOptions = {}): Promise<void>
     if (detail.workResumeNote) lines.push(`workResumeNote: ${detail.workResumeNote}`);
     if (detail.releasedAt) lines.push(`releasedAt: ${detail.releasedAt}`);
   }
-  if (detail.kind === "epic" || detail.kind === "story" || detail.kind === "task") {
-    if (detail.sourceIdea) lines.push(`sourceIdea: ${detail.sourceIdea}`);
-    if (detail.sourceOutline) {
-      lines.push(`sourceOutline: ${JSON.stringify(detail.sourceOutline)}`);
-      if (list().derived[id]?.behind) lines.push("behind: true");
-    }
+  if (
+    (detail.kind === "story" || detail.kind === "task") &&
+    detail.coversOutlineVersion !== undefined
+  ) {
+    lines.push(`coversOutlineVersion: ${detail.coversOutlineVersion}`);
+    if (list().derived[id]?.behind) lines.push("behind: true");
   }
   const labelIds = labelIdsForView(detail);
   if (labelIds.length > 0) {
@@ -306,11 +283,6 @@ async function printIssueView(id: string, opts: ViewOptions = {}): Promise<void>
     lines.push(`merged: ${detail.merged}`);
     if (detail.review) lines.push(`review: ${detail.review}`);
     if (detail.needsRebase) lines.push(`needsRebase: ${detail.needsRebase}`);
-  }
-  if (detail.kind === "idea") {
-    if (detail.stakeholder) lines.push(`stakeholder: ${detail.stakeholder}`);
-    if (detail.mergeBase) lines.push(`mergeBase: ${detail.mergeBase}`);
-    if (detail.planQueuedAt) lines.push(`planQueuedAt: ${detail.planQueuedAt}`);
   }
   if (detail.kind === "review") {
     if (detail.story) lines.push(`story: ${detail.story}`);
@@ -346,7 +318,7 @@ async function printIssueView(id: string, opts: ViewOptions = {}): Promise<void>
   }
   console.log(lines.join("\n"));
   console.log();
-  console.log(description || "(no description)");
+  console.log(detail.description || "(no description)");
 
   if (opts.comments) {
     await printViewComments(
@@ -677,9 +649,6 @@ function registerViewCommand(parent: Command, run: Run, kind: IssueKind): void {
       "print an issue's metadata and description (pass --comments for the comment log)",
     )
     .option("--comments", "also print the comment log");
-  if (kind === "outline") {
-    view.option("--version <n>", "print body version n instead of the latest");
-  }
   view.action((id: string, opts: ViewOptions) =>
     run(async () => {
       assertKind(kind, id);
@@ -693,7 +662,7 @@ function registerDeleteCommand(parent: Command, run: Run, kind: IssueKind): void
     .command("delete")
     .argument("<id>", "issue id")
     .description(
-      "delete an issue: cascades to contained children, splices stackedOn, drops blockedBy",
+      "delete an issue: cascades to contained children and splices stackedOn",
     )
     .action((id: string) =>
       run(async () => {
@@ -848,7 +817,7 @@ export function registerBareIdOps(program: Command, run: Run): void {
         const kind = resolveIssueKind(id);
         if (!kindHas(kind, "comment")) {
           throw new Error(
-            `"${id}" is ${articleForKind(kind)} ${KIND_LABEL[kind]}; projects have no comment log`,
+            `"${id}" is a ${KIND_LABEL[kind]}; projects have no comment log`,
           );
         }
         return printComment(id, opts);
@@ -895,9 +864,9 @@ export function registerBareIdOps(program: Command, run: Run): void {
 
   program
     .command("release")
-    .argument("<rootId>", "Epic or project-level Story id")
+    .argument("<rootId>", "work root id")
     .description(
-      "mark the root's plan final from its outline's settings: lower merge policy when code approval is required, and queue it when the execution gate starts it",
+      "mark the work root's plan final from its Effort's settings: lower merge policy when code approval is required, and queue it when the execution gate starts it",
     )
     .action((rootId: string) =>
       run(async () => {

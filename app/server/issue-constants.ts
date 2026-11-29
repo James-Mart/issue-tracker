@@ -1,13 +1,4 @@
-export const KINDS = [
-  "project",
-  "epic",
-  "idea",
-  "root",
-  "story",
-  "task",
-  "review",
-  "outline",
-] as const;
+export const KINDS = ["project", "root", "story", "task", "review"] as const;
 export type IssueKind = (typeof KINDS)[number];
 
 export const MERGE_POLICIES = [
@@ -49,13 +40,10 @@ export const LABEL_COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
 /** Allowed `partOf` parent kinds per child kind (empty = no parent). */
 export const PARENT_KINDS: Record<IssueKind, readonly IssueKind[]> = {
   project: [],
-  epic: ["project"],
-  idea: ["project"],
   root: ["project"],
-  story: ["project", "epic", "root"],
+  story: ["root"],
   task: ["story"],
   review: ["project"],
-  outline: ["project"],
 };
 
 /** Env-style Project secret key. Values stay in the secret store. */
@@ -63,14 +51,3 @@ export const SECRET_KEY_RE = /^[A-Z_][A-Z0-9_]*$/;
 
 /** Predefined Task title appended by `update-from-merge-base`. */
 export const UPDATE_FROM_MERGE_BASE_TITLE = "Update from merge base";
-
-export const CHILD_KIND: Record<IssueKind, IssueKind | null> = {
-  project: "epic",
-  epic: "story",
-  idea: null,
-  root: "story",
-  story: "task",
-  task: null,
-  review: null,
-  outline: null,
-};

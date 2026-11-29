@@ -7,7 +7,7 @@ import { IssueBooleanPatchField } from "./issue-boolean-patch-field";
 export function IssueNeedsAttentionField({
   issue,
 }: {
-  issue: Extract<IssueDetail, { kind: "epic" | "story" | "task" }>;
+  issue: Extract<IssueDetail, { kind: "root" | "story" | "task" }>;
 }) {
   return (
     <IssueBooleanPatchField
@@ -22,7 +22,7 @@ export function IssueNeedsAttentionField({
 export function IssueAttentionReasonField({
   issue,
 }: {
-  issue: Extract<IssueDetail, { kind: "epic" | "story" | "task" }>;
+  issue: Extract<IssueDetail, { kind: "root" | "story" | "task" }>;
 }) {
   const update = useUpdateIssue();
 

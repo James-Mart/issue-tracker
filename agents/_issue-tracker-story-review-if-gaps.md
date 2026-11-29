@@ -12,9 +12,8 @@ Absolute path for this file (Read this exact path):
    (full replace; the coverage list from Verify step 2)
 3. Write a story-form YAML doc outside the workspace with one remediation
    Task per distinct fix, and append it with
-   `issue story append <storyId> <file>`. `issue summary` names the Project
-   and, when the Story sits under an Epic, the Epic. Include `epic` only
-   when that Epic line is present. Restate the Story id and title. Each
+   `issue story append <storyId> <file>`. `issue summary` names the Project.
+   Restate the Story id and title. Each
    Task is `kind: task` with an unused kebab-case `id`, the finding's
    title, and a `description` block scalar (`|`) that names the defect and
    the outcome the fix must reach. Capture the created Task ids that append

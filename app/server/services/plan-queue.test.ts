@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs"
 import { tmpdir } from "os";
 import { join } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { writeEffortRecord } from "./effort-store.test-helpers.js";
 import { fakeLauncherSessions } from "./queue-launcher.test-helpers.js";
 
 const AT = "2026-07-09T14:00:00.000Z";
@@ -16,8 +17,8 @@ function writeIssue(id: string, body: Record<string, unknown>): void {
   );
 }
 
-function readRaw(id: string): Record<string, unknown> {
-  return JSON.parse(readFileSync(join(issuesDir, id, "issue.json"), "utf8"));
+function readEffort(id: string): Record<string, unknown> {
+  return JSON.parse(readFileSync(join(issuesDir, id, "effort.json"), "utf8"));
 }
 
 function seedAutonomousProject(): void {
@@ -31,21 +32,8 @@ function seedAutonomousProject(): void {
   });
 }
 
-function seedIdea(
-  id: string,
-  order: number,
-  extra: Record<string, unknown> = {},
-): void {
-  writeIssue(id, {
-    kind: "idea",
-    title: id,
-    partOf: "p",
-    order,
-    archived: false,
-    createdAt: AT,
-    updatedAt: AT,
-    ...extra,
-  });
+function seedEffort(id: string, extra: Record<string, unknown> = {}): void {
+  writeEffortRecord(issuesDir, { id, partOf: "p", title: id, ...extra });
 }
 
 beforeEach(() => {
@@ -73,11 +61,11 @@ async function loadConversations() {
 describe("plan queue launcher", () => {
   it("starts a planning session with the stakeholder model and clears planQueuedAt", async () => {
     seedAutonomousProject();
-    seedIdea("older", 1, {
+    seedEffort("older", {
       stakeholder: "composer-2.5",
       planQueuedAt: "2026-07-01T00:00:00.000Z",
     });
-    seedIdea("newer", 2, {
+    seedEffort("newer", {
       stakeholder: "composer-2.5",
       planQueuedAt: "2026-07-02T00:00:00.000Z",
     });
@@ -101,7 +89,7 @@ describe("plan queue launcher", () => {
       model: "composer-2.5",
       title: "Plan newer",
     });
-    expect(readRaw("older").planQueuedAt).toBeUndefined();
-    expect(readRaw("newer").planQueuedAt).toBeUndefined();
+    expect(readEffort("older").planQueuedAt).toBeUndefined();
+    expect(readEffort("newer").planQueuedAt).toBeUndefined();
   });
 });

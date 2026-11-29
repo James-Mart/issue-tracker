@@ -1,5 +1,5 @@
 import { ListEnd, Loader2, Play } from "lucide-react";
-import type { ChannelSessionListItem, IssueKind, IssueRecord } from "@server/schemas";
+import type { ChannelSessionListItem, IssueRecord } from "@server/schemas";
 import { ShellState } from "@/app/shell-state";
 import { Button } from "@/components/ui/button";
 import { useSendConversationMessage } from "@/features/agents/api/mutations";
@@ -24,10 +24,7 @@ import {
 import { formatRelativeUpdatedAt } from "../lib/format-relative-updated-at";
 import type { OverviewWorkLoopAction } from "../lib/overview-work-loop-action";
 
-type ImplementingWorkRootRecord = Extract<
-  IssueRecord,
-  { kind: "epic" | "root" | "story" }
->;
+type ImplementingWorkRootRecord = Extract<IssueRecord, { kind: "root" }>;
 
 export function enqueueFault(err: Error): { status?: number; errorMessage: string } {
   return {
@@ -172,8 +169,7 @@ export function useWorkRootLaunchFacts(issueId: string): WorkRootLaunchFactsForO
     const issues = list?.issues ?? [];
     const byId = issuesById(issues);
     const found = byId.get(issueId);
-    const record =
-      found?.kind === "epic" || found?.kind === "story" ? found : undefined;
+    const record = found?.kind === "root" ? found : undefined;
     const derived = list?.derived ?? {};
     const currentSession = currentChannelSession(sessions ?? []);
     const finished = record
@@ -202,7 +198,6 @@ export function useWorkRootLaunchFacts(issueId: string): WorkRootLaunchFactsForO
 
 export function useImplementingOverviewWorkLoop(
   issue: ImplementingWorkRoot,
-  parentKind: IssueKind | undefined,
 ): {
   sessionsLoading: boolean;
   workLoopAction: OverviewWorkLoopAction;
@@ -210,8 +205,8 @@ export function useImplementingOverviewWorkLoop(
   const facts = useWorkRootLaunchFacts(issue.id);
   const workLoopAction = useMemo(
     (): OverviewWorkLoopAction =>
-      resolveImplementingOverviewWorkLoop(issue, parentKind, facts),
-    [facts, issue, parentKind],
+      resolveImplementingOverviewWorkLoop(issue, facts),
+    [facts, issue],
   );
   return { sessionsLoading: facts.sessionsLoading, workLoopAction };
 }
@@ -246,7 +241,7 @@ function queueControlHidden(
   );
 }
 
-/** Empty-state queue control for an Epic or project-level Story. */
+/** Empty-state queue control for a work root. */
 export function ImplementingChannelEmptyState({
   issue,
 }: {

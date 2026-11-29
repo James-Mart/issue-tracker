@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
+import { requireEffortDirectory } from "./effort-store.js";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { isSlugSafe } from "../slug.js";
 import { ensureChildReaper } from "./child-reaper.js";
 import { assertPluginAppManifestClean } from "./mockup-app-manifest.js";
 import { conversationMetaExists } from "./mockup-scratch.js";
-import { requireOutlineArtifact } from "./outline-artifact.js";
 import {
   currentProcessHolder,
   leaseOutlineId,
@@ -153,7 +153,7 @@ async function acquireLease(
  * base URL is the public `/mockups/<conversationId>/` of the bound session.
  */
 export async function acquireViewerLease(outlineId: string): Promise<OutlineLeaseHandle> {
-  requireOutlineArtifact(outlineId);
+  requireEffortDirectory(outlineId);
   const conversationId = readBoundSession(outlineId);
   if (!conversationId) {
     throw new Error(`outline ${JSON.stringify(outlineId)} has no bound mockup session`);
@@ -168,7 +168,7 @@ export async function acquireViewerLease(outlineId: string): Promise<OutlineLeas
  * URL is the loopback Storybook.
  */
 export async function acquireCaptureLease(outlineId: string): Promise<OutlineLeaseHandle> {
-  requireOutlineArtifact(outlineId);
+  requireEffortDirectory(outlineId);
   const { leaseId, state } = await acquireLease(outlineId, "capture");
   return { leaseId, baseUrl: state.baseUrl };
 }
@@ -193,7 +193,7 @@ export async function bindMockupSession(
   outlineId: string,
   conversationId: string,
 ): Promise<void> {
-  requireOutlineArtifact(outlineId);
+  requireEffortDirectory(outlineId);
   if (!isSlugSafe(conversationId) || !conversationMetaExists(conversationId)) {
     throw new Error(`unknown conversation ${JSON.stringify(conversationId)}`);
   }
@@ -207,24 +207,6 @@ export async function bindMockupSession(
     if (readBoundSession(outlineId) === conversationId) return;
     refuseRebindWhileLive(outlineId);
     writeBoundSession(outlineId, conversationId);
-  });
-}
-
-/**
- * Bind the session `create` makes to the outline. The refusal while Storybook
- * runs comes before `create`, so a refused bind creates nothing.
- */
-export async function bindCreatedMockupSession<T>(
-  outlineId: string,
-  create: () => Promise<T>,
-  sessionOf: (created: T) => string,
-): Promise<T> {
-  requireOutlineArtifact(outlineId);
-  return withOutlineMockupsLock(outlineId, async () => {
-    refuseRebindWhileLive(outlineId);
-    const created = await create();
-    writeBoundSession(outlineId, sessionOf(created));
-    return created;
   });
 }
 

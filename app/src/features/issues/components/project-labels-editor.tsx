@@ -96,8 +96,7 @@ function LabelDialog({
         <DialogHeader>
           <DialogTitle>{isNew ? "New label" : "Edit label"}</DialogTitle>
           <DialogDescription>
-            Labels in this catalog are the ones you can assign on epics, ideas,
-            and stories.
+            Labels in this catalog are the ones you can assign on stories.
           </DialogDescription>
         </DialogHeader>
 

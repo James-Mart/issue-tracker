@@ -127,17 +127,8 @@ function mergeBaseAppendDoc(
   issues: Issue[],
   description: string,
 ): StoryApplyDoc {
-  const chain = ancestorChain(story.id, issues);
-  const project = chain[0];
-
-  const epic =
-    story.partOf !== project.id
-      ? chain.find((issue) => issue.id === story.partOf && issue.kind === "epic")
-      : undefined;
-
   return {
-    project: project.id,
-    ...(epic ? { epic: epic.id } : {}),
+    project: ancestorChain(story.id, issues)[0]!.id,
     story: {
       id: story.id,
       title: story.title,

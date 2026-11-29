@@ -5,12 +5,11 @@ import type { ConversationMessageSessions } from "./conversation-message.js";
 import { IssueError } from "./errors.js";
 
 /**
- * Where one placement chain is stored, and how its step sessions start: an
- * outline, or an Effort. Its sessions run on that issue's decomposition
- * channel.
+ * Where one placement chain is stored, and how its step sessions start. Its
+ * sessions run on that Effort's decomposition channel.
  */
 export interface PlacementHost {
-  kind: "outline" | "effort";
+  /** The Effort id. */
   id: string;
   readChain(): PlacementChain | undefined;
   /** Store `chain`, or clear the stored one. Caller holds `serialize()`. */
@@ -43,11 +42,10 @@ export function placementStepSession(chain: PlacementChain): OutlinePlacementSte
  * its own decomposer step must be the only one.
  */
 export function requireNoPlacement(
-  kind: PlacementHost["kind"],
-  id: string,
+  effortId: string,
   chain: PlacementChain | undefined,
 ): void {
   if (chain) {
-    throw new IssueError("conflict", `${kind} "${id}" has a placement in progress`);
+    throw new IssueError("conflict", `effort "${effortId}" has a placement in progress`);
   }
 }

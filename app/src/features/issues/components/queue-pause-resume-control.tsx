@@ -15,7 +15,7 @@ import { COCKPIT_ISSUE_BACK_STATE } from "../lib/issue-back";
 import { issuePath } from "../lib/links";
 import { patchIssueImplementingLive } from "../lib/retire-channel-live-session";
 
-type WorkRoot = Extract<IssueRecord, { kind: "epic" | "story" }>;
+type WorkRoot = Extract<IssueRecord, { kind: "root" }>;
 
 /** The live implementing turn, or the current open session when that flag is stale. */
 export function implementingSessionToPause(

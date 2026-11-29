@@ -78,16 +78,16 @@ async function startViteDev(apiTarget: string): Promise<DevServer> {
   };
 }
 
-async function setSeedEpicTitle(
+async function setSeedStoryTitle(
   page: Page,
   baseURL: string,
   title: string,
 ): Promise<void> {
-  const res = await page.request.patch(`${baseURL}/api/issues/seed-epic-a`, {
+  const res = await page.request.patch(`${baseURL}/api/issues/seed-story`, {
     data: { title },
   });
   if (!res.ok()) {
-    throw new Error(`patching seed-epic-a failed: ${res.status()}`);
+    throw new Error(`patching seed-story failed: ${res.status()}`);
   }
 }
 
@@ -96,14 +96,14 @@ async function expectShellAndLiveIssueUpdate(
   page: Page,
   baseURL: string,
 ): Promise<void> {
-  await page.goto(`${baseURL}/projects/seed-proj/issues/seed-epic-a`);
+  await page.goto(`${baseURL}/projects/seed-proj/issues/seed-story`);
   const main = page.getByRole("main");
-  await expect(main.getByText("Epic A").first()).toBeVisible();
+  await expect(main.getByText("Seed story").first()).toBeVisible();
   await expect(page.locator("[data-bootstrap-fault]")).toHaveCount(0);
 
-  const renamed = `Epic A live ${Date.now()}`;
+  const renamed = `Seed story live ${Date.now()}`;
   try {
-    await setSeedEpicTitle(page, baseURL, renamed);
+    await setSeedStoryTitle(page, baseURL, renamed);
     // Nothing reloads this tab, so the new title can only arrive over the
     // transport as an `issues` frame.
     await expect(main.getByText(renamed).first()).toBeVisible({
@@ -111,7 +111,7 @@ async function expectShellAndLiveIssueUpdate(
     });
   } finally {
     // Later tests in this worker share the seeded tree.
-    await setSeedEpicTitle(page, baseURL, "Epic A");
+    await setSeedStoryTitle(page, baseURL, "Seed story");
   }
 }
 

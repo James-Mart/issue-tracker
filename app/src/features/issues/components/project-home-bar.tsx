@@ -21,7 +21,6 @@ export type { ProjectHomeBarActive };
 const PROJECT_HOME_TAB_PEERS: ProjectHomePeer[] = [
   "structure",
   "overview",
-  "outlines",
 ];
 
 export function ProjectHomeBar({

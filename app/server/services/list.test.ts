@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { writeWorkRoot } from "./effort-store.test-helpers.js";
 
 const AT = "2026-07-09T14:00:00.000Z";
 let dir: string;
@@ -39,21 +40,14 @@ describe("list() malformed filter", () => {
       createdAt: AT,
       updatedAt: AT,
     });
-    writeIssue("good-epic", {
-      id: "good-epic",
-      kind: "epic",
-      title: "Good",
-      partOf: "proj",
-      createdAt: AT,
-      updatedAt: AT,
-    });
+    writeWorkRoot(dir, { id: "good-root", effort: "proj-effort", project: "proj" });
     mkdirSync(join(dir, "no-json"), { recursive: true });
     writeIssue("bad-json", "{ not valid json");
     writeIssue("mismatch", {
       id: "other-id",
-      kind: "epic",
+      kind: "story",
       title: "Mismatch",
-      partOf: "proj",
+      partOf: "good-root",
       createdAt: AT,
       updatedAt: AT,
     });
@@ -70,7 +64,7 @@ describe("list() malformed filter", () => {
     const result = list();
 
     const ids = result.issues.map((issue) => issue.id).sort();
-    expect(ids).toEqual(["dangling", "good-epic", "mismatch", "proj"]);
+    expect(ids).toEqual(["dangling", "good-root", "mismatch", "proj"]);
 
     const problems = result.problems;
     const find = (id: string) => problems.filter((p) => p.id === id);

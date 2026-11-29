@@ -1,5 +1,5 @@
 import { cachedPromise } from "@/lib/cached-promise";
-import { KIND_LABEL, isStoryContainer } from "../kind.js";
+import { KIND_LABEL, isWorkRootKind } from "../kind.js";
 import { bySequence } from "../order.js";
 import type { ChangeCommit, ChangeStats, Issue, IssueChange } from "../schemas.js";
 import { derive } from "./derive.js";
@@ -35,7 +35,7 @@ function taskCommitsForCollect(task: Task): ChangeCommit[] {
   return task.commits.map((sha) => ({ sha, subject: "" }));
 }
 
-/** Stories / Epics nested under `parent` for the implementation-order walk. */
+/** Stories nested under `parent` for the implementation-order walk. */
 function nestedWorkChildren(parent: Issue, issues: Issue[]): Issue[] {
   if (parent.kind === "story") {
     return issues
@@ -52,7 +52,6 @@ function nestedWorkChildren(parent: Issue, issues: Issue[]): Issue[] {
   return issues
     .filter((child) => {
       if (!isChildOf(child, parent.id)) return false;
-      if (child.kind === "epic") return true;
       if (child.kind !== "story") return false;
       return !child.stackedOn || !siblingIds.has(child.stackedOn);
     })
@@ -83,7 +82,7 @@ function collectFrom(issue: Issue, issues: Issue[], out: ChangeCommit[]): void {
 
 /**
  * Task shas in implementation order. A Story yields only its own Tasks;
- * an Epic walks child Stories (including stacked) depth-first.
+ * a work root walks its Stories (including stacked) depth-first.
  * Pass `issues` to walk an already-loaded snapshot instead of reading the store again.
  */
 export function collectDescendantCommits(
@@ -454,7 +453,7 @@ async function readTaskChange(
 }
 
 function assertChangeSupported(issue: Issue): void {
-  if (isStoryContainer(issue)) {
+  if (isWorkRootKind(issue)) {
     throw new IssueError(
       "validation",
       `${KIND_LABEL[issue.kind]} diffs are not supported; use Story or Task detail instead`,

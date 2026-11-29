@@ -37,10 +37,6 @@ export function queueDeparturePatch(): IssuePatch {
   };
 }
 
-function blockersOf(root: WorkRoot): string[] {
-  return root.kind === "epic" ? root.blockedBy : [];
-}
-
 export function nextQueuePosition(
   projectId: string,
   issues: Issue[],
@@ -60,50 +56,6 @@ export function nextQueuePosition(
   return max + 1;
 }
 
-/**
- * A blocker allows a dependent onto the queue when that blocker is already
- * in the queue (waiting or holding a slot) or its loop is finished (done,
- * merged, or ready to land).
- */
-function blockerAllowsEnqueue(
-  blockerId: string,
-  byId: Map<string, Issue>,
-  issues: Issue[],
-  derived: ReturnType<typeof derive>,
-  slotHolders: Set<string>,
-): boolean {
-  const blocker = byId.get(blockerId);
-  if (!isWorkRootKind(blocker)) return false;
-  if (blocker.workQueuedAt || blocker.workParkedAt || slotHolders.has(blocker.id)) {
-    return true;
-  }
-  return isWorkRootFinished(blocker, issues, derived.byId);
-}
-
-/**
- * First `blockedBy` root that is neither in the queue (waiting or holding a
- * slot) nor finished (done, merged, or ready to land). Manual enqueue refuses
- * that root; release leaves it unqueued.
- */
-export function firstBlockingEnqueueBlocker(
-  root: WorkRoot,
-  issues: Issue[],
-  derived: ReturnType<typeof derive>,
-  byId: Map<string, Issue>,
-  slotHolders: Set<string>,
-): { id: string; title: string } | undefined {
-  const blockerIds = blockersOf(root);
-  for (const blockerId of blockerIds) {
-    if (blockerAllowsEnqueue(blockerId, byId, issues, derived, slotHolders)) {
-      continue;
-    }
-    const blocker = byId.get(blockerId);
-    const title = isWorkRootKind(blocker) ? blocker.title : blockerId;
-    return { id: blockerId, title };
-  }
-  return undefined;
-}
-
 export const ENQUEUE_ALREADY_QUEUED = "already-queued";
 export const ENQUEUE_HOLDS_SLOT = "holds-slot";
 
@@ -111,8 +63,7 @@ type QueueRefusal = { reason: string; message: string };
 
 /**
  * Why `root` cannot join its Project's queue now: archived, finished,
- * already queued or parked, holding a slot, or behind a blocker that is
- * neither queued nor finished. Undefined when it can join.
+ * already queued or parked, or holding a slot. Undefined when it can join.
  */
 export function queueRefusal(
   root: WorkRoot,
@@ -145,19 +96,6 @@ export function queueRefusal(
     return {
       reason: ENQUEUE_HOLDS_SLOT,
       message: `work root "${root.title}" already holds an implementing slot`,
-    };
-  }
-  const blocker = firstBlockingEnqueueBlocker(
-    root,
-    issues,
-    derived,
-    byId,
-    slotHolders,
-  );
-  if (blocker) {
-    return {
-      reason: "blocked",
-      message: `Blocked by ${blocker.title}, so it must be queued after it`,
     };
   }
   return undefined;

@@ -1,13 +1,9 @@
 import type {
   ChannelSessionListItem,
-  IssueKind,
   IssueRecord,
   IssuesResponse,
 } from "@server/schemas";
-import {
-  isImplementingWorkRoot,
-  type ImplementingWorkRoot,
-} from "@server/services/implementing-launch";
+import type { ImplementingWorkRoot } from "@server/services/implementing-launch";
 import { leafTasksOf } from "./derived";
 import {
   overviewWorkLoopAction,
@@ -26,7 +22,7 @@ export function overviewQueueToolbarSkipped(
  */
 export type WorkRootLaunchFactsForOverview = {
   list: Pick<IssuesResponse, "issues" | "derived"> | undefined;
-  record: Extract<IssueRecord, { kind: "epic" | "story" }> | undefined;
+  record: Extract<IssueRecord, { kind: "root" }> | undefined;
   sessionsLoading: boolean;
   currentSession: ChannelSessionListItem | undefined;
   finished: boolean;
@@ -38,12 +34,8 @@ export type WorkRootLaunchFactsForOverview = {
 
 export function resolveImplementingOverviewWorkLoop(
   issue: ImplementingWorkRoot,
-  parentKind: IssueKind | undefined,
   facts: WorkRootLaunchFactsForOverview,
 ): OverviewWorkLoopAction {
-  if (!isImplementingWorkRoot("implementing", issue, parentKind)) {
-    return { action: "hidden" };
-  }
   if (!facts.record) return { action: "hidden" };
   const issues = facts.list?.issues ?? [];
   return overviewWorkLoopAction({

@@ -3,6 +3,7 @@ import {
   baseDoc,
   loadService,
   readIssue,
+  seedProjectEffort,
   snapshot,
   useApplyTestFixtures,
 } from "./apply.test-fixtures.js";
@@ -11,11 +12,12 @@ useApplyTestFixtures();
 
 describe("apply — idempotent re-apply", () => {
   it("is a no-op and does not churn updatedAt", async () => {
+    seedProjectEffort();
     const { apply } = await loadService();
     await apply(baseDoc());
 
     const before = new Map(
-      ["proj", "epic-a", "b1", "b1s", "b2", "c1"].map((id) => [
+      ["root-a", "b1", "b1s", "b2", "c1"].map((id) => [
         id,
         readIssue(id).updatedAt as string,
       ]),

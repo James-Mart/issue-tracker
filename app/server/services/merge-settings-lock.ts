@@ -1,15 +1,11 @@
 import { MERGE_POLICIES, type MergePolicy } from "../issue-constants.js";
-import {
-  MERGE_BASE_SET_ERROR,
-  MERGE_POLICY_SET_ERROR,
-  isProjectLevelRootStory,
-} from "../kind-fields.js";
+import { MERGE_BASE_SET_ERROR, MERGE_POLICY_SET_ERROR } from "../kind-fields.js";
 import { bySequence } from "../order.js";
 import { resolveMergeBase } from "../resolve-merge-base.js";
 import type { Issue, IssuePatch, MergeSettingsLock } from "../schemas.js";
 import { IssueError } from "./errors.js";
 import { projectTrunk } from "./subtree.js";
-import { isStoryContainer, isWorkRootKind } from "../kind.js";
+import { isWorkRootKind } from "../kind.js";
 
 type Story = Extract<Issue, { kind: "story" }>;
 
@@ -24,9 +20,6 @@ export type RootMergeSettingsInput = {
 export function closedPullRequestAttentionReason(url: string): string {
   return `Closed pull request ${url}`;
 }
-
-const STORY_OPEN_PR =
-  "Locked while this Story has an open pull request. Close it to change the base.";
 
 function isMergePolicy(value: string): value is MergePolicy {
   return (MERGE_POLICIES as readonly string[]).includes(value);
@@ -44,35 +37,28 @@ function mergedReason(
   story: Story,
   issues: Issue[],
   byId: Map<string, Issue>,
-  voice: "self" | "child",
 ): string {
   const base = resolveMergeBase(story, issues, undefined, projectTrunk(story, byId), byId);
   if (!base) return "already merged";
-  const who = voice === "self" ? "this Story" : `Story ${story.id}`;
-  return `Locked while ${who} has already merged into ${base}.`;
-}
-
-function openReason(story: Story, voice: "self" | "child"): string {
-  if (voice === "self") return STORY_OPEN_PR;
-  return `Locked while Story ${story.id} has an open pull request. Close it to change the base.`;
+  return `Locked while Story ${story.id} has already merged into ${base}.`;
 }
 
 function storyLockReason(
   story: Story,
   issues: Issue[],
   byId: Map<string, Issue>,
-  voice: "self" | "child",
 ): string | undefined {
-  if (story.merged) return mergedReason(story, issues, byId, voice);
-  if (storyHasOpenPullRequest(story)) return openReason(story, voice);
+  if (story.merged) return mergedReason(story, issues, byId);
+  if (storyHasOpenPullRequest(story)) {
+    return `Locked while Story ${story.id} has an open pull request. Close it to change the base.`;
+  }
   return undefined;
 }
 
 /**
- * Lock for an Epic, work root, or project-level root Story. Other issues
- * return `undefined` so their payloads omit the field. `containedStories` is
- * the Epic's or work root's `partOf` stories when the caller already grouped
- * them.
+ * Lock for a work root. Other issues return `undefined` so their payloads
+ * omit the field. `containedStories` is the root's Stories when the caller
+ * already grouped them.
  */
 export function mergeSettingsLockFor(
   issue: Issue,
@@ -80,18 +66,13 @@ export function mergeSettingsLockFor(
   byId: Map<string, Issue> = new Map(issues.map((item) => [item.id, item])),
   containedStories?: readonly Story[],
 ): MergeSettingsLock | undefined {
-  if (issue.kind === "story") {
-    if (!isProjectLevelRootStory(issue, byId.get(issue.partOf)?.kind)) return undefined;
-    const reason = storyLockReason(issue, issues, byId, "self");
-    return reason ? { locked: true, reason } : { locked: false };
-  }
-  if (!isStoryContainer(issue)) return undefined;
+  if (!isWorkRootKind(issue)) return undefined;
   const children = (
     containedStories ??
     issues.filter((item): item is Story => item.kind === "story" && item.partOf === issue.id)
   ).slice().sort(bySequence);
   for (const child of children) {
-    const reason = storyLockReason(child, issues, byId, "child");
+    const reason = storyLockReason(child, issues, byId);
     if (reason) return { locked: true, reason };
   }
   return { locked: false };
@@ -152,21 +133,16 @@ export function guardRootMergeSettingsPatch(
   mode: RootMergeSettingsMode,
   byId: Map<string, Issue>,
 ): IssuePatch {
-  if (!isWorkRootKind(existing)) {
-    return patch;
-  }
   if (!("mergeBaseOverride" in patch) && !("mergePolicy" in patch)) return patch;
+  if (existing.kind === "story") {
+    throw new IssueError("validation", eligibilityError(patch));
+  }
+  if (!isWorkRootKind(existing)) return patch;
 
   const normalized = {
     ...withoutMergeSettings(patch),
     ...rootMergeSettingsPatch(rootMergeSettingsFromStoredPatch(patch)),
   };
-  if (
-    existing.kind === "story" &&
-    !isProjectLevelRootStory(existing, byId.get(existing.partOf)?.kind)
-  ) {
-    throw new IssueError("validation", eligibilityError(patch));
-  }
   if (mode === "system-revert") return normalized;
   const lock = mergeSettingsLockFor(existing, issues, byId);
   if (lock?.locked) throw new IssueError("merge-settings-locked", lock.reason);

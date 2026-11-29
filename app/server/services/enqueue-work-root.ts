@@ -1,4 +1,5 @@
 import type { IssueDetail } from "../schemas.js";
+import { isWorkRootKind } from "../kind.js";
 import type { ConversationMessageSessions } from "./conversation-message.js";
 import { IssueError } from "./errors.js";
 import { problemsFor } from "./integrity.js";
@@ -16,7 +17,6 @@ import {
   withQueueStamp,
 } from "./work-queue.js";
 import { drainWorkQueue } from "./work-queue-launcher.js";
-import { implementingWorkRootFromIssue } from "./work-slots.js";
 
 /**
  * Queue an unarchived, unfinished work root that is not already in the queue.
@@ -33,9 +33,7 @@ export async function enqueueWorkRoot(
     const { issues } = readAll();
     const byId = new Map(issues.map((issue) => [issue.id, issue]));
     const current = byId.get(id);
-    const root = current
-      ? implementingWorkRootFromIssue(current, byId)
-      : undefined;
+    const root = isWorkRootKind(current) ? current : undefined;
     if (!root) {
       throw new IssueError(
         "validation",
