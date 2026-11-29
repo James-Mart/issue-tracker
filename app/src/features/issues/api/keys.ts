@@ -14,6 +14,8 @@ export const issuesKeys = {
     [...issuesKeys.all, "agentRunEvents", issueId, delegationId] as const,
   attachments: (id: string) =>
     [...issuesKeys.all, "attachments", id] as const,
+  validation: (id: string) =>
+    [...issuesKeys.all, "validation", id] as const,
   channelSessions: (issueId: string, channel: string) =>
     [...issuesKeys.all, "channelSessions", issueId, channel] as const,
   planningWorkRoot: (ideaId: string) =>

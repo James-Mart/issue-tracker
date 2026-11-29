@@ -25,6 +25,10 @@ import {
   removeAttachment,
 } from "../services/attachments.js";
 import {
+  getValidationCapture,
+  listValidationCaptures,
+} from "../services/validation-captures.js";
+import {
   getIdeaFile,
   listIdeaFiles,
   putIdeaFile,
@@ -578,6 +582,25 @@ export function createIssuesRouter(
     asyncRoute(async (req, res) => {
       await removeAttachment(req.params.id, req.params.name);
       res.status(204).end();
+    }),
+  );
+
+  router.get(
+    "/:id/validation",
+    asyncRoute((req, res) => {
+      res.json(listValidationCaptures(req.params.id));
+    }),
+  );
+
+  router.get(
+    "/:id/validation/:name",
+    asyncRoute(async (req, res) => {
+      const { meta, bytes } = await getValidationCapture(
+        req.params.id,
+        req.params.name,
+      );
+      res.type(meta.mime);
+      res.send(bytes);
     }),
   );
 

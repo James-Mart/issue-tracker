@@ -23,7 +23,7 @@ actually does.
 
 **Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-verification-store.md`.
 
-**Allowed writes:** `issue attach <storyId> <file>`. Do not run any other
+**Allowed writes:** `issue attach <storyId> --validation <file>`. Do not run any other
 mutating `issue` command.
 
 ## Inputs (from invoking prompt)
@@ -87,7 +87,7 @@ Complete **## Bootstrap** first.
    `designSystem` doc when that consult ran.
 4. **Evidence.** The UI-look include attaches its judged screenshots. Write
    each command output a finding or check rests on to a file under
-   `/tmp/runtime-validator-<storyId>/`, then `issue attach <storyId> <file>`
+   `/tmp/runtime-validator-<storyId>/`, then `issue attach <storyId> --validation <file>`
    it. Each attach prints the stored basename; cite that basename in the
    finding it supports.
 5. **Stop.** Call `agent_stack_stop`.

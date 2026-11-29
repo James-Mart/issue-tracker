@@ -49,6 +49,11 @@ import {
   postAttachment,
   removeAttachment,
 } from "./server/services/attachments.js";
+import {
+  attachValidation,
+  formatValidationSection,
+  listValidationCaptures,
+} from "./server/services/validation-captures.js";
 import { formatAttachmentsSection } from "./server/services/summary.js";
 import { formatInspirationAppsLine } from "./server/services/inspiration-apps.js";
 import { formatPersonasLine } from "./server/services/personas.js";
@@ -336,6 +341,9 @@ async function printIssueView(id: string, opts: ViewOptions = {}): Promise<void>
   if (kindHas(detail.kind, "attachments")) {
     lines.push(...formatAttachmentsSection(id, listAttachments(id)));
   }
+  if (kindHas(detail.kind, "validationCaptures")) {
+    lines.push(...formatValidationSection(id, listValidationCaptures(id)));
+  }
   console.log(lines.join("\n"));
   console.log();
   console.log(description || "(no description)");
@@ -361,6 +369,29 @@ async function printAttach(
   console.log(
     `${verb} ${meta.name} (${meta.size} bytes) — ${attachmentPath(id, meta.name)}`,
   );
+}
+
+async function printValidationAttach(id: string, file: string): Promise<void> {
+  const { name } = await attachValidation(id, basename(file), readFileSync(file));
+  console.log(name);
+}
+
+async function printAttachFromArgs(
+  id: string,
+  file: string | undefined,
+  opts: { replace?: boolean; validation?: string },
+): Promise<void> {
+  if (opts.validation) {
+    if (file) {
+      throw new Error(
+        "pass the capture path to --validation, or pass <file> without --validation",
+      );
+    }
+    await printValidationAttach(id, opts.validation);
+    return;
+  }
+  if (!file) throw new Error("file is required");
+  await printAttach(id, file, opts.replace);
 }
 
 function printAttachments(id: string): void {
@@ -692,15 +723,21 @@ function registerCommentCommand(parent: Command, run: Run, kind: IssueKind): voi
 const ATTACH_DESCRIPTION =
   "attach a file; on basename collision keeps the existing file and stores under a unique name; prints the stored basename";
 
+const VALIDATION_ATTACH_DESCRIPTION =
+  "store the file in the item's validation folder and print the stored basename";
+
 function registerAttachCommands(parent: Command, run: Run, kind: IssueKind): void {
+  const validation = kindHas(kind, "validationCaptures");
   const attachCmd = parent
     .command("attach")
     .argument("<id>", "issue id")
-    .argument("<file>", "path to file to attach")
+    .argument(validation ? "[file]" : "<file>", "path to file to attach")
     .description(
-      kind === "project"
-        ? `${ATTACH_DESCRIPTION}; --replace overwrites an existing attachment at the file basename`
-        : ATTACH_DESCRIPTION,
+      validation
+        ? `${ATTACH_DESCRIPTION}; --validation <file> ${VALIDATION_ATTACH_DESCRIPTION}`
+        : kind === "project"
+          ? `${ATTACH_DESCRIPTION}; --replace overwrites an existing attachment at the file basename`
+          : ATTACH_DESCRIPTION,
     );
   if (kind === "project") {
     attachCmd.option(
@@ -708,11 +745,15 @@ function registerAttachCommands(parent: Command, run: Run, kind: IssueKind): voi
       "overwrite the attachment whose name equals the file basename; fails when that attachment is missing",
     );
   }
-  attachCmd.action((id: string, file: string, opts: { replace?: boolean }) =>
-    run(async () => {
-      assertKind(kind, id);
-      await printAttach(id, file, opts.replace);
-    }),
+  if (validation) {
+    attachCmd.option("--validation <file>", VALIDATION_ATTACH_DESCRIPTION);
+  }
+  attachCmd.action(
+    (id: string, file: string | undefined, opts: { replace?: boolean; validation?: string }) =>
+      run(async () => {
+        assertKind(kind, id);
+        await printAttachFromArgs(id, file, opts);
+      }),
   );
 
   parent
@@ -817,13 +858,17 @@ export function registerBareIdOps(program: Command, run: Run): void {
   program
     .command("attach")
     .argument("<id>", "issue id")
-    .argument("<file>", "path to file to attach")
-    .description(ATTACH_DESCRIPTION)
-    .action((id: string, file: string) =>
-      run(async () => {
-        resolveIssueKind(id);
-        await printAttach(id, file);
-      }),
+    .argument("[file]", "path to file to attach")
+    .description(
+      `${ATTACH_DESCRIPTION}; --validation <file> ${VALIDATION_ATTACH_DESCRIPTION}`,
+    )
+    .option("--validation <file>", VALIDATION_ATTACH_DESCRIPTION)
+    .action(
+      (id: string, file: string | undefined, opts: { validation?: string }) =>
+        run(async () => {
+          resolveIssueKind(id);
+          await printAttachFromArgs(id, file, opts);
+        }),
     );
 
   program

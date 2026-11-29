@@ -549,7 +549,9 @@ issue view|get|comment|attach|attachments|detach|merge <id> …
   `issue attach <id> <file>` /
   `issue attachments <id>` /
   `issue detach <id> <name>`; `issue project attach <projectId> <file> --replace`
-  overwrites in place; see [Attachments](#attachments).
+  overwrites in place; `issue attach <itemId> --validation <file>` stores a
+  validation capture; see [Attachments](#attachments) and
+  [Validation captures](#validation-captures).
 
 ### Kind-scoped ops
 
@@ -2318,6 +2320,36 @@ integrity check that the linked file exists.
 **`apply`.** Never creates, updates, or deletes attachment bytes (same seam as
 `comments.jsonl`). Rewriting `description.md` via apply leaves attachments
 untouched; only deleting the issue (or apply-pruning it) removes them.
+
+## Validation captures
+
+Files the runtime validator stores on the Story or Task it checked, apart
+from [attachments](#attachments). Owned by
+`app/server/services/validation-captures.ts`.
+
+**Kinds.** Story and Task only. `attachValidation` refuses every other kind.
+
+**On-disk.** The item directory's `validation/<basename>`, beside
+`attachments/`. No manifest; metadata is filename + size + mtime, with MIME
+inferred from the extension. The same path-safety rules and **25 MiB** limit
+as attachments apply. A taken basename is kept; the new file is stored under
+`{stem}-{n}{ext}` with the smallest `n ≥ 2`.
+
+**CLI.** `issue attach <itemId> --validation <file>` (and the `story` / `task`
+aliases) reads `<file>`, stores it, and prints the stored basename.
+`issue attachments` and `issue detach` do not see these files. `issue view`
+lists them under `Validation:` when the item has any.
+
+**HTTP** (read-only; the CLI is the write path):
+
+| method | path | behavior |
+| --- | --- | --- |
+| `GET` | `/api/issues/:id/validation` | list metadata |
+| `GET` | `/api/issues/:id/validation/:name` | download bytes + `Content-Type` |
+
+**Detail.** A Story or Task overview shows the captures in a Validation
+section when the folder is non-empty. The Effort page and the work tree do
+not show validation.
 
 ## Outline mockups
 

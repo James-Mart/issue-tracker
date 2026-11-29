@@ -89,6 +89,24 @@ export interface IssueSummary {
 }
 
 /**
+ * Agent-oriented lines listing named files. `indent` prefixes every line
+ * (e.g. `"  "` under a summary node).
+ */
+export function formatNamedFilesSection(
+  heading: string,
+  files: { name: string; size: number; path: string }[],
+  indent = "",
+): string[] {
+  if (files.length === 0) return [];
+  return [
+    `${indent}${heading}`,
+    ...files.map(
+      (file) => `${indent}  ${file.name} (${file.size} bytes) — ${file.path}`,
+    ),
+  ];
+}
+
+/**
  * Agent-oriented lines listing attachment names, sizes, and on-disk paths.
  * `indent` prefixes every line (e.g. `"  "` under a summary node).
  */
@@ -97,14 +115,15 @@ export function formatAttachmentsSection(
   attachments: SummaryAttachment[],
   indent = "",
 ): string[] {
-  if (attachments.length === 0) return [];
-  return [
-    `${indent}Attachments:`,
-    ...attachments.map(
-      (att) =>
-        `${indent}  ${att.name} (${att.size} bytes) — ${attachmentPath(id, att.name)}`,
-    ),
-  ];
+  return formatNamedFilesSection(
+    "Attachments:",
+    attachments.map((att) => ({
+      name: att.name,
+      size: att.size,
+      path: attachmentPath(id, att.name),
+    })),
+    indent,
+  );
 }
 
 /**

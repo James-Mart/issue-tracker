@@ -21,9 +21,11 @@ function parseEvent(data: unknown): IssueEvent | null {
       ? "comments"
       : parsed.scope === "attachments"
         ? "attachments"
-        : parsed.scope === "planning-run"
-          ? "planning-run"
-          : "issue";
+        : parsed.scope === "validation"
+          ? "validation"
+          : parsed.scope === "planning-run"
+            ? "planning-run"
+            : "issue";
   return {
     type: parsed.type,
     id: parsed.id,
@@ -60,6 +62,10 @@ export function useIssueEvents(): void {
         qc.invalidateQueries({ queryKey: issuesKeys.attachments(event.id) });
         return;
       }
+      if (event.scope === "validation") {
+        qc.invalidateQueries({ queryKey: issuesKeys.validation(event.id) });
+        return;
+      }
       if (event.scope === "planning-run") {
         scheduleListInvalidate();
         qc.invalidateQueries({ queryKey: issuesKeys.detail(event.id) });
@@ -73,6 +79,7 @@ export function useIssueEvents(): void {
         qc.removeQueries({ queryKey: issuesKeys.detail(event.id) });
         qc.removeQueries({ queryKey: issuesKeys.comments(event.id) });
         qc.removeQueries({ queryKey: issuesKeys.attachments(event.id) });
+        qc.removeQueries({ queryKey: issuesKeys.validation(event.id) });
       } else {
         qc.invalidateQueries({ queryKey: issuesKeys.detail(event.id) });
       }

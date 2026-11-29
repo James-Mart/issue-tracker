@@ -844,6 +844,7 @@ export type IssueEventScope =
   | "issue"
   | "comments"
   | "attachments"
+  | "validation"
   | "planning-run";
 
 export interface IssueEvent {
