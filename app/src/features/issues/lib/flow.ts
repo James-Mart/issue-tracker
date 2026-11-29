@@ -6,7 +6,6 @@ import {
   type DerivedState,
   type IssueRecord,
 } from "@server/schemas";
-import { type BoardKindFilter } from "./board-kind-filter";
 import { issuesById, projectIdOf } from "./build-tree";
 import {
   epicChildStories,
@@ -196,21 +195,6 @@ export type FlowBuckets = {
 export type FlowScope = {
   projectId?: string;
 };
-
-/** In-memory Structure lens filters (search / label / kind). */
-export type FlowFilters = {
-  search: string;
-  labelIds: readonly string[];
-  kind: BoardKindFilter;
-};
-
-export function flowFiltersActive(filters: FlowFilters): boolean {
-  return (
-    filters.search.trim().length > 0 ||
-    filters.labelIds.length > 0 ||
-    filters.kind.length > 0
-  );
-}
 
 /**
  * Epic, project-level Story, or Idea. Tasks and Epic-child Stories stay out.

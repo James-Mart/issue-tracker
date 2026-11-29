@@ -5,6 +5,8 @@ import {
   refreshProjectPrFacts,
 } from "../services/pr-facts-read.js";
 import { projectWorktrees } from "../services/project-worktrees.js";
+import { parseArchivedIncludeFlag } from "../services/archived-list.js";
+import { listProjectEfforts } from "../services/cockpit-efforts.js";
 import { IssueError } from "../services/errors.js";
 import { getWorkspaceFile } from "../services/project-workspace.js";
 import { requireProject } from "../services/require-project.js";
@@ -51,6 +53,18 @@ function callSecretStore(fn: () => void): void {
 
 export function createProjectsRouter(sessions: AgentSessions): Router {
   const projectsRouter = Router();
+
+  projectsRouter.get(
+    "/:projectId/efforts",
+    asyncRoute((req, res) => {
+      res.json({
+        efforts: listProjectEfforts(
+          req.params.projectId,
+          parseArchivedIncludeFlag(req.query.archived),
+        ),
+      });
+    }),
+  );
 
   projectsRouter.get(
     "/:projectId/worktrees",

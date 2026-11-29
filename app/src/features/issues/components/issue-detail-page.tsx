@@ -198,12 +198,7 @@ function IssueDetailBody({
       )}
 
       {issue.kind === "project" ? (
-        <ProjectHome
-          issue={issue}
-          projectId={projectId}
-          catalog={catalog}
-          upload={upload}
-        />
+        <ProjectHome issue={issue} projectId={projectId} upload={upload} />
       ) : (
         <IssueDetailTabs
           issue={issue}

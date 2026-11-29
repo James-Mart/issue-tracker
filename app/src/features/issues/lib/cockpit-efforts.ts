@@ -34,13 +34,15 @@ function orderMs(value: string | undefined): number {
   return Number.isNaN(ms) ? Number.NEGATIVE_INFINITY : ms;
 }
 
-function byRecent(a: CockpitEffortRow, b: CockpitEffortRow): number {
+/** Newest activity first. A missing stamp sorts last. */
+export function newestEffortFirst(a: CockpitEffortRow, b: CockpitEffortRow): number {
   const delta = orderMs(b.updatedAt) - orderMs(a.updatedAt);
   if (delta !== 0) return delta;
   return a.id.localeCompare(b.id);
 }
 
-function byMerged(a: CockpitEffortRow, b: CockpitEffortRow): number {
+/** Newest merge first. A missing merge stamp sorts last. */
+export function newestMergeFirst(a: CockpitEffortRow, b: CockpitEffortRow): number {
   const delta = orderMs(b.mergedAt) - orderMs(a.mergedAt);
   if (delta !== 0) return delta;
   return a.id.localeCompare(b.id);
@@ -55,7 +57,7 @@ export function partitionCockpitEfforts(rows: readonly CockpitEffortRow[]): {
   for (const row of rows) {
     (row.merged ? merged : unmerged).push(row);
   }
-  merged.sort(byMerged);
+  merged.sort(newestMergeFirst);
   return { unmerged, merged };
 }
 
@@ -103,9 +105,9 @@ function groupNeedsYou(rows: readonly CockpitEffortRow[]): {
   const groups = EFFORT_ASK_KINDS.flatMap((kind) => {
     const grouped = buckets.get(kind);
     if (grouped === undefined || grouped.length === 0) return [];
-    return [{ kind, label: ASK_GROUP_LABEL[kind], rows: grouped.sort(byRecent) }];
+    return [{ kind, label: ASK_GROUP_LABEL[kind], rows: grouped.sort(newestEffortFirst) }];
   });
-  return { groups, loose: loose.sort(byRecent) };
+  return { groups, loose: loose.sort(newestEffortFirst) };
 }
 
 export function effortListBody(
@@ -115,14 +117,14 @@ export function effortListBody(
   const selected =
     filter === "all" ? [...unmerged] : unmerged.filter((row) => row.activity === filter);
   if (filter === "running" || filter === "idle") {
-    return { groups: [], rest: selected.sort(byRecent) };
+    return { groups: [], rest: selected.sort(newestEffortFirst) };
   }
   const needsYou: CockpitEffortRow[] = [];
   const rest: CockpitEffortRow[] = [];
   for (const row of selected) {
     (row.activity === "needsYou" ? needsYou : rest).push(row);
   }
-  rest.sort(byRecent);
+  rest.sort(newestEffortFirst);
   const grouped = groupNeedsYou(needsYou);
   return { groups: grouped.groups, rest: [...grouped.loose, ...rest] };
 }
