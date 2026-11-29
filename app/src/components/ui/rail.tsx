@@ -103,6 +103,8 @@ export interface StateIconProps {
   state: RailNodeState;
   /** When true, apply the live glow/pulse reserved for active in-flight work. */
   live?: boolean;
+  /** Accessible name. The disc stays wordless either way. */
+  label?: string;
   className?: string;
 }
 
@@ -110,11 +112,11 @@ export interface StateIconProps {
  * Row-level state disc — same appearance map as RailPort, never a text label.
  * Glow/pulse is opt-in via `live`; lifecycle in-flight fill does not imply it.
  */
-export function StateIcon({ state, live, className }: StateIconProps) {
+export function StateIcon({ state, live, label, className }: StateIconProps) {
   return (
     <span
       role="img"
-      aria-label={stateIconLabel[state]}
+      aria-label={label ?? stateIconLabel[state]}
       data-testid="state-icon"
       data-state={state}
       data-live={live ? "true" : "false"}

@@ -13,6 +13,7 @@ import type {
   ProjectWorktreesResponse,
 } from "@server/schemas";
 import type { EffortDetail } from "@server/services/efforts";
+import type { CockpitEffortsResponse } from "@server/services/cockpit-efforts";
 import type { PlanningWorkRoot } from "@server/services/planning-work-root";
 import type { Attachment } from "@server/services/attachments";
 import type { ProjectPrsResponse } from "@server/services/delivery";
@@ -77,6 +78,14 @@ export function useIssuesQuery(
     queryKey: issuesKeys.list(archived),
     queryFn: () => request<IssuesResponse>(issuesListPath(archived)),
     enabled: options?.enabled ?? true,
+    ...reuseMountedRead,
+  });
+}
+
+export function useCockpitEffortsQuery(): UseQueryResult<CockpitEffortsResponse, Error> {
+  return useQuery({
+    queryKey: issuesKeys.cockpitEfforts(),
+    queryFn: () => request<CockpitEffortsResponse>("/api/cockpit/efforts"),
     ...reuseMountedRead,
   });
 }

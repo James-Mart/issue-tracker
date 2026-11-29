@@ -9,6 +9,12 @@ import { bySequenceThenId } from "../order.js";
 import type { ConversationMeta, DerivedState, Issue } from "../schemas.js";
 import type { Effort } from "../schemas/effort.js";
 import type { ReviewSubmission } from "../schemas/review-state.js";
+import {
+  EFFORT_ASK_KINDS,
+  type EffortAsk,
+  type EffortAskKind,
+  type EffortPulse,
+} from "../../src/features/issues/lib/effort-asks.js";
 import { listConversations } from "./conversations.js";
 import { derive } from "./derive.js";
 import { latestOutlineVersionIfAny } from "./effort-outline.js";
@@ -23,10 +29,6 @@ type Story = Extract<Issue, { kind: "story" }>;
 type Task = Extract<Issue, { kind: "task" }>;
 type StoryReview = Extract<Issue, { kind: "review" }> & { story: string };
 
-/** Ask kinds, most urgent first. */
-export const EFFORT_ASK_KINDS = ["planner", "gate", "work", "review", "attention"] as const;
-export type EffortAskKind = (typeof EFFORT_ASK_KINDS)[number];
-
 const ASK_TEXT: Record<EffortAskKind, { label: string; action: string }> = {
   planner: { label: "Answer planner question", action: "Answer" },
   gate: { label: "Approve execution gate", action: "Review" },
@@ -35,25 +37,8 @@ const ASK_TEXT: Record<EffortAskKind, { label: string; action: string }> = {
   attention: { label: "Needs attention", action: "Open" },
 };
 
-/** One thing the Effort waits on the human for. `issueId` is where the action answers it. */
-export type EffortAsk = {
-  kind: EffortAskKind;
-  label: string;
-  action: string;
-  issueId: string;
-};
-
-export type EffortActivity = "needsYou" | "running" | "idle";
-
-export type EffortPulse = {
-  activity: EffortActivity;
-  /** Most urgent first. */
-  asks: EffortAsk[];
-  merged: boolean;
-};
-
 /** Stories, their Tasks, and their Reviews in tree order. */
-type EffortContents = {
+export type EffortContents = {
   roots: Root[];
   stories: Story[];
   /** Each Story's Tasks, keyed by Story id. */
@@ -73,7 +58,8 @@ function isStoryReview(issue: Issue): issue is StoryReview {
   return issue.kind === "review" && issue.story !== undefined;
 }
 
-function contentsOf(issues: Issue[], effortId: string): EffortContents {
+/** Roots, Stories, Tasks, and Reviews contained in one Effort. */
+export function effortContents(issues: Issue[], effortId: string): EffortContents {
   const roots = rootsOfEffort(issues, effortId);
   const stories = roots.flatMap((root) =>
     storiesInRoot(issues, root.id).sort(bySequenceThenId),
@@ -201,17 +187,7 @@ function runningOn({ effort, roots, stories, tasksByStory, reviews, metas }: Pul
   );
 }
 
-/** Derived `activity`, `asks`, and `merged` for one Effort. */
-export function effortPulse(effortId: string): EffortPulse {
-  const effort = readEffort(effortId);
-  const { issues } = readAll();
-  const inputs: PulseInputs = {
-    effort,
-    issues,
-    derived: derive(issues).byId,
-    metas: listConversations(),
-    ...contentsOf(issues, effortId),
-  };
+function pulseFrom(inputs: PulseInputs): EffortPulse {
   const asks = EFFORT_ASK_KINDS.flatMap((kind) => ASKS_OF_KIND[kind](inputs));
   const { roots, derived } = inputs;
   return {
@@ -219,4 +195,40 @@ export function effortPulse(effortId: string): EffortPulse {
     asks,
     merged: roots.length > 0 && roots.every((root) => derived[root.id]?.merged === true),
   };
+}
+
+/** One read of issues, derived state, and sessions, shared across a list. */
+export type EffortBoard = {
+  issues: Issue[];
+  derived: Record<string, DerivedState>;
+  /** Every conversation, newest update first. */
+  metas: ConversationMeta[];
+};
+
+export function loadEffortBoard(): EffortBoard {
+  const { issues } = readAll();
+  return {
+    issues,
+    derived: derive(issues).byId,
+    metas: listConversations(),
+  };
+}
+
+export function effortPulseOn(
+  effort: Effort,
+  board: EffortBoard,
+  contents: EffortContents = effortContents(board.issues, effort.id),
+): EffortPulse {
+  return pulseFrom({
+    effort,
+    issues: board.issues,
+    derived: board.derived,
+    metas: board.metas,
+    ...contents,
+  });
+}
+
+/** Derived `activity`, `asks`, and `merged` for one Effort. */
+export function effortPulse(effortId: string): EffortPulse {
+  return effortPulseOn(readEffort(effortId), loadEffortBoard());
 }
