@@ -5,6 +5,7 @@ export const OUTLINE_SESSION_ROLES = [
   "reconciler",
   "polish",
   "check",
+  "describer",
   "mockup-author",
 ] as const;
 
@@ -26,6 +27,7 @@ const OUTLINE_ROLE_CHANNELS = {
   reconciler: "decomposition",
   polish: "decomposition",
   check: "decomposition",
+  describer: "decomposition",
   "mockup-author": "mockups",
 } as const satisfies Record<OutlineSessionRole, OutlineChannel>;
 

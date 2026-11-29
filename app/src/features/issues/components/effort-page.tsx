@@ -8,7 +8,11 @@ import { Button } from "@/components/ui/button";
 import { StateIcon } from "@/components/ui/rail";
 import { cn } from "@/lib/utils/cn";
 import { useChannelSessionsQuery } from "../api/queries";
-import { effortActivityState, effortArtifactPhrase } from "../lib/effort-detail";
+import {
+  effortActivityState,
+  effortArtifactPhrase,
+  effortHasLiveChannelRun,
+} from "../lib/effort-detail";
 import { ideaExecutionGateOption } from "../lib/idea-execution-gate-options";
 import { stakeholderDisplayName } from "../lib/planning-launch";
 import { resolveAssignedLabels } from "../lib/project-labels";
@@ -252,6 +256,7 @@ export function EffortPage({
         effort={effort}
         showPlan={showPlan}
         sessionsPending={planning.isLoading}
+        channelsBusy={effortHasLiveChannelRun(liveSessions)}
       />
       {effort.artifacts.work ? <EffortWorkTree effort={effort} /> : null}
       <EffortChannels effort={effort} projectId={projectId} />

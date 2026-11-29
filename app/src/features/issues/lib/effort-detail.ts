@@ -12,6 +12,13 @@ export function isEffortDetail(
   return value.kind === "effort";
 }
 
+/** True while any of the Effort's agent channels has a live run. */
+export function effortHasLiveChannelRun(
+  sessions: readonly { activeRun: boolean }[],
+): boolean {
+  return sessions.some((session) => session.activeRun);
+}
+
 /**
  * Header status dot. Attention outranks a live channel run; otherwise the
  * Effort is ready.
@@ -21,7 +28,7 @@ export function effortActivityState(
   sessions: readonly { activeRun: boolean }[],
 ): RailNodeState {
   if (effort.needsAttention) return "needs-attention";
-  if (sessions.some((session) => session.activeRun)) return "in-flight";
+  if (effortHasLiveChannelRun(sessions)) return "in-flight";
   return "ready";
 }
 

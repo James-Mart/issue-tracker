@@ -47,6 +47,7 @@ import {
   listAgentRunEvents,
   listAgentRunsForIssue,
 } from "../services/agent-runs.js";
+import { startDescriber } from "../services/effort-describer.js";
 import { isEffortDirectory, readEffort } from "../services/effort-store.js";
 import { removeEffort } from "../services/effort-lifecycle.js";
 import {
@@ -108,6 +109,7 @@ import {
 } from "../services/effort-conclude.js";
 import { concludeIdea, parseConcludeRequest } from "../services/idea-conclude.js";
 import {
+  assertEmptyDescribeBody,
   assertEmptyPlacementBody,
   decomposerSessionFromOutline,
   parseDecomposeRequest,
@@ -269,6 +271,16 @@ export function createIssuesRouter(
         title: meta.title,
         model: meta.model,
       });
+    }),
+  );
+
+  router.post(
+    "/:id/outline/describe",
+    asyncRoute(async (req, res) => {
+      const effort = readEffort(req.params.id);
+      assertEmptyDescribeBody(req.body);
+      requireProjectWorkspace(effort.partOf);
+      res.status(201).json(await startDescriber(effort.id, sessions));
     }),
   );
 

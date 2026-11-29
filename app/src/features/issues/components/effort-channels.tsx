@@ -4,7 +4,10 @@ import type { EffortDetail } from "@server/services/efforts";
 import { RosterActiveRunIndicator } from "@/features/agents/components/conversation-list-item";
 import { TabButton } from "@/components/ui/tab-button";
 import { useChannelTabIndicator } from "../hooks/use-channel-tab-indicator";
-import { issueDetailChannelLabel } from "../lib/issue-detail-tabs";
+import {
+  issueDetailChannelLabel,
+  writeEffortChannelTabParam,
+} from "../lib/issue-detail-tabs";
 import { channelForLaunchKind } from "../lib/detail-launch-sync";
 import {
   isOutlineChannel,
@@ -48,15 +51,6 @@ function EffortChannelTab({
   );
 }
 
-function writeChannelParam(
-  params: URLSearchParams,
-  channel: OutlineChannel,
-): URLSearchParams {
-  const next = new URLSearchParams(params);
-  next.set("tab", channel);
-  return next;
-}
-
 /**
  * Planning, Decomposition, and Mockups for one Effort, under the work tree.
  * Session actions match the outline page and address this Effort.
@@ -94,7 +88,7 @@ export function EffortChannels({
       setSearchParams(
         (params) => {
           if (selectedChannel(params.get("tab")) === next) return params;
-          return writeChannelParam(params, next);
+          return writeEffortChannelTabParam(params, next);
         },
         { replace: true },
       );
@@ -116,7 +110,7 @@ export function EffortChannels({
             channel={channel}
             selected={active === channel}
             onSelect={() =>
-              setSearchParams((prev) => writeChannelParam(prev, channel), {
+              setSearchParams((prev) => writeEffortChannelTabParam(prev, channel), {
                 replace: true,
               })
             }

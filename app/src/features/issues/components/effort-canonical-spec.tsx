@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import type { Attachment } from "@server/services/attachments";
 import type { EffortDetail, EffortOutline } from "@server/services/efforts";
 import { ShellInlineFault } from "@/app/shell-state";
@@ -18,6 +18,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { useStartDescriber } from "../api/effort-placement";
 import { useStartEffortPlanningSession } from "../api/mutations";
 import { useIdeaFilesQuery, useOutlineBodyQuery } from "../api/queries";
 import {
@@ -25,6 +31,7 @@ import {
   ideaFilesApiPath,
   markdownMentionsFile,
 } from "../lib/attachments";
+import { writeEffortChannelTabParam } from "../lib/issue-detail-tabs";
 import { linkedRootVersionLabel } from "../lib/project-outlines";
 import { useIssueTitle } from "../hooks/use-issue-title";
 import { DetailEyebrow } from "./detail-section";
@@ -260,14 +267,62 @@ function EffortPlanButton({ effortId }: { effortId: string }) {
   );
 }
 
+const DESCRIBE_BUSY_REASON =
+  "Wait for the live run on this effort's agent channels to finish.";
+
+function EffortDescribeButton({
+  effortId,
+  channelsBusy,
+}: {
+  effortId: string;
+  channelsBusy: boolean;
+}) {
+  const start = useStartDescriber(effortId);
+  const [, setSearchParams] = useSearchParams();
+  const button = (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className="w-fit"
+      disabled={start.isPending || channelsBusy}
+      aria-busy={start.isPending || undefined}
+      aria-label={channelsBusy ? DESCRIBE_BUSY_REASON : undefined}
+      data-testid="effort-describe"
+      onClick={() =>
+        start.mutate(undefined, {
+          onSuccess: () =>
+            setSearchParams(
+              (prev) => writeEffortChannelTabParam(prev, "decomposition"),
+              { replace: true },
+            ),
+        })
+      }
+    >
+      {start.isPending ? "Starting…" : "Initialize outline from work"}
+    </Button>
+  );
+  if (!channelsBusy) return button;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="inline-flex">{button}</span>
+      </TooltipTrigger>
+      <TooltipContent>{DESCRIBE_BUSY_REASON}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 function EffortIdeaSpec({
   effort,
   showPlan,
   sessionsPending,
+  channelsBusy,
 }: {
   effort: EffortDetail;
   showPlan: boolean;
   sessionsPending: boolean;
+  channelsBusy: boolean;
 }) {
   const files = useIdeaFilesQuery(effort.id, true);
   const hasText = effort.ideaText.trim().length > 0;
@@ -295,21 +350,31 @@ function EffortIdeaSpec({
             : "No idea text yet. A planning session is already open."}
         </p>
       ) : null}
-      {showPlan ? <EffortPlanButton effortId={effort.id} /> : null}
+      {showPlan || effort.artifacts.work ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {showPlan ? <EffortPlanButton effortId={effort.id} /> : null}
+          {effort.artifacts.work ? (
+            <EffortDescribeButton effortId={effort.id} channelsBusy={channelsBusy} />
+          ) : null}
+        </div>
+      ) : null}
     </>
   );
 }
 
-/** Outline when one exists; otherwise the idea and Plan. */
+/** Outline when one exists; otherwise the idea and the actions that start its outline. */
 export function EffortCanonicalSpec({
   effort,
   showPlan,
   sessionsPending,
+  channelsBusy,
 }: {
   effort: EffortDetail;
   showPlan: boolean;
   /** True while the planning-session list has not arrived, so the empty idea copy waits. */
   sessionsPending: boolean;
+  /** One of the Effort's agent channels has a live run, so a describer start would be refused. */
+  channelsBusy: boolean;
 }) {
   return (
     <section className="flex flex-col gap-3" data-testid="effort-canonical-spec">
@@ -324,6 +389,7 @@ export function EffortCanonicalSpec({
           effort={effort}
           showPlan={showPlan}
           sessionsPending={sessionsPending}
+          channelsBusy={channelsBusy}
         />
       )}
     </section>
