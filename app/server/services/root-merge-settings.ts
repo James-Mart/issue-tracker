@@ -7,6 +7,7 @@ import {
   type RootMergeSettingsInput,
   type RootMergeSettingsMode,
 } from "./merge-settings-lock.js";
+import { isWorkRootKind } from "../kind.js";
 
 export type { RootMergeSettingsInput, RootMergeSettingsMode } from "./merge-settings-lock.js";
 
@@ -31,7 +32,7 @@ export function setRootMergeSettings(
 export function patchIssue(id: string, patch: IssuePatch): Promise<IssueDetail> {
   const existing = readIssueOrThrow(id);
   if (
-    (existing.kind === "epic" || existing.kind === "story") &&
+    isWorkRootKind(existing) &&
     ("mergeBaseOverride" in patch || "mergePolicy" in patch)
   ) {
     return setRootMergeSettings(

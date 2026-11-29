@@ -6,10 +6,11 @@ import type {
   MergePolicy,
   Problem,
 } from "../schemas.js";
+import { isStoryContainer } from "../kind.js";
 import { bySequence, bySequenceThenId } from "../order.js";
 import { resolveMergeBase } from "../resolve-merge-base.js";
 import { checkIntegrity } from "./integrity.js";
-import { effectiveMergePolicy } from "./merge-policy.js";
+import { effectiveMergePolicy, isMergePolicyNode } from "./merge-policy.js";
 import { mergeSettingsLockFor } from "./merge-settings-lock.js";
 import {
   decomposeRootOf,
@@ -18,6 +19,12 @@ import {
 } from "./decompose-readiness.js";
 import { stampedBoardRoots } from "./linked-roots.js";
 import { projectContaining, projectTrunk } from "./subtree.js";
+import {
+  coversOlderOutline,
+  effortOfItem,
+  latestOutlineVersionLookup,
+  rootIsBehind,
+} from "./work-root-coverage.js";
 
 export interface DeriveResult {
   byId: Record<string, DerivedState>;
@@ -83,6 +90,13 @@ export function derive(issues: Issue[]): DeriveResult {
 
   const state: Record<string, DerivedState> = {};
 
+  const latestOutlineOf = latestOutlineVersionLookup();
+  const behindItsOutline = (item: Story | Task): boolean => {
+    if (stampOlderThanLatest(item, byId)) return true;
+    const effortId = effortOfItem(item, byId);
+    return effortId !== undefined && coversOlderOutline(item, latestOutlineOf(effortId));
+  };
+
   // A stacked Story forks its parent's tip, so it is not blocked once the parent's
   // tip exists (it has a `branchName`) and the parent's tasks are all `done`
   // (no merge gate). A parent with no `branchName` is not-started: there is no
@@ -146,7 +160,7 @@ export function derive(issues: Issue[]): DeriveResult {
       storyStatus,
       reviewCurrent: reviewCurrentOf(story),
       planNotFinal: planNotFinalOf(story, byId),
-      behind: stampOlderThanLatest(story, byId) && !story.merged,
+      behind: behindItsOutline(story) && !story.merged,
       ...(mergeBase !== undefined ? { mergeBase } : {}),
       ...(mergeSettingsLock ? { mergeSettingsLock } : {}),
     };
@@ -163,33 +177,34 @@ export function derive(issues: Issue[]): DeriveResult {
     const storyIsMerged = story?.kind === "story" && story.merged;
     state[task.id] = {
       blocked: task.status === "todo" && !(hasStory && earlierDone),
-      behind: stampOlderThanLatest(task, byId) && !storyIsMerged,
+      behind: behindItsOutline(task) && !storyIsMerged,
     };
   }
 
   const epics = issues.filter((i) => i.kind === "epic");
-  for (const epic of epics) {
-    const stories = storiesOf.get(epic.id) ?? [];
-    const started = stories.filter(
-      (s) => state[s.id]?.storyStatus !== "not-started",
-    );
+  for (const container of issues) {
+    if (!isStoryContainer(container)) continue;
+    const stories = storiesOf.get(container.id) ?? [];
+    const started = stories.some((s) => state[s.id]?.storyStatus !== "not-started");
     const epicStatus: EpicStatus =
       stories.length > 0 && stories.every((s) => s.merged)
         ? "done"
-        : started.length > 0
+        : started
           ? "in-progress"
           : "todo";
-    const mergeSettingsLock = mergeSettingsLockFor(
-      epic,
-      issues,
-      byId,
-      storiesOf.get(epic.id) ?? [],
-    );
-    state[epic.id] = {
+    const mergeSettingsLock = mergeSettingsLockFor(container, issues, byId, stories);
+    state[container.id] = {
       blocked: false,
       epicStatus,
-      planNotFinal: planNotFinalOf(epic, byId),
-      behind: stampOlderThanLatest(epic, byId) && epicStatus !== "done",
+      ...(container.kind === "epic"
+        ? {
+            planNotFinal: planNotFinalOf(container, byId),
+            behind: stampOlderThanLatest(container, byId) && epicStatus !== "done",
+          }
+        : {
+            merged: epicStatus === "done",
+            behind: rootIsBehind(stories, latestOutlineOf(container.effort)),
+          }),
       ...(mergeSettingsLock ? { mergeSettingsLock } : {}),
     };
   }
@@ -203,9 +218,7 @@ export function derive(issues: Issue[]): DeriveResult {
   }
 
   for (const issue of issues) {
-    if (issue.kind !== "project" && issue.kind !== "epic" && issue.kind !== "story") {
-      continue;
-    }
+    if (!isMergePolicyNode(issue)) continue;
     const mergePolicy = effectiveMergePolicy(issue.id, byId, effectivePolicyCache);
     const prior = state[issue.id];
     if (prior) {

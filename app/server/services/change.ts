@@ -1,4 +1,5 @@
 import { cachedPromise } from "@/lib/cached-promise";
+import { KIND_LABEL, isStoryContainer } from "../kind.js";
 import { bySequence } from "../order.js";
 import type { ChangeCommit, ChangeStats, Issue, IssueChange } from "../schemas.js";
 import { derive } from "./derive.js";
@@ -418,12 +419,12 @@ async function readTaskChange(
   };
 }
 
-const EPIC_CHANGE_UNSUPPORTED =
-  "Epic diffs are not supported; use Story or Task detail instead";
-
 function assertChangeSupported(issue: Issue): void {
-  if (issue.kind === "epic") {
-    throw new IssueError("validation", EPIC_CHANGE_UNSUPPORTED);
+  if (isStoryContainer(issue)) {
+    throw new IssueError(
+      "validation",
+      `${KIND_LABEL[issue.kind]} diffs are not supported; use Story or Task detail instead`,
+    );
   }
 }
 

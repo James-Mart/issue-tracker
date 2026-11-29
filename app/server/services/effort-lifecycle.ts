@@ -15,6 +15,7 @@ import {
 import { requireEffortDirectory } from "./effort-store.js";
 import { IssueError } from "./errors.js";
 import { prepareDeletionSideEffects } from "./deletion-side-effects.js";
+import { locateIssue, recordPath } from "./issues-file.js";
 import { commitIssueBatch, readAll, serialize } from "./issues.js";
 import { assertStoreWritable } from "./store-read-only.js";
 
@@ -37,13 +38,13 @@ function deletionMember(record: ContainedIssueRecord): DeletionMember {
   const kind =
     typeof raw.kind === "string"
       ? raw.kind
-      : record.fileName === "issue.json"
-        ? undefined
-        : record.fileName === "review.json"
-          ? "review"
-          : "root";
+      : record.fileName === "review.json"
+        ? "review"
+        : record.fileName === "root.json"
+          ? "root"
+          : undefined;
   if (!kind) {
-    throw new IssueError("validation", `issue.json for "${record.id}" is missing kind`);
+    throw new IssueError("validation", `${record.fileName} for "${record.id}" is missing kind`);
   }
   let blockedBy: string[] | undefined;
   if (raw.blockedBy !== undefined) {
@@ -78,17 +79,24 @@ function deletionMember(record: ContainedIssueRecord): DeletionMember {
   };
 }
 
-// Directory records are not in the issue graph. Their ids join the graph for
-// the same foreign-reference repair Project delete uses. A graph issue whose
-// `partOf` chain reaches the Effort or one of those records is deleted with
-// them, as is a review of a deleted Story.
+function isGraphRecord(record: ContainedIssueRecord): boolean {
+  const location = locateIssue(record.id);
+  return location !== undefined && recordPath(location) === record.filePath;
+}
+
+// Work roots and items are graph issues. Other contained records (reviews)
+// are not; their ids join the graph for the same foreign-reference repair
+// Project delete uses. Every contained record is deleted, along with any
+// graph issue whose `partOf` chain reaches the Effort or one of them and any
+// review of a deleted Story.
 function planEffortDeletion(
   issues: readonly Issue[],
   effortId: string,
   contained: readonly ContainedIssueRecord[],
 ): DeletionPlan {
   const graphIds = new Set(issues.map((issue) => issue.id));
-  for (const record of contained) {
+  const directoryRecords = contained.filter((record) => !isGraphRecord(record));
+  for (const record of directoryRecords) {
     if (record.id === effortId || graphIds.has(record.id)) {
       throw new IssueError(
         "validation",
@@ -98,7 +106,7 @@ function planEffortDeletion(
   }
   const members: DeletionMember[] = [
     ...issues,
-    ...contained.map(deletionMember),
+    ...directoryRecords.map(deletionMember),
   ];
   const deleteSet = expandDeletionSet(members, [
     effortId,

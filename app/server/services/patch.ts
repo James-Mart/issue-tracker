@@ -49,6 +49,16 @@ export function validateSystemWrittenPatch(patch: IssuePatch): void {
   }
 }
 
+/** A work root's title is its id and its Project is its Effort's. */
+export function validateWorkRootPatch(existing: Issue, patch: IssuePatch): void {
+  if (existing.kind !== "root") return;
+  for (const field of ["title", "partOf"] as const) {
+    if (patch[field] !== undefined) {
+      throw new IssueError("validation", `${field} is fixed on a work root`);
+    }
+  }
+}
+
 export function validateSourceIdeaPatch(
   existing: Issue,
   patch: IssuePatch,

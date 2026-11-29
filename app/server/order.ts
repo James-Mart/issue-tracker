@@ -18,7 +18,8 @@ export function bySequenceThenId(a: SequencedWithId, b: SequencedWithId): number
 // the readiness walk in derive.ts. Projects share a single global group. Epic,
 // Idea, and *root* project-level Stories share one Project-keyed group
 // (interleaved under the Project); stacked project-level Stories use a stack
-// bucket. This is the one definition of "siblings"; both the integrity
+// bucket. A Project's work roots, across its Efforts, share their own group.
+// This is the one definition of "siblings"; both the integrity
 // duplicate-order check and the append math in the writers key off it so they
 // can never disagree.
 function groupKeyFor(
@@ -33,6 +34,8 @@ function groupKeyFor(
     case "epic":
     case "idea":
       return `project:${partOf}`;
+    case "root":
+      return `root:${partOf}`;
     case "task":
       return `task:${partOf}`;
     case "review":

@@ -26,7 +26,7 @@ import type { OverviewWorkLoopAction } from "../lib/overview-work-loop-action";
 
 type ImplementingWorkRootRecord = Extract<
   IssueRecord,
-  { kind: "epic" | "story" }
+  { kind: "epic" | "root" | "story" }
 >;
 
 export function enqueueFault(err: Error): { status?: number; errorMessage: string } {

@@ -48,7 +48,7 @@ export type EffortDetail = Effort & {
   artifacts: EffortArtifacts;
 };
 
-function parsedEffort(raw: unknown): Effort {
+export function parsedEffort(raw: unknown): Effort {
   const parsed = parseEffort(raw);
   if (!parsed.ok) throw new IssueError("validation", parsed.message);
   return parsed.effort;

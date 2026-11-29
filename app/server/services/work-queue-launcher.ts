@@ -29,6 +29,7 @@ import {
   type SlotSnapshot,
   type WorkRoot,
 } from "./work-slots.js";
+import { isWorkRootKind } from "../kind.js";
 
 type LauncherSnapshot = SlotSnapshot & {
   attempted: Set<string>;
@@ -36,9 +37,7 @@ type LauncherSnapshot = SlotSnapshot & {
 
 function hasQueuedWorkRoot(issues: Issue[]): boolean {
   return issues.some(
-    (issue) =>
-      (issue.kind === "epic" || issue.kind === "story") &&
-      Boolean(issue.workQueuedAt),
+    (issue) => isWorkRootKind(issue) && Boolean(issue.workQueuedAt),
   );
 }
 
@@ -83,7 +82,7 @@ function startableQueuedRoots(
 ): WorkRoot[] {
   const eligible: WorkRoot[] = [];
   for (const issue of snapshot.issues) {
-    if (issue.kind !== "epic" && issue.kind !== "story") continue;
+    if (!isWorkRootKind(issue)) continue;
     if (projectContaining(issue, snapshot.byId) !== projectId) continue;
     if (!canStart(issue, snapshot)) continue;
     eligible.push(issue);
@@ -167,7 +166,7 @@ function stillStartable(
   const startable: WorkRoot[] = [];
   for (const id of rankedIds) {
     const issue = snapshot.byId.get(id);
-    if (issue?.kind !== "epic" && issue?.kind !== "story") continue;
+    if (!isWorkRootKind(issue)) continue;
     if (!canStart(issue, snapshot)) continue;
     startable.push(issue);
   }

@@ -20,7 +20,8 @@ tracker or edit workspace source.
 **Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-cli.md`.
 
 **Read-only allowlist:** `summary`, `tree`, `list`,
-`get`, `view`, `attachments`, `outline diff`, and `--help`.
+`get`, `view`, `attachments`, `outline diff`, `effort outline diff`, and
+`--help`.
 
 Load issue specs via `issue view <id>` (and `get` for scalars).
 
@@ -34,6 +35,8 @@ Load issue specs via `issue view <id>` (and `get` for scalars).
    - **Epic** — set `<rootKind>` = `epic`; proceed.
    - **Story** — set `<rootKind>` = `story` and proceed when
      `issue story get <rootId> partOf` equals `<projectId>`.
+   - **Work root** (an Effort's root, `issue get <rootId> kind` prints
+     `root`) — set `<rootKind>` = `root`; proceed.
    - Any other kind → refuse.
    On refuse: check agents return `[]` and stop; the coordinator stops and
    hands back to the user (does not delegate checks).
@@ -47,9 +50,11 @@ Load issue specs via `issue view <id>` (and `get` for scalars).
 
 ## Inputs (from invoking prompt)
 
-- **Work root** id (+ title) — Epic or project-level Story
-- **Outline diff** — optional; an `issue outline diff` command for the
-  outline change this tree was reconciled to
+- **Work root** id (+ title) — Epic, project-level Story, or Effort work
+  root
+- **Outline diff** — optional; an `issue outline diff` or
+  `issue effort outline diff` command for the outline change this tree was
+  reconciled to
 - Return findings **only** in this delegation result to the parent (never
   `issue comment` or other writes).
 

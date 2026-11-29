@@ -8,10 +8,10 @@ import {
 } from "./schemas.js";
 
 export const MERGE_BASE_SET_ERROR =
-  "mergeBase can only be set on a root-level Story or an Epic";
+  "mergeBase can only be set on a root-level Story, an Epic, or a work root";
 
 export const MERGE_POLICY_SET_ERROR =
-  "mergePolicy can only be set on a root-level Story or an Epic";
+  "mergePolicy can only be set on a root-level Story, an Epic, or a work root";
 
 /** Project-level root Story: no stack, and `partOf` is the Project. */
 export function isProjectLevelRootStory(
@@ -109,6 +109,13 @@ export const IDEA_SET_FIELDS = {
   description: { type: "description" },
 } as const satisfies Record<string, SetFieldSpec>;
 
+export const ROOT_SET_FIELDS = {
+  needsAttention: { type: "needsAttention" },
+  archived: { type: "boolean" },
+  mergeBase: { type: "string", storeAs: "mergeBaseOverride" },
+  mergePolicy: { type: "enum", values: MERGE_POLICIES },
+} as const satisfies Record<string, SetFieldSpec>;
+
 export const STORY_SET_FIELDS = {
   title: { type: "string" },
   needsAttention: { type: "needsAttention" },
@@ -120,6 +127,8 @@ export const STORY_SET_FIELDS = {
   stackedOn: { type: "string" },
   sourceIdea: { type: "string" },
   sourceOutline: { type: "sourceOutline" },
+  coversOutlineVersion: { type: "intMin", min: 1 },
+  locked: { type: "boolean" },
   mergeBase: { type: "string", storeAs: "mergeBaseOverride" },
   mergePolicy: { type: "enum", values: MERGE_POLICIES },
   prUrl: { type: "string" },
@@ -143,6 +152,7 @@ export const TASK_SET_FIELDS = {
   noDiff: { type: "boolean" },
   sourceIdea: { type: "string" },
   sourceOutline: { type: "sourceOutline" },
+  coversOutlineVersion: { type: "intMin", min: 1 },
   description: { type: "description" },
 } as const satisfies Record<string, SetFieldSpec>;
 
@@ -168,6 +178,7 @@ export const KIND_SET_FIELDS = {
   project: PROJECT_SET_FIELDS,
   epic: EPIC_SET_FIELDS,
   idea: IDEA_SET_FIELDS,
+  root: ROOT_SET_FIELDS,
   story: STORY_SET_FIELDS,
   task: TASK_SET_FIELDS,
   review: REVIEW_SET_FIELDS,
@@ -262,6 +273,26 @@ export const IDEA_GET_FIELDS = {
   generatedOutlines: DERIVED,
 } as const satisfies Record<string, GetFieldSpec>;
 
+export const ROOT_GET_FIELDS = {
+  id: STORED,
+  kind: STORED,
+  partOf: STORED,
+  effort: STORED,
+  needsAttention: STORED,
+  attentionReason: STORED,
+  archived: STORED,
+  mergeBase: { source: "stored", storeAs: "mergeBaseOverride" },
+  mergePolicy: DERIVED,
+  mergeSettingsLock: DERIVED,
+  merged: DERIVED,
+  behind: DERIVED,
+  releasedAt: STORED,
+  workQueuedAt: STORED,
+  workQueuePosition: STORED,
+  workParkedAt: STORED,
+  workResumeNote: STORED,
+} as const satisfies Record<string, GetFieldSpec>;
+
 export const STORY_GET_FIELDS = {
   id: STORED,
   kind: STORED,
@@ -277,6 +308,8 @@ export const STORY_GET_FIELDS = {
   stackedOn: STORED,
   sourceIdea: STORED,
   sourceOutline: STORED,
+  coversOutlineVersion: STORED,
+  locked: STORED,
   prUrl: STORED,
   merged: STORED,
   mergedAt: STORED,
@@ -321,6 +354,7 @@ export const TASK_GET_FIELDS = {
   noDiff: STORED,
   sourceIdea: STORED,
   sourceOutline: STORED,
+  coversOutlineVersion: STORED,
   appended: STORED,
   order: STORED,
   createdAt: STORED,
@@ -376,6 +410,7 @@ export const KIND_GET_FIELDS = {
   project: PROJECT_GET_FIELDS,
   epic: EPIC_GET_FIELDS,
   idea: IDEA_GET_FIELDS,
+  root: ROOT_GET_FIELDS,
   story: STORY_GET_FIELDS,
   task: TASK_GET_FIELDS,
   review: REVIEW_GET_FIELDS,

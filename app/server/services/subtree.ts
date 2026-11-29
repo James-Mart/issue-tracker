@@ -1,4 +1,4 @@
-import { channelForIssue, hasWorktree, type WorktreeIssue } from "../kind.js";
+import { type WorktreeIssue, channelForIssue, hasWorktree, isStoryContainer } from "../kind.js";
 import type { Issue } from "../schemas.js";
 import { IssueError } from "./errors.js";
 
@@ -121,9 +121,9 @@ export function nearestImplementingWorkRootId(
 }
 
 /**
- * Project id that contains an Epic/Idea/Review/Outline (via `partOf`), a Story (directly via
- * Project or via Epic), a Task (via its Story/Epic chain), or undefined when
- * the chain is broken.
+ * Project id that contains an Epic/Idea/work root/Review/Outline (via `partOf`), a Story
+ * (directly via Project or via Epic or work root), a Task (via its Story/Epic chain), or
+ * undefined when the chain is broken.
  */
 export function projectContaining(
   issue: Issue,
@@ -132,6 +132,7 @@ export function projectContaining(
   if (
     issue.kind === "epic" ||
     issue.kind === "idea" ||
+    issue.kind === "root" ||
     issue.kind === "review" ||
     issue.kind === "outline"
   ) {
@@ -140,7 +141,7 @@ export function projectContaining(
   if (issue.kind === "story") {
     const parent = byId.get(issue.partOf);
     if (parent?.kind === "project") return parent.id;
-    if (parent?.kind === "epic") return parent.partOf;
+    if (isStoryContainer(parent)) return parent.partOf;
     return undefined;
   }
   if (issue.kind === "task") {

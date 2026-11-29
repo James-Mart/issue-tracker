@@ -1,18 +1,19 @@
-import { existsSync, readFileSync, statSync, type BigIntStats } from "fs";
+import { readFileSync, statSync, type BigIntStats } from "fs";
+import { join } from "path";
 import { issuesDir } from "../config.js";
 import type { Issue, Problem } from "../schemas.js";
-import { effortJsonPath } from "./effort-store.js";
 import {
-  commentsJsonPath,
-  issueJsonPath,
-  missingIssueJson,
-  parseIssueText,
-  storeDirectoryNames,
+  locateAllRecords,
+  missingRecord,
+  parseLocatedRecord,
+  recordPath,
+  type LocatedRecord,
   type ParsedIssue,
 } from "./issues-file.js";
 import { splitCommentLog } from "./thread-state.js";
 
-// A parsed view of every issue.json, shared across reads. Issues are frozen:
+// A parsed view of every issue record (top-level issue.json, and the root.json
+// and issue.json files inside Efforts), shared across reads. Issues are frozen:
 // a caller that mutates one would corrupt every later read in this process.
 export interface IssueSnapshot {
   issues: readonly Issue[];
@@ -51,8 +52,11 @@ const RACY_WINDOW_MS = 2000;
 let cache:
   | {
       dir: string;
-      ids: string[];
+      records: LocatedRecord[];
+      locationProblems: readonly Problem[];
+      // Keyed by record path, so a record that moves is read afresh.
       entries: Map<string, Entry | undefined>;
+      // Keyed by comments.jsonl path.
       comments: Map<string, CommentEntry>;
       snapshot: IssueSnapshot;
     }
@@ -86,7 +90,7 @@ function cachedIfUnchanged<T extends StatCache>(
 }
 
 function revalidate(
-  id: string,
+  record: LocatedRecord,
   stats: BigIntStats,
   prior: Entry | undefined,
   nowMs: number,
@@ -94,13 +98,13 @@ function revalidate(
   const statKey = fileStatKey(stats);
   const cached = cachedIfUnchanged(prior, statKey);
   if (cached) return cached;
-  const text = readFileSync(issueJsonPath(id), "utf8");
+  const text = readFileSync(recordPath(record.location), "utf8");
   return {
     statKey,
     mtimeMs: Number(stats.mtimeMs),
     verifiedAtMs: nowMs,
     text,
-    parsed: prior?.text === text ? prior.parsed : deepFreeze(parseIssueText(id, text)),
+    parsed: prior?.text === text ? prior.parsed : deepFreeze(parseLocatedRecord(record, text)),
   };
 }
 
@@ -112,8 +116,19 @@ function sameProblems(a: readonly Problem[], b: readonly Problem[]): boolean {
   return true;
 }
 
+function sameRecords(a: readonly LocatedRecord[], b: readonly LocatedRecord[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i].id !== b[i].id || recordPath(a[i].location) !== recordPath(b[i].location)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function revalidateComments(
   id: string,
+  path: string,
   stats: BigIntStats | undefined,
   prior: CommentEntry | undefined,
   nowMs: number,
@@ -130,7 +145,7 @@ function revalidateComments(
   const statKey = fileStatKey(stats);
   const cached = cachedIfUnchanged(prior, statKey);
   if (cached) return cached;
-  const fresh = splitCommentLog(id, readFileSync(commentsJsonPath(id), "utf8")).problems;
+  const fresh = splitCommentLog(id, readFileSync(path, "utf8")).problems;
   return {
     statKey,
     mtimeMs: Number(stats.mtimeMs),
@@ -140,21 +155,23 @@ function revalidateComments(
 }
 
 function build(
-  ids: string[],
+  records: readonly LocatedRecord[],
+  locationProblems: readonly Problem[],
   entries: Map<string, Entry | undefined>,
   commentProblems: readonly Problem[],
 ): IssueSnapshot {
   const issues: Issue[] = [];
   const problems: Problem[] = [];
-  for (const id of ids) {
-    const entry = entries.get(id);
+  for (const record of records) {
+    const entry = entries.get(recordPath(record.location));
     if (!entry) {
-      problems.push(missingIssueJson(id));
+      problems.push(missingRecord(record.id, record.location));
       continue;
     }
     if (entry.parsed.issue) issues.push(entry.parsed.issue);
     if (entry.parsed.problem) problems.push(entry.parsed.problem);
   }
+  problems.push(...locationProblems);
   return {
     issues: Object.freeze(issues),
     byId: new Map(issues.map((issue) => [issue.id, issue])),
@@ -165,7 +182,7 @@ function build(
 }
 
 /**
- * The store's parsed issues, revalidated against each issue.json's stats on
+ * The store's parsed issues, revalidated against each record file's stats on
  * every call: unchanged files cost a stat, and only new or rewritten files are
  * read and parsed. Writes from any process are visible on the next call.
  * comments.jsonl problem results are revalidated the same way.
@@ -174,46 +191,45 @@ export function readSnapshot(): IssueSnapshot {
   // Captured before any stat so a write racing this scan reads as recent.
   const nowMs = Date.now();
   const prior = cache?.dir === issuesDir ? cache : undefined;
-  const ids: string[] = [];
-  const issueStats = new Map<string, BigIntStats | undefined>();
-  for (const id of storeDirectoryNames()) {
-    const stats = statSync(issueJsonPath(id), { bigint: true, throwIfNoEntry: false });
-    // effort.json occupies the directory. It is not an issue missing issue.json.
-    if (!stats && existsSync(effortJsonPath(id))) continue;
-    ids.push(id);
-    issueStats.set(id, stats ?? undefined);
+  const { records, problems: locationProblems } = locateAllRecords();
+  const recordStats = new Map<string, BigIntStats | undefined>();
+  for (const record of records) {
+    const path = recordPath(record.location);
+    recordStats.set(path, statSync(path, { bigint: true, throwIfNoEntry: false }) ?? undefined);
   }
-  const idsChanged =
+  const recordsChanged =
     !prior ||
-    ids.length !== prior.ids.length ||
-    ids.some((id, index) => id !== prior.ids[index]);
-  let issuesChanged = idsChanged;
+    !sameRecords(records, prior.records) ||
+    !sameProblems(locationProblems, prior.locationProblems);
+  let issuesChanged = recordsChanged;
   const entries = new Map<string, Entry | undefined>();
   const comments = new Map<string, CommentEntry>();
   const commentProblems: Problem[] = [];
   let commentsChanged = !prior;
-  for (const id of ids) {
-    const priorEntry = prior?.entries.get(id);
-    const stats = issueStats.get(id);
-    const entry = stats ? revalidate(id, stats, priorEntry, nowMs) : undefined;
+  for (const record of records) {
+    const path = recordPath(record.location);
+    const priorEntry = prior?.entries.get(path);
+    const stats = recordStats.get(path);
+    const entry = stats ? revalidate(record, stats, priorEntry, nowMs) : undefined;
     if (entry?.parsed !== priorEntry?.parsed) issuesChanged = true;
-    entries.set(id, entry);
+    entries.set(path, entry);
+    const commentsPath = join(record.location.dir, "comments.jsonl");
     if (!entry?.parsed.issue) {
-      if (prior?.comments.has(id)) commentsChanged = true;
+      if (prior?.comments.has(commentsPath)) commentsChanged = true;
       continue;
     }
 
-    const commentStats = statSync(commentsJsonPath(id), {
+    const commentStats = statSync(commentsPath, {
       bigint: true,
       throwIfNoEntry: false,
     });
-    const previous = prior?.comments.get(id);
-    const commentEntry = revalidateComments(id, commentStats, previous, nowMs);
-    comments.set(id, commentEntry);
+    const previous = prior?.comments.get(commentsPath);
+    const commentEntry = revalidateComments(record.id, commentsPath, commentStats, previous, nowMs);
+    comments.set(commentsPath, commentEntry);
     if (commentEntry.problems !== previous?.problems) commentsChanged = true;
     if (commentEntry.problems.length > 0) commentProblems.push(...commentEntry.problems);
   }
-  if (idsChanged) commentsChanged = true;
+  if (recordsChanged) commentsChanged = true;
   const published =
     prior && !commentsChanged ? prior.snapshot.commentProblems : deepFreeze(commentProblems);
   let snapshot: IssueSnapshot;
@@ -222,8 +238,8 @@ export function readSnapshot(): IssueSnapshot {
   } else if (prior && !issuesChanged) {
     snapshot = { ...prior.snapshot, commentProblems: published };
   } else {
-    snapshot = build(ids, entries, published);
+    snapshot = build(records, locationProblems, entries, published);
   }
-  cache = { dir: issuesDir, ids, entries, comments, snapshot };
+  cache = { dir: issuesDir, records, locationProblems, entries, comments, snapshot };
   return snapshot;
 }

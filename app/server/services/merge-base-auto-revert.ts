@@ -11,8 +11,10 @@ import {
 } from "./project-github.js";
 import { setRootMergeSettings } from "./root-merge-settings.js";
 import { projectTrunk, subtreeIds } from "./subtree.js";
+import { isStoryContainer } from "../kind.js";
 
 type Epic = Extract<Issue, { kind: "epic" }>;
+type WorkRoot = Extract<Issue, { kind: "root" }>;
 type Story = Extract<Issue, { kind: "story" }>;
 
 type Root = {
@@ -61,8 +63,8 @@ export async function revertLandedRootMergeBases(
 function isEligibleRoot(
   issue: Issue,
   byId: Map<string, Issue>,
-): issue is Epic | Story {
-  if (issue.kind === "epic") return true;
+): issue is Epic | WorkRoot | Story {
+  if (isStoryContainer(issue)) return true;
   if (issue.kind !== "story") return false;
   return isProjectLevelRootStory(issue, byId.get(issue.partOf)?.kind);
 }

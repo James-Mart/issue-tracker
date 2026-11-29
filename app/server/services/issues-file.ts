@@ -1,35 +1,174 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "fs";
-import { join } from "path";
+import { existsSync, readdirSync, readFileSync } from "fs";
+import { join, relative } from "path";
 import { issuesDir } from "../config.js";
 import { parseIssue, type Issue, type Problem } from "../schemas.js";
+import {
+  effortIds,
+  effortItemsDir,
+  effortRootsDir,
+  isEffortDirectory,
+  readEffort,
+} from "./effort-store.js";
+import { IssueError } from "./errors.js";
+import { storeDirectoryNames } from "./store-directories.js";
+import { parseWorkRootText } from "./work-root-record.js";
 
 export interface ParsedIssue {
   issue?: Issue;
   problem?: Problem;
 }
 
-export function issueJsonPath(id: string): string {
-  return join(issuesDir, id, "issue.json");
+/**
+ * Where one issue's record sits: a top-level store directory holding
+ * `issue.json`, or a directory inside an Effort — `items/<id>/issue.json` for
+ * a Story or Task, `roots/<id>/root.json` for a work root. Ids are unique
+ * across the store, so a bare id finds its record without naming the Effort.
+ */
+export type IssueLocation =
+  | { dir: string; record: "issue.json"; effortId?: string }
+  | { dir: string; record: "root.json"; effortId: string };
+
+export interface LocatedRecord {
+  id: string;
+  location: IssueLocation;
 }
 
-/** Child directory names in the issues store, including symlinks to directories. */
-export function storeDirectoryNames(): string[] {
-  if (!existsSync(issuesDir)) return [];
-  return readdirSync(issuesDir, { withFileTypes: true })
-    .filter(
-      (entry) =>
-        entry.isDirectory() ||
-        (entry.isSymbolicLink() && statSync(join(issuesDir, entry.name)).isDirectory()),
-    )
+function subdirectoryNames(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name);
 }
 
-export function commentsJsonPath(id: string): string {
-  return join(issuesDir, id, "comments.jsonl");
+// Last known location of each id inside an Effort. An entry is trusted only
+// while its directory still exists; otherwise the Efforts are searched again.
+const knownInEffort = new Map<string, IssueLocation>();
+let knownStoreDir = issuesDir;
+
+function remember(id: string, location: IssueLocation): void {
+  if (knownStoreDir !== issuesDir) {
+    knownInEffort.clear();
+    knownStoreDir = issuesDir;
+  }
+  knownInEffort.set(id, location);
 }
 
-export function missingIssueJson(id: string): Problem {
-  return { id, message: "missing issue.json" };
+function remembered(id: string): IssueLocation | undefined {
+  if (knownStoreDir !== issuesDir) return undefined;
+  const location = knownInEffort.get(id);
+  return location && existsSync(location.dir) ? location : undefined;
+}
+
+function effortRecords(effortId: string): LocatedRecord[] {
+  const rootsDir = effortRootsDir(effortId);
+  const itemsDir = effortItemsDir(effortId);
+  return [
+    ...subdirectoryNames(rootsDir).map((id): LocatedRecord => ({
+      id,
+      location: { dir: join(rootsDir, id), record: "root.json", effortId },
+    })),
+    ...subdirectoryNames(itemsDir).map((id): LocatedRecord => ({
+      id,
+      location: { dir: join(itemsDir, id), record: "issue.json", effortId },
+    })),
+  ];
+}
+
+function searchEfforts(id: string): IssueLocation | undefined {
+  for (const effortId of effortIds()) {
+    const root = join(effortRootsDir(effortId), id);
+    if (existsSync(root)) return { dir: root, record: "root.json", effortId };
+    const item = join(effortItemsDir(effortId), id);
+    if (existsSync(item)) return { dir: item, record: "issue.json", effortId };
+  }
+  return undefined;
+}
+
+/**
+ * Every issue record in the store. Top-level directories win over Effort
+ * contents, and Efforts are taken in directory order — the precedence
+ * `locateIssue` follows. A later directory claiming a taken id is reported
+ * instead of listed.
+ */
+export function locateAllRecords(): { records: LocatedRecord[]; problems: Problem[] } {
+  const records: LocatedRecord[] = [];
+  const problems: Problem[] = [];
+  const seen = new Set<string>();
+  const efforts: string[] = [];
+  for (const name of storeDirectoryNames()) {
+    if (isEffortDirectory(name)) {
+      efforts.push(name);
+      continue;
+    }
+    seen.add(name);
+    records.push({ id: name, location: { dir: join(issuesDir, name), record: "issue.json" } });
+  }
+  for (const record of efforts.flatMap(effortRecords)) {
+    if (seen.has(record.id)) {
+      problems.push({
+        id: record.id,
+        message: `duplicate issue id "${record.id}" at ${relative(issuesDir, record.location.dir)}`,
+      });
+      continue;
+    }
+    seen.add(record.id);
+    records.push(record);
+  }
+  return { records, problems };
+}
+
+/** Where `id`'s record sits, or undefined when no store directory holds it. */
+export function locateIssue(id: string): IssueLocation | undefined {
+  if (isEffortDirectory(id)) return undefined;
+  const top = join(issuesDir, id);
+  if (existsSync(top)) return { dir: top, record: "issue.json" };
+  const known = remembered(id);
+  if (known) return known;
+  const found = searchEfforts(id);
+  if (found) remember(id, found);
+  return found;
+}
+
+/**
+ * Directory holding `id`'s record, description, comments, and attachments.
+ * An id no directory holds yet resolves to a new top-level directory.
+ */
+export function issueDir(id: string): string {
+  return locateIssue(id)?.dir ?? join(issuesDir, id);
+}
+
+export function recordPath(location: IssueLocation): string {
+  return join(location.dir, location.record);
+}
+
+/**
+ * Where `issue`'s record is written: where it already sits, else a new work
+ * root under its Effort's `roots/`, else under its parent's Effort `items/`
+ * when the parent is in an Effort, else top-level.
+ */
+export function recordPathForWrite(issue: Issue): string {
+  const location = locateIssue(issue.id);
+  if (location) return recordPath(location);
+  if (issue.kind === "root") {
+    return join(effortRootsDir(issue.effort), issue.id, "root.json");
+  }
+  const parent = "partOf" in issue ? locateIssue(issue.partOf) : undefined;
+  const dir = parent?.effortId
+    ? join(effortItemsDir(parent.effortId), issue.id)
+    : join(issuesDir, issue.id);
+  return join(dir, "issue.json");
+}
+
+export function issueJsonPath(id: string): string {
+  return join(issueDir(id), "issue.json");
+}
+
+export function commentsJsonPath(id: string): string {
+  return join(issueDir(id), "comments.jsonl");
+}
+
+export function missingRecord(id: string, location: IssueLocation): Problem {
+  return { id, message: `missing ${location.record}` };
 }
 
 export function parseIssueText(id: string, text: string): ParsedIssue {
@@ -56,11 +195,25 @@ export function parseIssueText(id: string, text: string): ParsedIssue {
   return { issue: parsed.issue };
 }
 
-export function readIssueFile(id: string): ParsedIssue & { text?: string } {
-  const jsonPath = issueJsonPath(id);
-  if (!existsSync(jsonPath)) {
-    return { problem: missingIssueJson(id) };
+/** The graph record for one located record's text, or the problem that keeps it out. */
+export function parseLocatedRecord({ id, location }: LocatedRecord, text: string): ParsedIssue {
+  if (location.record === "issue.json") return parseIssueText(id, text);
+  let projectId: string;
+  try {
+    projectId = readEffort(location.effortId).partOf;
+  } catch (err) {
+    if (!(err instanceof IssueError)) throw err;
+    return { problem: { id, message: err.message } };
   }
-  const text = readFileSync(jsonPath, "utf8");
-  return { ...parseIssueText(id, text), text };
+  return parseWorkRootText(id, text, { effortId: location.effortId, projectId });
+}
+
+export function readIssueFile(id: string): ParsedIssue & { text?: string } {
+  const location = locateIssue(id) ?? { dir: join(issuesDir, id), record: "issue.json" };
+  const path = recordPath(location);
+  if (!existsSync(path)) {
+    return { problem: missingRecord(id, location) };
+  }
+  const text = readFileSync(path, "utf8");
+  return { ...parseLocatedRecord({ id, location }, text), text };
 }

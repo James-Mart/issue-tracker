@@ -9,7 +9,6 @@ import {
   MERGE_POLICIES,
   PARENT_KINDS,
   type IssueKind,
-  type MergePolicy,
 } from "../issue-constants.js";
 import { SLUG_RE } from "../slug.js";
 import {
@@ -420,6 +419,10 @@ export const sourceOutlineSchema = z
   })
   .strict();
 
+// Latest Effort outline version a Story or Task was authored or last
+// reconciled against.
+const coversOutlineVersionField = z.number().int().positive().optional();
+
 export const supportingDocsSchema = z
   .object({
     vision: supportingDocRefSchema.optional(),
@@ -552,6 +555,31 @@ export const epicSchema = z.object({
   ...timestamps,
 });
 
+// A work root inside an Effort, as the issue graph sees it. `root.json` stores
+// only the fields in `workRootRecordSchema`; the store fills `partOf` (the
+// Effort's Project), `effort`, and `title` (the root id) on read.
+export const rootSchema = z.object({
+  id: nonEmpty,
+  kind: z.literal("root"),
+  partOf: nonEmpty,
+  effort: nonEmpty,
+  title: nonEmpty,
+  // Stamped from the Effort at mint; first-layer Stories inherit it.
+  mergeBaseOverride: z.string().optional(),
+  mergePolicy: z.enum(MERGE_POLICIES).optional(),
+  workQueuedAt: z.string().optional(),
+  workQueuePosition: z.number().int().positive().optional(),
+  workParkedAt: z.string().optional(),
+  workResumeNote: z.string().optional(),
+  // System-written by `issue release`. Patches are refused.
+  releasedAt: nonEmpty.optional(),
+  // Set when a queued start fails; the root keeps its slot until cleared.
+  ...attentionFields,
+  ...archivableFields,
+  ...orderField,
+  ...timestamps,
+});
+
 const stakeholderField = z.string().optional();
 
 // `auto` lets the code-gate verdict decide whether the root waits for a human start.
@@ -592,6 +620,9 @@ export const storySchema = z.object({
   mergeBaseOverride: z.string().optional(),
   sourceIdea: z.string().optional(),
   sourceOutline: sourceOutlineSchema.optional(),
+  coversOutlineVersion: coversOutlineVersionField,
+  // Absent means unlocked. Placement puts new work in a new Story instead.
+  locked: z.boolean().optional(),
   mergePolicy: z.enum(MERGE_POLICIES).optional(),
   prUrl: z.string().optional(),
   merged: z.boolean().default(false),
@@ -621,6 +652,7 @@ export const taskSchema = z.object({
   noDiff: z.boolean().optional(),
   sourceIdea: z.string().optional(),
   sourceOutline: sourceOutlineSchema.optional(),
+  coversOutlineVersion: coversOutlineVersionField,
   appended: z.boolean().optional(),
   ...taskMutable,
   ...orderField,
@@ -672,6 +704,7 @@ export const issueSchema = z.discriminatedUnion("kind", [
   projectSchema,
   epicSchema,
   ideaSchema,
+  rootSchema,
   storySchema,
   taskSchema,
   reviewIssueSchema,
@@ -691,6 +724,7 @@ export function requiresPartOf(kind: IssueKind): boolean {
 export type IssueFields = Omit<z.infer<typeof projectSchema>, "kind" | "labels"> &
   Omit<z.infer<typeof epicSchema>, "kind" | "labels"> &
   Omit<z.infer<typeof ideaSchema>, "kind" | "labels"> &
+  Omit<z.infer<typeof rootSchema>, "kind"> &
   Omit<z.infer<typeof storySchema>, "kind" | "labels"> &
   Omit<z.infer<typeof taskSchema>, "kind"> &
   Omit<z.infer<typeof reviewIssueSchema>, "kind"> &
@@ -816,133 +850,6 @@ export interface IssueEvent {
   type: IssueEventType;
   id: string;
   scope: IssueEventScope;
-}
-
-export const STORY_STATUSES = [
-  "not-started",
-  "in-progress",
-  "pr-open",
-  "merged",
-] as const;
-export const EPIC_STATUSES = ["todo", "in-progress", "done"] as const;
-export const IDEA_STATUSES = [
-  "captured",
-  "planning",
-  "outlined",
-  "planned",
-  "awaiting-direction",
-] as const;
-export type StoryStatus = (typeof STORY_STATUSES)[number];
-export type EpicStatus = (typeof EPIC_STATUSES)[number];
-export type IdeaStatus = (typeof IDEA_STATUSES)[number];
-
-export const IDEA_PLAN_OUTPUT_STATUSES = [
-  "outlined",
-  "planned",
-] as const satisfies readonly IdeaStatus[];
-
-export function ideaHasPlanOutput(status: IdeaStatus | undefined): boolean {
-  return (
-    status !== undefined &&
-    (IDEA_PLAN_OUTPUT_STATUSES as readonly IdeaStatus[]).includes(status)
-  );
-}
-
-export function ideaStatusNeedsAttention(status: IdeaStatus | undefined): boolean {
-  return status === "awaiting-direction" || ideaHasPlanOutput(status);
-}
-
-export interface DerivedWorktree {
-  path?: string;
-  exists: boolean;
-  uncommittedCount: number;
-  atRiskCommitCount: number;
-  retained: boolean;
-  locked: boolean;
-  setupFailed?: boolean;
-  setupLogPath?: string;
-  setupOutput?: string;
-  blockedReason?: "parent-branch";
-}
-
-/** Git facts served with each Story on `GET /api/projects/:projectId/worktrees`. */
-export interface StoryWorktreeGitState {
-  dirty: boolean;
-  dirtyPaths: string[];
-  /** Abbrev `branch@{upstream}` when one is configured. */
-  upstream?: string;
-  ahead: number;
-  behind: number;
-}
-
-export interface ProjectStoryWorktree
-  extends DerivedWorktree,
-    StoryWorktreeGitState {}
-
-export interface ProjectWorktreesResponse {
-  worktrees: Record<string, ProjectStoryWorktree>;
-}
-
-/** Derived lock for root merge-base and merge-policy writes. */
-export type MergeSettingsLock =
-  | { locked: false }
-  | { locked: true; reason: string };
-
-export interface DerivedState {
-  blocked: boolean;
-  storyStatus?: StoryStatus;
-  epicStatus?: EpicStatus;
-  ideaStatus?: IdeaStatus;
-  /** True when any issue-anchored conversation on this issue is live. */
-  liveRun?: boolean;
-  /** Non-archived `implementing` session on this issue. */
-  implementingOpen?: boolean;
-  /** That session has a live run. */
-  implementingLive?: boolean;
-  /** True when a stored review still covers every done Task on the Story. */
-  reviewCurrent?: boolean;
-  /** Derived git fork-point ref (see resolveMergeBase). */
-  mergeBase?: string;
-  /** Effective merge policy (stored override else inherited from parent). */
-  mergePolicy?: MergePolicy;
-  /** Epic, root project-level Story, and Story-with-task provenance ids for this Idea. */
-  planRoots?: string[];
-  /** Outlines in the same Project whose stored `sourceIdea` is this Idea. */
-  generatedOutlines?: string[];
-  /**
-   * Outline only. `concludedAt` is set, `outOfBand` is not true, no root
-   * links the outline, and no decomposition session has a live run. The
-   * live-run clause is applied by `list()`, not the pure `derive()` pass.
-   */
-  readyToDecompose?: boolean;
-  /**
-   * Outline only. True when an open linked root is behind. `behind` on that
-   * root stays derived from its `sourceOutline`.
-   */
-  reconciliationNeeded?: boolean;
-  /**
-   * Outline only. True while a per-root placement chain is stored, or while
-   * a decomposer run is live. The live-run clause is applied by `list()`.
-   */
-  placementLive?: boolean;
-  /** True when sourceIdea names an Idea present in the set and the root has no `releasedAt`. */
-  planNotFinal?: boolean;
-  /**
-   * True when `sourceOutline` names a version older than that outline's latest
-   * and the item is unmerged. Epics, Stories, and Tasks.
-   */
-  behind?: boolean;
-  /**
-   * Present on Epics and project-level root Stories. The reason matches the
-   * `merge-settings-locked` error `setRootMergeSettings` throws in human mode.
-   */
-  mergeSettingsLock?: MergeSettingsLock;
-}
-
-export interface IssuesResponse {
-  issues: IssueRecord[];
-  problems: Problem[];
-  derived: Record<string, DerivedState>;
 }
 
 export type ParseResult =

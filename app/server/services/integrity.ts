@@ -165,7 +165,9 @@ export function checkIntegrity(issues: Issue[]): Problem[] {
           ? "Project"
           : parent?.kind === "epic"
             ? "Epic"
-            : "parent";
+            : parent?.kind === "root"
+              ? "work root"
+              : "parent";
       checkReferentInSameContainer(
         issue,
         issue.stackedOn,

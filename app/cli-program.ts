@@ -24,6 +24,7 @@ import {
   parseApplyDoc,
   isStoryDoc,
   isEpicDoc,
+  isEffortDoc,
   type ApplyDoc,
 } from "./server/services/apply-schema.js";
 import {
@@ -33,10 +34,12 @@ import {
 } from "./server/order.js";
 import {
   assertScopeVisible,
+  effortRoots,
   resolveBoardScope,
   scopeIssueIds,
   type BoardScope,
 } from "./server/scope.js";
+import { readEffort } from "./server/services/effort-store.js";
 import { CHIP_UNSET } from "./server/services/merge-base.js";
 import { formatSummary, summarize } from "./server/services/summary.js";
 import { hasAttention } from "./server/kind.js";
@@ -64,6 +67,7 @@ type Run = (action: () => unknown) => Promise<void>;
 
 type EpicRecord = Extract<IssueRecord, { kind: "epic" }>;
 type IdeaRecord = Extract<IssueRecord, { kind: "idea" }>;
+type RootRecord = Extract<IssueRecord, { kind: "root" }>;
 type StoryRecord = Extract<IssueRecord, { kind: "story" }>;
 type TaskRecord = Extract<IssueRecord, { kind: "task" }>;
 type ProjectBoardChild = Extract<
@@ -133,8 +137,9 @@ function nodeLine(
   chips: string[],
 ): string {
   const pad = "  ".repeat(indent);
+  const label = title ? `  ${title}` : "";
   const tail = chips.length > 0 ? `  [${chips.join(" ")}]` : "";
-  return `${pad}${kind} ${id}  ${title}${tail}`;
+  return `${pad}${kind} ${id}${label}${tail}`;
 }
 
 function attentionChip(issue: IssueRecord): string[] {
@@ -147,7 +152,7 @@ function labelsChip(issue: { labels?: string[] }): string[] {
   return [`labels=${issue.labels.join(",")}`];
 }
 
-function workQueuedChip(issue: EpicRecord | StoryRecord): string[] {
+function workQueuedChip(issue: EpicRecord | RootRecord | StoryRecord): string[] {
   return issue.workQueuedAt ? ["queued"] : [];
 }
 
@@ -159,6 +164,15 @@ function epicChips(epic: EpicRecord, derived: Record<string, DerivedState>): str
   if (d?.behind) chips.push("behind");
   if (epic.retro) chips.push(`retro=${epic.retro}`);
   return [...chips, ...workQueuedChip(epic), ...labelsChip(epic), ...attentionChip(epic)];
+}
+
+function rootChips(root: RootRecord, derived: Record<string, DerivedState>): string[] {
+  const d = derived[root.id];
+  const chips = [`mergeBase=${root.mergeBaseOverride ?? CHIP_UNSET}`];
+  if (d?.mergePolicy) chips.push(`mergePolicy=${d.mergePolicy}`);
+  if (d?.merged) chips.push("merged");
+  if (root.releasedAt) chips.push("released");
+  return [...chips, ...workQueuedChip(root)];
 }
 
 function ideaChips(idea: IdeaRecord, derived: Record<string, DerivedState>): string[] {
@@ -264,21 +278,38 @@ function renderProjectBoard(
   return lines;
 }
 
-// Render one Epic subtree starting at `indent`. Root Stories (and each stack)
-// use the same helper as project-board Stories.
-function renderEpic(epic: EpicRecord, indent: number, ctx: TreeContext): string[] {
-  const lines = [
-    nodeLine(indent, "epic", epic.id, epic.title, epicChips(epic, ctx.derived)),
-  ];
-  const containerStories = ctx.storiesOf.get(epic.id) ?? [];
+// Render the Story stacks of an Epic or work root starting at `indent`. Root
+// Stories (and each stack) use the same helper as project-board Stories.
+function renderContainedStories(containerId: string, indent: number, ctx: TreeContext): string[] {
+  const containerStories = ctx.storiesOf.get(containerId) ?? [];
   const inSet = new Set(containerStories.map((s) => s.id));
   const roots = containerStories
     .filter((s) => !s.stackedOn || !inSet.has(s.stackedOn))
     .sort(bySequence);
-  for (const root of roots) {
-    lines.push(...renderStoryStackFromRoot(root, indent + 1, ctx));
-  }
-  return lines;
+  return roots.flatMap((root) => renderStoryStackFromRoot(root, indent, ctx));
+}
+
+function renderEpic(epic: EpicRecord, indent: number, ctx: TreeContext): string[] {
+  return [
+    nodeLine(indent, "epic", epic.id, epic.title, epicChips(epic, ctx.derived)),
+    ...renderContainedStories(epic.id, indent + 1, ctx),
+  ];
+}
+
+// A work root has no title of its own; its line is its id and chips.
+function renderRoot(root: RootRecord, indent: number, ctx: TreeContext): string[] {
+  return [
+    nodeLine(indent, "root", root.id, "", rootChips(root, ctx.derived)),
+    ...renderContainedStories(root.id, indent + 1, ctx),
+  ];
+}
+
+function renderEffort(effortId: string, issues: IssueRecord[], ctx: TreeContext): string[] {
+  const effort = readEffort(effortId);
+  return [
+    nodeLine(0, "effort", effort.id, effort.title, []),
+    ...effortRoots(issues, effortId).flatMap((root) => renderRoot(root, 1, ctx)),
+  ];
 }
 
 function renderProjects(
@@ -315,6 +346,15 @@ function renderTreeScope(
       if (!epic) throw new Error(`unknown epic "${scope.epicId}"`);
       return renderEpic(epic, 0, ctx);
     }
+    case "root": {
+      const root = issues.find(
+        (issue): issue is RootRecord => issue.id === scope.rootId && issue.kind === "root",
+      );
+      if (!root) throw new Error(`unknown work root "${scope.rootId}"`);
+      return renderRoot(root, 0, ctx);
+    }
+    case "effort":
+      return renderEffort(scope.effortId, issues, ctx);
     case "project":
       return renderProjects(issues, ctx, scope.projectId);
     case "all":
@@ -322,8 +362,8 @@ function renderTreeScope(
   }
 }
 
-// Render the subtree an `apply` doc is rooted at (Project, Epic, or Branch), so
-// `apply` can echo the resulting shape the way `tree` would for the same scope.
+// Render the subtree an `apply` doc is rooted at (Project, Epic, Story, or
+// work root), so `apply` can echo the resulting shape the way `tree` would.
 function renderApplyRoot(doc: ApplyDoc, issues: IssueRecord[], ctx: TreeContext): string[] {
   if (isStoryDoc(doc)) {
     const story = ctx.storyById.get(doc.story.id);
@@ -332,6 +372,10 @@ function renderApplyRoot(doc: ApplyDoc, issues: IssueRecord[], ctx: TreeContext)
   if (isEpicDoc(doc)) {
     const epic = issues.find((i): i is EpicRecord => i.id === doc.epic.id && i.kind === "epic");
     return epic ? renderEpic(epic, 0, ctx) : [];
+  }
+  if (isEffortDoc(doc)) {
+    const root = issues.find((i): i is RootRecord => i.id === doc.root.id && i.kind === "root");
+    return root ? renderRoot(root, 0, ctx) : [];
   }
   const projectId = doc.project.id;
   const project = issues.find(
@@ -410,7 +454,7 @@ function createIssueProgram(run: Run): Command {
         .argument("<storyId>", "story id")
         .argument("<file>", "path to the story-form apply doc")
         .description(
-          "append tasks from a story-form apply doc without pruning; new tasks land at the tail; restated tasks upsert in place",
+          "append tasks from a story-form apply doc onto an existing Story, including one that belongs to an Effort, without pruning; new tasks land at the tail; restated tasks upsert in place",
         )
         .action((storyId: string, file: string) =>
           run(async () => {
@@ -562,7 +606,7 @@ function createIssueProgram(run: Run): Command {
     .command("apply")
     .argument("<file>", "path to the nested YAML doc to apply")
     .description(
-      "upsert a nested YAML tree rooted at a Project (whole tree), an Epic (one epic in an existing project), or a Story (one story + its tasks under an existing Epic or Project); prunes within the declared root's subtree only; omitting a restated Epic's blockedBy clears it to []",
+      "upsert a nested YAML tree rooted at a Project (whole tree), an Epic (one epic in an existing project), a Story (one story + its tasks under an existing Epic or Project), or a work root in an existing Effort (project + effort + root); prunes within the declared root's subtree only; omitting a restated Epic's blockedBy clears it to []",
     )
     .action((file) =>
       run(async () => {
@@ -662,7 +706,7 @@ Output shape:
     )
     .argument(
       "[id]",
-      "scope by issue id (project/epic/story subtree; idea/task/outline refused; omit for all projects)",
+      "scope by id (project/effort/epic/root/story subtree; idea/task/outline refused; omit for all projects)",
     )
     .option("--show-archived", "include archived Epic / Idea / Story / Task / Outline issues")
     .action((id, opts) =>

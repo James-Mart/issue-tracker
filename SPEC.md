@@ -70,8 +70,8 @@ Every issue has a `kind`, one of:
   *root* project-level Stories share one Project-child sibling `order` space.
   There is no separate Idea Board kind — the "board" is the Project's board
   children in the tree/CLI/UI.
-- **Story** — a unit of work that contains Tasks. Is `partOf` an **Epic** or a
-  **Project** (required). A Story under a Project (no Epic) is a
+- **Story** — a unit of work that contains Tasks. Is `partOf` an **Epic**, a
+  **work root**, or a **Project** (required). A Story under a Project (no Epic) is a
   *project-level Story* — use it when the plan is a single Story plus its
   Tasks. Prefer wrapping in an Epic when you need sibling root Stories,
   stacking, or Epic `blockedBy`. Carries `branchName`, `stackedOn`,
@@ -117,18 +117,31 @@ Every issue has a `kind`, one of:
   limited to the [outline mockup](#outline-mockups) names. Sibling `order` is its
   own per-Project group, separate from the board, and `issue tree` does not
   render outlines.
+- **Work root** (kind `root`) — the lean Effort child that holds Stories, so a
+  Story stack has a single work root. Its id is its title, and it has no
+  description, comments, or attachments. In the graph it is `partOf` its
+  Effort's Project and carries `effort`, its Effort's id. It stores an
+  optional `mergeBase` (`mergeBaseOverride` in the graph) and `mergePolicy`,
+  both stamped from the Effort when the root is minted (effort-form `apply`,
+  or `createWorkRoot(effortId, { id })`, which returns `{ id, mergeBase, mergePolicy }`),
+  plus `releasedAt`, the work-queue fields, `needsAttention`, `archived`, and
+  its sibling `order` (its own per-Project group). It holds the implementing
+  queue slot as an Epic does. Derived `merged` is true once it holds a Story
+  and every Story it holds is merged; derived `epicStatus` reads as an Epic's
+  does. Kind-scoped `add` does not create one; a decomposer mints it by
+  applying a tree into the Effort. `title` and `partOf` are fixed.
 
 ### Relationships
 
 Six relationships, each with a distinct, non-overlapping role:
 
 - **partOf** — *containment*: the node this one belongs to. A Task is `partOf`
-  a Story; a Story is `partOf` an Epic **or** a Project; an Epic, Idea, or
-  Outline is `partOf` a Project. It points exactly one tier up and builds the tree.
+  a Story; a Story is `partOf` an Epic, a work root, **or** a Project; an Epic,
+  Idea, Outline, or work root is `partOf` a Project. It points exactly one tier up and builds the tree.
   Projects have none.
 - **stackedOn** — *the single git fork point* of a Story: which one Story it
   forks from. Story-only, always singular, and strictly within one container
-  (same Epic, or same Project for project-level Stories). Absent means
+  (same Epic, same work root, or same Project for project-level Stories). Absent means
   unstacked — derived `mergeBase` follows
   [stacked-PR merge model](#the-stacked-pr-merge-model) (override or Project
   **trunk**). It is the **sole** inter-Story edge, so within a container the
@@ -155,6 +168,14 @@ Six relationships, each with a distinct, non-overlapping role:
   `apply` and `issue story append` preserve it and never read it from YAML.
   Cleared when that outline is deleted. Derived **`behind`** is separate
   (see [Derived state](#derived-state)).
+- **coversOutlineVersion** — *Effort outline version*: an optional positive
+  integer on Stories and Tasks in an Effort, standing in for `sourceOutline`
+  there: the Effort outline version the item was authored or last reconciled
+  against. A work root stores none. Effort-form `apply` and
+  `issue story append` stamp each Story and Task they create at the Effort's
+  latest outline version (left unset while the Effort has no outline) and
+  preserve it on existing items; the reconciler restamps with kind
+  [`set`](#kind-scoped-get--set).
 #### Fan-in (why a multi-parent dependency becomes a stack)
 
 The one thing a single `stackedOn` fork point cannot express is a unit that needs
@@ -324,6 +345,11 @@ These are computed by `derive()` and never written to disk (see
   unmerged unless its Story is merged. An Epic is unmerged when its derived
   status is not `done`. Also `issue epic|story|task get … behind`. Tree chip
   `behind` when true. `issue view` prints `behind: true` when the flag holds.
+  In an Effort, an unmerged Story or Task is behind when its
+  `coversOutlineVersion` is unset or older than the Effort's latest outline
+  version; nothing is behind while the Effort has no outline. A work root is
+  behind when any open Story in it (unmerged and not archived) is behind;
+  `issue root get <id> behind`.
 - **Reconciliation needed** — derived on Outlines. `true` when any open
   linked root is behind the outline's latest version; otherwise `false`.
   An open linked root is the set `issue outline open-roots` lists. Behind
@@ -553,9 +579,12 @@ issue <kind> add|get|set|view|delete|comment|attach|attachments|detach|merge
   [Attachments](#attachments).
 - **`append`** (story only) — `issue story append <storyId> <file>`; upserts
   Tasks from a story-form apply doc onto an existing Story without pruning
-  omitted Tasks. New Tasks land at the tail with `appended: true`; restated
-  Tasks upsert in place. Refuses merged Stories, stacked-Story children, and
-  docs whose `story.id` does not match `<storyId>`. Prints created/updated
+  omitted Tasks. The Story may belong to an Effort; new Tasks are stored with
+  it and stamped with `coversOutlineVersion` at the Effort's latest outline
+  version. New Tasks land at the tail with `appended: true`; restated
+  Tasks upsert in place. Refuses merged Stories, new Tasks on a `locked`
+  Story, stacked-Story children, and docs whose `story.id` does not match
+  `<storyId>`. Prints created/updated
   ids and echoes the resulting subtree.
 - **`update-from-merge-base`** (story only) —
   `issue story update-from-merge-base <storyId>`; appends one predefined
@@ -710,13 +739,16 @@ issue apply|tree|summary|list
   (`summary`'s `Workspace:` line remains the bootstrap contract for
   [Project workspace](#project-workspace) resolution.)
 - **`tree [id]`** — optional positional `[id]` scopes the subtree (no title
-  lookup). Omitted = all projects; project / epic / story scopes the subtree;
+  lookup). Omitted = all projects; project / epic / work root / story scopes the subtree;
   idea / task / outline refused. Under a Project, `tree` interleaves Epics, Ideas, and
   *root* project-level Stories by shared sibling `order` (stacked
-  project-level Stories nest under their fork point).
+  project-level Stories nest under their fork point). An Effort id prints an
+  `effort <id>  <title>` line, then each of its work roots in `order` as
+  `root <id>  [chips]` (`mergeBase`, `mergePolicy`, `merged`, `released`,
+  `queued`) with its Stories and Tasks beneath.
 - **`list [kind] [--in <containerId>]`** — optional kind positional filters
-  output to one issue kind (`project` | `epic` | `idea` | `story` | `task` | `review` | `outline`);
-  `--in` scopes to a project / epic / story subtree (idea / task / outline refused;
+  output to one issue kind (`project` | `epic` | `idea` | `root` | `story` | `task` | `review` | `outline`);
+  `--in` scopes to a project / Effort / epic / work root / story subtree (idea / task / outline refused;
   omitted = all projects). Both are optional and combinable. JSON shape
   `issues` / `derived` / `problems`, filtered to the same visible id set.
   `--show-archived` unchanged. Label chips / no CLI label filter: see
@@ -772,9 +804,15 @@ Prefer `issue <kind> get <id> <field>` for scalar reads — do not parse
 | project | `title`, `workspace`, `setupCommand`, `trunk`, `mergePolicy`, `maxImplementingRuns`, `autonomous`, `labels`, `supportingDocs`, `runtime`, `secrets`, `description` |
 | epic | `title`, `needsAttention`, `archived`, `partOf`, `blockedBy`, `sourceIdea`, `sourceOutline`, `mergeBase`, `mergePolicy`, `retro`, `labels`, `description` |
 | idea | `title`, `archived`, `decompositionGate`, `executionGate`, `outOfBand`, `mergeBase`, `mergePolicy`, `codeApprovalRequired`, `partOf`, `stakeholder`, `planQueuedAt`, `labels`, `description` |
-| story | `title`, `needsAttention`, `archived`, `partOf`, `branchName`, `stackedOn`, `sourceIdea`, `sourceOutline`, `mergeBase`, `mergePolicy`, `prUrl`, `merged`, `needsRebase`, `review`, `reviewedTasks`, `retro`, `labels`, `description` |
-| task | `title`, `assignee`, `needsAttention`, `archived`, `partOf`, `status`, `commits`, `noDiff`, `sourceIdea`, `sourceOutline`, `description` |
+| story | `title`, `needsAttention`, `archived`, `partOf`, `branchName`, `stackedOn`, `sourceIdea`, `sourceOutline`, `coversOutlineVersion`, `locked`, `mergeBase`, `mergePolicy`, `prUrl`, `merged`, `needsRebase`, `review`, `reviewedTasks`, `retro`, `labels`, `description` |
+| task | `title`, `assignee`, `needsAttention`, `archived`, `partOf`, `status`, `commits`, `noDiff`, `sourceIdea`, `sourceOutline`, `coversOutlineVersion`, `description` |
 | outline | `title`, `archived`, `partOf`, `sourceIdea`, `executionGate`, `codeApprovalRequired`, `outOfBand`, `description` |
+| root | `needsAttention`, `archived`, `mergeBase`, `mergePolicy` |
+
+`issue root get <id>` reads `mergeBase` (the stored override), `mergePolicy`
+(effective), `merged`, `releasedAt`, `effort`, `mergeSettingsLock`, and the
+work-queue fields. Work root `mergeBase` and `mergePolicy` sets go through the
+same root merge-settings guard an Epic's do.
 
 `issue task add-commit <taskId> <sha>` appends one full sha to Task `commits`
 and refuses a sha already present on that Task. Whole-series replace uses
@@ -865,6 +903,24 @@ issues/<id>/
 
   An id is never *only* a title-slug: once written it is a stable handle
   decoupled from the title, whatever produced it.
+
+An Effort is a directory beside the issue directories. Its work roots,
+Stories, and Tasks live inside it and are still addressed by bare id; a
+bare id resolves to its nested directory. Each item directory holds the same
+files as a top-level issue directory.
+
+```
+issues/<effortId>/
+  effort.json                 # the Effort record
+  idea.md, idea/, outline/    # idea text, idea files, outline versions
+  roots/<rootId>/root.json    # one work root
+  items/<id>/issue.json       # a Story or Task in this Effort, plus its description.md, comments.jsonl, attachments/
+```
+
+A new Story or Task whose parent lives in an Effort is written under that
+Effort's `items/`. Two directories holding one id are a store problem
+(`duplicate issue id "<id>" at <path>`), and the later one is left out of the
+graph. Deleting an Effort deletes its roots and items with it.
 
 ## `issue.json` schema
 
@@ -1178,6 +1234,8 @@ The Decomposition tab starts a decomposer from **Decompose** when the outline is
 
 `POST /api/issues/:outlineId/roots/:rootId/update` with `{}` starts **Update** on one open behind linked root. The handler stores `placementChain` `{ root, action: "update", from, version, step: "decomposer" }`, then calls `startOutlinePlanningSession` for role `decomposer` in update mode. The session title is `Update <outline title>`. Its first prompt names `_issue-tracker-decomposer.md` and states `Mode` (`update`), `Outline`, `Version`, and `Root`. When the decomposer run ends `finished`, the server sets `step` to `reconciler` and starts the reconciler on that root at the chain's `version`; from there the chain runs as Reconcile only does, through polish and release. Refusals, the response, and other endings match Reconcile only. While either chain is stored, a decompose-mode decomposer start, from **Decompose** or conclude, is `409` `conflict`, so the chain's own decomposer is the only one that can advance it. **Update** sits after **Reconcile only** on the same rows, posts this body, and opens the Decomposition tab.
 
+**Effort placement.** `placeOutline(effortId, rootId, { action })` (`app/server/services/effort-placement.ts`) places an Effort's latest outline version on its work from one of its work roots and resolves to `{ sessionId }`. `POST /api/issues/:effortId/roots/:rootId/update`, `/reconcile`, and `/redecompose` with `{}` call it and answer `201` `{ sessionId }`. A body with any field, a root that is not a work root of that Effort, an Effort with no outline, or a Project with no workspace is an error; `/redecompose` on an id that is not an Effort is `404`. **Update** and **Reconcile only** need that root unarchived, unmerged, and [behind](#derived-state). They store the chain on the Effort as `placementChain` in `effort.json` and run it as on an outline: decomposer in update mode (Update only), reconciler, polish, then release with the Effort's gates. The chain's `from` is the oldest `coversOutlineVersion` among the root's open Stories, omitted when one of them has none; `version` is the latest outline version at the start. **Redecompose** needs every work root of the Effort merged or archived, and the latest outline version newer than the newest `coversOutlineVersion` in each root. It starts a decompose-mode decomposer that mints a new work root in the same Effort. Sessions run on the Effort's `decomposition` channel, titled `Update <effort title>`, `Reconcile <effort title>`, `Polish <effort title>`, and `Decompose <effort title>`. Each first prompt states `Effort` where an outline's states `Outline`, plus `Root` (the work root) for Update, Reconcile only, and polish; polish omits `From` when the chain has none. The Redecompose prompt states `Mode` (`decompose`), `Effort`, `Version`, `From` when any root covers a version (the newest such version), `Previous root` (the root it was started from), and `Execution gate` resolved from the Effort's `executionGate` and `codeApprovalRequired`. A stored chain, or a busy session on any of the Effort's outline channels, is `409` `conflict`.
+
 A decomposer in `update` mode takes `Mode` (`update`), `Outline`, `Version`, and `Root`. It reads the root's whole subtree and diffs the outline from each issue's own stamp through `Version`. It places new Stories and Tasks where they belong, stamps them at `Version`, and leaves existing Epic and Story descriptions unchanged. Open work whose scope the diff removes or changes is archived when unstarted (a `todo` Task, or a Story with no `branchName`), and changed scope gets a replacement placed at `Version`. Other such work gets `needsAttention` with a reason naming the outline version and the removed or changed `##` section (`agents/_issue-tracker-decomposer-update.md`).
 
 **Roles.** The review tasker creates review-driven Tasks with thread links and stamps those Tasks at the settled outline version; it edits nothing. A decomposer in `decompose` mode creates one new Epic or project-level Story and stamps that root at its Version; it edits nothing. When the prompt names `From`, that root covers the diff from that version through Version; otherwise it covers the outline version. Gate settings and merge base are the ones a decompose without `From` already uses. A decomposer in `update` mode creates new Stories and Tasks under an existing root, archives obsolete unstarted work, flags obsolete in-progress work, and stamps that new work at its Version. The reconciler creates nothing; it edits open Epic and Story descriptions and stamps the issues it refreshes at its Version. An issue already stamped at a run's Version covers its part of the outline diff. No run hands another a list of Tasks it already created.
@@ -1195,7 +1253,7 @@ An Effort offers the three outline channels (`planning`, `decomposition`, and `m
 - **Without `brief`** the session grills the idea and saves outline version 1 with `issue effort outline set`. An Effort that already has a saved version is `409` `conflict`. The prompt opens as an Idea's planning prompt does: with `issue-tracker-auto-plan` and `Stakeholder model` when the Effort has a `stakeholder`, and with `issue-tracker-plan` otherwise. The model is the Effort's `stakeholder` when set.
 - **With `brief`** the session is a follow-up. A blank `brief`, or an Effort with no saved version, is an error. The prompt names `issue-tracker-plan` and adds `Version` (the latest saved version) after `Effort`, then `Brief` last.
 
-A follow-up, and a grill on an Effort with no `stakeholder`, take the outline planner model rule above, read from the Effort's `stakeholder`. The start archives each idle session on that channel. A Project with no workspace is an error. The response is `201` `{ id, title, model }`. Neither session concludes.
+A follow-up, and a grill on an Effort with no `stakeholder`, take the outline planner model rule above, read from the Effort's `stakeholder`. The start archives each idle session on that channel. A Project with no workspace is an error. The response is `201` `{ id, title, model }`. A follow-up does not conclude. The grill concludes the Effort after it saves outline version 1 ([Conclude](#conclude)).
 
 A mockup round in an Effort planning session takes the Effort id as both its issue and its outline id. `npm run mockup-promote -- --mode chosen` onto an Effort stores the chosen captures and live bundle in the Effort's `outline/` directory under their exact names. It prints no embed lines, since that directory has no attachments route.
 
@@ -1212,6 +1270,10 @@ The write refuses when the Idea is already archived, or when the outline has a l
 When the Idea's `outOfBand` is true or its `decompositionGate` is true, conclude starts nothing. Otherwise, after the write commits, conclude starts a decomposer on the outline's `decomposition` channel at the current `bodyVersion`. That start reads `executionGate` and `mergePolicy` from the outline just written. The prompt's execution gate is `on` when the stored gate is `true`, `off` when it is `false`, and, when it is `auto`, `on` when `codeApprovalRequired` is true and `off` otherwise. A failed start leaves the write committed; the error says the Idea concluded and the decomposer did not start. This archive does not enqueue work roots and does not lower merge policy.
 
 A zero exit prints `concludedAt`, then the decomposer session id when one started.
+
+`issue effort conclude <effortId> --code-gate-verdict <gated|start>` ends planning on an Effort. `POST /api/issues/:effortId/conclude` with `{ verdict }` is the same write and returns `201` `{ concludedAt, sessionId? }`. `verdict` is `gated` or `start`. A body with any other field, or a verdict other than those two, is an error. One serialized write records `codeApprovalRequired` (`true` when the verdict is `gated`, `false` when it is `start`) and `concludedAt` on the Effort, and leaves the Effort unarchived. It refuses when the Effort is archived, already has `concludedAt`, has no saved outline, or has a live run on any of its outline channels. A live run is the existing `409` `conflict`, and the error names the busy channel.
+
+When the Effort's `outOfBand` is true or its `decompositionGate` is true, conclude starts nothing. Otherwise, after the write commits, conclude starts a decomposer on the Effort's `decomposition` channel. The session title is `Decompose <effort title>`. Its first prompt names `_issue-tracker-decomposer.md` and states `Mode` (`decompose`), `Effort`, `Version` (the latest saved outline version), and `Execution gate`. The prompt's execution gate is `on` when the stored gate is `true`, `off` when it is `false`, and, when it is `auto`, `on` when the `codeApprovalRequired` just written is true and `off` otherwise. A stored merge policy is appended. A placement already stored on the Effort, or any other failed start, leaves the write committed; the error says the Effort concluded and the decomposer did not start. A zero exit prints `concludedAt`, then the decomposer session id when one started.
 
 **Ready to decompose** is derived. `issue outline get <outlineId> readyToDecompose` prints `true` or `false`. It is true when `concludedAt` is set, `outOfBand` is not true, no decomposition session on the outline has a live run, and either no root Epic or project-level Story stores `sourceOutline` for this outline, or every such root is merged or archived and `bodyVersion` is greater than every such root's stamp. A Story is merged when stored `merged` is true or derived `storyStatus` is `merged`. An Epic is merged when derived `epicStatus` is `done`. An archived root is closed either way. It stays true after a failed auto-start and becomes false when a decomposer session's run is live. The Decomposition tab's empty state reads **Ready to decompose** when it is true. When readiness is the closed-roots case, that empty state names From as the newest stamp among those roots. The cockpit section **Outline work to place** lists each outline once when it is ready to decompose or has a behind open root, using that page's section, project grouping, and row pattern. The row is omitted while `placementLive` is true. Each row opens the outline Overview. The cockpit group of epics and stories that can start implementation is labeled **Ready for implementation**.
 
@@ -1240,6 +1302,8 @@ After conclude, the server refuses planning on the archived Idea. `createIssueCh
 
 - When `codeApprovalRequired` is true, the root and any descendant whose effective merge policy ranks above `manual` are lowered to `manual` (see [Code-gate lowering](#code-gate-lowering)). This holds whatever the execution gate says.
 - When the execution gate says start (`false`, or `auto` with `codeApprovalRequired` not true), the root joins the back of its Project's [work queue](#work-queue). A root that manual enqueue would refuse (archived, finished, already queued or parked, holding a slot, or `blockedBy` a root that is neither queued nor finished) is released and left unqueued, with no `needsAttention`. `true`, or `auto` with `codeApprovalRequired` true, leaves the root unqueued for a human start.
+
+On a work root (kind `root`), release reads `executionGate` and `codeApprovalRequired` from the root's Effort instead, and applies them the same way.
 
 The launcher picks up a queued root on its next pass. A root that already carries `releasedAt` is left as it is: a second release changes neither the queue nor merge policy, and prints the stored `releasedAt`. Release refuses a Story inside an Epic, a root with no `sourceOutline`, and an outline with no `executionGate` (its Idea has not concluded). A zero exit prints `releasedAt`.
 
@@ -1511,7 +1575,7 @@ Outline — the common-to-every-kind fields plus:
 | `mergePolicy` | `"merge"` \| `"pull-request"` \| `"manual"` \| `"fast-forward"`? | absent until conclude copies the Idea's policy; absent when the base is trunk |
 | `outOfBand` | boolean? | absent until conclude copies the Idea's value (`false` when the Idea's default applies); the Overview property panel and kind [`set`](#kind-scoped-get--set) write it at any time; `true` means implemented outside the tracker |
 | `concludedAt` | ISO string? | set by conclude; system-written; `issue outline get <id> concludedAt` prints it; unset until then |
-| `placementChain` | object? | system-written while a per-root Update or Reconcile only chain is in progress; `{ root, action: "update" \| "reconcile", from, version, step: "decomposer" \| "reconciler" \| "polish" }`; `version` is the outline `bodyVersion` when the chain started; patches are refused |
+| `placementChain` | object? | system-written while a per-root Update or Reconcile only chain is in progress; `{ root, action: "update" \| "reconcile", from?, version, step: "decomposer" \| "reconciler" \| "polish" }`; `version` is the outline `bodyVersion` when the chain started; patches are refused. An Effort stores the same object in `effort.json` (see **Effort placement** under [Outline channels](#outline-channels)) |
 
 No assignee, needs-attention, stored status, worktree, or comments.
 Attachments are limited to the [outline mockup](#outline-mockups) names. Not a
@@ -1530,6 +1594,8 @@ Story — the Epic/Story/Task needs-attention common fields plus:
 | `mergeBaseOverride` | string? | optional; meaningful on project-level root Stories only; set via imperative `mergeBase` (see [stacked-PR merge model](#the-stacked-pr-merge-model)) |
 | `sourceIdea` | string? | optional; meaningful on project-level root Stories only; names one Idea in the same Project this Story was planned from (see [Relationships](#relationships)) |
 | `sourceOutline` | `{ outline, version }`? | optional; outline id and one of its versions in the same Project (see [Relationships](#relationships)) |
+| `coversOutlineVersion` | positive integer? | optional; in an Effort, the outline version this Story covers (see [Relationships](#relationships)) |
+| `locked` | boolean? | absent until set (absent reads as unlocked); a locked Story takes no new Tasks — `issue story append` and `apply` refuse them, and placement puts that work in a new Story in the same work root; the Story Overview toggles it; `apply` preserves |
 | `mergePolicy` | `"merge"` \| `"pull-request"` \| `"manual"` \| `"fast-forward"`? | optional stored override; effective value derived on get — this is what `finish-branch` reads (see [Project merge policy](#project-merge-policy)) |
 | `prUrl` | string? | optional |
 | `merged` | boolean | defaults `false` |
@@ -1555,6 +1621,7 @@ Task — the Epic/Story/Task needs-attention common fields plus:
 | `noDiff` | boolean? | absent until set; signals no source-controlled implementor changes |
 | `sourceIdea` | string? | optional; names one Idea in the same Project (see [Relationships](#relationships)) |
 | `sourceOutline` | `{ outline, version }`? | optional; outline id and one of its versions in the same Project (see [Relationships](#relationships)) |
+| `coversOutlineVersion` | positive integer? | optional; in an Effort, the outline version this Task covers (see [Relationships](#relationships)) |
 | `appended` | boolean? | readable via kind [`get`](#kind-scoped-get--set); not settable — `issue story append` and `issue story update-from-merge-base` set it on created Tasks |
 
 Deliberately excluded: `rank`/priority (sibling order is stored as `order`, not
@@ -2481,10 +2548,10 @@ project:
   `children:` + `kind` and rooted `story:`; rooted `branch:` is refused with an
   explicit error (`"branch:" is no longer accepted; use "story:"`).
 - **Inferred `partOf`.** Each node's containment is its enclosing container (a
-  Task's Story; a Story's Epic, or the Project for a project-level Story; an
-  Epic or Idea's Project). A stacked Story (`kind: story` under another Story)
-  stays `partOf` that same container — not the fork-point Story. Never written
-  in the doc.
+  Task's Story; a Story's Epic, the work root for an effort-form doc, or the
+  Project for a project-level Story; an Epic or Idea's Project). A stacked
+  Story (`kind: story` under another Story) stays `partOf` that same container
+  — not the fork-point Story. Never written in the doc.
 - **Inferred `stackedOn`.** A Story nested under another Story's `children:`
   with `kind: story` forks from it; a Story directly under a Project or Epic
   `children:` list is a root / first-layer Story (derived `mergeBase` =
@@ -2548,10 +2615,37 @@ story:
   children: [ ... ]        # kind: task only
 ```
 
+```yaml
+# Effort form: reconciles one work root in an existing Effort.
+project: my-product        # existing project id (reference)
+effort: my-effort          # existing effort id (reference)
+root:
+  id: my-root              # created on first apply; id is the title
+  children:                # kind: story, same nest as an Epic's children
+    - kind: story
+      id: base-story
+      title: Base Story
+      children:
+        - kind: task
+          id: first-task
+          title: First task
+        - kind: story      # stacked on base-story; partOf my-root
+          id: follow-up
+          title: Follow-up
+```
+
 - **Form by root key.** An object `project` is the project form; a string
   `project` + object `epic` is the epic form; string `project` + object `story`
   is the story form (optional string `epic` scopes the Story under that Epic;
-  omit `epic` for a project-level Story).
+  omit `epic` for a project-level Story); string `project` + string `effort` +
+  object `root` is the effort form.
+- **Effort form.** The Effort must already exist and belong to that Project. A
+  missing Effort is refused, and the error names the doc shape
+  (`project + effort + root`). The doc upserts that work root and its Stories
+  and Tasks, and prunes omitted Stories and Tasks within the root. A new
+  root's merge base and merge policy are the Effort's at mint time; an
+  existing root keeps the settings it was minted with. Epic-form and
+  project-story-form docs still apply.
 - **Parents must exist.** The referenced parent(s) must already be on disk with
   the right kind and containment (the epic must be in the project; a
   pre-existing root node must already sit under the declared parent), else the
@@ -2634,6 +2728,8 @@ preserves everything else from the existing same-kind issue.
 | `mergeBaseOverride` (Epic / Story) | imperative only via `setRootMergeSettings` (kind [`set`](#kind-scoped-get--set) field `mergeBase`, or PATCH); null / `""` / `--clear` clears it; `apply` preserves |
 | `sourceIdea` (Epic / Story) | imperative only (kind [`set`](#kind-scoped-get--set)); `apply` preserves; `apply` never reads `sourceIdea` from YAML |
 | `sourceOutline` (Epic / Story / Task) | imperative only (kind [`set`](#kind-scoped-get--set)); `apply` and `issue story append` preserve it; neither reads it from YAML |
+| `coversOutlineVersion` (Story / Task) | effort-form `apply` and `issue story append` stamp it on Stories and Tasks they create in an Effort, at the Effort's latest outline version; otherwise imperative only (kind [`set`](#kind-scoped-get--set)); both preserve it; neither reads it from YAML |
+| `locked` (Story) | imperative only (kind [`set`](#kind-scoped-get--set), Story Overview toggle); `apply` preserves; `apply` and `issue story append` refuse new Tasks under a locked Story |
 | `sourceIdea` (Outline) | imperative only (kind [`set`](#kind-scoped-get--set), or `sourceIdea` on create); names the Idea planning produced this outline from |
 | `executionGate` (Outline) | imperative only (kind [`set`](#kind-scoped-get--set)); human writer; conclude copies the Idea's value; `apply` preserves |
 | `codeApprovalRequired` (Outline) | imperative only (kind [`set`](#kind-scoped-get--set)); human writer; conclude records the verdict; `apply` preserves |

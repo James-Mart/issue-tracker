@@ -53,6 +53,12 @@ export function outlineVersionExists(effortId: string): boolean {
   return savedVersionNumbers(effortId).length > 0;
 }
 
+/** Latest saved version, or undefined while the Effort has no outline. */
+export function latestOutlineVersionIfAny(effortId: string): number | undefined {
+  const latest = latestSavedVersion(savedVersionNumbers(effortId));
+  return latest < 1 ? undefined : latest;
+}
+
 /** Latest saved version. An Effort with no outline is refused. */
 export function latestOutlineVersion(effortId: string): number {
   const latest = latestSavedVersion(savedVersionNumbers(effortId));

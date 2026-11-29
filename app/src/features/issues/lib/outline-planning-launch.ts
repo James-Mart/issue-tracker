@@ -97,72 +97,111 @@ export function outlineNewPlanningSessionMessage(
   );
 }
 
-/** First prompt for a decomposer session on one outline version. */
-export function outlineDecomposerSessionMessage(input: {
-  outlineId: string;
-  version: number;
-  executionGate: OutlineExecutionGate;
-  mergePolicy?: string;
-  /** Saved version the new root covers through `version`. */
-  from?: number;
-}): string {
+/** The holder of the outline a decomposition-channel session reads: an outline, or an Effort. */
+export type OutlineSource = { outlineId: string } | { effortId: string };
+
+function outlineSourceId(source: OutlineSource): string {
+  return "outlineId" in source ? source.outlineId : source.effortId;
+}
+
+function outlineSourceLine(source: OutlineSource): string {
+  return "outlineId" in source
+    ? `Outline: \`${source.outlineId}\`.`
+    : `Effort: \`${source.effortId}\`.`;
+}
+
+/**
+ * First prompt for a decomposer session on one outline version.
+ * `previousRootId` names the merged Effort root a Redecompose follows.
+ */
+export function outlineDecomposerSessionMessage(
+  input: OutlineSource & {
+    version: number;
+    executionGate: OutlineExecutionGate;
+    mergePolicy?: string;
+    /** Saved version the new root covers through `version`. */
+    from?: number;
+    previousRootId?: string;
+  },
+): string {
   const from =
     input.from === undefined ? "" : ` From: \`${input.from}\`.`;
+  const previousRoot =
+    input.previousRootId === undefined
+      ? ""
+      : ` Previous root: \`${input.previousRootId}\`.`;
   const message =
-    `Decompose ${input.outlineId} in the issue tracker. ` +
+    `Decompose ${outlineSourceId(input)} in the issue tracker. ` +
     `Read ${agentBodyPath("_issue-tracker-decomposer")} and follow it. ` +
     `Mode: \`decompose\`. ` +
-    `Outline: \`${input.outlineId}\`. Version: \`${input.version}\`.` +
-    `${from} ` +
+    `${outlineSourceLine(input)} Version: \`${input.version}\`.` +
+    `${from}${previousRoot} ` +
     `Execution gate: \`${input.executionGate}\`.`;
   if (!input.mergePolicy) return message;
   return `${message} Merge policy: \`${input.mergePolicy}\`.`;
 }
 
 /** First prompt for a decomposer placing new outline work on one existing root. */
-export function outlineDecomposerUpdateSessionMessage(input: {
-  outlineId: string;
-  version: number;
-  rootId: string;
-}): string {
+export function outlineDecomposerUpdateSessionMessage(
+  input: OutlineSource & { version: number; rootId: string },
+): string {
   return (
-    `Update ${input.rootId} from ${input.outlineId} in the issue tracker. ` +
+    `Update ${input.rootId} from ${outlineSourceId(input)} in the issue tracker. ` +
     `Read ${agentBodyPath("_issue-tracker-decomposer")} and follow it. ` +
     `Mode: \`update\`. ` +
-    `Outline: \`${input.outlineId}\`. Version: \`${input.version}\`. ` +
+    `${outlineSourceLine(input)} Version: \`${input.version}\`. ` +
     `Root: \`${input.rootId}\`.`
   );
 }
 
 /** First prompt for the reconciler on one root. `storyId` limits the rewrite. */
-export function outlineReconcilerSessionMessage(input: {
-  outlineId: string;
-  version: number;
-  rootId: string;
-  storyId?: string;
-}): string {
+export function outlineReconcilerSessionMessage(
+  input: OutlineSource & { version: number; rootId: string; storyId?: string },
+): string {
   const message =
-    `Reconcile ${input.outlineId} in the issue tracker. ` +
+    `Reconcile ${outlineSourceId(input)} in the issue tracker. ` +
     `Read ${agentBodyPath("_issue-tracker-reconciler")} and follow it. ` +
-    `Outline: \`${input.outlineId}\`. Version: \`${input.version}\`. ` +
+    `${outlineSourceLine(input)} Version: \`${input.version}\`. ` +
     `Root: \`${input.rootId}\`.`;
   if (!input.storyId) return message;
   return `${message} Story: \`${input.storyId}\`.`;
 }
 
-/** First prompt for plan polish on the root a placement chain is refreshing. */
-export function outlinePolishSessionMessage(input: {
-  outlineId: string;
-  rootId: string;
-  from: number;
-  version: number;
-}): string {
+/**
+ * First prompt for plan polish on the root a placement chain is refreshing.
+ * Without `from`, part of the root covers no outline version.
+ */
+export function outlinePolishSessionMessage(
+  input: OutlineSource & { rootId: string; from?: number; version: number },
+): string {
+  const from =
+    input.from === undefined ? "" : `From: \`${input.from}\`. `;
   return (
-    `Polish ${input.rootId} for ${input.outlineId} in the issue tracker. ` +
+    `Polish ${input.rootId} for ${outlineSourceId(input)} in the issue tracker. ` +
     `Read ${skillPath("issue-tracker-plan-polish")} and follow it. ` +
-    `Outline: \`${input.outlineId}\`. From: \`${input.from}\`. ` +
+    `${outlineSourceLine(input)} ${from}` +
     `Version: \`${input.version}\`. Root: \`${input.rootId}\`.`
   );
+}
+
+/** One step of a per-root placement chain: Update's decomposer, the reconciler, or polish. */
+export type OutlinePlacementStep =
+  | { role: "decomposer"; mode: "update"; version: number; rootId: string }
+  | { role: "reconciler"; version: number; rootId: string; storyId?: string }
+  | { role: "polish"; version: number; rootId: string; from?: number };
+
+/** First prompt for one placement-chain step on `source`. */
+export function outlinePlacementStepMessage(
+  source: OutlineSource,
+  step: OutlinePlacementStep,
+): string {
+  if (step.role === "reconciler") {
+    return outlineReconcilerSessionMessage({ ...source, ...step });
+  }
+  if (step.role === "polish") {
+    return outlinePolishSessionMessage({ ...source, ...step });
+  }
+  return outlineDecomposerUpdateSessionMessage({ ...source, ...step });
 }
 
 /** First prompt for checking an outline against submitted review threads. */

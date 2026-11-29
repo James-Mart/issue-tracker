@@ -27,6 +27,11 @@ import {
   removeIdeaFile,
 } from "./server/services/idea-files.js";
 import { printDeletionResult } from "./cli-deletion-result.js";
+import { agentSessions } from "./server/services/agent-sessions.js";
+import {
+  concludeEffort,
+  parseConcludeEffortRequest,
+} from "./server/services/effort-conclude.js";
 import { removeEffort } from "./server/services/effort-lifecycle.js";
 import {
   createEffort,
@@ -282,6 +287,26 @@ export function registerEffortCommands(program: Command, run: Run): void {
     .argument("<id>", "effort id")
     .description("print an Effort's metadata and idea text")
     .action((id: string) => run(() => printEffortView(id)));
+
+  effort
+    .command("conclude")
+    .argument("<effortId>", "effort id")
+    .requiredOption("--code-gate-verdict <verdict>", "gated or start")
+    .description(
+      "record the code-gate verdict on the Effort and maybe start a decomposer",
+    )
+    .action((id: string, opts: { codeGateVerdict: string }) =>
+      run(async () => {
+        const request = parseConcludeEffortRequest({
+          verdict: opts.codeGateVerdict,
+        });
+        const result = await concludeEffort(id, request, agentSessions);
+        process.stdout.write(`${result.concludedAt}\n`);
+        if (result.sessionId) {
+          process.stdout.write(`${result.sessionId}\n`);
+        }
+      }),
+    );
 
   effort
     .command("delete")

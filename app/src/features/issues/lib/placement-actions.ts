@@ -14,6 +14,12 @@ export const PLACEMENT_STEPS = [
 
 export type PlacementStep = (typeof PLACEMENT_STEPS)[number];
 
+/**
+ * Actions on an Effort's work roots: the per-root chain actions, plus
+ * Redecompose, which mints a new root once every root is merged or archived.
+ */
+export type EffortPlacementAction = PlacementAction | "redecompose";
+
 /** The step each action's chain starts at. */
 export const PLACEMENT_FIRST_STEP = {
   update: "decomposer",

@@ -77,6 +77,8 @@ export const STORY_IMPERATIVE_ONLY_KEYS = [
   "labels",
   "sourceIdea",
   "sourceOutline",
+  "coversOutlineVersion",
+  "locked",
   "workQueuedAt",
   "workQueuePosition",
   "workParkedAt",
@@ -106,6 +108,8 @@ export const STORY_RUNTIME_OPTIONAL_KEYS = [
   "labels",
   "sourceIdea",
   "sourceOutline",
+  "coversOutlineVersion",
+  "locked",
   "workQueuedAt",
   "workQueuePosition",
   "workParkedAt",
@@ -130,13 +134,19 @@ export const IDEA_RUNTIME_OPTIONAL_KEYS = [
 // (e.g. noDiff) live in TASK_IMPERATIVE_ONLY_KEYS and are excluded.
 export const TASK_FORM_FIELD_KEYS = ["status", "commits"] as const;
 
-export const TASK_IMPERATIVE_ONLY_KEYS = ["noDiff", "sourceIdea", "sourceOutline"] as const;
+export const TASK_IMPERATIVE_ONLY_KEYS = [
+  "noDiff",
+  "sourceIdea",
+  "sourceOutline",
+  "coversOutlineVersion",
+] as const;
 
 export const TASK_RUNTIME_OPTIONAL_KEYS = [
   "commits",
   "noDiff",
   "sourceIdea",
   "sourceOutline",
+  "coversOutlineVersion",
   "appended",
 ] as const;
 
@@ -197,6 +207,7 @@ export const FALSE_CLEARS_KEYS = [
   "codeApprovalRequired",
   "worktreeSetupFailed",
   "autonomous",
+  "locked",
 ] as const satisfies readonly (keyof IssuePatch)[];
 
 export type FalseClearsKey = (typeof FALSE_CLEARS_KEYS)[number];
@@ -245,6 +256,8 @@ export const FIELD_LABELS = {
   codeApprovalRequired: "Code approval required",
   sourceIdea: "Source idea",
   sourceOutline: "Source outline",
+  coversOutlineVersion: "Covers outline version",
+  locked: "Locked",
   generatedOutline: "Generated outline",
   generatedIssues: "Generated issues",
   maxImplementingRuns: "Max implementing runs",

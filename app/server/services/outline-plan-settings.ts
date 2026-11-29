@@ -3,6 +3,14 @@ import type { Issue } from "../schemas.js";
 type IdeaIssue = Extract<Issue, { kind: "idea" }>;
 type OutlineIssue = Extract<Issue, { kind: "outline" }>;
 
+/** Whether conclude starts a decomposer: in band, and the decomposition gate is off. */
+export function planGatesAllowDecomposer(settings: {
+  outOfBand?: boolean;
+  decompositionGate?: boolean;
+}): boolean {
+  return !settings.outOfBand && !settings.decompositionGate;
+}
+
 /** The outline carrying the Idea's plan settings that later steps read; `decompositionGate` stays on the Idea. */
 export function withIdeaPlanSettings(
   outline: OutlineIssue,

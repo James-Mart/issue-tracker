@@ -6,6 +6,7 @@ import {
   articleForKind,
   hasAttention,
   hasPartOf,
+  isWorkRootKind,
   kindHas,
   KIND_LABEL,
 } from "./server/kind.js";
@@ -264,13 +265,14 @@ async function printIssueView(id: string, opts: ViewOptions = {}): Promise<void>
     }
   }
   if (hasPartOf(detail)) lines.push(`partOf: ${detail.partOf}`);
+  if (detail.kind === "root") lines.push(`effort: ${detail.effort}`);
   if (detail.kind === "outline" && shownVersion !== undefined) {
     lines.push(`version: ${shownVersion}`);
   }
   if (detail.kind === "epic" && detail.blockedBy.length > 0) {
     lines.push(`blockedBy: ${detail.blockedBy.join(", ")}`);
   }
-  if (detail.kind === "epic" || detail.kind === "story") {
+  if (isWorkRootKind(detail)) {
     if (detail.workQueuedAt) lines.push(`workQueuedAt: ${detail.workQueuedAt}`);
     if (detail.workQueuePosition !== undefined) {
       lines.push(`workQueuePosition: ${detail.workQueuePosition}`);

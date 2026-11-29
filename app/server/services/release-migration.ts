@@ -71,7 +71,12 @@ export function ensureReleaseMigrated(
       next = migratedOutline(issue, byId);
     } else {
       const root = implementingWorkRootFromIssue(issue, byId);
-      if (root && !root.releasedAt && archivedIdea(root.sourceIdea, byId)) {
+      if (
+        root &&
+        root.kind !== "root" &&
+        !root.releasedAt &&
+        archivedIdea(root.sourceIdea, byId)
+      ) {
         next = { ...root, releasedAt: now };
       }
     }

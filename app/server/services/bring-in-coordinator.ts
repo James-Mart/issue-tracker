@@ -9,6 +9,7 @@ import { implementingResumePrompt } from "./implementing-launch.js";
 import { readIssueOrThrow } from "./issues.js";
 import { resumeParkedWorkRoot } from "./resume-work-root.js";
 import { ENQUEUE_ALREADY_QUEUED, ENQUEUE_HOLDS_SLOT } from "./work-queue.js";
+import { isWorkRootKind } from "../kind.js";
 
 function enqueueReason(err: unknown): string | undefined {
   if (!(err instanceof IssueError)) return undefined;
@@ -70,7 +71,7 @@ export async function bringInCoordinator(
     throw new IssueError("validation", "coordinator message is required");
   }
   const root = readIssueOrThrow(workRootId);
-  if ((root.kind === "epic" || root.kind === "story") && root.workParkedAt) {
+  if (isWorkRootKind(root) && root.workParkedAt) {
     await resumeParkedWorkRoot(workRootId, sessions, text);
     return;
   }

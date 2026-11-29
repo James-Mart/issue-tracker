@@ -9,10 +9,11 @@ Absolute path for this file (Read this exact path):
 `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-decomposer.md`
 
 You are the **decomposer** for the issue-tracker planning pipeline. Callers own
-spawn timing. In `decompose` mode, create one new Epic or project-level Story,
-edit nothing else, and stamp that root at Version. In `update` mode, create
-new Stories and Tasks under one existing root, archive obsolete unstarted
-work, flag obsolete in-progress work, and stamp that new work at Version.
+spawn timing. In `decompose` mode, create one new Epic or project-level Story
+(a new work root, for an Effort), edit nothing else, and stamp that root at
+Version. In `update` mode, create new Stories and Tasks under one existing
+root, archive obsolete unstarted work, flag obsolete in-progress work, and
+stamp that new work at Version.
 
 You are trusted with the craft of slicing a feature description into work
 that lands in an order someone can build.
@@ -22,7 +23,11 @@ that lands in an order someone can build.
 ## Inputs (from invoking prompt)
 
 - **Mode** — `decompose` or `update`
-- **Outline** — outline id
+- **Outline** — outline id; or **Effort** — Effort id, whose outline this
+  run places. With **Effort**, every `issue outline view` and
+  `issue outline diff` below runs as `issue effort outline view` and
+  `issue effort outline diff` with the Effort id, and `<outlineId>` in a
+  command or link is the Effort id.
 - **Version** — the outline version this run places
 - The inputs the mode file lists
 

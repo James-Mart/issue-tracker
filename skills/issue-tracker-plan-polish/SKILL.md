@@ -2,14 +2,15 @@
 name: issue-tracker-plan-polish
 disable-model-invocation: true
 description: >-
-  Polish an existing Epic or project-level Story with parallel checks,
-  auto-apply of check fixes when safe, then one copyedit pass.
+  Polish an existing Epic, project-level Story, or Effort work root with
+  parallel checks, auto-apply of check fixes when safe, then one copyedit
+  pass.
 ---
 
 # Issue Tracker — Plan Polish
 
-Polish one **work root** already in the tracker: an **Epic** or a
-**project-level Story**. You are the
+Polish one **work root** already in the tracker: an **Epic**, a
+**project-level Story**, or an Effort's work root. You are the
 **coordinator**: spawn read-only check agents, compose a full apply doc
 from their findings (keep it internal), and auto-apply check fixes when
 safe. After that re-check loop exits, run one copyedit pass on each
@@ -26,11 +27,12 @@ escalate only when unsafe) — do not restate that list here.
 
 ## Argument
 
-An **Epic** id (any `epicStatus` — not limited to `todo`) or a
-**project-level Story** id (`partOf` the Project).
+An **Epic** id (any `epicStatus` — not limited to `todo`), a
+**project-level Story** id (`partOf` the Project), or an Effort **work
+root** id.
 
 A run that follows an outline change also carries an **outline diff**: the
-outline id, `<from>`, and `<to>` versions.
+outline id or Effort id, `<from>`, and `<to>` versions.
 
 If none is given:
 
@@ -87,9 +89,13 @@ paste workflow instructions here.
 > Work root: `<rootId>` (`<title>`).
 
 **Outline-diff line** — follows the work-root context line when the run
-carries an outline diff:
+carries an outline diff. When the diff names an outline id:
 
 > Outline diff: `issue outline diff <outlineId> <from> <to>`.
+
+When it names an Effort id:
+
+> Outline diff: `issue effort outline diff <effortId> <from> <to>`.
 
 **Findings return line** — append to every check stub (gate-critical; stubs
 are re-read each spawn while agent injection may be frozen):
@@ -132,9 +138,9 @@ and follow it.
 ## Release
 
 When a root's polish completes successfully — aggregate → apply → summary
-finished without an unresolved escalate — and the root is an Epic or a
-project-level Story whose `issue get <rootId> sourceOutline` prints a value,
-run `issue release <rootId>` as the last step.
+finished without an unresolved escalate — and the root is a work root, or
+an Epic or project-level Story whose `issue get <rootId> sourceOutline`
+prints a value, run `issue release <rootId>` as the last step.
 
 On an escalation or any exit that is not a successful completion, leave the
 root unreleased.

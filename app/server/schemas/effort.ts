@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { MERGE_POLICIES } from "../issue-constants.js";
 import { executionGateSchema, formatZodError } from "./issue.js";
+import { placementChainSchema } from "./placement-chain.js";
 
 const nonEmpty = z.string().min(1);
 
@@ -23,6 +24,8 @@ export const effortSchema = z
     mergePolicy: z.enum(MERGE_POLICIES).optional(),
     planQueuedAt: nonEmpty.optional(),
     concludedAt: nonEmpty.optional(),
+    // System-written while a per-root Update or Reconcile only chain is in progress.
+    placementChain: placementChainSchema.optional(),
   })
   .strict();
 

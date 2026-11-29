@@ -81,7 +81,12 @@ Doc format and field seam: [SPEC.md § `apply` doc format](../../SPEC.md#apply-d
   Project). Epic/story forms leave Ideas untouched (Ideas are Project children
   only). A story doc owns only its own tasks (`kind: story` children are
   refused there — stacked Stories belong to the Story's container apply scope)
-  and preserves the story's fork point.
+  and preserves the story's fork point. An **effort form** (`project: <id>`
+  string + `effort: <id>` string + `root:` object) upserts one work root and
+  its Stories and Tasks into an Effort that already exists. A missing Effort
+  is refused, and the error names the shape `project + effort + root`. A
+  stacked Story stays in that work root. `issue story append` accepts a Story
+  that belongs to an Effort. Epic-form and project-story-form docs still apply.
 
 ## Epic grain: project-level Story vs Epic
 
@@ -184,6 +189,21 @@ An Epic is open while `issue epic get <id> epicStatus` is not `done`. A
 Story is open while `issue story get <id> merged` is `false`. A Task is
 open while `issue task get <id> status` is not `done`.
 
+### Covered outline version (coversOutlineVersion)
+
+In an Effort, Stories and Tasks carry `coversOutlineVersion` in place of
+`sourceOutline`, and a work root carries no stamp. Every stamp this section
+describes is then `issue <kind> set <id> coversOutlineVersion <n>` on a
+Story or Task, and links name the Effort: `[<section heading>](issue:<effortId>)`.
+
+`apply` and `issue story append` stamp each Story and Task they create at
+the Effort's latest outline version. When that is not Version, set Version
+on each created id.
+
+A Story whose `issue story get <id> locked` prints `true` takes no new
+Tasks; `apply` and `issue story append` refuse them. Its new work goes in a
+new Story in the same work root.
+
 ### Reconciler
 
 The reconciler rewrites each open Epic and Story description in scope so
@@ -197,6 +217,7 @@ or Tasks. It skips any Story whose `needsAttention` is true.
 - Stamp Version on each issue this run rewrote and on that issue's open
   Tasks:
   `issue <kind> set <id> sourceOutline '{"outline":"<outlineId>","version":<n>}'`
+  (in an Effort, per **Covered outline version** above).
   Stamp the root, and its open Tasks, only when every open Story under it
   has `issue story get <id> behind` printing `false`. A Story this run
   skipped stays behind until a later run stamps it. Stamp the prompt's
@@ -209,6 +230,7 @@ root and leaves every existing Epic and Story description as it is.
 
 - Stamp Version on each Story and Task this run created:
   `issue <kind> set <id> sourceOutline '{"outline":"<outlineId>","version":<n>}'`
+  (in an Effort, per **Covered outline version** above).
   Existing issues keep their stamps; the reconciler run that follows
   stamps the issues it rewrites.
 
