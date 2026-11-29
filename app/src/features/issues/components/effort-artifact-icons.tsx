@@ -1,20 +1,13 @@
 import { useState } from "react";
-import { Hammer, Lightbulb, ListTree, Shield, type LucideIcon } from "lucide-react";
 import type { EffortArtifacts } from "@server/services/efforts";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils/cn";
+import {
+  EFFORT_ARTIFACT_CATALOG,
+  EFFORT_ARTIFACT_KEYS,
+  type EffortArtifactKey,
+} from "../lib/effort-artifact-catalog";
 import { effortArtifactPhrase } from "../lib/effort-detail";
-
-const ARTIFACTS: readonly {
-  key: keyof EffortArtifacts;
-  label: "idea" | "outline" | "work" | "code review";
-  icon: LucideIcon;
-}[] = [
-  { key: "idea", label: "idea", icon: Lightbulb },
-  { key: "outline", label: "outline", icon: ListTree },
-  { key: "work", label: "work", icon: Hammer },
-  { key: "codeReview", label: "code review", icon: Shield },
-];
 
 /**
  * Four artifact icons. A present icon is lit; an absent one is dimmed.
@@ -31,36 +24,34 @@ export function EffortArtifactIcons({
   variant?: "outline" | "ghost";
   className?: string;
 }) {
-  const [open, setOpen] = useState<keyof EffortArtifacts | null>(null);
-  const shown = ARTIFACTS.find((artifact) => artifact.key === open);
+  const [open, setOpen] = useState<EffortArtifactKey | null>(null);
 
   return (
     <div className={cn("flex flex-wrap items-center gap-1.5", className)}>
-      {ARTIFACTS.map((artifact) => {
-        const present = artifacts[artifact.key];
-        const meaning = effortArtifactPhrase(artifact.label, present);
+      {EFFORT_ARTIFACT_KEYS.map((key) => {
+        const artifact = EFFORT_ARTIFACT_CATALOG[key];
+        const present = artifacts[key];
+        const meaning = effortArtifactPhrase(artifact.phrase, present);
         const Icon = artifact.icon;
         return (
           <Button
-            key={artifact.key}
+            key={key}
             type="button"
             variant={variant}
             size="icon-sm"
-            aria-pressed={open === artifact.key}
+            aria-pressed={open === key}
             aria-label={meaning}
             title={meaning}
-            data-testid={`effort-artifact-${artifact.key}`}
+            data-testid={`effort-artifact-${key}`}
             data-present={present ? "true" : "false"}
             className={cn(!present && "opacity-40")}
-            onClick={() =>
-              setOpen((current) => (current === artifact.key ? null : artifact.key))
-            }
+            onClick={() => setOpen((current) => (current === key ? null : key))}
           >
             <Icon />
           </Button>
         );
       })}
-      {shown ? (
+      {open !== null ? (
         <p
           className={cn(
             "text-xs text-muted-foreground",
@@ -69,7 +60,7 @@ export function EffortArtifactIcons({
           data-testid="effort-artifact-phrase"
           aria-hidden="true"
         >
-          {effortArtifactPhrase(shown.label, artifacts[shown.key])}
+          {effortArtifactPhrase(EFFORT_ARTIFACT_CATALOG[open].phrase, artifacts[open])}
         </p>
       ) : null}
     </div>

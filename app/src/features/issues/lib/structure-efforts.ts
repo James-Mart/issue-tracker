@@ -1,5 +1,10 @@
 import type { ProjectEffortRow } from "@server/services/cockpit-efforts";
 import { newestEffortFirst, newestMergeFirst } from "./cockpit-efforts";
+import {
+  artifactFiltersAreDefault,
+  effortMatchesArtifactFilters,
+  type ArtifactFilters,
+} from "./structure-artifact-filters";
 
 export type StructureEffortSections = {
   efforts: ProjectEffortRow[];
@@ -30,4 +35,19 @@ export function structureEffortSections(
   ideas.sort(newestEffortFirst);
   merged.sort(newestMergeFirst);
   return { efforts, ideas, merged };
+}
+
+/**
+ * Sections after the artifact chips. Every chip on any leaves the rows as they
+ * are; any other selection keeps a row only when it matches every chip.
+ */
+export function structureSectionsForArtifactFilters(
+  rows: readonly ProjectEffortRow[],
+  filters: ArtifactFilters,
+): { sections: StructureEffortSections; filtering: boolean } {
+  const filtering = !artifactFiltersAreDefault(filters);
+  const matching = filtering
+    ? rows.filter((row) => effortMatchesArtifactFilters(row.artifacts, filters))
+    : rows;
+  return { sections: structureEffortSections(matching), filtering };
 }
