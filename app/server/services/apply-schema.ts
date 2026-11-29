@@ -3,14 +3,14 @@ import type { Issue } from "../schemas.js";
 import { formatZodError } from "../schemas.js";
 import { SLUG_RE } from "./slug.js";
 
-// The declarative `apply` doc describes a Project > Epic|Idea|Story > Task tree
-// in one nested document. Every nest uses `children:` with an explicit `kind`
-// on each entry. Root nodes omit `kind` — the form key (`project` / `epic` /
-// `story`) implies it. `partOf` is inferred from the enclosing container and
-// `stackedOn` from a `kind: story` nested under another Story; only `blockedBy`
-// (an Epic-level cross-Epic dep list) uses explicit id references. Every node
-// carries a mandatory author-chosen kebab `id` so re-apply is stable across
-// retitles.
+// The declarative `apply` doc describes a Project > Epic|Idea|Story > Task tree,
+// or one work root under an existing Effort, in one nested document. Every nest
+// uses `children:` with an explicit `kind` on each entry. Root nodes omit
+// `kind` — the form key (`project` / `epic` / `story` / `root`) implies it.
+// `partOf` is inferred from the enclosing container and `stackedOn` from a
+// `kind: story` nested under another Story; only `blockedBy` (an Epic-level
+// cross-Epic dep list) uses explicit id references. Every node carries a
+// mandatory author-chosen kebab `id` so re-apply is stable across retitles.
 
 // Ids must be slug-safe: the same shape `slugify()` produces (see `SLUG_RE` in
 // slug.ts), so auto-slugs and author-chosen ids stay aligned.
@@ -145,6 +145,17 @@ const rootStoryNode = z
 
 export type RootStoryNode = z.infer<typeof rootStoryNode>;
 
+// Effort form reconciles one work root. The root has no title in the doc —
+// its id is the title — and its Stories are the same nodes an Epic holds.
+const effortRootNode = z
+  .object({
+    id: idField,
+    children: z.array(storyNode).optional(),
+  })
+  .strict();
+
+export type EffortRootNode = z.infer<typeof effortRootNode>;
+
 const projectNode = z
   .object({
     id: idField,
@@ -154,9 +165,12 @@ const projectNode = z
   })
   .strict();
 
-// The doc may be rooted at a Project, an Epic, or a Story. The root node is
-// upserted and pruned within its own subtree; any enclosing parent (named by id)
-// is a reference that must already exist and is never upserted or pruned. Forms
+// The doc may be rooted at a Project, an Epic, a Story, or a work root in an
+// existing Effort (`project` + `effort` + `root`). The declared root is
+// upserted and pruned within its own subtree; any enclosing parent (named by
+// id) is a reference that must already exist and is never upserted or pruned.
+// The effort form's work root is created when its id is new, and its merge
+// settings are copied from the Effort rather than restated in the doc. Forms
 // are told apart by which root key holds an object (see `parseApplyDoc`).
 // Story form: `project` + `story` always; optional `epic` string scopes the
 // Story under an Epic. Omit `epic` for a project-level Story (`partOf` Project).
@@ -169,20 +183,39 @@ const storyApplyDoc = z
     story: rootStoryNode,
   })
   .strict();
+const effortApplyDoc = z
+  .object({
+    project: idField,
+    effort: idField,
+    root: effortRootNode,
+  })
+  .strict();
 
 export type ProjectApplyDoc = z.infer<typeof projectApplyDoc>;
 export type EpicApplyDoc = z.infer<typeof epicApplyDoc>;
 export type StoryApplyDoc = z.infer<typeof storyApplyDoc>;
-export type ApplyDoc = ProjectApplyDoc | EpicApplyDoc | StoryApplyDoc;
+export type EffortApplyDoc = z.infer<typeof effortApplyDoc>;
+export type ApplyDoc = ProjectApplyDoc | EpicApplyDoc | StoryApplyDoc | EffortApplyDoc;
+
+/** The effort-form apply doc: string `project`, string `effort`, object `root`. */
+export const EFFORT_APPLY_DOC_SHAPE = "project + effort + root";
+
+export function missingEffortApplyError(effortId: string): string {
+  return `effort "${effortId}" does not exist; effort-form apply doc is ${EFFORT_APPLY_DOC_SHAPE}`;
+}
 
 // A story-rooted doc is the only one with a `story` key; an epic-rooted doc
-// is the only remaining one with an object `epic` key. Anything else is
+// is the only remaining one with an object `epic` key; an effort-rooted doc
+// is `project` + `effort` + `root` (and not a story doc). Anything else is
 // project-rooted.
 export function isStoryDoc(doc: ApplyDoc): doc is StoryApplyDoc {
   return "story" in doc;
 }
 export function isEpicDoc(doc: ApplyDoc): doc is EpicApplyDoc {
   return "epic" in doc && !("story" in doc);
+}
+export function isEffortDoc(doc: ApplyDoc): doc is EffortApplyDoc {
+  return "effort" in doc && "root" in doc && !("story" in doc);
 }
 
 // The doc-owned subset of each Issue kind (the fields `apply` is allowed to
@@ -220,6 +253,11 @@ function collectIds(doc: ApplyDoc): string[] {
     visitEpic(doc.epic);
     return ids;
   }
+  if (isEffortDoc(doc)) {
+    ids.push(doc.root.id);
+    for (const story of doc.root.children ?? []) visitStory(story);
+    return ids;
+  }
   ids.push(doc.project.id);
   forEachProjectChild(doc.project.children, {
     idea: (idea) => ids.push(idea.id),
@@ -236,6 +274,14 @@ function firstDuplicate(ids: string[]): string | undefined {
     seen.add(id);
   }
   return undefined;
+}
+
+// Route on the root key so a validation error names the form the author wrote.
+function applyDocSchema(keyed: Record<string, unknown>) {
+  if ("story" in keyed) return storyApplyDoc;
+  if ("epic" in keyed) return epicApplyDoc;
+  if ("effort" in keyed || "root" in keyed) return effortApplyDoc;
+  return projectApplyDoc;
 }
 
 // Parse + validate an already-decoded (e.g. from YAML) doc value: shape, kebab
@@ -265,8 +311,7 @@ export function parseApplyDoc(raw: unknown): ApplyParseResult {
         'project "epics:" is no longer accepted; use "children:" with kind: epic | idea | story',
     };
   }
-  const schema =
-    "story" in keyed ? storyApplyDoc : "epic" in keyed ? epicApplyDoc : projectApplyDoc;
+  const schema = applyDocSchema(keyed);
   const result = schema.safeParse(raw);
   if (!result.success) {
     return { ok: false, message: formatZodError(result.error, "invalid apply doc") };
@@ -321,8 +366,9 @@ export function flattenApplyDoc(doc: ApplyDoc): DesiredIssue[] {
             : {}),
         });
       },
-      // A stacked story lives in the same container (Epic or Project) as its
-      // fork point; only its `stackedOn` reflects the nesting under this story.
+      // A stacked story lives in the same container (Epic, work root, or
+      // Project) as its fork point; only its `stackedOn` reflects the nesting
+      // under this story.
       // A `RootStoryNode` (story-rooted doc) only allows `kind: task` children,
       // so this branch is unreachable there.
       story: (nested) => {
@@ -380,6 +426,14 @@ export function flattenApplyDoc(doc: ApplyDoc): DesiredIssue[] {
   }
   if (isEpicDoc(doc)) {
     emitEpic(doc.epic, doc.project);
+    return desired;
+  }
+  // The work root itself is not a desired issue: apply mints it from the
+  // Effort and keeps its stamped merge settings. Stories hang off its id.
+  if (isEffortDoc(doc)) {
+    (doc.root.children ?? []).forEach((story, index) => {
+      emitStory(story, doc.root.id, undefined, index);
+    });
     return desired;
   }
 

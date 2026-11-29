@@ -81,7 +81,12 @@ Doc format and field seam: [SPEC.md § `apply` doc format](../../SPEC.md#apply-d
   Project). Epic/story forms leave Ideas untouched (Ideas are Project children
   only). A story doc owns only its own tasks (`kind: story` children are
   refused there — stacked Stories belong to the Story's container apply scope)
-  and preserves the story's fork point.
+  and preserves the story's fork point. An **effort form** (`project: <id>`
+  string + `effort: <id>` string + `root:` object) upserts one work root and
+  its Stories and Tasks into an Effort that already exists. A missing Effort
+  is refused, and the error names the shape `project + effort + root`. A
+  stacked Story stays in that work root. `issue story append` accepts a Story
+  that belongs to an Effort. Epic-form and project-story-form docs still apply.
 
 ## Epic grain: project-level Story vs Epic
 

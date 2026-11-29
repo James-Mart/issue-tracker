@@ -24,6 +24,7 @@ import {
   parseApplyDoc,
   isStoryDoc,
   isEpicDoc,
+  isEffortDoc,
   type ApplyDoc,
 } from "./server/services/apply-schema.js";
 import {
@@ -361,8 +362,8 @@ function renderTreeScope(
   }
 }
 
-// Render the subtree an `apply` doc is rooted at (Project, Epic, or Branch), so
-// `apply` can echo the resulting shape the way `tree` would for the same scope.
+// Render the subtree an `apply` doc is rooted at (Project, Epic, Story, or
+// work root), so `apply` can echo the resulting shape the way `tree` would.
 function renderApplyRoot(doc: ApplyDoc, issues: IssueRecord[], ctx: TreeContext): string[] {
   if (isStoryDoc(doc)) {
     const story = ctx.storyById.get(doc.story.id);
@@ -371,6 +372,10 @@ function renderApplyRoot(doc: ApplyDoc, issues: IssueRecord[], ctx: TreeContext)
   if (isEpicDoc(doc)) {
     const epic = issues.find((i): i is EpicRecord => i.id === doc.epic.id && i.kind === "epic");
     return epic ? renderEpic(epic, 0, ctx) : [];
+  }
+  if (isEffortDoc(doc)) {
+    const root = issues.find((i): i is RootRecord => i.id === doc.root.id && i.kind === "root");
+    return root ? renderRoot(root, 0, ctx) : [];
   }
   const projectId = doc.project.id;
   const project = issues.find(
@@ -449,7 +454,7 @@ function createIssueProgram(run: Run): Command {
         .argument("<storyId>", "story id")
         .argument("<file>", "path to the story-form apply doc")
         .description(
-          "append tasks from a story-form apply doc without pruning; new tasks land at the tail; restated tasks upsert in place",
+          "append tasks from a story-form apply doc onto an existing Story, including one that belongs to an Effort, without pruning; new tasks land at the tail; restated tasks upsert in place",
         )
         .action((storyId: string, file: string) =>
           run(async () => {
@@ -601,7 +606,7 @@ function createIssueProgram(run: Run): Command {
     .command("apply")
     .argument("<file>", "path to the nested YAML doc to apply")
     .description(
-      "upsert a nested YAML tree rooted at a Project (whole tree), an Epic (one epic in an existing project), or a Story (one story + its tasks under an existing Epic or Project); prunes within the declared root's subtree only; omitting a restated Epic's blockedBy clears it to []",
+      "upsert a nested YAML tree rooted at a Project (whole tree), an Epic (one epic in an existing project), a Story (one story + its tasks under an existing Epic or Project), or a work root in an existing Effort (project + effort + root); prunes within the declared root's subtree only; omitting a restated Epic's blockedBy clears it to []",
     )
     .action((file) =>
       run(async () => {

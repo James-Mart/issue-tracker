@@ -122,8 +122,8 @@ Every issue has a `kind`, one of:
   description, comments, or attachments. In the graph it is `partOf` its
   Effort's Project and carries `effort`, its Effort's id. It stores an
   optional `mergeBase` (`mergeBaseOverride` in the graph) and `mergePolicy`,
-  both stamped from the Effort when the root is minted
-  (`createWorkRoot(effortId, { id })` returns `{ id, mergeBase, mergePolicy }`),
+  both stamped from the Effort when the root is minted (effort-form `apply`,
+  or `createWorkRoot(effortId, { id })`, which returns `{ id, mergeBase, mergePolicy }`),
   plus `releasedAt`, the work-queue fields, `needsAttention`, `archived`, and
   its sibling `order` (its own per-Project group). It holds the implementing
   queue slot as an Epic does. Derived `merged` is true once it holds a Story
@@ -136,12 +136,12 @@ Every issue has a `kind`, one of:
 Six relationships, each with a distinct, non-overlapping role:
 
 - **partOf** — *containment*: the node this one belongs to. A Task is `partOf`
-  a Story; a Story is `partOf` an Epic **or** a Project; an Epic, Idea, or
-  Outline is `partOf` a Project. It points exactly one tier up and builds the tree.
+  a Story; a Story is `partOf` an Epic, a work root, **or** a Project; an Epic,
+  Idea, Outline, or work root is `partOf` a Project. It points exactly one tier up and builds the tree.
   Projects have none.
 - **stackedOn** — *the single git fork point* of a Story: which one Story it
   forks from. Story-only, always singular, and strictly within one container
-  (same Epic, or same Project for project-level Stories). Absent means
+  (same Epic, same work root, or same Project for project-level Stories). Absent means
   unstacked — derived `mergeBase` follows
   [stacked-PR merge model](#the-stacked-pr-merge-model) (override or Project
   **trunk**). It is the **sole** inter-Story edge, so within a container the
@@ -566,7 +566,8 @@ issue <kind> add|get|set|view|delete|comment|attach|attachments|detach|merge
   [Attachments](#attachments).
 - **`append`** (story only) — `issue story append <storyId> <file>`; upserts
   Tasks from a story-form apply doc onto an existing Story without pruning
-  omitted Tasks. New Tasks land at the tail with `appended: true`; restated
+  omitted Tasks. The Story may belong to an Effort; new Tasks are stored with
+  it. New Tasks land at the tail with `appended: true`; restated
   Tasks upsert in place. Refuses merged Stories, stacked-Story children, and
   docs whose `story.id` does not match `<storyId>`. Prints created/updated
   ids and echoes the resulting subtree.
@@ -2523,10 +2524,10 @@ project:
   `children:` + `kind` and rooted `story:`; rooted `branch:` is refused with an
   explicit error (`"branch:" is no longer accepted; use "story:"`).
 - **Inferred `partOf`.** Each node's containment is its enclosing container (a
-  Task's Story; a Story's Epic, or the Project for a project-level Story; an
-  Epic or Idea's Project). A stacked Story (`kind: story` under another Story)
-  stays `partOf` that same container — not the fork-point Story. Never written
-  in the doc.
+  Task's Story; a Story's Epic, the work root for an effort-form doc, or the
+  Project for a project-level Story; an Epic or Idea's Project). A stacked
+  Story (`kind: story` under another Story) stays `partOf` that same container
+  — not the fork-point Story. Never written in the doc.
 - **Inferred `stackedOn`.** A Story nested under another Story's `children:`
   with `kind: story` forks from it; a Story directly under a Project or Epic
   `children:` list is a root / first-layer Story (derived `mergeBase` =
@@ -2590,10 +2591,37 @@ story:
   children: [ ... ]        # kind: task only
 ```
 
+```yaml
+# Effort form: reconciles one work root in an existing Effort.
+project: my-product        # existing project id (reference)
+effort: my-effort          # existing effort id (reference)
+root:
+  id: my-root              # created on first apply; id is the title
+  children:                # kind: story, same nest as an Epic's children
+    - kind: story
+      id: base-story
+      title: Base Story
+      children:
+        - kind: task
+          id: first-task
+          title: First task
+        - kind: story      # stacked on base-story; partOf my-root
+          id: follow-up
+          title: Follow-up
+```
+
 - **Form by root key.** An object `project` is the project form; a string
   `project` + object `epic` is the epic form; string `project` + object `story`
   is the story form (optional string `epic` scopes the Story under that Epic;
-  omit `epic` for a project-level Story).
+  omit `epic` for a project-level Story); string `project` + string `effort` +
+  object `root` is the effort form.
+- **Effort form.** The Effort must already exist and belong to that Project. A
+  missing Effort is refused, and the error names the doc shape
+  (`project + effort + root`). The doc upserts that work root and its Stories
+  and Tasks, and prunes omitted Stories and Tasks within the root. A new
+  root's merge base and merge policy are the Effort's at mint time; an
+  existing root keeps the settings it was minted with. Epic-form and
+  project-story-form docs still apply.
 - **Parents must exist.** The referenced parent(s) must already be on disk with
   the right kind and containment (the epic must be in the project; a
   pre-existing root node must already sit under the declared parent), else the

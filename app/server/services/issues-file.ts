@@ -142,15 +142,15 @@ export function recordPath(location: IssueLocation): string {
 }
 
 /**
- * Where `issue`'s record is written: where it already sits, else under its
- * parent's Effort `items/` when the parent is in an Effort, else top-level.
- * A work root is minted by `createWorkRoot`, never placed here.
+ * Where `issue`'s record is written: where it already sits, else a new work
+ * root under its Effort's `roots/`, else under its parent's Effort `items/`
+ * when the parent is in an Effort, else top-level.
  */
 export function recordPathForWrite(issue: Issue): string {
   const location = locateIssue(issue.id);
   if (location) return recordPath(location);
   if (issue.kind === "root") {
-    throw new IssueError("not_found", `unknown work root "${issue.id}"`);
+    return join(effortRootsDir(issue.effort), issue.id, "root.json");
   }
   const parent = "partOf" in issue ? locateIssue(issue.partOf) : undefined;
   const dir = parent?.effortId

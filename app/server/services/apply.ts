@@ -7,8 +7,14 @@ import {
   STORY_RUNTIME_OPTIONAL_KEYS,
   TASK_RUNTIME_OPTIONAL_KEYS,
 } from "../fields.js";
-import type { ApplyDoc, DesiredIssue } from "./apply-schema.js";
-import { flattenApplyDoc, isStoryDoc, isEpicDoc } from "./apply-schema.js";
+import type { ApplyDoc, DesiredIssue, EffortApplyDoc } from "./apply-schema.js";
+import {
+  flattenApplyDoc,
+  isEffortDoc,
+  isEpicDoc,
+  isStoryDoc,
+  missingEffortApplyError,
+} from "./apply-schema.js";
 import {
   commitIssueBatch,
   ensureMigrations,
@@ -25,6 +31,9 @@ import { IssueError } from "./errors.js";
 import { mergeIssue } from "./merge.js";
 import { ancestorIsArchived } from "./archived-visibility.js";
 import { subtreeIds } from "./subtree.js";
+import type { Effort } from "../schemas/effort.js";
+import { readEffort } from "./effort-store.js";
+import { stampedWorkRoot } from "./work-roots.js";
 
 // What `apply` changed, by id. On an idempotent re-apply all three are empty.
 export interface ApplySummary {
@@ -190,13 +199,16 @@ interface ResolvedRoot {
   rootKind: IssueKind;
   // Branch-rooted docs preserve the on-disk `stackedOn`; see `buildIssue`.
   preserveStackedOn: boolean;
+  // Set for an effort-form doc: the Effort already checked against the Project.
+  effort?: Effort;
 }
 
 // Resolve which node roots the doc and validate any enclosing parents it names
-// by id. An epic- or branch-rooted doc reconciles a sub-scope of an existing
-// tree, so its parents must already exist with the right kind and containment;
-// a violation is refused here before any write. A project-rooted doc has no
-// parent to check.
+// by id. An epic-, story-, or effort-rooted doc reconciles a sub-scope of an
+// existing tree, so its parents must already exist with the right kind and
+// containment; a violation is refused here before any write. A project-rooted
+// doc has no parent to check. The effort form's work root may be new: only
+// the Effort (and its Project) must already exist.
 function resolveRoot(
   doc: ApplyDoc,
   onDiskById: Map<string, Issue>,
@@ -255,14 +267,83 @@ function resolveRoot(
     requireContainment(doc.epic.id, doc.project);
     return { rootId: doc.epic.id, rootKind: "epic", preserveStackedOn: false };
   }
+  if (isEffortDoc(doc)) {
+    return resolveEffortRoot(doc, onDiskById, requireKind);
+  }
   return { rootId: doc.project.id, rootKind: "project", preserveStackedOn: false };
+}
+
+// The Effort is a reference. The work root may be new; when it already exists
+// it must be that Effort's root.
+function resolveEffortRoot(
+  doc: EffortApplyDoc,
+  onDiskById: Map<string, Issue>,
+  requireKind: (id: string, kind: IssueKind) => void,
+): ResolvedRoot {
+  requireKind(doc.project, "project");
+  let effort: Effort;
+  try {
+    effort = readEffort(doc.effort);
+  } catch (err) {
+    if (err instanceof IssueError && err.code === "not_found") {
+      throw new IssueError("validation", missingEffortApplyError(doc.effort));
+    }
+    throw err;
+  }
+  if (effort.partOf !== doc.project) {
+    throw new IssueError(
+      "validation",
+      `cannot apply "${doc.root.id}": effort "${doc.effort}" belongs to "${effort.partOf}", not "${doc.project}"`,
+    );
+  }
+  const existing = onDiskById.get(doc.root.id);
+  if (existing) requireKind(doc.root.id, "root");
+  if (existing?.kind === "root" && existing.effort !== doc.effort) {
+    throw new IssueError(
+      "validation",
+      `cannot apply "${doc.root.id}": it already belongs to effort "${existing.effort}", not "${doc.effort}"`,
+    );
+  }
+  return {
+    rootId: doc.root.id,
+    rootKind: "root",
+    preserveStackedOn: false,
+    effort,
+  };
+}
+
+// The effort form's work root is not part of the flattened desired set. A new
+// root is stamped from the Effort and joins the batch; an existing root is
+// kept as stored, including the merge base and merge policy from mint time.
+function stageWorkRoot(
+  doc: EffortApplyDoc,
+  effort: Effort,
+  issues: Issue[],
+  onDiskById: Map<string, Issue>,
+  now: string,
+  prospective: Map<string, Issue>,
+  writes: IssueWrite[],
+  created: string[],
+): void {
+  const existing = onDiskById.get(doc.root.id);
+  const root =
+    existing?.kind === "root"
+      ? existing
+      : stampedWorkRoot(effort, doc.root.id, issues, now);
+  if (!existing) {
+    issues.push(root);
+    onDiskById.set(root.id, root);
+    writes.push({ issue: root });
+    created.push(root.id);
+  }
+  prospective.set(root.id, root);
 }
 
 // Reconcile the declared root's subtree to match `doc`: create new nodes, update
 // existing ones (preserving imperative/progress state), and prune on-disk issues
-// in that subtree the doc omits. The root is a Project, an Epic, or a Story (see
-// `resolveRoot`), so the scope can be a whole project, one epic, or one branch's
-// commit list. The entire prospective set is validated with a single
+// in that subtree the doc omits. The root is a Project, an Epic, a Story, or a
+// work root (see `resolveRoot`), so the scope can be a whole project, one epic,
+// one story's tasks, or one work root's stories and tasks. The entire prospective set is validated with a single
 // `checkIntegrity` pass before any write, so a doc that would leave the graph
 // broken is refused with no changes on disk. Runs inside the shared write chain
 // and issues-store lock so a second process cannot interleave.
@@ -276,7 +357,7 @@ export function apply(doc: ApplyDoc): Promise<ApplySummary> {
 
     const { issues } = readAll();
     const onDiskById = new Map(issues.map((issue) => [issue.id, issue]));
-    const { rootId, rootKind, preserveStackedOn } = resolveRoot(doc, onDiskById);
+    const { rootId, rootKind, preserveStackedOn, effort } = resolveRoot(doc, onDiskById);
     // Scope is bounded to the declared root's on-disk subtree; anything else
     // is untouched except for reference repair when a pruned epic is a blocker.
     const scope = subtreeIds(issues, rootId);
@@ -288,6 +369,14 @@ export function apply(doc: ApplyDoc): Promise<ApplySummary> {
     const prospective = new Map<string, Issue>();
     // Writes to commit only after integrity passes.
     const writes: IssueWrite[] = [];
+
+    if (isEffortDoc(doc)) {
+      if (!effort) throw new IssueError("validation", missingEffortApplyError(doc.effort));
+      // subtreeIds seeds rootId even when the root is not on disk yet. Stage
+      // the mint before children so their reconcile sees the parent.
+      desiredIds.add(doc.root.id);
+      stageWorkRoot(doc, effort, issues, onDiskById, now, prospective, writes, created);
+    }
 
     for (const node of desired) {
       const existing = onDiskById.get(node.id);
