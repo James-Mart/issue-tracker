@@ -44,6 +44,7 @@ export const effortCreateBodySchema = z
     title: z.string().trim().min(1),
     partOf: nonEmpty,
     description: z.string().optional(),
+    stakeholder: nonEmpty.optional(),
     decompositionGate: z.boolean().optional(),
     executionGate: executionGateSchema.optional(),
     codeApprovalRequired: z.boolean().optional(),

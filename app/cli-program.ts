@@ -589,9 +589,9 @@ function createIssueProgram(run: Run): Command {
 
   program
     .command("summary")
-    .argument("<id>", "issue id (task, story, epic, idea, or project)")
+    .argument("<id>", "issue id (task, story, epic, idea, effort, or project)")
     .description(
-      "print the Project → … → target chain for agent bootstrap (e.g. Project → Idea, Project → Story → Task, or Project → Epic → Story → Task)",
+      "print the Project → … → target chain for agent bootstrap (e.g. Project → Idea, Project → Effort, Project → Story → Task, or Project → Epic → Story → Task)",
     )
     .action((id) =>
       run(() => {

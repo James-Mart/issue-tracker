@@ -21,7 +21,6 @@ import {
   type ConversationChannel,
   type OutlineSessionRole,
   type ConversationDetail,
-  type Issue,
   type ConversationMeta,
   type ConversationMetaPatch,
   type CreateConversationInput,
@@ -38,12 +37,8 @@ import {
   isOutlineChannel,
   OUTLINE_CHANNELS,
 } from "../../src/features/issues/lib/outline-session-role.js";
-import {
-  channelForIssue,
-  offersOutlineChannels,
-  offersReviewChannel,
-} from "../kind.js";
 import type { AgentSessions, StartClaim } from "./agent-sessions.js";
+import { anchorTitle, validateAnchor } from "./conversation-anchor.js";
 import { publishFrame, nextConversationSeq } from "./conversation-stream.js";
 import { readDelegationLines, type ParsedDelegationLine } from "./delegation-log.js";
 import {
@@ -113,54 +108,6 @@ function scanIds(): string[] {
   return readdirSync(conversationsDir).filter((entry) =>
     statSync(dirOf(entry)).isDirectory(),
   );
-}
-
-function validateAnchor(
-  issueId: string | undefined,
-  channel: ConversationChannel | undefined,
-): { issueId: string; channel: ConversationChannel } | undefined {
-  const hasIssueId = issueId !== undefined;
-  const hasChannel = channel !== undefined;
-  if (!hasIssueId && !hasChannel) return undefined;
-  if (hasIssueId !== hasChannel) {
-    throw new IssueError(
-      "validation",
-      hasIssueId
-        ? "channel is required when issueId is set"
-        : "issueId is required when channel is set",
-    );
-  }
-  const issue = readIssueOrThrow(issueId!);
-  const offered = channelsOfferedBy(issue);
-  if (offered.length === 0) {
-    throw new IssueError(
-      "validation",
-      `issue "${issueId}" does not offer a channel`,
-    );
-  }
-  if (!offered.includes(channel!)) {
-    throw new IssueError(
-      "validation",
-      `channel "${channel}" is not offered by issue "${issueId}"`,
-    );
-  }
-  return { issueId: issueId!, channel: channel! };
-}
-
-function channelsOfferedBy(issue: Issue): ConversationChannel[] {
-  const parentKind =
-    issue.kind === "story" ? readIssueOrThrow(issue.partOf).kind : undefined;
-  const primary =
-    issue.kind === "story"
-      ? channelForIssue(issue, parentKind!)
-      : channelForIssue(issue);
-  const channels: ConversationChannel[] = [];
-  if (primary) channels.push(primary);
-  if (offersOutlineChannels(issue)) {
-    channels.push(...OUTLINE_CHANNELS.filter((channel) => channel !== primary));
-  }
-  if (offersReviewChannel(issue)) channels.push("review");
-  return channels;
 }
 
 function readMetaRaw(id: string): ConversationMeta {
@@ -398,21 +345,20 @@ function refuseIfPredecessorBusy(
 ): void {
   const predecessors = channelPredecessors(issueId, channel);
   if (!predecessors.some((existing) => sessions.isBusy(existing.id))) return;
-  const holder = readIssueOrThrow(issueId);
   throw new IssueError(
     "conflict",
     `issue "${issueId}" already has an active ${channel} session`,
     {
       holderIssueId: issueId,
-      holderIssueTitle: holder.title,
+      holderIssueTitle: anchorTitle(issueId),
     },
   );
 }
 
 /**
  * The channels that share one live run with `channel` on the same issue. Only
- * outlines offer `decomposition` and `mockups`, and an outline allows one live
- * run across them and `planning`.
+ * outlines and Efforts offer `decomposition` and `mockups`, and each allows one
+ * live run across them and `planning`.
  */
 export function sharedRunChannels(
   channel: ConversationChannel,

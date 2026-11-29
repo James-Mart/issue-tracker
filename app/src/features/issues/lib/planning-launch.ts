@@ -17,20 +17,20 @@ export function planningSessionModel(
   return stakeholder ?? fallbackCatalogId;
 }
 
-/** First prompt naming the Idea id and skill to load. */
+/** First prompt naming the Idea or Effort id and skill to load. */
 export function planningSessionMessage(
-  ideaId: string,
+  planId: string,
   stakeholder: string | undefined,
 ): string {
   if (stakeholder) {
     return (
-      `Plan ${ideaId} in the issue tracker using the issue-tracker-auto-plan skill. ` +
+      `Plan ${planId} in the issue tracker using the issue-tracker-auto-plan skill. ` +
       `Read ${skillPath("issue-tracker-auto-plan")} and follow it. ` +
       `Stakeholder model: ${stakeholder}.`
     );
   }
   return (
-    `Plan ${ideaId} in the issue tracker using the issue-tracker-plan skill. ` +
+    `Plan ${planId} in the issue tracker using the issue-tracker-plan skill. ` +
     `Read ${skillPath("issue-tracker-plan")} and follow it.`
   );
 }

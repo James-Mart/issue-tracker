@@ -1,7 +1,7 @@
 ---
 name: issue-tracker-plan
 disable-model-invocation: true
-description: Grill an Idea or an outline session and save the outline.
+description: Grill an Effort, an Idea, or an outline session and save the outline.
 ---
 
 # Issue Tracker — Plan (grill → outline)
@@ -14,7 +14,10 @@ planner session on an outline answers
 a context question from the current version, or saves a revision as the next
 version without starting reconciliation. A new planning session on an outline
 grills from the brief in its opening message, saves each later version the
-same way, and does not conclude. A stop before the outline is saved leaves
+same way, and does not conclude. A planning session on an Effort grills the
+Effort's idea into outline version 1, or grills a follow-up brief the way a
+new planning session on an outline does, and does not conclude. A stop
+before the outline is saved leaves
 its current version unchanged. Do not implement product code; this
 skill only authors the plan artifact.
 
@@ -28,7 +31,8 @@ asked.
 
 ## Argument
 
-An **Idea** id, or an **Outline** id for a planner session on that outline.
+An **Effort** id, an **Idea** id, or an **Outline** id for a planner session
+on that outline.
 
 If none is given:
 
@@ -48,12 +52,49 @@ Before grilling:
    then consult `codingStandards` per that file using the step-1 summary output
    (to avoid locking a plan direction the standards forbid — not for
    implementation detail in Task prose).
-3. Kind gate — **Outline** → **## Outline session** and stop. **Idea** → steps 4–7. Any other kind → refuse.
+3. Kind gate — **Outline** → **## Outline session** and stop. **Effort** → **## Effort session** and stop. **Idea** → steps 4–7. Any other kind → refuse.
 4. `issue view <id>` — load the full capture (`description.md`).
 5. `issue project get <projectId> trunk` — Project trunk (`<projectId>` from
    step 1).
 6. `issue idea get <id> mergeBase` — printed branch → merge-base answer
    for **Merge-base first**; empty output → settle in **Merge-base first**.
+
+## Effort session
+
+When Bootstrap's kind gate landed here, this section is the whole session.
+`<effortId>` is the Effort id. The Effort holds the idea and the outline, so
+`<outlineId>` in every other section is `<effortId>`, with these outline
+verbs:
+
+- `issue effort outline view <effortId>` prints the latest body. Its
+  `version:` line is the saved version.
+- `issue effort outline set <effortId> --file <path>` saves the next version
+  and prints that version. It stands in for
+  `issue outline set <outlineId> description --file <path>` and for
+  `issue outline get <outlineId> version`.
+
+An opening message that carries a `Brief:` line is a follow-up: follow
+**### New planning session**. Every other opening message grills the idea:
+
+1. `issue effort idea view <effortId>` prints the idea text.
+   `issue effort idea files <effortId>` lists the idea files. Write each
+   image to `/tmp` with `issue effort idea download <effortId> <name>` and
+   Read it.
+2. `issue project get <projectId> trunk` is the Project trunk
+   (`<projectId>` from Bootstrap step 1). **Merge-base first** reads it in
+   place of Bootstrap step 5.
+3. `issue effort get <effortId> mergeBase` — **Merge-base first** reads it
+   in place of Bootstrap step 6.
+4. Grill per **## Grill-me protocol**.
+5. When the grill is ready, write the outline per **## Conclude** step 1 and
+   save it with `issue effort outline set <effortId> --file <path>`. That
+   first save is version 1.
+6. Record the grill's merge settings per **## Conclude** step 4, running
+   `issue effort set <effortId>` in place of `issue idea set <ideaId>`.
+7. Stop. This session does not conclude. The final message reports
+   `<effortId>` and the saved version.
+
+After that save, a later message follows **### Continued planner**.
 
 ## Outline session
 
@@ -208,11 +249,11 @@ Keep asking one question at a time — do **not** show the outline mid-grill.
     it as **Start** on the amended list, without asking the check again. A
     screen the reply does not name stays as the check proposed it.
 - **Do not enact** the plan (no tracker writes that materialize work)
-  until **## Conclude** runs `issue idea conclude`, or a **New planning session** saves the next
-  outline version.
+  until **## Conclude** runs `issue idea conclude`, a **New planning session** saves the next
+  outline version, or an **## Effort session** saves outline version 1.
 - Do **not** ask a separate pre-outline “shared understanding?” confirm.
-  When the grill is ready, an Idea goes to **## Conclude** and a **New
-  planning session** goes to its save.
+  When the grill is ready, an Idea goes to **## Conclude**, and a **New
+  planning session** or an Effort's idea grill goes to its save.
 
 This protocol is **inlined here**. Do **not** add or invoke a separate
 plugin-local grill-me skill.

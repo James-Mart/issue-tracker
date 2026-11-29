@@ -57,21 +57,32 @@ function planSettingPromptLabel(value: string | boolean | undefined): string {
   return String(value);
 }
 
+export type PlanSettings = {
+  executionGate?: "auto" | boolean;
+  codeApprovalRequired?: boolean;
+  mergeBase?: string;
+  mergePolicy?: string;
+  outOfBand?: boolean;
+};
+
+/** The plan settings a planner's opening prompt states. */
+export function planSettingsPrompt(settings: PlanSettings): string {
+  return (
+    `Execution gate: \`${planSettingPromptLabel(settings.executionGate)}\`. ` +
+    `Code approval required: \`${planSettingPromptLabel(settings.codeApprovalRequired)}\`. ` +
+    `Merge base: \`${planSettingPromptLabel(settings.mergeBase)}\`. ` +
+    `Merge policy: \`${planSettingPromptLabel(settings.mergePolicy)}\`. ` +
+    `Out of band: \`${planSettingPromptLabel(settings.outOfBand)}\`.`
+  );
+}
+
 /**
  * First prompt for a new planner session. Plan settings come from the
  * outline; `brief` is the revision the grill starts from. `researchStory`
  * names the Story whose worktree or merge base the planner reads.
  */
 export function outlineNewPlanningSessionMessage(
-  outline: {
-    id: string;
-    bodyVersion: number;
-    executionGate?: "auto" | boolean;
-    codeApprovalRequired?: boolean;
-    mergeBase?: string;
-    mergePolicy?: string;
-    outOfBand?: boolean;
-  },
+  outline: PlanSettings & { id: string; bodyVersion: number },
   brief: string,
   researchStory?: string,
 ): string {
@@ -81,11 +92,7 @@ export function outlineNewPlanningSessionMessage(
     `Start a new planning session on ${outline.id} in the issue tracker. ` +
     `Read ${skillPath("issue-tracker-plan")} and follow it. ` +
     `Outline: \`${outline.id}\`. Version: \`${outline.bodyVersion}\`. ` +
-    `Execution gate: \`${planSettingPromptLabel(outline.executionGate)}\`. ` +
-    `Code approval required: \`${planSettingPromptLabel(outline.codeApprovalRequired)}\`. ` +
-    `Merge base: \`${planSettingPromptLabel(outline.mergeBase)}\`. ` +
-    `Merge policy: \`${planSettingPromptLabel(outline.mergePolicy)}\`. ` +
-    `Out of band: \`${planSettingPromptLabel(outline.outOfBand)}\`.${research}\n` +
+    `${planSettingsPrompt(outline)}${research}\n` +
     `Brief:\n${brief}`
   );
 }

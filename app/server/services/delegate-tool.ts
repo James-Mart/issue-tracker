@@ -25,6 +25,7 @@ import {
   readConversationMeta,
   readDelegations,
 } from "./conversations.js";
+import { isEffortDirectory, readEffort } from "./effort-store.js";
 import { IssueError } from "./errors.js";
 import {
   assertGuestAllowsAgentLaunch,
@@ -409,6 +410,10 @@ function optionalIssueId(args: Record<string, unknown>): string | undefined {
 }
 
 function requireKnownIssue(issueId: string): void {
+  if (isEffortDirectory(issueId)) {
+    readEffort(issueId);
+    return;
+  }
   try {
     readIssueOrThrow(issueId);
   } catch (err) {

@@ -11,14 +11,22 @@ audit trail onto that Idea (one target). The decision-summary attachment and sta
 on that Idea, not on the resulting root — its provenance is the decomposer's
 imperative `sourceIdea` write (not part of finalize).
 
-- **Target list:** one entry — kind `idea`, id `<issueId>`.
+On an Effort, the audit trail lands on the Effort, which stays unarchived.
+
+- **Target list:** one entry — kind `idea` or `effort`, id `<issueId>`.
 
 ### For each target
 
-1. **Decision-summary report.**
+1. **Decision-summary report.** On an Idea:
 
    ```bash
    issue attach <id> <path-to-decision-summary.md>
+   ```
+
+   An Effort has no attachments, so post the report as a comment:
+
+   ```bash
+   issue comment <id> --role stakeholder --body "$(cat <path-to-decision-summary.md>)"
    ```
 
 2. **Standout-decisions comment.** Flag any standout / uncertain decisions for
@@ -34,6 +42,6 @@ On success, print the full `decision-summary.md` body to the invoking user —
 not only where it was attached — so they can review each decision and iterate
 immediately. Also report the planner's final message as the relay loop
 classifies it, and where the decision-summary report and
-standout-decisions comment landed on the archived source Idea. For a
-**Concluded** message, say that the planner continues on the outline's
-Planning tab once this run ends.
+standout-decisions comment landed on the archived source Idea or the
+Effort. For a **Concluded** message, say that the planner continues on the
+outline's Planning tab once this run ends.

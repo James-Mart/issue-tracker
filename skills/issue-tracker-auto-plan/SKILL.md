@@ -2,10 +2,10 @@
 name: issue-tracker-auto-plan
 disable-model-invocation: true
 description: >-
-  Autonomously plan a single Idea as a hands-off stakeholder on opus 5.5
+  Autonomously plan a single Idea or Effort as a hands-off stakeholder on opus 5.5
   (`claude-opus-5-5-thinking-high`). Use
   when the user runs auto-plan or auto plan or wants hands-off planning of an
-  Idea id.
+  Idea or Effort id.
 ---
 
 # Issue Tracker — Auto-plan (stakeholder)
@@ -21,7 +21,9 @@ escalations and finalize with an audit report on the source Idea. When your
 run ends on a concluded Idea, the planner continues on the outline's
 Planning tab, where the human talks to it directly.
 Provenance (`sourceIdea`) lands on the resulting root from the decomposer's
-post-apply step — not from finalize.
+post-apply step — not from finalize. On an Effort, the planner saves outline
+version 1 on the Effort and does not conclude, and your audit trail lands on
+the Effort.
 You do **not** author the outline or the plan tree yourself — the planner's
 conclude starts the outline decomposer session, which authors and polishes
 the plan (`issue-tracker-plan`;
@@ -37,7 +39,7 @@ the spawned discriminator / planner.
 
 **Allowed writes:** finalize `attach` +
 `comment` — `issue idea attach` and `issue idea comment` on the archived
-source Idea. Standout-decisions comments use
+source Idea, or `issue comment` on the Effort. Standout-decisions comments use
 `--role stakeholder`. The only other writes are those owned by skills this
 skill itself directs you to follow — today, **`issue-tracker-vision-docs`**
 on the **§ Subsystem vision consult** path. All other `issue` use is
@@ -45,8 +47,9 @@ read-only (`summary`, `view`, `tree`, `get`). Do not set any status.
 
 ## Argument
 
-A single **Idea** id (issue-id-only; the human authors the seed beforehand).
-If none is given, ask the user for the Idea id; do not guess or run a picker.
+A single **Idea** or **Effort** id (issue-id-only; the human authors the seed
+beforehand). If none is given, ask the user for the id; do not guess or run a
+picker.
 
 ## Delegation
 
@@ -76,10 +79,11 @@ there is nothing to resume.
    (Presence only here; content judgment comes in the reads below.)
 4. **Kind gate** — apply
    [issue-tracker-plan § Bootstrap](../issue-tracker-plan/SKILL.md#bootstrap)
-   step 3 (Idea → proceed; any other kind → refuse). Treat a refuse here as a
-   **preflight-gate refusal**.
-5. `issue view <issueId>` — the full source `description.md`.
-6. **Decomposition-gate flag** — `issue idea get <issueId> decompositionGate`.
+   step 3 (Idea or Effort → proceed; any other kind → refuse). Treat a refuse
+   here as a **preflight-gate refusal**.
+5. `issue view <issueId>` — the full source `description.md`, or the
+   Effort's idea text.
+6. **Decomposition-gate flag** — `issue get <issueId> decompositionGate`.
    `true` → the human answers the append outline gate; `false` → the gate
    rubric decides who answers it. Carry the value through the run; do not
    re-read it.
@@ -243,6 +247,8 @@ specifics and stop; otherwise proceed to Flow.
 
    - **Concluded** — the message reports the
      outline id, the code-gate verdict, and whether a decomposer started.
+   - **Saved** — on an Effort, the message reports the Effort id and the
+     saved outline version.
 
    The final message ends the relay loop; go to **## Finalize** without
    re-entering the planner.

@@ -1,4 +1,5 @@
 import type { ConversationChannel } from "../schemas.js";
+import { isEffortDirectory } from "./effort-store.js";
 import { IssueError } from "./errors.js";
 import { readIssueOrThrow } from "./issues.js";
 
@@ -7,7 +8,7 @@ export function refuseArchivedIdeaPlanning(
   issueId: string,
   channel: ConversationChannel,
 ): void {
-  if (channel !== "planning") return;
+  if (channel !== "planning" || isEffortDirectory(issueId)) return;
   const issue = readIssueOrThrow(issueId);
   if (issue.kind !== "idea" || !issue.archived) return;
   throw new IssueError(

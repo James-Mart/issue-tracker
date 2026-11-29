@@ -8,7 +8,9 @@ import type {
   SupportingDocs,
 } from "../schemas.js";
 import { KIND_LABEL, kindHas } from "../kind.js";
+import type { Effort } from "../schemas/effort.js";
 import { attachmentPath, listAttachments } from "./attachments.js";
+import { isEffortDirectory, readEffort } from "./effort-store.js";
 import { IssueError } from "./errors.js";
 import { readAll } from "./issues.js";
 import { liveReviewWorktreePath } from "./review-worktree.js";
@@ -63,7 +65,7 @@ export interface SummaryAttachment {
 }
 
 export interface SummaryNode {
-  kind: IssueKind;
+  kind: IssueKind | "effort";
   id: string;
   title: string;
   /** Set when a Task intentionally landed no source-controlled file changes. */
@@ -186,9 +188,19 @@ function loadMission(
   return readMissionParagraph(projectId, workspace, docs);
 }
 
-/** Load the on-disk graph and build a summary for `id`. */
+/** An Effort sits directly under its Project and works in the Project workspace. */
+function effortSummary(effort: Effort, issues: Issue[]): IssueSummary {
+  const project = buildSummary(effort.partOf, issues, loadAttachments, loadMission);
+  return {
+    ...project,
+    nodes: [...project.nodes, { kind: "effort", id: effort.id, title: effort.title }],
+  };
+}
+
+/** Load the on-disk graph and build a summary for an issue or Effort `id`. */
 export function summarize(id: string): IssueSummary {
   const { issues } = readAll();
+  if (isEffortDirectory(id)) return effortSummary(readEffort(id), issues);
   return buildSummary(id, issues, loadAttachments, loadMission);
 }
 
@@ -203,7 +215,8 @@ export function formatSummary(summary: IssueSummary): string {
     "",
   ];
   for (const node of summary.nodes) {
-    lines.push(`${KIND_LABEL[node.kind]}: ${node.id} — ${node.title}`);
+    const label = node.kind === "effort" ? "Effort" : KIND_LABEL[node.kind];
+    lines.push(`${label}: ${node.id} — ${node.title}`);
     if (node.kind === "project" && summary.workspace) {
       lines.push(`  Workspace: ${summary.workspace}`);
     }
