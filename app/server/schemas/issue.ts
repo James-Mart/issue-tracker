@@ -683,7 +683,8 @@ export const outlineSchema = z.object({
   ...timestamps,
 });
 
-// A code review under the Project. Source is a Story, a pull request, or both.
+// A code review of one Story, stored under that Story, or a pull-request
+// review that still has its own record. Source is the Story, a pull request, or both.
 export const reviewIssueSchema = z.object({
   id: nonEmpty,
   kind: z.literal("review"),

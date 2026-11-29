@@ -1,4 +1,4 @@
-import { existsSync } from "fs";
+import { existsSync, statSync } from "fs";
 import type { Issue } from "../schemas.js";
 import type { ReviewIssue } from "../schemas/review.js";
 import { storyTipSha } from "./change.js";
@@ -9,6 +9,7 @@ import {
   guestRefusesOutwardEffect,
 } from "./guest-outward-effects.js";
 import { ensureMigrations, readAll, readReviewOrThrow } from "./issues.js";
+import { locateIssue } from "./issues-file.js";
 import { refusesStoreWrites } from "./store-read-only.js";
 import {
   addWorktreeCheckout,
@@ -72,22 +73,53 @@ export function requireOpenReviewCheckout(reviewId: string): {
   worktree: string;
   tip: string;
 } {
+  const { issues } = readAll();
   const review = requireOpenReview(reviewId);
   return {
-    worktree: liveReviewWorktreePath(review),
-    tip: requireTip(review, readAll().issues),
+    worktree: liveReviewWorktreePath(review, issues),
+    tip: requireTip(review, issues),
   };
 }
 
-/** Absolute checkout recorded on a review. A missing directory fails the caller. */
-export function liveReviewWorktreePath(review: ReviewIssue): string {
-  if (!review.worktreePath || !existsSync(review.worktreePath)) {
+function isDirectory(path: string): boolean {
+  return existsSync(path) && statSync(path).isDirectory();
+}
+
+/**
+ * A review stored under its Story (`review.json`) reads that Story's checkout.
+ * A review that still has its own `issue.json` keeps a checkout of its own.
+ */
+export function reviewKeepsOwnWorktree(reviewId: string): boolean {
+  return locateIssue(reviewId)?.record !== "review.json";
+}
+
+/** Own checkout when one is recorded and present; otherwise the Story's. */
+export function reviewCheckoutPath(
+  review: ReviewIssue,
+  issues: readonly Issue[] = readAll().issues,
+): string | undefined {
+  if (review.worktreePath && isDirectory(review.worktreePath)) return review.worktreePath;
+  if (!review.story) return undefined;
+  const story = issues.find((issue) => issue.id === review.story);
+  if (story?.kind !== "story" || !story.worktreePath || !isDirectory(story.worktreePath)) {
+    return undefined;
+  }
+  return story.worktreePath;
+}
+
+/** Absolute checkout a review reads. A missing directory fails the caller. */
+export function liveReviewWorktreePath(
+  review: ReviewIssue,
+  issues?: readonly Issue[],
+): string {
+  const path = reviewCheckoutPath(review, issues ?? readAll().issues);
+  if (!path) {
     throw new IssueError(
       "validation",
       `review "${review.id}" has no live worktree`,
     );
   }
-  return review.worktreePath;
+  return path;
 }
 
 /** Absolute checkout for a question researcher. Missing checkouts fail the launch. */
@@ -101,10 +133,11 @@ export function requireLiveReviewWorktree(reviewId: string): string {
  * is dropped before the new checkout is added.
  */
 export async function ensureReviewWorktree(reviewId: string): Promise<string> {
-  assertGuestAllowsOutwardEffect(GUEST_REFUSED_REVIEW_WORKTREE_CREATE);
   const review = requireOpenReview(reviewId);
+  if (!reviewKeepsOwnWorktree(reviewId)) return liveReviewWorktreePath(review);
+  assertGuestAllowsOutwardEffect(GUEST_REFUSED_REVIEW_WORKTREE_CREATE);
   const { issues } = readAll();
-  if (review.worktreePath && existsSync(review.worktreePath)) {
+  if (review.worktreePath && isDirectory(review.worktreePath)) {
     return review.worktreePath;
   }
   if (review.worktreePath) await removeWorktreeCheckout(reviewId);
@@ -140,12 +173,14 @@ export async function applyReviewWorktreeTransition(
     await attemptReviewWorktreeRemoval(id);
   }
   for (const id of transition.ensure) {
+    if (!reviewKeepsOwnWorktree(id)) continue;
     await ensureReviewWorktree(id);
   }
 }
 
 /**
- * Each open review gets a live checkout. An archived review loses any checkout
+ * Each open review that keeps its own checkout gets a live one. A review
+ * stored under its Story does not. An archived review loses any checkout
  * still recorded on it. A failure on one review is logged and the pass continues.
  */
 export async function migrateOpenReviewWorktrees(): Promise<void> {
@@ -164,7 +199,8 @@ export async function migrateOpenReviewWorktrees(): Promise<void> {
       }
       continue;
     }
-    if (review.worktreePath && existsSync(review.worktreePath)) continue;
+    if (review.worktreePath && isDirectory(review.worktreePath)) continue;
+    if (!reviewKeepsOwnWorktree(review.id)) continue;
     try {
       await ensureReviewWorktree(review.id);
     } catch (err) {

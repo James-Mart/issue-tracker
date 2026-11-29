@@ -135,11 +135,10 @@ type ReviewBody = {
   updatedAt: string;
 };
 
-function readStoredReview(id: string): Record<string, unknown> {
-  return JSON.parse(readFileSync(join(dir, id, "issue.json"), "utf8")) as Record<
-    string,
-    unknown
-  >;
+function readStoryReview(): Record<string, unknown> {
+  return JSON.parse(
+    readFileSync(join(dir, "s", "review", "review.json"), "utf8"),
+  ) as Record<string, unknown>;
 }
 
 async function fetchReview(id: string): Promise<ReviewBody> {
@@ -151,7 +150,7 @@ async function fetchReview(id: string): Promise<ReviewBody> {
 describe("review record API", () => {
   beforeEach(() => bootReviewsRoute());
 
-  it("stores a started review as a review issue and returns it on a second open-or-create", async () => {
+  it("stores one review under the story and refuses a second", async () => {
     const created = await openReview("p", "s");
     expect(created.status).toBe(201);
     const first = (await created.json()) as ReviewBody;
@@ -166,13 +165,13 @@ describe("review record API", () => {
     expect(first.archivedReason).toBeUndefined();
 
     const again = await openReview("p", "s");
-    expect(again.status).toBe(200);
-    const second = (await again.json()) as ReviewBody;
-    expect(second.id).toBe(first.id);
-    expect(second.createdAt).toBe(first.createdAt);
-    expect(second.updatedAt).toBe(first.updatedAt);
+    expect(again.status).toBe(409);
+    expect(await again.json()).toMatchObject({
+      error: 'story "s" already has review "s-review"',
+      code: "conflict",
+    });
 
-    const stored = readStoredReview(first.id);
+    const stored = readStoryReview();
     expect(stored).toMatchObject({
       kind: "review",
       story: "s",
@@ -181,7 +180,10 @@ describe("review record API", () => {
       submissions: [],
     });
     expect(stored.status).toBeUndefined();
+    expect(stored.worktreePath).toBeUndefined();
+    expect(stored.pr).toBeUndefined();
     expect(existsSync(join(dir, "p", "reviews"))).toBe(false);
+    expect(existsSync(join(dir, "s-review"))).toBe(false);
   });
 
   it("archives the review when its Story merges, and a reopen keeps it open", async () => {
@@ -189,7 +191,7 @@ describe("review record API", () => {
     const { update } = await import("../services/issues.js");
     await update("s", { merged: true });
 
-    expect(readStoredReview(review.id).archived).toBe(true);
+    expect(readStoryReview().archived).toBe(true);
     expect(await fetchReview(review.id)).toMatchObject({
       status: "archived",
       archivedReason: "merged",
@@ -206,12 +208,24 @@ describe("review record API", () => {
     expect((await fetchReview(review.id)).status).toBe("open");
   });
 
-  it("returns the held tip and POST /worktree/sync checks it out immediately", async () => {
+  it("keeps a held tip on a review that still has its own checkout", async () => {
     const { update } = await import("../services/issues.js");
+    const { ensureReviewWorktree } = await import("../services/review-worktree.js");
     const { conversationsDir } = await import("../config.js");
+    writeIssue("s-review", {
+      kind: "review",
+      title: "S",
+      partOf: "p",
+      story: "s",
+      archived: false,
+      marks: { all: {}, commits: {} },
+      submissions: [],
+      order: 1,
+      createdAt: AT,
+      updatedAt: AT,
+    });
     await update("s", { branchName: "feat/pr-import-review" });
-    const opened = (await (await openReview("p", "s")).json()) as ReviewBody;
-    const checkout = readStoredReview(opened.id).worktreePath as string;
+    const checkout = await ensureReviewWorktree("s-review");
     const stackDir = join(conversationsDir, "hold-stack", "agent-stack");
     mkdirSync(stackDir, { recursive: true });
     const stat = readFileSync(`/proc/${process.pid}/stat`, "utf8");
@@ -239,14 +253,14 @@ describe("review record API", () => {
       shas.push(git(["rev-parse", "HEAD"]).trim());
     }
     await update("t", { commits: shas });
-    const held = await fetchReview(opened.id);
+    const held = await fetchReview("s-review");
     expect(held).toMatchObject({
       worktreeSync: { newCommits: 3, ref: "feat/pr-import-review" },
     });
     expect(git(["rev-parse", "HEAD"], checkout).trim()).toBe(commitSha);
 
     const synced = await fetch(
-      `${baseUrl}/api/projects/p/reviews/${opened.id}/worktree/sync`,
+      `${baseUrl}/api/projects/p/reviews/s-review/worktree/sync`,
       { method: "POST" },
     );
     expect(synced.status).toBe(200);

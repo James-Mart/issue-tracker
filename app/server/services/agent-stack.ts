@@ -41,13 +41,15 @@ import {
   type RuntimeResources,
 } from "./runtime-boot.js";
 import { settledValues } from "./settled-values.js";
+import { reviewCheckoutPath } from "./review-worktree.js";
 import { ancestorChain, nearestWorktreeIssue } from "./subtree.js";
 
 /**
  * One conversation's verification stack, on ports picked free at start time.
  * The Project runtime declaration owns how that stack is built and started.
- * Agents verify here instead of on the human's stack. A review issue boots
- * from that review's worktree; the stack record stays under this conversation.
+ * Agents verify here instead of on the human's stack. A review with its own
+ * checkout boots from that checkout. A review under a Story boots from the
+ * Story worktree. The stack record stays under this conversation.
  */
 
 export const agentStackProcessSchema = runtimeProcessSchema;
@@ -245,7 +247,10 @@ function resolveBootTarget(issueId: string): ResolvedBoot {
   if (!worktreeIssue) {
     throw new Error(`issue "${issueId}" has no worktree`);
   }
-  const recorded = worktreeIssue.worktreePath;
+  const recorded =
+    worktreeIssue.kind === "review"
+      ? reviewCheckoutPath(worktreeIssue, issues)
+      : worktreeIssue.worktreePath;
   if (!recorded || !existsSync(recorded) || !statSync(recorded).isDirectory()) {
     throw new Error(
       `${KIND_LABEL[worktreeIssue.kind]} "${worktreeIssue.id}" has no live worktree`,

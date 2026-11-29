@@ -92,7 +92,7 @@ function seedIssues(): void {
 
 function readStored(): ReviewIssue {
   return JSON.parse(
-    readFileSync(join(issuesDir, reviewId, "issue.json"), "utf8"),
+    readFileSync(join(issuesDir, "s", "review", "review.json"), "utf8"),
   ) as ReviewIssue;
 }
 

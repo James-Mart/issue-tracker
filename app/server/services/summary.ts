@@ -13,7 +13,8 @@ import { attachmentPath, listAttachments } from "./attachments.js";
 import { isEffortDirectory, readEffort } from "./effort-store.js";
 import { IssueError } from "./errors.js";
 import { readAll } from "./issues.js";
-import { liveReviewWorktreePath } from "./review-worktree.js";
+import { reviewCheckoutPath } from "./review-worktree.js";
+import { locateIssue } from "./issues-file.js";
 import { ancestorChain } from "./subtree.js";
 import { formatInspirationAppsLine } from "./inspiration-apps.js";
 import { formatPersonasLine } from "./personas.js";
@@ -47,14 +48,21 @@ function workspaceFromStory(
   return projectWorkspace;
 }
 
-/** Review targets require a live review worktree; others use Story worktree or project workspace. */
+/**
+ * A review uses its own checkout when that directory is present, and otherwise
+ * its Story's worktree or the Project workspace. Other targets use the Story
+ * worktree or the Project workspace.
+ */
 export function resolveSummaryWorkspace(
   chain: Issue[],
   projectWorkspace: string | undefined,
+  issues: readonly Issue[] = chain,
 ): string | undefined {
   const target = chain[chain.length - 1];
-  if (target.kind === "review") return liveReviewWorktreePath(target);
-  if (target.kind === "idea") return projectWorkspace;
+  if (target?.kind === "review") {
+    return reviewCheckoutPath(target, issues) ?? projectWorkspace;
+  }
+  if (target?.kind === "idea") return projectWorkspace;
   return workspaceFromStory(storyForWorkspace(chain), projectWorkspace);
 }
 
@@ -127,6 +135,18 @@ export function formatAttachmentsSection(
 }
 
 /**
+ * Walk `partOf` from `id`. A review is placed under its Story, so the chain
+ * is that Story's chain plus the review.
+ */
+function chainForSummary(id: string, issues: Issue[]): Issue[] {
+  const target = issues.find((issue) => issue.id === id);
+  if (target?.kind === "review" && target.story) {
+    return [...ancestorChain(target.story, issues), target];
+  }
+  return ancestorChain(id, issues);
+}
+
+/**
  * Pure builder: walk `partOf` from `id` and attach structured fields.
  * Accepts any kind; a Branch/Epic/Project stops at that node rather than
  * inventing descendants.
@@ -144,11 +164,11 @@ export function buildSummary(
     docs: SupportingDocs,
   ) => string | undefined = () => undefined,
 ): IssueSummary {
-  const chain = ancestorChain(id, issues);
+  const chain = chainForSummary(id, issues);
   const root = chain[0];
   const projectWorkspace =
     root?.kind === "project" ? root.workspace : undefined;
-  const workspace = resolveSummaryWorkspace(chain, projectWorkspace);
+  const workspace = resolveSummaryWorkspace(chain, projectWorkspace, issues);
   const mission =
     root?.kind === "project" && root.supportingDocs
       ? missionOf(root.id, projectWorkspace, root.supportingDocs)
@@ -220,7 +240,26 @@ function effortSummary(effort: Effort, issues: Issue[]): IssueSummary {
 export function summarize(id: string): IssueSummary {
   const { issues } = readAll();
   if (isEffortDirectory(id)) return effortSummary(readEffort(id), issues);
-  return buildSummary(id, issues, loadAttachments, loadMission);
+  const summary = buildSummary(id, issues, loadAttachments, loadMission);
+  return insertReviewEffort(summary, id, issues);
+}
+
+function insertReviewEffort(
+  summary: IssueSummary,
+  id: string,
+  issues: Issue[],
+): IssueSummary {
+  const review = issues.find((issue) => issue.id === id);
+  if (review?.kind !== "review" || !review.story) return summary;
+  const effortId = locateIssue(review.story)?.effortId;
+  if (!effortId) return summary;
+  const effort = readEffort(effortId);
+  const [project, ...rest] = summary.nodes;
+  if (!project || project.kind !== "project") return summary;
+  return {
+    ...summary,
+    nodes: [project, { kind: "effort", id: effort.id, title: effort.title }, ...rest],
+  };
 }
 
 /** Agent-oriented plain-text rendering of {@link IssueSummary}. */

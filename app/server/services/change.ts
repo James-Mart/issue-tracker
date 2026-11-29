@@ -260,6 +260,40 @@ export async function listCommitsInRange(
   return text.split("\n").filter((line) => line.length > 0);
 }
 
+export type PullRequestCommit = { sha: string; subject: string };
+
+/**
+ * The pull request's first-parent commits over `origin/<baseRef>`, oldest
+ * first — the contiguous run a Story's Task commits must form.
+ */
+export async function listPullRequestCommits(
+  workspace: string,
+  source: { baseRef: string; headSha: string },
+): Promise<PullRequestCommit[]> {
+  const text = await runGitOrCommitUnreachable(
+    [
+      "log",
+      "--first-parent",
+      "--right-only",
+      "--reverse",
+      "--format=%H%x00%s",
+      pullRequestRange(source),
+    ],
+    workspace,
+  );
+  if (text.length === 0) return [];
+  return text
+    .split("\n")
+    .filter((line) => line.length > 0)
+    .map((line) => {
+      const [sha, subject] = line.split("\0");
+      if (!sha || subject === undefined) {
+        throw new IssueError("git-failed", `unexpected commit log record "${line}"`);
+      }
+      return { sha, subject };
+    });
+}
+
 async function computeStoryChange(
   storyId: string,
   workspace: string,

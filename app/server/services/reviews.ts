@@ -6,16 +6,21 @@ import {
   type ReviewRecordView,
 } from "../schemas/review.js";
 import type { ReviewPrSource, ReviewSubmission } from "../schemas/review-state.js";
-import { collectDescendantCommits } from "./change.js";
+import {
+  collectDescendantCommits,
+  listPullRequestCommits,
+  type PullRequestCommit,
+} from "./change.js";
 import { parsePrUrl } from "./delivery.js";
-import { IssueError } from "./errors.js";
+import { errorAfterCommit, IssueError } from "./errors.js";
 import {
   assertGuestAllowsOutwardEffect,
-  GUEST_REFUSED_REVIEW_WORKTREE_CREATE,
+  GUEST_REFUSED_WORKTREE_CREATE,
 } from "./guest-outward-effects.js";
 import {
   attemptReviewWorktreeRemoval,
   ensureReviewWorktree,
+  reviewKeepsOwnWorktree,
 } from "./review-worktree.js";
 import { problemsFor } from "./integrity.js";
 import {
@@ -27,6 +32,11 @@ import {
   update,
 } from "./issues.js";
 import { withIssuesStoreLock } from "./issues-store-lock.js";
+import { requireProjectWorkspace } from "./project-workspace.js";
+import {
+  commitPullRequestEffort,
+  pullRequestEffortRecords,
+} from "./pull-request-effort.js";
 import { compareReviewsByCreated, reviewLifecycle } from "./review-lifecycle.js";
 import { presentSubmissions } from "./review-submission-threads.js";
 import { resolveReviewPr, type ResolvedReviewPr } from "./review-pr.js";
@@ -35,6 +45,7 @@ import { idsOccupyingStore } from "./effort-store.js";
 import { uniqueSlug } from "./slug.js";
 import { assertStoreWritable } from "./store-read-only.js";
 import { ancestorChain, subtreeIds } from "./subtree.js";
+import { createPullRequestStoryWorktree } from "./worktree.js";
 
 type Story = Extract<Issue, { kind: "story" }>;
 
@@ -120,15 +131,28 @@ function reviewLifecycleFor(
   return reviewLifecycle(review, storyForReview(review, byId));
 }
 
+/** Pull-request URL a review reads: its stored source, or its Story's `prUrl`. */
+export function reviewPullRequestUrl(
+  review: { pr?: { url: string }; story?: string },
+  byId: ReadonlyMap<string, Issue>,
+): string | undefined {
+  if (review.pr) return review.pr.url;
+  if (!review.story) return undefined;
+  const story = byId.get(review.story);
+  return story?.kind === "story" ? story.prUrl : undefined;
+}
+
 function toView(
   review: ReviewIssue,
   issues: Issue[],
   byId: ReadonlyMap<string, Issue> = new Map(issues.map((issue) => [issue.id, issue])),
 ): ReviewRecordView {
+  const prUrl = review.pr ? undefined : reviewPullRequestUrl(review, byId);
   return {
     ...review,
     ...reviewLifecycleFor(review, byId),
     submissions: presentSubmissions(review, issues),
+    ...(prUrl ? { prUrl } : {}),
   };
 }
 
@@ -205,13 +229,12 @@ export function buildReviewIssue(
   projectId: string,
   issues: Issue[],
   takenIds: Iterable<string>,
-  { archived, now, pr }: { archived: boolean; now: string; pr?: ReviewPrSource },
+  { archived, now }: { archived: boolean; now: string },
 ): ReviewIssue {
   return parsedReview({
     id: uniqueSlug(`${story.id}-review`, takenIds),
     title: story.title,
     story: story.id,
-    ...(pr ? { pr } : {}),
     ...reviewShell(projectId, issues, now, archived),
   });
 }
@@ -279,31 +302,13 @@ function commitNewReview(
   return { created: true, review: toView(review, graph) };
 }
 
-function commitCreatedReview(
-  review: ReviewIssue,
-  issues: Issue[],
-): { created: true; review: ReviewRecordView } {
-  assertGuestAllowsOutwardEffect(GUEST_REFUSED_REVIEW_WORKTREE_CREATE);
-  return commitNewReview(review, issues);
-}
-
-async function checkoutCreatedReview<T extends { created: boolean; review: ReviewRecordView }>(
-  result: T,
-): Promise<T> {
-  if (!result.created) return result;
-  await ensureReviewWorktree(result.review.id);
-  return {
-    ...result,
-    review: readReviewView(result.review.partOf, result.review.id),
-  };
-}
-
 function attachPrSource(
   review: ReviewIssue,
   pr: ReviewPrSource | undefined,
   issues: Issue[],
 ): { created: false; review: ReviewRecordView } {
-  if (!pr || review.pr) return { created: false, review: toView(review, issues) };
+  // A Story review reads the Story's pull request and does not store one of its own.
+  if (!pr || review.pr || review.story) return { created: false, review: toView(review, issues) };
   const next: ReviewIssue = { ...review, pr, updatedAt: new Date().toISOString() };
   const issue = parsedReview(next);
   commitIssueBatch([{ issue }], []);
@@ -311,88 +316,141 @@ function attachPrSource(
   return { created: false, review: toView(issue, graph) };
 }
 
-function buildPullRequestReview(
-  resolved: ResolvedReviewPr,
-  projectId: string,
-  issues: Issue[],
-  now: string,
-): ReviewIssue {
-  return parsedReview({
-    id: uniqueSlug(
-      `pr-${resolved.pr.number}-review`,
-      idsOccupyingStore(issues.map((issue) => issue.id)),
-    ),
-    title: resolved.title,
-    pr: resolved.pr,
-    ...reviewShell(projectId, issues, now, false),
-  });
-}
-
 function startReview(
   projectId: string,
   storyId: string,
-  pr?: ReviewPrSource,
-): Promise<{ created: boolean; review: ReviewRecordView }> {
+): Promise<{ created: true; review: ReviewRecordView }> {
   return serialize(() => {
     ensureMigrations();
     const { issues } = readAll();
     const story = requireStoryInProject(projectId, storyId, issues);
-    // A review stays the story's review after its task commits are gone.
     const existing = reviewOfStory(projectId, storyId, issues);
-    if (existing) return attachPrSource(existing, pr, issues);
+    if (existing) {
+      throw new IssueError(
+        "conflict",
+        `story "${storyId}" already has review "${existing.id}"`,
+      );
+    }
     assertStoryHasTaskCommits(storyId);
     const review = buildReviewIssue(
       story,
       projectId,
       issues,
       idsOccupyingStore(issues.map((issue) => issue.id)),
-      { archived: false, now: new Date().toISOString(), pr },
+      { archived: false, now: new Date().toISOString() },
     );
-    return commitCreatedReview(review, issues);
-  }).then(checkoutCreatedReview);
+    return commitNewReview(review, issues);
+  });
 }
 
-function openResolvedPullRequest(
+type OpenedReview = { created: boolean; review: ReviewRecordView };
+
+/** The review a pull request already has, or a new one under the Story linking it. */
+function openCoveredPullRequest(
   projectId: string,
   resolved: ResolvedReviewPr,
-): Promise<{ created: boolean; review: ReviewRecordView }> {
-  return serialize(() => {
+  issues: Issue[],
+): OpenedReview | undefined {
+  const story = storyForPullRequest(projectId, resolved.pr, issues);
+  const open = openReviewCovering(projectId, resolved.pr, story?.id, issues);
+  if (open) {
+    if (open.story) return { created: false, review: toView(open, issues) };
+    return attachPrSource(open, resolved.pr, issues);
+  }
+  if (!story) return undefined;
+  const existing = storedReviewForStory(story.id, issues);
+  if (existing && existing.partOf === projectId) {
+    return { created: false, review: toView(existing, issues) };
+  }
+  const review = buildReviewIssue(
+    story,
+    projectId,
+    issues,
+    idsOccupyingStore(issues.map((issue) => issue.id)),
+    { archived: false, now: new Date().toISOString() },
+  );
+  return commitNewReview(review, issues);
+}
+
+type OpenedPullRequestEffort = {
+  effortId: string;
+  storyId: string;
+  review: ReviewRecordView;
+};
+
+/**
+ * Write the Effort for a pull request no Story covers, with the Review under
+ * its Story. The Story worktree is the caller's next step.
+ */
+function openPullRequestEffort(
+  projectId: string,
+  resolved: ResolvedReviewPr,
+  commits: readonly PullRequestCommit[],
+  issues: Issue[],
+): OpenedPullRequestEffort {
+  assertGuestAllowsOutwardEffect(GUEST_REFUSED_WORKTREE_CREATE);
+  const now = new Date().toISOString();
+  const records = pullRequestEffortRecords(projectId, resolved, commits, issues, now);
+  const { effort, root, story, tasks } = records;
+  const prospective = [...issues, root, story, ...tasks];
+  const review = buildReviewIssue(
+    story,
+    projectId,
+    prospective,
+    idsOccupyingStore([...prospective.map((issue) => issue.id), effort.id]),
+    { archived: false, now },
+  );
+  commitPullRequestEffort(records, review, issues);
+  return {
+    effortId: effort.id,
+    storyId: story.id,
+    review: toView(review, [...prospective, review]),
+  };
+}
+
+async function openResolvedPullRequest(
+  projectId: string,
+  resolved: ResolvedReviewPr,
+): Promise<OpenedReview> {
+  const commits = await listPullRequestCommits(
+    requireProjectWorkspace(projectId),
+    resolved.pr,
+  );
+  const opened = await serialize(() => {
     ensureMigrations();
     const { issues } = readAll();
-    const story = storyForPullRequest(projectId, resolved.pr, issues);
-    const open = openReviewCovering(projectId, resolved.pr, story?.id, issues);
-    if (open) return attachPrSource(open, resolved.pr, issues);
-    if (story) {
-      const existing = storedReviewForStory(story.id, issues);
-      if (existing && existing.partOf === projectId) {
-        return attachPrSource(existing, resolved.pr, issues);
-      }
-      const review = buildReviewIssue(
-        story,
-        projectId,
-        issues,
-        idsOccupyingStore(issues.map((issue) => issue.id)),
-        { archived: false, now: new Date().toISOString(), pr: resolved.pr },
-      );
-      return commitCreatedReview(review, issues);
-    }
-    return commitCreatedReview(
-      buildPullRequestReview(resolved, projectId, issues, new Date().toISOString()),
-      issues,
+    const covered = openCoveredPullRequest(projectId, resolved, issues);
+    if (covered) return { kind: "covered" as const, covered };
+    return {
+      kind: "effort" as const,
+      effort: openPullRequestEffort(projectId, resolved, commits, issues),
+    };
+  });
+  if (opened.kind === "covered") return opened.covered;
+  const { effortId, storyId, review } = opened.effort;
+  try {
+    await createPullRequestStoryWorktree(storyId, resolved.pr.headSha);
+  } catch (err) {
+    throw errorAfterCommit(
+      err,
+      `review "${review.id}" opened in effort "${effortId}" without a Story worktree`,
     );
-  }).then(checkoutCreatedReview);
+  }
+  return { created: true, review };
 }
 
-async function openReviewForStory(
+function openReviewForStory(
   projectId: string,
   storyId: string,
-): Promise<{ created: boolean; review: ReviewRecordView }> {
-  const story = requireStoryInProject(projectId, storyId);
-  const pr = story.prUrl ? (await resolveReviewPr(projectId, story.prUrl)).pr : undefined;
-  return startReview(projectId, storyId, pr);
+): Promise<{ created: true; review: ReviewRecordView }> {
+  return startReview(projectId, storyId);
 }
 
-/** Start a review of a Story in this Project, or return the one it already has. */
+/**
+ * Start a review of a Story, or of a pull request.
+ * A Story that already has a review is refused. A pull request that already
+ * has one is returned.
+ */
 export async function openOrCreateReview(
   projectId: string,
   body: unknown,
@@ -408,12 +466,18 @@ export async function openOrCreateReview(
   return { ...opened, source: "story" };
 }
 
-/** Start a review of a Story, or return the one it already has. */
+/** Start a review of a Story. Refuses when that Story already has one. */
 export function startStoryReview(
   storyId: string,
-): Promise<{ created: boolean; review: ReviewRecordView }> {
+): Promise<{ created: true; review: ReviewRecordView }> {
   const projectId = ancestorChain(storyId, readAll().issues)[0]!.id;
   return openReviewForStory(projectId, storyId);
+}
+
+/** Open the one Review under a Story. A second open is refused. */
+export async function openStoryReview(storyId: string): Promise<{ reviewId: string }> {
+  const opened = await startStoryReview(storyId);
+  return { reviewId: opened.review.id };
 }
 
 async function setReviewArchived(
@@ -440,7 +504,7 @@ export async function reopenReview(
   reviewId: string,
 ): Promise<ReviewRecordView> {
   await setReviewArchived(projectId, reviewId, false);
-  await ensureReviewWorktree(reviewId);
+  if (reviewKeepsOwnWorktree(reviewId)) await ensureReviewWorktree(reviewId);
   return readReviewView(projectId, reviewId);
 }
 

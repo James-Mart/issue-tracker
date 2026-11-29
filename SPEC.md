@@ -894,7 +894,8 @@ issues/<id>/
   Allowed on every kind with the attachments capability. See
   [Attachments](#attachments).
 - `<id>` = directory name, mirrored in `issue.json.id`, **stable** across title
-  edits, and globally unique across all kinds. Its *origin* depends on the
+  edits, and globally unique across all kinds. A Story review is the exception:
+  its directory is `review` and its id lives in `review.json`. Its *origin* depends on the
   writer, but the result is the same kind of id either way:
   - kind-scoped `add` **derives** it as a slug from the title at creation,
     adding a numeric suffix on collision (`add-auth`, `add-auth-2`);
@@ -917,12 +918,32 @@ issues/<effortId>/
   idea.md, idea/, outline/    # idea text, idea files, outline versions
   roots/<rootId>/root.json    # one work root
   items/<id>/issue.json       # a Story or Task in this Effort, plus its description.md, comments.jsonl, attachments/
+  items/<storyId>/review/review.json  # that Story's one Review
 ```
 
 A new Story or Task whose parent lives in an Effort is written under that
 Effort's `items/`. Two directories holding one id are a store problem
 (`duplicate issue id "<id>" at <path>`), and the later one is left out of the
 graph. Deleting an Effort deletes its roots and items with it.
+
+A Story has at most one Review, at `<storyDir>/review/review.json` (under
+`items/<storyId>/` when the Story is in an Effort, and under the Story
+directory otherwise). The directory name is `review`; the review id is the
+record's `id`. Opening a Review for a Story writes that file and refuses when
+the Story already has one. The review reads the Story's worktree and `prUrl`.
+It does not get a checkout or a stored pull request of its own. A Review that
+already has its own `issues/<id>/issue.json` keeps that file and its checkout.
+
+Opening a Review of a pull request opens the Review of the Story whose `prUrl`
+is that pull request. When no Story links it, one write creates an Effort
+titled from the pull request, with `mergeBase` set to the pull request's base;
+a work root stamped from it; one Story with `locked` true, `branchName` set to
+the head branch, and `prUrl` linked; one done Task per first-parent commit over
+`origin/<base>`, oldest first, each with that commit in `commits`; and the
+Story's Review. A pull request with no commits is refused. The Story worktree
+is then created on `branchName`: an existing local branch of that name is
+attached, otherwise the branch is created at the pull request head. The
+Effort is merged when that Story merges.
 
 ## `issue.json` schema
 
@@ -934,7 +955,7 @@ Common to every kind:
 
 | field | type | notes |
 | --- | --- | --- |
-| `id` | string | = directory name; stable |
+| `id` | string | directory name, except a Story review (`review.json`), whose id is the record's `id` |
 | `kind` | `"project"` \| `"epic"` \| `"idea"` \| `"story"` \| `"task"` \| `"review"` \| `"outline"` | discriminator |
 | `title` | string | non-empty |
 | `order` | int | sibling position within its parent group; defaults `0` |
@@ -1156,10 +1177,12 @@ coordinator must not pass one, but if one leaks in, ignore it). From that output
 line under the Project. For a Story or Task target, a live Story worktree
 (`worktreePath` set and the directory exists) is printed; otherwise the Project
 `workspace` when set; otherwise the line is omitted. For an Idea, the line is the Project
-`workspace` when set, and omitted when unset. For a Review target, a live review
-worktree (`worktreePath` set and the directory exists) is printed. A review with
-no live worktree fails with `review "<id>" has no live worktree`, exit 1 — no
-fallback to the Project workspace.
+`workspace` when set, and omitted when unset. For a Review target, a live checkout
+recorded on the review is printed when `worktreePath` is set and that directory
+exists. Otherwise a live Story worktree is printed when the review has a Story.
+Otherwise the Project `workspace` when set; otherwise the line is omitted.
+`issue summary` on a Review prints that Review after its Story's chain. When
+the Story lives in an Effort, the Effort is printed after the Project.
 
 **Use as cwd.** Run **every** repo command — git, builds, tests, and any
 file-edit / diff-inspection — with the workspace path as the shell working
@@ -1862,8 +1885,9 @@ converted. An event whose `threadId` is not a root is skipped into `problems`.
 route responds: a fresh conversation on the review's `review` channel (offered
 on every review) with role
 [`issue-tracker-review-question`](agents/issue-tracker-review-question.md) at
-its model pin. Its prompt is the role body, then the review id, thread id, and review
-worktree, an anchor line when the question has one, the off-tip line when that
+its model pin. Its prompt is the role body, then the review id, thread id, and the
+checkout the review reads (its own when that directory is live, otherwise the
+Story worktree), an anchor line when the question has one, the off-tip line when that
 anchor is not the reviewed tip, and the question. It has no Story or Diff line
 and no lead-in about the Story's changes. Initial and recovery prompts share
 this tail. The role reads `issue view <reviewId>` for sources and
@@ -1975,8 +1999,9 @@ otherwise the request is refused. The submission then records `standards`:
 `status` `assessing`, `proposals` `[]`, and `doc` copied from that Project ref
 (`{ type: "attachment", name }` or `{ type: "workspace", path }`). The server
 starts [`issue-tracker-standards-assessor`](agents/issue-tracker-standards-assessor.md)
-in a review-channel conversation on the review, working directory the review
-worktree, and stores that conversation id on `standards.conversationId`. The
+in a review-channel conversation on the review, working directory the checkout
+the review reads (its own when that directory is live, otherwise the Story
+worktree), and stores that conversation id on `standards.conversationId`. The
 run starts alongside tasking and does not wait on it. Its prompt carries the submission's frozen thread ids
 (resolved or still open), the summary, the snapshotted doc, and, for each
 anchored commit, the Task whose `commits` contain that sha, that Task's Story,

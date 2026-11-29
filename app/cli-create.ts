@@ -79,7 +79,7 @@ export function registerKindAdd(
     kindCmd
       .command("add")
       .requiredOption("--story <storyId>", "story to review")
-      .description("start a review of a Story, or print the review it already has")
+      .description("start a review of a Story")
       .action((opts: { story: string }) =>
         run(async () => (await startStoryReview(opts.story)).review),
       );

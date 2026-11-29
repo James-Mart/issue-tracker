@@ -44,7 +44,11 @@ export type ReviewLifecycle =
 
 /** A review issue plus its status, before derived progress is attached. */
 export type ReviewRecordView = Omit<ReviewIssue, "submissions"> &
-  ReviewLifecycle & { submissions: ReviewSubmissionView[] };
+  ReviewLifecycle & {
+    submissions: ReviewSubmissionView[];
+    /** Set when the review stores no pull request and its Story has `prUrl`. */
+    prUrl?: string;
+  };
 
 /**
  * The checkout is behind the reviewed tip and a runtime or researcher still
