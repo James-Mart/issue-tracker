@@ -136,6 +136,33 @@ export async function attachStoryWorktree(storyId: string): Promise<string> {
   );
 }
 
+/**
+ * Worktree for a Story opened from a pull request, on its `branchName`. A local
+ * branch of that name is attached as `attachStoryWorktree` attaches it;
+ * otherwise the branch is created at `headSha`.
+ */
+export async function createPullRequestStoryWorktree(
+  storyId: string,
+  headSha: string,
+): Promise<string> {
+  assertGuestAllowsOutwardEffect(GUEST_REFUSED_WORKTREE_CREATE);
+  const { issues } = list();
+  const story = requireStory(storyId);
+  const workspace = requireProjectWorkspace(projectIdOf(story, issues));
+
+  if (!story.branchName) {
+    throw new IssueError("validation", ATTACH_NO_BRANCH_ERROR(storyId));
+  }
+  if (await branchExists(workspace, story.branchName)) {
+    return attachStoryWorktree(storyId);
+  }
+  return addWorktreeCheckout(
+    storyId,
+    { mode: "new-branch", branch: story.branchName, startRef: headSha },
+    { worktreeBlockedReason: null },
+  );
+}
+
 export type AttemptedWorktreeRemoval =
   | { outcome: "removed"; path: string }
   | { outcome: "absent" }

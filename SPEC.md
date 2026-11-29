@@ -934,6 +934,17 @@ the Story already has one. The review reads the Story's worktree and `prUrl`.
 It does not get a checkout or a stored pull request of its own. A Review that
 already has its own `issues/<id>/issue.json` keeps that file and its checkout.
 
+Opening a Review of a pull request opens the Review of the Story whose `prUrl`
+is that pull request. When no Story links it, one write creates an Effort
+titled from the pull request, with `mergeBase` set to the pull request's base;
+a work root stamped from it; one Story with `locked` true, `branchName` set to
+the head branch, and `prUrl` linked; one done Task per first-parent commit over
+`origin/<base>`, oldest first, each with that commit in `commits`; and the
+Story's Review. A pull request with no commits is refused. The Story worktree
+is then created on `branchName`: an existing local branch of that name is
+attached, otherwise the branch is created at the pull request head. The
+Effort is merged when that Story merges.
+
 ## `issue.json` schema
 
 A single kind-discriminated zod schema (`app/server/schemas.ts`) is the one
