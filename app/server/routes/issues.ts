@@ -454,7 +454,6 @@ export function createIssuesRouter(
     "/:id/channels/:channel/sessions",
     asyncRoute(async (req, res) => {
       const issueId = req.params.id;
-      readIssueOrThrow(issueId);
       const channel = parseChannelParam(req.params.channel);
       const body = req.body as {
         model?: unknown;
