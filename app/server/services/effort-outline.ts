@@ -68,6 +68,26 @@ export function latestOutlineVersion(effortId: string): number {
   return latest;
 }
 
+/** Latest saved outline on an Effort detail. Absent until version 1 exists. */
+export type EffortOutline = {
+  version: number;
+  body: string;
+  versions: number[];
+};
+
+/** Latest body plus every saved version number. Undefined while there is no outline. */
+export function effortOutlineSummary(effortId: string): EffortOutline | undefined {
+  return withSavedVersions(effortId, (versions) => {
+    const latest = latestSavedVersion(versions);
+    if (latest < 1) return undefined;
+    return {
+      version: latest,
+      body: readSavedBody(effortId, latest, latest),
+      versions,
+    };
+  });
+}
+
 function readSavedBody(effortId: string, version: number, latest: number): string {
   if (latest < 1) {
     throw new IssueError("not_found", `effort "${effortId}" has no outline`);
@@ -152,12 +172,16 @@ export function saveDraftAsOutlineVersion(effortId: string, draft: string): numb
 /** Body `issue effort outline view` prints. Omitted version is the latest. */
 export function outlineForView(
   effortId: string,
-  versionRaw?: string,
+  versionRaw?: string | number,
 ): { version: number; body: string } {
   return withSavedVersions(effortId, (versions) => {
     const latest = latestSavedVersion(versions);
     const version =
-      versionRaw === undefined ? latest : parseEffortOutlineVersion(versionRaw);
+      versionRaw === undefined
+        ? latest
+        : typeof versionRaw === "number"
+          ? versionRaw
+          : parseEffortOutlineVersion(versionRaw);
     return { version, body: readSavedBody(effortId, version, latest) };
   });
 }

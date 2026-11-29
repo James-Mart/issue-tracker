@@ -79,6 +79,47 @@ function stripQueryAndFragment(href: string): string {
   return href.slice(0, end);
 }
 
+const markdownDestination = /\]\(<([^>\n]+)>\)|\]\(([^)\s][^)\n]*)\)/g;
+
+/**
+ * True when `markdown` links a same-issue file whose basename is `name`.
+ * Destinations go through `relativeFileBasename`, the same rule idea and
+ * attachment hrefs use.
+ */
+export function markdownMentionsFile(markdown: string, name: string): boolean {
+  for (const match of markdown.matchAll(markdownDestination)) {
+    const href = (match[1] ?? match[2])?.trim();
+    if (href !== undefined && relativeFileBasename(href) === name) return true;
+  }
+  return false;
+}
+
+/**
+ * Basename of a relative Markdown href, or null when the href is not a
+ * same-issue file (`issue:`, absolute, protocol, or a path with a directory).
+ */
+function relativeFileBasename(href: string): string | null {
+  if (href.startsWith(ISSUE_LINK_PREFIX)) return null;
+  if (href.startsWith("#") || href.startsWith("/") || href.startsWith("//")) {
+    return null;
+  }
+  if (hasUrlProtocol(href)) return null;
+  let name = stripQueryAndFragment(href);
+  if (name.startsWith("./")) name = name.slice(2);
+  if (!isSafeAttachmentName(name)) return null;
+  return name;
+}
+
+function relativeFileHref(
+  href: string | undefined,
+  fileHref: (name: string) => string,
+): string | null {
+  if (!href) return null;
+  const name = relativeFileBasename(href);
+  if (name === null) return null;
+  return fileHref(name);
+}
+
 /**
  * Map issue-local relative Markdown hrefs (e.g. `foo.tsx`) to that issue's
  * attachment download URL. Leaves `issue:`, absolute `/…`, and `http(s):` alone.
@@ -88,20 +129,25 @@ export function attachmentLinkHref(
   href: string | undefined,
   issueId: string,
 ): string | null {
-  if (!href) return null;
-  if (href.startsWith(ISSUE_LINK_PREFIX)) return null;
-  if (href.startsWith("#") || href.startsWith("/") || href.startsWith("//")) {
-    return null;
-  }
-  if (hasUrlProtocol(href)) return null;
-  let name = stripQueryAndFragment(href);
-  if (name.startsWith("./")) name = name.slice(2);
-  if (!isSafeAttachmentName(name)) return null;
-  return attachmentsApiPath(issueId, name);
+  return relativeFileHref(href, (name) => attachmentsApiPath(issueId, name));
+}
+
+/** List path, or one idea file when `name` is set. */
+export function ideaFilesApiPath(id: string, name?: string): string {
+  const base = `/api/issues/${encodeURIComponent(id)}/idea/files`;
+  return name === undefined ? base : `${base}/${encodeURIComponent(name)}`;
+}
+
+/** Relative Markdown href resolved to an Effort's idea file, or null. */
+export function ideaFileLinkHref(
+  href: string | undefined,
+  effortId: string,
+): string | null {
+  return relativeFileHref(href, (name) => ideaFilesApiPath(effortId, name));
 }
 
 const namedFileApiPathRe =
-  /^\/api\/(?:issues|conversations)\/[^/]+\/(?:attachments|validation)\/[^/]+$/;
+  /^\/api\/(?:issues|conversations)\/[^/]+\/(?:attachments|validation|idea\/files)\/[^/]+$/;
 
 /** Encoded basename from an attachments or validation API href. */
 function namedFileBasenameFromApiHref(href: string): string | null {

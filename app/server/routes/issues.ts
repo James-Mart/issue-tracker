@@ -98,6 +98,7 @@ import {
   outlineVersionDiff,
   parseOutlineVersion,
 } from "../services/outline-body.js";
+import { outlineForView } from "../services/effort-outline.js";
 import {
   concludeEffort,
   parseConcludeEffortRequest,
@@ -202,8 +203,16 @@ export function createIssuesRouter(
   router.get(
     "/:id/outline/body",
     asyncRoute((req, res) => {
-      const issue = readOutlineOrThrow(req.params.id);
       const version = outlineVersionQuery(req.query.version, "version");
+      if (isEffortDirectory(req.params.id)) {
+        try {
+          res.json(outlineForView(req.params.id, version));
+        } catch (error) {
+          outlineServiceError(error);
+        }
+        return;
+      }
+      const issue = readOutlineOrThrow(req.params.id);
       let body: string;
       try {
         body = outlineVersionBody(issue.id, issue.bodyVersion, version);

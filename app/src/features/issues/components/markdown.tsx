@@ -313,12 +313,18 @@ function markdownComponents(
 export function Markdown({
   children,
   issueId,
+  relativeHref,
   renderMermaid = false,
   mermaidStreaming = false,
 }: {
   children: string;
   /** When set, relative Markdown links resolve to this issue's attachments. */
   issueId?: string;
+  /**
+   * When set, relative links resolve through this instead of attachments.
+   * Used for an Effort's idea files.
+   */
+  relativeHref?: (href: string) => string | null;
   /** Render `language-mermaid` fences as diagrams. Default leaves them as code. */
   renderMermaid?: boolean;
   /**
@@ -334,13 +340,16 @@ export function Markdown({
   const urlTransform = useMemo(() => {
     return (url: string): string => {
       if (url.startsWith(ISSUE_LINK_PREFIX)) return url;
-      if (issueId !== undefined) {
+      if (relativeHref) {
+        const resolved = relativeHref(url);
+        if (resolved !== null) return resolved;
+      } else if (issueId !== undefined) {
         const attachment = attachmentLinkHref(url, issueId);
         if (attachment !== null) return attachment;
       }
       return defaultUrlTransform(url);
     };
-  }, [issueId]);
+  }, [issueId, relativeHref]);
   const components = useMemo(
     () => markdownComponents(renderMermaid, mermaidStreamingRef, markdownRef),
     [renderMermaid],

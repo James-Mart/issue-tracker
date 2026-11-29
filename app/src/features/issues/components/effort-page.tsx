@@ -7,7 +7,6 @@ import { useAgentModelsQuery } from "@/features/agents/api/queries";
 import { Button } from "@/components/ui/button";
 import { StateIcon } from "@/components/ui/rail";
 import { cn } from "@/lib/utils/cn";
-import { useStartEffortPlanningSession } from "../api/mutations";
 import { useChannelSessionsQuery } from "../api/queries";
 import { effortActivityState, effortArtifactPhrase } from "../lib/effort-detail";
 import { ideaExecutionGateOption } from "../lib/idea-execution-gate-options";
@@ -16,8 +15,8 @@ import { resolveAssignedLabels } from "../lib/project-labels";
 import { ArchiveToggleButton } from "./archive-issue-button";
 import { CompactMetaBlock } from "./compact-meta";
 import { CopyTextButton } from "./copy-text-button";
-import { DetailEyebrow } from "./detail-section";
-import { Markdown } from "./markdown";
+import { EffortCanonicalSpec } from "./effort-canonical-spec";
+import { EffortWorkTree } from "./effort-work-tree";
 import { MetaRow } from "./meta-row";
 import { ProjectLabelChip } from "./project-label-chip";
 
@@ -223,25 +222,7 @@ function EffortMeta({
   );
 }
 
-function EffortPlanButton({ effortId }: { effortId: string }) {
-  const start = useStartEffortPlanningSession(effortId);
-  return (
-    <Button
-      type="button"
-      variant="outline"
-      size="sm"
-      className="w-fit"
-      disabled={start.isPending}
-      aria-busy={start.isPending || undefined}
-      data-testid="effort-plan"
-      onClick={() => start.mutate()}
-    >
-      {start.isPending ? "Starting…" : "Plan"}
-    </Button>
-  );
-}
-
-/** Idea-only Effort: header, settings, and the idea as the canonical spec. */
+/** Effort detail: header, settings, canonical spec, and work tree. */
 export function EffortPage({
   effort,
   catalog,
@@ -251,25 +232,18 @@ export function EffortPage({
 }) {
   const sessions = useChannelSessionsQuery(effort.id, "planning");
   const hasSession = (sessions.data?.length ?? 0) > 0;
-  const showPlan = !sessions.isLoading && !hasSession;
+  const showPlan = !effort.outline && !sessions.isLoading && !hasSession;
 
   return (
     <div className="flex flex-col gap-4" data-testid="effort-detail">
       <EffortHeader effort={effort} sessions={sessions.data ?? []} />
       <EffortMeta effort={effort} catalog={catalog} />
-      <section className="flex flex-col gap-3" data-testid="effort-canonical-spec">
-        <DetailEyebrow>Canonical spec</DetailEyebrow>
-        {effort.ideaText.trim() ? (
-          <Markdown issueId={effort.id}>{effort.ideaText}</Markdown>
-        ) : sessions.isLoading ? null : (
-          <p className="text-sm text-muted-foreground">
-            {showPlan
-              ? "No idea text yet. Plan starts a session that grills this idea."
-              : "No idea text yet. A planning session is already open."}
-          </p>
-        )}
-        {showPlan ? <EffortPlanButton effortId={effort.id} /> : null}
-      </section>
+      <EffortCanonicalSpec
+        effort={effort}
+        showPlan={showPlan}
+        sessionsPending={sessions.isLoading}
+      />
+      {effort.artifacts.work ? <EffortWorkTree effort={effort} /> : null}
     </div>
   );
 }

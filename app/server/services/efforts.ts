@@ -11,6 +11,9 @@ import {
 import type { Issue } from "../schemas.js";
 import { formatZodError, type ExecutionGate } from "../schemas/issue.js";
 import { effortArtifacts, type EffortArtifacts } from "./effort-artifacts.js";
+import { effortOutlineSummary, type EffortOutline } from "./effort-outline.js";
+import { readOutlineDraft } from "./outline-draft-store.js";
+import type { OutlinePendingDraft } from "../schemas/issue.js";
 import {
   containedIssueRecords,
   writeContainedArchived,
@@ -28,7 +31,7 @@ import { withIssuesStoreLock } from "./issues-store-lock.js";
 import { requireProject } from "./require-project.js";
 import { uniqueSlug } from "./slug.js";
 
-export type { EffortArtifacts, EffortPatchBody, EffortPlanPatch };
+export type { EffortArtifacts, EffortOutline, EffortPatchBody, EffortPlanPatch };
 
 export type CreateEffortInput = {
   projectId: string;
@@ -48,6 +51,10 @@ export type EffortDetail = Effort & {
   kind: "effort";
   ideaText: string;
   artifacts: EffortArtifacts;
+  /** Latest saved outline. Absent until version 1 exists. */
+  outline?: EffortOutline;
+  /** Set while a review owns an outline draft that is not yet a version. */
+  pendingDraft?: OutlinePendingDraft;
 };
 
 export function parsedEffort(raw: unknown): Effort {
@@ -57,11 +64,15 @@ export function parsedEffort(raw: unknown): Effort {
 }
 
 function detailOf(effort: Effort): EffortDetail {
+  const outline = effortOutlineSummary(effort.id);
+  const pendingDraft = readOutlineDraft(effort.id);
   return {
     ...effort,
     kind: "effort",
     ideaText: readIdeaText(effort.id),
     artifacts: effortArtifacts(effort.id),
+    ...(outline !== undefined ? { outline } : {}),
+    ...(pendingDraft !== undefined ? { pendingDraft } : {}),
   };
 }
 
