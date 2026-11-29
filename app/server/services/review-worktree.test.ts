@@ -89,6 +89,7 @@ function seedProject(): void {
 function dropProjectWorktrees(): void {
   if (!repo) return;
   forceRemoveWorktree(repo, "p", "s-review");
+  forceRemoveWorktree(repo, "p", "rev");
 }
 
 async function load() {
@@ -119,11 +120,22 @@ afterEach(() => {
 });
 
 describe("review worktree lifecycle", () => {
-  it("removes the checkout on archive and recreates it at the current tip on reopen", async () => {
+  it("removes a legacy checkout on archive and recreates it at the current tip on reopen", async () => {
     seedProject();
-    const { openOrCreateReview, archiveReview, reopenReview, update } = await load();
-    const opened = await openOrCreateReview("p", { story: "s" });
-    const first = opened.review.worktreePath!;
+    writeIssue("rev", {
+      kind: "review",
+      title: "S",
+      partOf: "p",
+      story: "s",
+      archived: false,
+      marks: { all: {}, commits: {} },
+      submissions: [],
+      order: 1,
+      createdAt: AT,
+      updatedAt: AT,
+    });
+    const { archiveReview, reopenReview, update, ensureReviewWorktree } = await load();
+    const first = await ensureReviewWorktree("rev");
 
     writeFileSync(join(repo, "file.txt"), "again\n");
     git(["add", "file.txt"]);
@@ -131,11 +143,11 @@ describe("review worktree lifecycle", () => {
     const next = git(["rev-parse", "HEAD"]);
     await update("t", { commits: [tip, next] });
 
-    await archiveReview("p", opened.review.id);
+    await archiveReview("p", "rev");
     expect(existsSync(first)).toBe(false);
-    expect(readStored(opened.review.id).worktreePath).toBeUndefined();
+    expect(readStored("rev").worktreePath).toBeUndefined();
 
-    const reopened = await reopenReview("p", opened.review.id);
+    const reopened = await reopenReview("p", "rev");
     const second = reopened.worktreePath!;
     expect(existsSync(second)).toBe(true);
     expect(git(["rev-parse", "HEAD"], second)).toBe(next);

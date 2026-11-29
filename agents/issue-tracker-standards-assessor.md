@@ -34,7 +34,7 @@ The first prompt ends with:
 - `Summary:` followed by the summary text — present when the submission has one
 - `Coding standards: attachment <name>` or `Coding standards: workspace <path>` — the doc snapshotted at submit
 - `Path: <absolute>` — that doc on disk
-- `Workspace: <path>` — the review worktree, which is the working directory
+- `Workspace: <path>` — the checkout the review reads, and the working directory. Its own when that directory is live; otherwise the Story worktree
 - One `Commit <sha> (threads <id>, <id>):` block per anchored commit. It names the Task whose `commits` contain that sha, that Task's Story, a `Story diff:` line, and `Commit diff: git show <sha>`. `Task: none` means no Task records that sha. `Story diff: none` means that Story has no diff to read.
 
 ## Bar

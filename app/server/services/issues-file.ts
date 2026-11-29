@@ -20,13 +20,16 @@ export interface ParsedIssue {
 
 /**
  * Where one issue's record sits: a top-level store directory holding
- * `issue.json`, or a directory inside an Effort — `items/<id>/issue.json` for
- * a Story or Task, `roots/<id>/root.json` for a work root. Ids are unique
- * across the store, so a bare id finds its record without naming the Effort.
+ * `issue.json`, a directory inside an Effort — `items/<id>/issue.json` for a
+ * Story or Task, `roots/<id>/root.json` for a work root — or
+ * `items/<storyId>/review/review.json` (and the same `review/` directory
+ * under a top-level Story). Ids are unique across the store, so a bare id
+ * finds its record without naming the Effort.
  */
 export type IssueLocation =
   | { dir: string; record: "issue.json"; effortId?: string }
-  | { dir: string; record: "root.json"; effortId: string };
+  | { dir: string; record: "root.json"; effortId: string }
+  | { dir: string; record: "review.json"; effortId?: string };
 
 export interface LocatedRecord {
   id: string;
@@ -38,6 +41,57 @@ function subdirectoryNames(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name);
+}
+
+function readReviewRecord(
+  filePath: string,
+): { id: string } | { problem: string } | undefined {
+  if (!existsSync(filePath)) return undefined;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(filePath, "utf8"));
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    return { problem: `invalid review.json: ${detail}` };
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { problem: "invalid review.json" };
+  }
+  const id = (raw as { id?: unknown }).id;
+  if (typeof id !== "string" || id.length === 0) {
+    return { problem: "review.json is missing id" };
+  }
+  return { id };
+}
+
+function addStoryReview(
+  storyDir: string,
+  effortId: string | undefined,
+  records: LocatedRecord[],
+  problems: Problem[],
+  seen: Set<string>,
+): void {
+  const dir = join(storyDir, "review");
+  const read = readReviewRecord(join(dir, "review.json"));
+  if (!read) return;
+  if ("problem" in read) {
+    problems.push({ id: relative(issuesDir, join(dir, "review.json")), message: read.problem });
+    return;
+  }
+  if (seen.has(read.id)) {
+    problems.push({
+      id: read.id,
+      message: `duplicate issue id "${read.id}" at ${relative(issuesDir, dir)}`,
+    });
+    return;
+  }
+  seen.add(read.id);
+  records.push({
+    id: read.id,
+    location: effortId
+      ? { dir, record: "review.json", effortId }
+      : { dir, record: "review.json" },
+  });
 }
 
 // Last known location of each id inside an Effort. An entry is trusted only
@@ -84,6 +138,35 @@ function searchEfforts(id: string): IssueLocation | undefined {
   return undefined;
 }
 
+/** Every directory that may hold `review/review.json`. `false` stops the walk. */
+function eachStoryDirectory(
+  visit: (storyDir: string, effortId: string | undefined) => boolean | void,
+): void {
+  for (const name of storeDirectoryNames()) {
+    if (isEffortDirectory(name)) {
+      for (const storyId of subdirectoryNames(effortItemsDir(name))) {
+        if (visit(join(effortItemsDir(name), storyId), name) === false) return;
+      }
+      continue;
+    }
+    if (visit(join(issuesDir, name), undefined) === false) return;
+  }
+}
+
+function searchReviewRecords(id: string): IssueLocation | undefined {
+  let found: IssueLocation | undefined;
+  eachStoryDirectory((storyDir, effortId) => {
+    const dir = join(storyDir, "review");
+    const read = readReviewRecord(join(dir, "review.json"));
+    if (!read || !("id" in read) || read.id !== id) return;
+    found = effortId
+      ? { dir, record: "review.json", effortId }
+      : { dir, record: "review.json" };
+    return false;
+  });
+  return found;
+}
+
 /**
  * Every issue record in the store. Top-level directories win over Effort
  * contents, and Efforts are taken in directory order — the precedence
@@ -114,6 +197,9 @@ export function locateAllRecords(): { records: LocatedRecord[]; problems: Proble
     seen.add(record.id);
     records.push(record);
   }
+  eachStoryDirectory((storyDir, effortId) => {
+    addStoryReview(storyDir, effortId, records, problems, seen);
+  });
   return { records, problems };
 }
 
@@ -124,7 +210,7 @@ export function locateIssue(id: string): IssueLocation | undefined {
   if (existsSync(top)) return { dir: top, record: "issue.json" };
   const known = remembered(id);
   if (known) return known;
-  const found = searchEfforts(id);
+  const found = searchEfforts(id) ?? searchReviewRecords(id);
   if (found) remember(id, found);
   return found;
 }
@@ -143,7 +229,8 @@ export function recordPath(location: IssueLocation): string {
 
 /**
  * Where `issue`'s record is written: where it already sits, else a new work
- * root under its Effort's `roots/`, else under its parent's Effort `items/`
+ * root under its Effort's `roots/`, else a Story review at
+ * `<storyDir>/review/review.json`, else under its parent's Effort `items/`
  * when the parent is in an Effort, else top-level.
  */
 export function recordPathForWrite(issue: Issue): string {
@@ -151,6 +238,11 @@ export function recordPathForWrite(issue: Issue): string {
   if (location) return recordPath(location);
   if (issue.kind === "root") {
     return join(effortRootsDir(issue.effort), issue.id, "root.json");
+  }
+  if (issue.kind === "review" && issue.story) {
+    const story = locateIssue(issue.story);
+    if (!story) throw new IssueError("not_found", `unknown issue "${issue.story}"`);
+    return join(story.dir, "review", "review.json");
   }
   const parent = "partOf" in issue ? locateIssue(issue.partOf) : undefined;
   const dir = parent?.effortId
@@ -160,7 +252,9 @@ export function recordPathForWrite(issue: Issue): string {
 }
 
 export function issueJsonPath(id: string): string {
-  return join(issueDir(id), "issue.json");
+  const location = locateIssue(id);
+  if (location) return recordPath(location);
+  return join(issuesDir, id, "issue.json");
 }
 
 export function commentsJsonPath(id: string): string {
@@ -197,7 +291,9 @@ export function parseIssueText(id: string, text: string): ParsedIssue {
 
 /** The graph record for one located record's text, or the problem that keeps it out. */
 export function parseLocatedRecord({ id, location }: LocatedRecord, text: string): ParsedIssue {
-  if (location.record === "issue.json") return parseIssueText(id, text);
+  if (location.record === "issue.json" || location.record === "review.json") {
+    return parseIssueText(id, text);
+  }
   let projectId: string;
   try {
     projectId = readEffort(location.effortId).partOf;

@@ -86,9 +86,10 @@ async function linkStoryReview(
   story: Story | undefined,
 ): Promise<void> {
   const prUrl = story?.prUrl;
-  if (!story || !prUrl) return;
-  if (review.pr && samePullRequest(review.pr.url, prUrl)) return;
-  if (review.pr && !(await replaceable(projectId, review.pr))) {
+  // No stored pull request means the Story's `prUrl` is what the review reads.
+  if (!story || !prUrl || !review.pr) return;
+  if (samePullRequest(review.pr.url, prUrl)) return;
+  if (!(await replaceable(projectId, review.pr))) {
     throw new IssueError(
       "validation",
       `review pull request ${review.pr.url} is open but story ${story.id} has ${prUrl}`,

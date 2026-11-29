@@ -12,6 +12,7 @@ import {
   GUEST_REFUSED_REVIEW_RUNTIME_STOP,
 } from "./guest-outward-effects.js";
 import { readAll, readReviewOrThrow } from "./issues.js";
+import { liveReviewWorktreePath } from "./review-worktree.js";
 import {
   clearLiveBootIfCurrent,
   inFlightReviewRuntimeIds,
@@ -45,7 +46,8 @@ export { reviewRuntimeBusy } from "./review-runtime-occupancy.js";
 
 /**
  * A runtime the review workbench starts for manual checks. The record is keyed
- * by the review id and the process boots in that review's worktree.
+ * by the review id and the process boots in the checkout the review reads
+ * (its own when that directory is live, otherwise the Story worktree).
  * Conversation agent stacks are a separate record and stay under the conversation.
  */
 
@@ -112,10 +114,9 @@ function requireBoot(reviewId: string): BootSpec {
   if (review.archived) {
     throw new IssueError("validation", `review "${reviewId}" is archived`);
   }
-  if (!review.worktreePath || !existsSync(review.worktreePath) || !statSync(review.worktreePath).isDirectory()) {
-    throw new IssueError("validation", `review "${reviewId}" has no live worktree`);
-  }
-  const project = readAll().issues.find((issue) => issue.id === review.partOf);
+  const { issues } = readAll();
+  const worktree = resolve(liveReviewWorktreePath(review, issues));
+  const project = issues.find((issue) => issue.id === review.partOf);
   if (project?.kind !== "project") {
     throw new IssueError("validation", `review "${reviewId}" is not under a project`);
   }
@@ -128,7 +129,7 @@ function requireBoot(reviewId: string): BootSpec {
   }
   return {
     projectId: project.id,
-    worktree: resolve(review.worktreePath),
+    worktree,
     runtime: project.runtime,
     startedAt: new Date().toISOString(),
   };

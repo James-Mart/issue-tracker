@@ -38,17 +38,18 @@ function ReviewStorySourceLink({
   );
 }
 
-function ReviewPrSourceLink({ pr }: { pr: ReviewPrSource }) {
+function ReviewPullRequestLink({ url, number }: { url: string; number?: string }) {
+  const label = number ?? url.match(/\/pull\/(\d+)\/?$/)?.[1];
   return (
     <a
-      href={pr.url}
+      href={url}
       target="_blank"
       rel="noreferrer"
-      className={sourceLinkClass}
+      className={`${sourceLinkClass} text-primary`}
       data-testid="review-pr-link"
     >
       <CommentGitHubIcon />
-      <span className="text-foreground">#{pr.number}</span>
+      <span>{label ? `#${label}` : "pull request"}</span>
     </a>
   );
 }
@@ -173,7 +174,11 @@ export function ReviewHeaderBody({
         ) : null}
       </div>
       <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-xs tabular-nums text-muted-foreground">
-        {review?.pr ? <ReviewPrSourceLink pr={review.pr} /> : null}
+        {review?.pr ? (
+          <ReviewPullRequestLink url={review.pr.url} number={String(review.pr.number)} />
+        ) : review?.prUrl ? (
+          <ReviewPullRequestLink url={review.prUrl} />
+        ) : null}
         {commits ? (
           <ReviewMergeRangeLine
             projectId={projectId}

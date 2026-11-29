@@ -16,6 +16,7 @@ import {
 import {
   attemptReviewWorktreeRemoval,
   ensureReviewWorktree,
+  reviewKeepsOwnWorktree,
 } from "./review-worktree.js";
 import { problemsFor } from "./integrity.js";
 import {
@@ -120,15 +121,28 @@ function reviewLifecycleFor(
   return reviewLifecycle(review, storyForReview(review, byId));
 }
 
+/** Pull-request URL a review reads: its stored source, or its Story's `prUrl`. */
+export function reviewPullRequestUrl(
+  review: { pr?: { url: string }; story?: string },
+  byId: ReadonlyMap<string, Issue>,
+): string | undefined {
+  if (review.pr) return review.pr.url;
+  if (!review.story) return undefined;
+  const story = byId.get(review.story);
+  return story?.kind === "story" ? story.prUrl : undefined;
+}
+
 function toView(
   review: ReviewIssue,
   issues: Issue[],
   byId: ReadonlyMap<string, Issue> = new Map(issues.map((issue) => [issue.id, issue])),
 ): ReviewRecordView {
+  const prUrl = review.pr ? undefined : reviewPullRequestUrl(review, byId);
   return {
     ...review,
     ...reviewLifecycleFor(review, byId),
     submissions: presentSubmissions(review, issues),
+    ...(prUrl ? { prUrl } : {}),
   };
 }
 
@@ -205,13 +219,12 @@ export function buildReviewIssue(
   projectId: string,
   issues: Issue[],
   takenIds: Iterable<string>,
-  { archived, now, pr }: { archived: boolean; now: string; pr?: ReviewPrSource },
+  { archived, now }: { archived: boolean; now: string },
 ): ReviewIssue {
   return parsedReview({
     id: uniqueSlug(`${story.id}-review`, takenIds),
     title: story.title,
     story: story.id,
-    ...(pr ? { pr } : {}),
     ...reviewShell(projectId, issues, now, archived),
   });
 }
@@ -290,7 +303,7 @@ function commitCreatedReview(
 async function checkoutCreatedReview<T extends { created: boolean; review: ReviewRecordView }>(
   result: T,
 ): Promise<T> {
-  if (!result.created) return result;
+  if (!result.created || !reviewKeepsOwnWorktree(result.review.id)) return result;
   await ensureReviewWorktree(result.review.id);
   return {
     ...result,
@@ -303,7 +316,8 @@ function attachPrSource(
   pr: ReviewPrSource | undefined,
   issues: Issue[],
 ): { created: false; review: ReviewRecordView } {
-  if (!pr || review.pr) return { created: false, review: toView(review, issues) };
+  // A Story review reads the Story's pull request and does not store one of its own.
+  if (!pr || review.pr || review.story) return { created: false, review: toView(review, issues) };
   const next: ReviewIssue = { ...review, pr, updatedAt: new Date().toISOString() };
   const issue = parsedReview(next);
   commitIssueBatch([{ issue }], []);
@@ -331,24 +345,27 @@ function buildPullRequestReview(
 function startReview(
   projectId: string,
   storyId: string,
-  pr?: ReviewPrSource,
-): Promise<{ created: boolean; review: ReviewRecordView }> {
+): Promise<{ created: true; review: ReviewRecordView }> {
   return serialize(() => {
     ensureMigrations();
     const { issues } = readAll();
     const story = requireStoryInProject(projectId, storyId, issues);
-    // A review stays the story's review after its task commits are gone.
     const existing = reviewOfStory(projectId, storyId, issues);
-    if (existing) return attachPrSource(existing, pr, issues);
+    if (existing) {
+      throw new IssueError(
+        "conflict",
+        `story "${storyId}" already has review "${existing.id}"`,
+      );
+    }
     assertStoryHasTaskCommits(storyId);
     const review = buildReviewIssue(
       story,
       projectId,
       issues,
       idsOccupyingStore(issues.map((issue) => issue.id)),
-      { archived: false, now: new Date().toISOString(), pr },
+      { archived: false, now: new Date().toISOString() },
     );
-    return commitCreatedReview(review, issues);
+    return commitNewReview(review, issues);
   }).then(checkoutCreatedReview);
 }
 
@@ -361,20 +378,23 @@ function openResolvedPullRequest(
     const { issues } = readAll();
     const story = storyForPullRequest(projectId, resolved.pr, issues);
     const open = openReviewCovering(projectId, resolved.pr, story?.id, issues);
-    if (open) return attachPrSource(open, resolved.pr, issues);
+    if (open) {
+      if (open.story) return { created: false, review: toView(open, issues) };
+      return attachPrSource(open, resolved.pr, issues);
+    }
     if (story) {
       const existing = storedReviewForStory(story.id, issues);
       if (existing && existing.partOf === projectId) {
-        return attachPrSource(existing, resolved.pr, issues);
+        return { created: false, review: toView(existing, issues) };
       }
       const review = buildReviewIssue(
         story,
         projectId,
         issues,
         idsOccupyingStore(issues.map((issue) => issue.id)),
-        { archived: false, now: new Date().toISOString(), pr: resolved.pr },
+        { archived: false, now: new Date().toISOString() },
       );
-      return commitCreatedReview(review, issues);
+      return commitNewReview(review, issues);
     }
     return commitCreatedReview(
       buildPullRequestReview(resolved, projectId, issues, new Date().toISOString()),
@@ -383,16 +403,18 @@ function openResolvedPullRequest(
   }).then(checkoutCreatedReview);
 }
 
-async function openReviewForStory(
+function openReviewForStory(
   projectId: string,
   storyId: string,
-): Promise<{ created: boolean; review: ReviewRecordView }> {
-  const story = requireStoryInProject(projectId, storyId);
-  const pr = story.prUrl ? (await resolveReviewPr(projectId, story.prUrl)).pr : undefined;
-  return startReview(projectId, storyId, pr);
+): Promise<{ created: true; review: ReviewRecordView }> {
+  return startReview(projectId, storyId);
 }
 
-/** Start a review of a Story in this Project, or return the one it already has. */
+/**
+ * Start a review of a Story, or of a pull request.
+ * A Story that already has a review is refused. A pull request that already
+ * has one is returned.
+ */
 export async function openOrCreateReview(
   projectId: string,
   body: unknown,
@@ -408,12 +430,18 @@ export async function openOrCreateReview(
   return { ...opened, source: "story" };
 }
 
-/** Start a review of a Story, or return the one it already has. */
+/** Start a review of a Story. Refuses when that Story already has one. */
 export function startStoryReview(
   storyId: string,
-): Promise<{ created: boolean; review: ReviewRecordView }> {
+): Promise<{ created: true; review: ReviewRecordView }> {
   const projectId = ancestorChain(storyId, readAll().issues)[0]!.id;
   return openReviewForStory(projectId, storyId);
+}
+
+/** Open the one Review under a Story. A second open is refused. */
+export async function openStoryReview(storyId: string): Promise<{ reviewId: string }> {
+  const opened = await startStoryReview(storyId);
+  return { reviewId: opened.review.id };
 }
 
 async function setReviewArchived(
@@ -440,7 +468,7 @@ export async function reopenReview(
   reviewId: string,
 ): Promise<ReviewRecordView> {
   await setReviewArchived(projectId, reviewId, false);
-  await ensureReviewWorktree(reviewId);
+  if (reviewKeepsOwnWorktree(reviewId)) await ensureReviewWorktree(reviewId);
   return readReviewView(projectId, reviewId);
 }
 

@@ -24,7 +24,7 @@ The prompt ends with:
 
 - `Review: <reviewId>` — the review that holds the question
 - `Thread: <threadId>` — the question's thread root
-- `Workspace: <path>` — the review worktree, checked out at the current tip
+- `Workspace: <path>` — the checkout the review reads. Its own when that directory is live; otherwise the Story worktree
 - `Anchor: <path>, <side> side, <lines>, commit <sha>` — present when the
   question is about lines of the diff
 - `Anchor: <path>, commit <sha>` — present when the question is about a
