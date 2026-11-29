@@ -253,7 +253,7 @@ function EffortPlanButton({ effortId }: { effortId: string }) {
       disabled={start.isPending}
       aria-busy={start.isPending || undefined}
       data-testid="effort-plan"
-      onClick={() => start.mutate()}
+      onClick={() => start.mutate(undefined)}
     >
       {start.isPending ? "Starting…" : "Plan"}
     </Button>

@@ -3,6 +3,7 @@ import {
   type EffortPlacementAction,
   type PlacementAction,
 } from "../../src/features/issues/lib/placement-actions.js";
+import { redecomposeAnchorId } from "../../src/features/issues/lib/effort-work.js";
 import { resolveExecutionGate } from "../../src/features/issues/lib/outline-planning-launch.js";
 import type { ConversationMeta, Issue } from "../schemas.js";
 import type { PlacementChain } from "../schemas/placement-chain.js";
@@ -11,6 +12,7 @@ import type { ConversationMessageSessions } from "./conversation-message.js";
 import { derive } from "./derive.js";
 import { latestOutlineVersion } from "./effort-outline.js";
 import {
+  decomposerSessionFromEffort,
   effortPlacementHost,
   startEffortPlacementSession,
 } from "./effort-placement-session.js";
@@ -134,4 +136,40 @@ export async function placeOutline(
           sessions,
         );
   return { sessionId: meta.id };
+}
+
+/**
+ * Start the decomposer `POST /outline/decompose` starts for an outline, on
+ * an Effort. No work roots mints the first root. Existing roots redecompose
+ * once each is merged or archived. `from`, when sent, must be a saved
+ * version before the latest body.
+ */
+export function startEffortOutlineDecompose(
+  effortId: string,
+  from: number | undefined,
+  sessions: ConversationMessageSessions,
+): Promise<ConversationMeta> {
+  const effort = readEffort(effortId);
+  const version = latestOutlineVersion(effortId);
+  if (from !== undefined && from >= version) {
+    throw new IssueError(
+      "validation",
+      `from ${from} is not before version ${version} of effort "${effortId}"`,
+    );
+  }
+  const roots = effortRoots(readAll().issues, effortId);
+  if (roots.length === 0) {
+    if (from !== undefined) {
+      throw new IssueError(
+        "validation",
+        `effort "${effortId}" has no work root for a decompose from version ${from}`,
+      );
+    }
+    return startEffortPlacementSession(
+      effortId,
+      decomposerSessionFromEffort(effort, version),
+      sessions,
+    );
+  }
+  return startRedecompose(effortId, redecomposeAnchorId(roots), sessions);
 }

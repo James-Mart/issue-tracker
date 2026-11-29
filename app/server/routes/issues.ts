@@ -38,7 +38,10 @@ import { IssueError } from "../services/errors.js";
 import { startRootPlacement } from "../services/placement-chain.js";
 import { PLACEMENT_ACTIONS } from "../schemas/placement-chain.js";
 import type { EffortPlacementAction } from "../../src/features/issues/lib/placement-actions.js";
-import { placeOutline } from "../services/effort-placement.js";
+import {
+  placeOutline,
+  startEffortOutlineDecompose,
+} from "../services/effort-placement.js";
 import {
   findAgentRunsWorkRoot,
   listAgentRunEvents,
@@ -242,6 +245,18 @@ export function createIssuesRouter(
   router.post(
     "/:id/outline/decompose",
     asyncRoute(async (req, res) => {
+      if (isEffortDirectory(req.params.id)) {
+        const effort = readEffort(req.params.id);
+        const { from } = parseDecomposeRequest(req.body);
+        requireProjectWorkspace(effort.partOf);
+        const meta = await startEffortOutlineDecompose(effort.id, from, sessions);
+        res.status(201).json({
+          id: meta.id,
+          title: meta.title,
+          model: meta.model,
+        });
+        return;
+      }
       const outline = readOutlineOrThrow(req.params.id);
       const { from } = parseDecomposeRequest(req.body);
       requireProjectWorkspace(outline.partOf);

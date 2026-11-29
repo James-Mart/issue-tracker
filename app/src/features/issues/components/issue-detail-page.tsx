@@ -404,7 +404,7 @@ function EffortDetailRoute({
       {effort.partOf !== projectId ? (
         <IssueNotInProject id={effort.id} projectId={projectId} />
       ) : (
-        <EffortPage effort={effort} catalog={catalog} />
+        <EffortPage effort={effort} catalog={catalog} projectId={projectId} />
       )}
     </PageShell>
   );

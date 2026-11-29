@@ -160,11 +160,15 @@ export function startOutlinePlanningSession(
   return requestStartPlanningSession(outlineId, body);
 }
 
-/** Start the Effort's planning session. An empty body grills its idea. */
+/**
+ * Start the Effort's planning session. An empty body grills its idea.
+ * A brief follows up on the latest outline version.
+ */
 export function startEffortPlanningSession(
   effortId: string,
+  body?: { brief: string },
 ): Promise<StartedChannelSession> {
-  return requestStartPlanningSession(effortId, {});
+  return requestStartPlanningSession(effortId, body ?? {});
 }
 
 export function formatSessionStartTime(createdAt: string): string {

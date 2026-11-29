@@ -16,6 +16,7 @@ import { ArchiveToggleButton } from "./archive-issue-button";
 import { CompactMetaBlock } from "./compact-meta";
 import { CopyTextButton } from "./copy-text-button";
 import { EffortCanonicalSpec } from "./effort-canonical-spec";
+import { EffortChannels } from "./effort-channels";
 import { EffortWorkTree } from "./effort-work-tree";
 import { MetaRow } from "./meta-row";
 import { ProjectLabelChip } from "./project-label-chip";
@@ -222,28 +223,38 @@ function EffortMeta({
   );
 }
 
-/** Effort detail: header, settings, canonical spec, and work tree. */
+/** Effort detail: header, settings, canonical spec, work tree, and channels. */
 export function EffortPage({
   effort,
   catalog,
+  projectId,
 }: {
   effort: EffortDetail;
   catalog: ProjectLabel[];
+  projectId: string;
 }) {
-  const sessions = useChannelSessionsQuery(effort.id, "planning");
-  const hasSession = (sessions.data?.length ?? 0) > 0;
-  const showPlan = !effort.outline && !sessions.isLoading && !hasSession;
+  const planning = useChannelSessionsQuery(effort.id, "planning");
+  const decomposition = useChannelSessionsQuery(effort.id, "decomposition");
+  const mockups = useChannelSessionsQuery(effort.id, "mockups");
+  const hasSession = (planning.data?.length ?? 0) > 0;
+  const showPlan = !effort.outline && !planning.isLoading && !hasSession;
+  const liveSessions = [
+    ...(planning.data ?? []),
+    ...(decomposition.data ?? []),
+    ...(mockups.data ?? []),
+  ];
 
   return (
     <div className="flex flex-col gap-4" data-testid="effort-detail">
-      <EffortHeader effort={effort} sessions={sessions.data ?? []} />
+      <EffortHeader effort={effort} sessions={liveSessions} />
       <EffortMeta effort={effort} catalog={catalog} />
       <EffortCanonicalSpec
         effort={effort}
         showPlan={showPlan}
-        sessionsPending={sessions.isLoading}
+        sessionsPending={planning.isLoading}
       />
       {effort.artifacts.work ? <EffortWorkTree effort={effort} /> : null}
+      <EffortChannels effort={effort} projectId={projectId} />
     </div>
   );
 }

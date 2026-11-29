@@ -26,6 +26,20 @@ export function storiesInRoot(
   );
 }
 
+export function redecomposeAnchorId(
+  roots: readonly { id: string; archived: boolean }[],
+): string {
+  const first = roots[0];
+  if (first === undefined) {
+    throw new Error("redecompose anchor needs a work root");
+  }
+  let anchor = first.id;
+  for (const root of roots) {
+    if (!root.archived) anchor = root.id;
+  }
+  return anchor;
+}
+
 /** Newest outline version any Story in the root covers. */
 export function coveredOutlineVersion(
   stories: readonly { coversOutlineVersion?: number }[],
@@ -58,15 +72,44 @@ export function redecomposeRootId(
   latest: number | undefined,
 ): string | undefined {
   if (latest === undefined || roots.length === 0) return undefined;
-  let anchor: string | undefined;
   for (const root of roots) {
     if (!rootIsFinished(root, derived[root.id])) return undefined;
     const covered = coveredOutlineVersion(storiesInRoot(issues, root.id));
     if (covered !== undefined && covered >= latest) return undefined;
-    if (!root.archived) anchor = root.id;
-    else anchor ??= root.id;
   }
-  return anchor;
+  return redecomposeAnchorId(roots);
+}
+
+/**
+ * Ready to decompose on the Effort channel. No roots is a first decompose.
+ * Otherwise every root must be merged or archived and behind the latest
+ * outline; `from` is the newest version one of those roots covers.
+ */
+export function effortChannelDecompose(
+  effort: { concludedAt?: string; outOfBand?: boolean },
+  latest: number | undefined,
+  roots: readonly RootRecord[],
+  issues: readonly IssueRecord[],
+  derived: Record<string, DerivedState>,
+): { ready: boolean; from?: number } {
+  if (
+    effort.concludedAt === undefined ||
+    effort.outOfBand === true ||
+    latest === undefined
+  ) {
+    return { ready: false };
+  }
+  if (roots.length === 0) return { ready: true };
+  if (redecomposeRootId(roots, issues, derived, latest) === undefined) {
+    return { ready: false };
+  }
+  let from: number | undefined;
+  for (const root of roots) {
+    const covered = coveredOutlineVersion(storiesInRoot(issues, root.id));
+    if (covered === undefined) continue;
+    from = from === undefined ? covered : Math.max(from, covered);
+  }
+  return { ready: true, ...(from !== undefined ? { from } : {}) };
 }
 
 /**

@@ -13,8 +13,8 @@ export function isEffortDetail(
 }
 
 /**
- * Header status dot. Attention outranks a live planning run; otherwise the
- * Effort is ready to plan.
+ * Header status dot. Attention outranks a live channel run; otherwise the
+ * Effort is ready.
  */
 export function effortActivityState(
   effort: { needsAttention: boolean },

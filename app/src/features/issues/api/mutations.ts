@@ -646,11 +646,14 @@ function planningSessionCacheHandlers(qc: QueryClient, issueId: string) {
   };
 }
 
-/** Start a planning session that grills this Effort's idea. */
+/**
+ * Start a planning session on an Effort. No body grills the idea.
+ * `{ brief }` follows up on the latest outline version.
+ */
 export function useStartEffortPlanningSession(effortId: string) {
   const qc = useQueryClient();
-  return useMutation<StartedChannelSession, Error, void>({
-    mutationFn: () => startEffortPlanningSession(effortId),
+  return useMutation<StartedChannelSession, Error, { brief: string } | undefined>({
+    mutationFn: (body) => startEffortPlanningSession(effortId, body),
     ...planningSessionCacheHandlers(qc, effortId),
   });
 }
