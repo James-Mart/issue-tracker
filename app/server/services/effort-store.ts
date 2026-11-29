@@ -19,6 +19,15 @@ export function ideaTextPath(id: string): string {
   return join(effortDir(id), "idea.md");
 }
 
+/** Idea attachments, images included, for one Effort. Not `attachments/`. */
+export function ideaFilesDir(id: string): string {
+  return join(effortDir(id), "idea");
+}
+
+export function ideaFilePath(id: string, name: string): string {
+  return join(ideaFilesDir(id), name);
+}
+
 /** A store directory that holds an Effort rather than an issue.json record. */
 export function isEffortDirectory(id: string): boolean {
   return existsSync(effortJsonPath(id)) && !existsSync(issueJsonPath(id));

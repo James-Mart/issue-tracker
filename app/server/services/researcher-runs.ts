@@ -22,12 +22,11 @@ import {
   readConversationMeta,
 } from "./conversations.js";
 import { deriveAnchoredOutdated } from "./anchor-outdated.js";
+import { commentsFromHost, commentHostFor } from "./comment-host.js";
 import { withEditableFlag } from "./comment-edit.js";
 import { findThreadRoot } from "./thread-events.js";
 import { readCommentLog } from "./comment-log.js";
-import { linkableTaskStatuses, readIssueOrThrow } from "./issues.js";
 import { isRunLive } from "./run-live.js";
-import { commentsFromLog } from "./thread-state.js";
 
 export const REVIEW_QUESTION_ROLE = "issue-tracker-review-question";
 
@@ -350,15 +349,15 @@ function withResearcherRuns(response: CommentsResponse): CommentsResponse {
 export async function enrichCommentsForRead(
   issueId: string,
 ): Promise<CommentsResponse> {
-  const issue = readIssueOrThrow(issueId);
+  const host = commentHostFor(issueId);
   const log = readCommentLog(issueId);
-  const parsed = commentsFromLog(issueId, log, linkableTaskStatuses(issue));
+  const parsed = commentsFromHost(issueId, log, host);
   const response: CommentsResponse = {
     ...parsed,
     messages: await deriveAnchoredOutdated(issueId, parsed.messages),
   };
   return withEditableFlag(
-    issue,
+    host,
     withNewSessionNotes(withResearcherRuns(response), log.events),
   );
 }

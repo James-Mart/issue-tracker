@@ -23,6 +23,12 @@ import {
   postAttachment,
   removeAttachment,
 } from "../services/attachments.js";
+import {
+  getIdeaFile,
+  listIdeaFiles,
+  putIdeaFile,
+  removeIdeaFile,
+} from "../services/idea-files.js";
 import { IssueError } from "../services/errors.js";
 import { startRootPlacement } from "../services/placement-chain.js";
 import { PLACEMENT_ACTIONS } from "../schemas/placement-chain.js";
@@ -31,7 +37,7 @@ import {
   listAgentRunEvents,
   listAgentRunsForIssue,
 } from "../services/agent-runs.js";
-import { isEffortDirectory } from "../services/effort-store.js";
+import { isEffortDirectory, readEffort } from "../services/effort-store.js";
 import {
   createEffort,
   effortCreateInput,
@@ -129,6 +135,7 @@ function parseChannelParam(raw: string): ConversationChannel {
 }
 
 function projectIdForIssue(issueId: string): string {
+  if (isEffortDirectory(issueId)) return readEffort(issueId).partOf;
   const { issues } = readAll();
   return ancestorChain(issueId, issues)[0]!.id;
 }
@@ -530,6 +537,47 @@ export function createIssuesRouter(
     "/:id/attachments/:name",
     asyncRoute(async (req, res) => {
       await removeAttachment(req.params.id, req.params.name);
+      res.status(204).end();
+    }),
+  );
+
+  router.get(
+    "/:id/idea/files",
+    asyncRoute((req, res) => {
+      res.json(listIdeaFiles(req.params.id));
+    }),
+  );
+
+  router.post(
+    "/:id/idea/files",
+    uploadAttachment,
+    asyncRoute(async (req, res) => {
+      const file = req.file;
+      if (!file) {
+        throw new IssueError("validation", "file is required");
+      }
+      const meta = await putIdeaFile(
+        req.params.id,
+        basename(file.originalname),
+        file.buffer,
+      );
+      res.status(201).json(meta);
+    }),
+  );
+
+  router.get(
+    "/:id/idea/files/:name",
+    asyncRoute(async (req, res) => {
+      const { meta, bytes } = await getIdeaFile(req.params.id, req.params.name);
+      res.type(meta.mime);
+      res.send(bytes);
+    }),
+  );
+
+  router.delete(
+    "/:id/idea/files/:name",
+    asyncRoute(async (req, res) => {
+      await removeIdeaFile(req.params.id, req.params.name);
       res.status(204).end();
     }),
   );

@@ -10,16 +10,16 @@ import {
   type ThreadView,
 } from "../schemas.js";
 import { IssueError } from "./errors.js";
+import { appendCommentLogRecords } from "./comment-append.js";
 import {
-  appendCommentLogRecords,
-  linkableTaskStatuses,
-  readIssueOrThrow,
-  requireKindCapability,
-  serialize,
-} from "./issues.js";
+  assertCommentCapability,
+  commentHostFor,
+  commentsFromHost,
+  type CommentHost,
+} from "./comment-host.js";
+import { serialize } from "./issues.js";
 import { readCommentLog } from "./comment-log.js";
 import { findThreadRoot } from "./thread-events.js";
-import { commentsFromLog } from "./thread-state.js";
 
 /** Reasons a comment edit is refused. `resolved` is a thread that is no longer open. */
 export type CommentEditRefusal =
@@ -51,7 +51,7 @@ export function isResearcherReply(
  * an otherwise editable thread still refuses as `researcher reply`.
  */
 export function commentEditReason(
-  issueKind: Issue["kind"],
+  issueKind: Issue["kind"] | "effort",
   message: Pick<Comment, "replyTo" | "role" | "name" | "source">,
   thread: ThreadView | undefined,
   root: Pick<Comment, "anchor"> | undefined,
@@ -80,13 +80,13 @@ export function commentEditRefusalMessage(
   return `cannot edit comment "${commentId}": ${reason}`;
 }
 
-function submittedRootIds(issue: Issue): Set<string> {
-  if (issue.kind !== "review") return new Set();
-  return new Set(issue.submissions.flatMap((submission) => submission.threadIds));
+function submittedRootIds(host: CommentHost): Set<string> {
+  if (host.kind !== "review") return new Set();
+  return new Set(host.submissions.flatMap((submission) => submission.threadIds));
 }
 
 function editRefusalFor(
-  issue: Issue,
+  host: CommentHost,
   message: Pick<Comment, "id" | "replyTo" | "role" | "name" | "source">,
   threadsByRoot: Map<string, ThreadView>,
   messagesById: Map<string, Pick<Comment, "anchor">>,
@@ -94,7 +94,7 @@ function editRefusalFor(
 ): CommentEditRefusal | null {
   const rootId = message.replyTo ?? message.id;
   return commentEditReason(
-    issue.kind,
+    host.kind,
     message,
     threadsByRoot.get(rootId),
     messagesById.get(rootId),
@@ -104,10 +104,10 @@ function editRefusalFor(
 
 /** Set `editable` on every message of a comments view. */
 export function withEditableFlag(
-  issue: Issue,
+  host: CommentHost,
   response: CommentsResponse,
 ): CommentsResponse {
-  const submitted = submittedRootIds(issue);
+  const submitted = submittedRootIds(host);
   const threadsByRoot = new Map(
     response.threads.map((thread) => [thread.rootId, thread]),
   );
@@ -120,7 +120,7 @@ export function withEditableFlag(
       ...message,
       editable:
         editRefusalFor(
-          issue,
+          host,
           message,
           threadsByRoot,
           messagesById,
@@ -143,7 +143,8 @@ export function editComment(
   author: { role: string; name?: string },
 ): Promise<CommentMessage> {
   return serialize(() => {
-    requireKindCapability(issueId, "comments");
+    const host = commentHostFor(issueId);
+    assertCommentCapability(host);
     const body = commentEditRequestSchema.safeParse(raw);
     if (!body.success) {
       throw new IssueError(
@@ -160,9 +161,8 @@ export function editComment(
         formatZodError(editor.error, "invalid comment edit"),
       );
     }
-    const issue = readIssueOrThrow(issueId);
     const log = readCommentLog(issueId);
-    const view = commentsFromLog(issueId, log, linkableTaskStatuses(issue));
+    const view = commentsFromHost(issueId, log, host);
     const message = view.messages.find((item) => item.id === commentId);
     if (!message) {
       throw new IssueError("not_found", `unknown comment "${commentId}"`);
@@ -170,11 +170,11 @@ export function editComment(
     const rootId = message.replyTo ?? message.id;
     const root = findThreadRoot(log.messages, rootId);
     const reason = commentEditReason(
-      issue.kind,
+      host.kind,
       message,
       view.threads.find((thread) => thread.rootId === rootId),
       root,
-      submittedRootIds(issue),
+      submittedRootIds(host),
     );
     if (reason) {
       throw new IssueError(

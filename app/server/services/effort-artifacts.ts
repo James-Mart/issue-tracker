@@ -1,7 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from "fs";
 import { join } from "path";
 import { IssueError } from "./errors.js";
-import { effortDir, ideaTextPath } from "./effort-store.js";
+import { attachmentFilenames } from "./attachment-paths.js";
+import { effortDir, ideaFilesDir, ideaTextPath } from "./effort-store.js";
 
 export type EffortArtifacts = {
   idea: boolean;
@@ -18,9 +19,7 @@ function ideaPresent(id: string): boolean {
   if (existsSync(textPath) && readFileSync(textPath, "utf8").trim().length > 0) {
     return true;
   }
-  const ideaDir = join(effortDir(id), "idea");
-  if (!existsSync(ideaDir)) return false;
-  return readdirSync(ideaDir, { withFileTypes: true }).some((entry) => entry.isFile());
+  return attachmentFilenames(ideaFilesDir(id)).length > 0;
 }
 
 function outlineVersionExists(id: string): boolean {

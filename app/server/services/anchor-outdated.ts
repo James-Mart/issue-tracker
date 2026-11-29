@@ -1,5 +1,6 @@
 import { isLineAnchor, type Comment, type CommentMessage } from "../schemas.js";
 import { anchorChangeIssue, issueChangeCommitShas } from "./change.js";
+import { isEffortDirectory } from "./effort-store.js";
 import { readPathAtCommit } from "./git-blob-batch.js";
 import { readAll, readIssueOrThrow } from "./issues.js";
 import { requireProjectWorkspace } from "./project-workspace.js";
@@ -40,6 +41,13 @@ export async function deriveAnchoredOutdated(
   comments: Comment[],
 ): Promise<CommentMessage[]> {
   if (!comments.some((comment) => comment.anchor)) return comments;
+
+  // An Effort has no reviewed commit, so an anchor cannot be current.
+  if (isEffortDirectory(issueId)) {
+    return comments.map((comment) =>
+      comment.anchor ? { ...comment, outdated: true } : comment,
+    );
+  }
 
   const { issues } = readAll();
   const issue = readIssueOrThrow(issueId);

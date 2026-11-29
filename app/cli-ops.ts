@@ -180,6 +180,32 @@ function formatCommentsForView(
   return lines;
 }
 
+async function printViewComments(id: string, includeThreads: boolean): Promise<void> {
+  const { messages, threads, problems } = await enrichCommentsForRead(id);
+  console.log();
+  console.log("--- comments ---");
+  if (messages.length === 0) console.log("(no messages)");
+  for (const line of formatCommentsForView(messages, threads)) {
+    console.log(line);
+  }
+  if (includeThreads) {
+    console.log();
+    console.log("--- threads ---");
+    if (threads.length === 0) console.log("(no threads)");
+    for (const line of formatThreadsForView(threads)) {
+      console.log(line);
+    }
+  }
+  // Malformed comment lines are surfaced as stderr warnings but deliberately
+  // do not fail the command: like list()'s `problems`, they are data
+  // warnings, not a failure of `view` itself, which still printed the
+  // issue and every parseable message. Only thrown errors (e.g. unknown
+  // id) set a nonzero exit code.
+  for (const problem of problems) {
+    console.error(`comment problem: ${problem.message}`);
+  }
+}
+
 function labelIdsForView(detail: IssueDetail): string[] {
   if (detail.kind === "project") {
     return (detail.labels ?? []).map((label) => label.id);
@@ -312,29 +338,10 @@ async function printIssueView(id: string, opts: ViewOptions = {}): Promise<void>
   console.log(description || "(no description)");
 
   if (opts.comments) {
-    const { messages, threads, problems } = await enrichCommentsForRead(id);
-    console.log();
-    console.log("--- comments ---");
-    if (messages.length === 0) console.log("(no messages)");
-    for (const line of formatCommentsForView(messages, threads)) {
-      console.log(line);
-    }
-    if (detail.kind === "story" || detail.kind === "review") {
-      console.log();
-      console.log("--- threads ---");
-      if (threads.length === 0) console.log("(no threads)");
-      for (const line of formatThreadsForView(threads)) {
-        console.log(line);
-      }
-    }
-    // Malformed comment lines are surfaced as stderr warnings but deliberately
-    // do not fail the command: like list()'s `problems`, they are data
-    // warnings, not a failure of `view` itself, which still printed the
-    // issue and every parseable message. Only thrown errors (e.g. unknown
-    // id) set a nonzero exit code.
-    for (const problem of problems) {
-      console.error(`comment problem: ${problem.message}`);
-    }
+    await printViewComments(
+      id,
+      detail.kind === "story" || detail.kind === "review",
+    );
   }
 }
 
@@ -777,6 +784,7 @@ export function registerBareIdOps(program: Command, run: Run): void {
       run(async () => {
         if (isEffortDirectory(id)) {
           printEffortView(id);
+          if (opts.comments) await printViewComments(id, false);
           return;
         }
         resolveIssueKind(id);
@@ -811,6 +819,7 @@ export function registerBareIdOps(program: Command, run: Run): void {
   ).action(
     (id: string, opts: CommentCliOptions) =>
       run(async () => {
+        if (isEffortDirectory(id)) return printComment(id, opts);
         const kind = resolveIssueKind(id);
         if (!kindHas(kind, "comment")) {
           throw new Error(

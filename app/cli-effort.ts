@@ -1,3 +1,5 @@
+import { readFileSync } from "fs";
+import { basename } from "path";
 import type { Command } from "commander";
 import { coerceBoolean, coerceEnum, coerceExecutionGate } from "./cli-coerce.js";
 import { formatGetValue } from "./cli-kind.js";
@@ -6,10 +8,17 @@ import { MERGE_POLICIES, type MergePolicy } from "./server/issue-constants.js";
 import type { EffortPlanPatch } from "./server/schemas/effort.js";
 import { effortArtifacts } from "./server/services/effort-artifacts.js";
 import {
+  ideaFilePath,
   readEffort,
   readIdeaText,
   requireEffortDirectory,
 } from "./server/services/effort-store.js";
+import {
+  getIdeaFile,
+  listIdeaFiles,
+  putIdeaFile,
+  removeIdeaFile,
+} from "./server/services/idea-files.js";
 import {
   createEffort,
   readEffortDetail,
@@ -136,6 +145,33 @@ export function setEffortField(
 
 type EffortSetOptions = { clear?: boolean };
 
+async function printIdeaFileAttached(id: string, file: string): Promise<void> {
+  const bytes = readFileSync(file);
+  const meta = await putIdeaFile(id, basename(file), bytes);
+  console.log(
+    `attached ${meta.name} (${meta.size} bytes) — ${ideaFilePath(id, meta.name)}`,
+  );
+}
+
+function printIdeaFiles(id: string): void {
+  const files = listIdeaFiles(id);
+  if (files.length === 0) {
+    console.log("(no files)");
+    return;
+  }
+  for (const file of files) console.log(`${file.name}\t${file.size}`);
+}
+
+async function writeIdeaFileToStdout(id: string, name: string): Promise<void> {
+  const { bytes } = await getIdeaFile(id, name);
+  process.stdout.write(bytes);
+}
+
+async function printIdeaFileRemoved(id: string, name: string): Promise<void> {
+  await removeIdeaFile(id, name);
+  console.log(`removed ${name} from ${id}`);
+}
+
 export function registerEffortCommands(program: Command, run: Run): void {
   const effort = program.command("effort").description("Effort record on a Project");
 
@@ -177,7 +213,7 @@ export function registerEffortCommands(program: Command, run: Run): void {
     .description("print an Effort's metadata and idea text")
     .action((id: string) => run(() => printEffortView(id)));
 
-  const idea = effort.command("idea").description("the Effort's idea text");
+  const idea = effort.command("idea").description("the Effort's idea text and idea files");
   idea
     .command("view")
     .argument("<effortId>", "effort id")
@@ -189,4 +225,31 @@ export function registerEffortCommands(program: Command, run: Run): void {
     .action((id: string, opts: { file: string }) =>
       run(() => setEffortIdea(id, readCliFileArg(opts.file))),
     );
+
+  idea
+    .command("attach")
+    .argument("<effortId>", "effort id")
+    .argument("<file>", "path to file to store")
+    .description("store a file under the Effort's idea/ directory")
+    .action((id: string, file: string) => run(() => printIdeaFileAttached(id, file)));
+
+  idea
+    .command("files")
+    .argument("<effortId>", "effort id")
+    .description("list idea file names and sizes")
+    .action((id: string) => run(() => printIdeaFiles(id)));
+
+  idea
+    .command("download")
+    .argument("<effortId>", "effort id")
+    .argument("<name>", "idea file basename")
+    .description("write one idea file's bytes to stdout")
+    .action((id: string, name: string) => run(() => writeIdeaFileToStdout(id, name)));
+
+  idea
+    .command("remove")
+    .argument("<effortId>", "effort id")
+    .argument("<name>", "idea file basename")
+    .description("remove one idea file")
+    .action((id: string, name: string) => run(() => printIdeaFileRemoved(id, name)));
 }

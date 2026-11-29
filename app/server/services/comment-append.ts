@@ -9,27 +9,24 @@ import {
   type Issue,
 } from "../schemas.js";
 import { validateFullCommitSha } from "./commit-sha.js";
+import {
+  assertCommentCapability,
+  commentHostFor,
+  commentsFromHost,
+} from "./comment-host.js";
 import { IssueError } from "./errors.js";
 import {
   commentsPathOf,
-  linkableTaskStatuses,
-  readAll,
-  readIssueOrThrow,
-  requireKindCapability,
   serialize,
 } from "./issues.js";
 import { assertStoreWritable } from "./store-read-only.js";
-import { parseCommentLog } from "./thread-state.js";
+import { splitCommentLog } from "./thread-state.js";
 
 export function readComments(id: string, issues?: Issue[]): CommentsResponse {
-  const issue = readIssueOrThrow(id);
+  const host = commentHostFor(id);
   const path = commentsPathOf(id);
   if (!existsSync(path)) return { messages: [], threads: [], problems: [] };
-  return parseCommentLog(
-    id,
-    readFileSync(path, "utf8"),
-    linkableTaskStatuses(issue, issues ?? readAll().issues),
-  );
+  return commentsFromHost(id, splitCommentLog(id, readFileSync(path, "utf8")), host, issues);
 }
 
 /** Validate and stamp one comment. Caller writes it inside `serialize`. */
@@ -62,7 +59,7 @@ function validateCommentAppend(
   input: CommentInput,
   messages?: Comment[],
 ): void {
-  if (input.kind !== undefined && readIssueOrThrow(issueId).kind !== "review") {
+  if (input.kind !== undefined && commentHostFor(issueId).kind !== "review") {
     throw new IssueError("validation", "comment kind is only valid on a review");
   }
 
@@ -126,7 +123,7 @@ export function appendComment(
 ): Promise<Comment> {
   return serialize(() => {
     assertStoreWritable();
-    requireKindCapability(id, "comments");
+    assertCommentCapability(commentHostFor(id));
     if (options?.at !== undefined && Number.isNaN(Date.parse(options.at))) {
       throw new IssueError(
         "validation",
