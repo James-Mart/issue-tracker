@@ -103,10 +103,14 @@ export function readIdeaText(id: string): string {
   return readFileSync(path, "utf8");
 }
 
+export function effortRecordText(effort: Effort): string {
+  return `${JSON.stringify(effort, null, 2)}\n`;
+}
+
 export function writeEffort(effort: Effort, ideaText?: string): void {
   assertStoreWritable();
   mkdirSync(effortDir(effort.id), { recursive: true });
-  replaceFileAtomically(effortJsonPath(effort.id), `${JSON.stringify(effort, null, 2)}\n`);
+  replaceFileAtomically(effortJsonPath(effort.id), effortRecordText(effort));
   if (ideaText !== undefined) {
     replaceFileAtomically(ideaTextPath(effort.id), ideaText);
   }

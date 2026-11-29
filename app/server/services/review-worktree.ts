@@ -180,8 +180,9 @@ export async function applyReviewWorktreeTransition(
 
 /**
  * Each open review that keeps its own checkout gets a live one. A review
- * stored under its Story does not. An archived review loses any checkout
- * still recorded on it. A failure on one review is logged and the pass continues.
+ * stored under its Story reads the Story's checkout, so it and an archived
+ * review lose any checkout still recorded on them. A failure on one review is
+ * logged and the pass continues.
  */
 export async function migrateOpenReviewWorktrees(): Promise<void> {
   if (guestRefusesOutwardEffect() || refusesStoreWrites()) return;
@@ -190,7 +191,7 @@ export async function migrateOpenReviewWorktrees(): Promise<void> {
     (issue): issue is ReviewIssue => issue.kind === "review",
   );
   for (const review of reviews) {
-    if (review.archived) {
+    if (review.archived || !reviewKeepsOwnWorktree(review.id)) {
       if (!review.worktreePath) continue;
       try {
         await attemptReviewWorktreeRemoval(review.id);
@@ -200,7 +201,6 @@ export async function migrateOpenReviewWorktrees(): Promise<void> {
       continue;
     }
     if (review.worktreePath && isDirectory(review.worktreePath)) continue;
-    if (!reviewKeepsOwnWorktree(review.id)) continue;
     try {
       await ensureReviewWorktree(review.id);
     } catch (err) {
