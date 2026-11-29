@@ -5,7 +5,10 @@ import type { EffortDetail } from "@server/services/efforts";
 import { useAgentModelsQuery } from "@/features/agents/api/queries";
 import { StateIcon } from "@/components/ui/rail";
 import { useChannelSessionsQuery } from "../api/queries";
-import { effortActivityState } from "../lib/effort-detail";
+import {
+  effortActivityState,
+  effortHasLiveChannelRun,
+} from "../lib/effort-detail";
 import { ideaExecutionGateOption } from "../lib/idea-execution-gate-options";
 import { stakeholderDisplayName } from "../lib/planning-launch";
 import { resolveAssignedLabels } from "../lib/project-labels";
@@ -196,6 +199,7 @@ export function EffortPage({
         effort={effort}
         showPlan={showPlan}
         sessionsPending={planning.isLoading}
+        channelsBusy={effortHasLiveChannelRun(liveSessions)}
       />
       {effort.artifacts.work ? <EffortWorkTree effort={effort} /> : null}
       <EffortChannels effort={effort} projectId={projectId} />

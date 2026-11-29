@@ -4,7 +4,10 @@ import type { EffortDetail } from "@server/services/efforts";
 import { RosterActiveRunIndicator } from "@/features/agents/components/conversation-list-item";
 import { TabButton } from "@/components/ui/tab-button";
 import { useChannelTabIndicator } from "../hooks/use-channel-tab-indicator";
-import { issueDetailChannelLabel } from "../lib/issue-detail-tabs";
+import {
+  issueDetailChannelLabel,
+  writeEffortChannelTabParam,
+} from "../lib/issue-detail-tabs";
 import {
   isOutlineChannel,
   OUTLINE_CHANNELS,
@@ -44,15 +47,6 @@ function EffortChannelTab({
       <RosterActiveRunIndicator activeRun={indicator === "active-run"} />
     </TabButton>
   );
-}
-
-function writeChannelParam(
-  params: URLSearchParams,
-  channel: OutlineChannel,
-): URLSearchParams {
-  const next = new URLSearchParams(params);
-  next.set("tab", channel);
-  return next;
 }
 
 /**
@@ -96,7 +90,7 @@ export function EffortChannels({
             channel={channel}
             selected={active === channel}
             onSelect={() =>
-              setSearchParams((prev) => writeChannelParam(prev, channel), {
+              setSearchParams((prev) => writeEffortChannelTabParam(prev, channel), {
                 replace: true,
               })
             }

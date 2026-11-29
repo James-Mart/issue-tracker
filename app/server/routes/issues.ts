@@ -46,6 +46,10 @@ import {
   listAgentRunsForIssue,
 } from "../services/agent-runs.js";
 import {
+  assertEmptyDescribeBody,
+  startDescriber,
+} from "../services/effort-describer.js";
+import {
   isEffortDirectory,
   readEffort,
   requireEffortDirectory,
@@ -238,6 +242,16 @@ export function createIssuesRouter(
         title: meta.title,
         model: meta.model,
       });
+    }),
+  );
+
+  router.post(
+    "/:id/outline/describe",
+    asyncRoute(async (req, res) => {
+      const effort = readEffort(req.params.id);
+      assertEmptyDescribeBody(req.body);
+      requireProjectWorkspace(effort.partOf);
+      res.status(201).json(await startDescriber(effort.id, sessions));
     }),
   );
 

@@ -101,6 +101,7 @@ const OUTLINE_SESSION_ROLE_LABELS: Record<OutlineSessionRole, string> = {
   reconciler: "Reconciler",
   polish: "Plan polish",
   check: "Outline check",
+  describer: "Describer",
   "mockup-author": "Mockup author",
 };
 

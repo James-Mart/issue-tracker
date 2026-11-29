@@ -21,6 +21,7 @@ import {
   startIssueChannelSession,
   type FirstPrompt,
 } from "./conversations.js";
+import { assertEmptyRequestBody } from "./empty-request-body.js";
 import { IssueError } from "./errors.js";
 import { readEffort, writeEffort } from "./effort-store.js";
 import {
@@ -53,13 +54,7 @@ export function parseDecomposeRequest(body: unknown): { from?: number } {
 
 /** Body of `POST /roots/:rootId/update`, `/reconcile`, and `/redecompose`. Any field is refused. */
 export function assertEmptyPlacementBody(body: unknown): void {
-  const parsed = z.object({}).strict().safeParse(body ?? {});
-  if (!parsed.success) {
-    throw new IssueError(
-      "validation",
-      formatZodError(parsed.error, "invalid placement body"),
-    );
-  }
+  assertEmptyRequestBody(body, "invalid placement body");
 }
 
 /** Decomposer minting a work root in the Effort from one outline version. */

@@ -1,6 +1,7 @@
 import { AGENT_RUNS_SURFACE_LABEL } from "@/features/agents/lib/agent-runs-surface-label";
 import { channelForIssue } from "@server/kind";
 import type { ConversationChannel, Issue } from "@server/schemas";
+import type { OutlineChannel } from "./outline-session-role";
 
 export const DEFAULT_ISSUE_DETAIL_TAB = "overview" as const;
 export const AGENTS_DETAIL_TAB = "agents" as const;
@@ -137,6 +138,16 @@ export function writeIssueDetailTabParam(
   } else {
     next.set("tab", tab);
   }
+  return next;
+}
+
+/** Write an Effort's agent-channel tab into search params. */
+export function writeEffortChannelTabParam(
+  params: URLSearchParams,
+  channel: OutlineChannel,
+): URLSearchParams {
+  const next = new URLSearchParams(params);
+  next.set("tab", channel);
   return next;
 }
 
