@@ -795,7 +795,10 @@ export function recentRunsPage(options: {
   const metas: ConversationMeta[] = [];
   for (const conversationId of listConversationIds()) {
     try {
-      metas.push(readConversationMeta(conversationId));
+      const meta = readConversationMeta(conversationId);
+      // Chat-tab sessions have no anchor; the Runs roster mirrors issue work only.
+      if (meta.issueId === undefined) continue;
+      metas.push(meta);
     } catch {
       continue;
     }
