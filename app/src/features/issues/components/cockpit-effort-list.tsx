@@ -31,7 +31,6 @@ function EffortRows({
           row={row}
           projectTitle={projectTitle(row.partOf)}
           backState={COCKPIT_ISSUE_BACK_STATE}
-          showAsk
         />
       ))}
     </ul>

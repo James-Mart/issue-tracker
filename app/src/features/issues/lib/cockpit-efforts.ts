@@ -1,12 +1,9 @@
 import type { CockpitEffortRow } from "@server/services/cockpit-efforts";
-import { reviewIssuePath } from "@/features/reviews/lib/links";
 import {
   EFFORT_ASK_KINDS,
   type EffortActivity,
-  type EffortAsk,
   type EffortAskKind,
 } from "./effort-asks";
-import { issueChannelPath, issuePath } from "./links";
 import type { RailNodeState } from "./rail-state";
 
 export const EFFORT_FILTERS = ["needsYou", "running", "idle", "all"] as const;
@@ -131,13 +128,6 @@ export function effortListBody(
 
 export function visibleUnmergedCount(body: EffortListBody): number {
   return body.groups.reduce((count, group) => count + group.rows.length, 0) + body.rest.length;
-}
-
-/** Where the ask's action answers it. */
-export function effortAskHref(projectId: string, ask: EffortAsk): string {
-  if (ask.kind === "planner") return issueChannelPath(projectId, ask.issueId, "planning");
-  if (ask.kind === "review") return reviewIssuePath(projectId, ask.issueId);
-  return issuePath(projectId, ask.issueId);
 }
 
 /** Status disc for a row. Merged rows carry the landed color; the others carry activity. */
