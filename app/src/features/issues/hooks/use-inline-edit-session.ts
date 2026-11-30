@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import type { IssueDetail } from "@server/schemas";
-import { useExternalEditConflict } from "./use-external-edit-conflict";
+import {
+  useExternalEditConflict,
+  type EditVersion,
+} from "./use-external-edit-conflict";
 
 export interface InlineEditSessionOptions {
   value: string;
-  issue: IssueDetail;
+  issue: EditVersion;
   onSave: (next: string) => Promise<void>;
   validate?: (next: string) => string | null;
   multiline?: boolean;

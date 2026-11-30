@@ -21,7 +21,7 @@ import {
   MissingIssueRecords,
   useSupplementedById,
 } from "../hooks/use-supplemented-by-id";
-import { useUploadAttachment } from "../api/mutations";
+import { useUploadAttachment, useUploadIdeaFile } from "../api/mutations";
 import {
   useIssueDetailFileUpload,
   type UploadAttachmentMutation,
@@ -316,15 +316,25 @@ function EffortDetailRoute({
 }) {
   const catalog = useProjectCatalog(projectId);
   useTabTitle(tabTitleEntityName(effort.title, effort.id));
+  const ideaUpload = useUploadIdeaFile(effort.id);
+  const inProject = effort.partOf === projectId;
+  const { rootProps } = useIssueDetailFileUpload(
+    inProject && !effort.outline ? ideaUpload : undefined,
+  );
   return (
-    <PageShell>
+    <PageShell {...rootProps}>
       <div data-testid="issue-detail-back">
         <IssueBackLink projectId={projectId} />
       </div>
-      {effort.partOf !== projectId ? (
+      {!inProject ? (
         <IssueNotInProject id={effort.id} projectId={projectId} />
       ) : (
-        <EffortPage effort={effort} catalog={catalog} projectId={projectId} />
+        <EffortPage
+          effort={effort}
+          catalog={catalog}
+          projectId={projectId}
+          ideaUpload={ideaUpload}
+        />
       )}
     </PageShell>
   );

@@ -26,6 +26,7 @@ import {
 import { useStartDescriber } from "../api/effort-placement";
 import { useStartEffortPlanningSession } from "../api/mutations";
 import { useIdeaFilesQuery, useOutlineBodyQuery } from "../api/queries";
+import type { UploadAttachmentMutation } from "../hooks/use-issue-detail-file-upload";
 import {
   ideaFileLinkHref,
   ideaFilesApiPath,
@@ -35,6 +36,7 @@ import { linkedRootVersionLabel } from "../lib/effort-detail";
 import { writeEffortChannelTabParam } from "../lib/issue-detail-tabs";
 import { useIssueTitle } from "../hooks/use-issue-title";
 import { DetailEyebrow } from "./detail-section";
+import { EffortIdeaEditor } from "./effort-idea-editor";
 import { Markdown } from "./markdown";
 import { NamedFileGroups } from "./named-file-gallery";
 
@@ -315,41 +317,18 @@ function EffortDescribeButton({
 
 function EffortIdeaSpec({
   effort,
+  ideaUpload,
   showPlan,
-  sessionsPending,
   channelsBusy,
 }: {
   effort: EffortDetail;
+  ideaUpload: UploadAttachmentMutation;
   showPlan: boolean;
-  sessionsPending: boolean;
   channelsBusy: boolean;
 }) {
-  const files = useIdeaFilesQuery(effort.id, true);
-  const hasText = effort.ideaText.trim().length > 0;
-  const knownFiles = files.data;
-  const hasFiles = (knownFiles?.length ?? 0) > 0;
-  const waiting = files.isPending || sessionsPending;
   return (
     <>
-      <DetailEyebrow>Canonical spec</DetailEyebrow>
-      {files.error ? (
-        <ShellInlineFault
-          message={files.error.message}
-          hint="Reload the page or try again in a moment."
-        />
-      ) : null}
-      <EffortIdeaBody
-        effortId={effort.id}
-        text={effort.ideaText}
-        files={knownFiles}
-      />
-      {!hasText && !hasFiles && !waiting ? (
-        <p className="text-sm text-muted-foreground">
-          {showPlan
-            ? "No idea text yet. Plan starts a session that grills this idea."
-            : "No idea text yet. A planning session is already open."}
-        </p>
-      ) : null}
+      <EffortIdeaEditor effort={effort} upload={ideaUpload} />
       {showPlan || effort.artifacts.work ? (
         <div className="flex flex-wrap items-center gap-2">
           {showPlan ? <EffortPlanButton effortId={effort.id} /> : null}
@@ -362,17 +341,16 @@ function EffortIdeaSpec({
   );
 }
 
-/** Outline when one exists; otherwise the idea and the actions that start its outline. */
+/** Outline when one exists; otherwise the editable idea and the actions that start its outline. */
 export function EffortCanonicalSpec({
   effort,
+  ideaUpload,
   showPlan,
-  sessionsPending,
   channelsBusy,
 }: {
   effort: EffortDetail;
+  ideaUpload: UploadAttachmentMutation;
   showPlan: boolean;
-  /** True while the planning-session list has not arrived, so the empty idea copy waits. */
-  sessionsPending: boolean;
   /** One of the Effort's agent channels has a live run, so a describer start would be refused. */
   channelsBusy: boolean;
 }) {
@@ -387,8 +365,8 @@ export function EffortCanonicalSpec({
       ) : (
         <EffortIdeaSpec
           effort={effort}
+          ideaUpload={ideaUpload}
           showPlan={showPlan}
-          sessionsPending={sessionsPending}
           channelsBusy={channelsBusy}
         />
       )}

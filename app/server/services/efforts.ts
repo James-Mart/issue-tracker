@@ -11,7 +11,11 @@ import {
 import type { Issue } from "../schemas.js";
 import { formatZodError, type ExecutionGate } from "../schemas/issue.js";
 import { effortArtifacts, type EffortArtifacts } from "./effort-artifacts.js";
-import { effortOutlineSummary, type EffortOutline } from "./effort-outline.js";
+import {
+  effortOutlineSummary,
+  outlineVersionExists,
+  type EffortOutline,
+} from "./effort-outline.js";
 import { readOutlineDraft } from "./outline-draft-store.js";
 import type { OutlinePendingDraft } from "../schemas/issue.js";
 import {
@@ -127,7 +131,7 @@ export function createEffort(input: CreateEffortInput): Promise<{ id: string }> 
   });
 }
 
-type EffortStoredPatch = Omit<EffortPatchBody, "archived">;
+type EffortStoredPatch = Omit<EffortPatchBody, "archived" | "ideaText">;
 
 function applyEffortStoredPatch(effort: Effort, patch: EffortStoredPatch): Record<string, unknown> {
   const next: Record<string, unknown> = { ...effort };
@@ -179,16 +183,28 @@ function commitArchived(effort: Effort, archived: boolean): Effort {
   return next;
 }
 
+/** The idea is the input to outline version 1; once that exists the outline is the spec. */
+function writeEditableIdea(id: string, ideaText: string): void {
+  if (outlineVersionExists(id)) {
+    throw new IssueError(
+      "conflict",
+      `effort "${id}" has an outline, so its idea is read-only`,
+    );
+  }
+  writeIdeaText(id, ideaText);
+}
+
 export function patchEffort(id: string, body: unknown): Promise<EffortDetail> {
   const parsed = effortPatchBodySchema.safeParse(body ?? {});
   if (!parsed.success) {
     throw new IssueError("validation", formatZodError(parsed.error, "invalid effort patch"));
   }
-  const { archived, ...stored } = parsed.data;
+  const { archived, ideaText, ...stored } = parsed.data;
   const writesStored = Object.values(stored).some((value) => value !== undefined);
   assertEffortStakeholderPatch(stored);
   return serialize(() => {
     let effort = readEffort(id);
+    if (ideaText !== undefined) writeEditableIdea(id, ideaText);
     if (writesStored) effort = effortWithStoredPatch(effort, stored);
     if (archived !== undefined) {
       effort = commitArchived(effort, archived);

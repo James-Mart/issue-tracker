@@ -7,11 +7,11 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import type { IssueDetail } from "@server/schemas";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils/cn";
 import type { DescriptionEditorUploadProps } from "../hooks/use-description-editor-upload";
+import type { EditVersion } from "../hooks/use-external-edit-conflict";
 import {
   useInlineEditSession,
   type InlineEditSession,
@@ -36,7 +36,7 @@ export type InlineFieldEditContext = Pick<
 
 export interface InlineFieldProps {
   value: string;
-  issue: IssueDetail;
+  issue: EditVersion;
   onSave: (next: string) => Promise<void>;
   /** Return an error message to reject the draft without calling `onSave`. */
   validate?: (next: string) => string | null;

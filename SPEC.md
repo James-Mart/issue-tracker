@@ -585,7 +585,11 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
 - **`effort idea`** — `view <effortId>`, `set <effortId> --file <path|->`,
   `attach <effortId> <file>`, `files <effortId>`, `download <effortId> <name>`,
   and `remove <effortId> <name>` read and write the idea text and the files
-  under the Effort's `idea/` directory.
+  under the Effort's `idea/` directory. The Effort page edits the idea
+  through `PATCH /api/issues/:effortId` with `{ ideaText }` and the
+  `/api/issues/:effortId/idea/files` routes until outline version 1 exists;
+  after that the page shows the idea read-only and the PATCH answers `409`
+  `conflict`. The CLI verbs stay writable so retro can attach evidence.
 - **`effort outline view`** — `issue effort outline view <effortId>
   [--version <n>]` prints the latest saved outline body, or version `<n>`. A
   version past the latest, or a non-integer, is an error.

@@ -79,6 +79,7 @@ export const effortPatchBodySchema = effortPlanPatchSchema
     stakeholder: nonEmpty.nullable().optional(),
     needsAttention: z.boolean().optional(),
     attentionReason: z.string().nullable().optional(),
+    ideaText: z.string().optional(),
   })
   .strict();
 

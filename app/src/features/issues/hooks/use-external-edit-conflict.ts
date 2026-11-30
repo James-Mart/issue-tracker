@@ -6,8 +6,11 @@ export interface ExternalEditConflict {
   acknowledge: () => void;
 }
 
+/** Any saved value whose `version` changes when it is written outside the editor. */
+export type EditVersion = Pick<IssueDetail, "version">;
+
 export function useExternalEditConflict(
-  issue: IssueDetail,
+  issue: EditVersion,
   sessionActive = true,
 ): ExternalEditConflict {
   const [baseline, setBaseline] = useState(issue.version);

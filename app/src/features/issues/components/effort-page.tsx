@@ -5,6 +5,7 @@ import type { EffortDetail } from "@server/services/efforts";
 import { useAgentModelsQuery } from "@/features/agents/api/queries";
 import { StateIcon } from "@/components/ui/rail";
 import { useChannelSessionsQuery } from "../api/queries";
+import type { UploadAttachmentMutation } from "../hooks/use-issue-detail-file-upload";
 import {
   effortActivityState,
   effortHasLiveChannelRun,
@@ -175,10 +176,12 @@ export function EffortPage({
   effort,
   catalog,
   projectId,
+  ideaUpload,
 }: {
   effort: EffortDetail;
   catalog: ProjectLabel[];
   projectId: string;
+  ideaUpload: UploadAttachmentMutation;
 }) {
   const planning = useChannelSessionsQuery(effort.id, "planning");
   const decomposition = useChannelSessionsQuery(effort.id, "decomposition");
@@ -197,8 +200,8 @@ export function EffortPage({
       <EffortMeta effort={effort} catalog={catalog} />
       <EffortCanonicalSpec
         effort={effort}
+        ideaUpload={ideaUpload}
         showPlan={showPlan}
-        sessionsPending={planning.isLoading}
         channelsBusy={effortHasLiveChannelRun(liveSessions)}
       />
       {effort.artifacts.work ? <EffortWorkTree effort={effort} /> : null}

@@ -38,7 +38,7 @@ import type { EffortDetail, EffortPatchBody } from "@server/services/efforts";
 import type { Attachment } from "@server/services/attachments";
 import type { DeletionResult } from "@server/services/deletion";
 import { subtreeIds } from "@server/services/subtree";
-import { attachmentsApiPath } from "../lib/attachments";
+import { attachmentsApiPath, ideaFilesApiPath } from "../lib/attachments";
 import type { OutboxComment } from "../lib/comment-outbox";
 import { useCommentEditStore } from "../store/use-comment-edit-store";
 import { useCommentOutboxStore } from "../store/use-comment-outbox-store";
@@ -421,6 +421,38 @@ export function useDeleteAttachment(id: string) {
     onError: (err) => toast.error(messageOf(err)),
     onSettled: () =>
       qc.invalidateQueries({ queryKey: issuesKeys.attachments(id) }),
+  });
+}
+
+/** Idea files feed the Effort's `artifacts.idea`, so the detail refetches too. */
+function invalidateIdeaFiles(qc: QueryClient, effortId: string) {
+  void qc.invalidateQueries({ queryKey: issuesKeys.ideaFiles(effortId) });
+  void qc.invalidateQueries({ queryKey: issuesKeys.detail(effortId) });
+}
+
+export function useUploadIdeaFile(effortId: string) {
+  const qc = useQueryClient();
+  return useMutation<Attachment, Error, File>({
+    mutationFn: (file) => {
+      const form = new FormData();
+      form.append("file", file);
+      return request<Attachment>(ideaFilesApiPath(effortId), {
+        method: "POST",
+        body: form,
+      });
+    },
+    onError: (err) => toast.error(messageOf(err)),
+    onSettled: () => invalidateIdeaFiles(qc, effortId),
+  });
+}
+
+export function useDeleteIdeaFile(effortId: string) {
+  const qc = useQueryClient();
+  return useMutation<void, Error, string>({
+    mutationFn: (name) =>
+      request<void>(ideaFilesApiPath(effortId, name), { method: "DELETE" }),
+    onError: (err) => toast.error(messageOf(err)),
+    onSettled: () => invalidateIdeaFiles(qc, effortId),
   });
 }
 

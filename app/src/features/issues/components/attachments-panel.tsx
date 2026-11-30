@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import type { UseQueryResult } from "@tanstack/react-query";
 import { Paperclip, Trash2, Upload } from "lucide-react";
 import type { IssueDetail } from "@server/schemas";
 import type { Attachment } from "@server/services/attachments";
@@ -23,6 +24,8 @@ export function IssueAttachmentsSection({
   return <AttachmentsPanel issue={issue} upload={upload} />;
 }
 
+type DeleteFileMutation = ReturnType<typeof useDeleteAttachment>;
+
 function DeleteButton({
   item,
   remove,
@@ -30,7 +33,7 @@ function DeleteButton({
   label,
 }: {
   item: Attachment;
-  remove: ReturnType<typeof useDeleteAttachment>;
+  remove: DeleteFileMutation;
   className?: string;
   label?: boolean;
 }) {
@@ -57,10 +60,37 @@ export function AttachmentsPanel({
   issue: IssueDetail;
   upload: UploadAttachmentMutation;
 }) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const { data, isLoading, error } = useAttachmentsQuery(issue.id);
+  const files = useAttachmentsQuery(issue.id);
   const remove = useDeleteAttachment(issue.id);
+  return (
+    <NamedFilesPanel
+      title="Attachments"
+      files={files}
+      hrefFor={(item) => attachmentsApiPath(issue.id, item.name)}
+      upload={upload}
+      remove={remove}
+    />
+  );
+}
+
+/** Upload, list, preview, and delete one folder of named files. */
+export function NamedFilesPanel({
+  title,
+  files,
+  hrefFor,
+  upload,
+  remove,
+}: {
+  title: string;
+  files: Pick<UseQueryResult<Attachment[], Error>, "data" | "isLoading" | "error">;
+  hrefFor: (item: Attachment) => string;
+  upload: UploadAttachmentMutation;
+  remove: DeleteFileMutation;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const { data, isLoading, error } = files;
   const items = data ?? [];
+  const noun = title.toLowerCase();
 
   const onPick = () => inputRef.current?.click();
 
@@ -76,7 +106,7 @@ export function AttachmentsPanel({
 
   return (
     <SettingsCard
-      title="Attachments"
+      title={title}
       action={
         <>
           <Button
@@ -108,7 +138,7 @@ export function AttachmentsPanel({
       {isLoading ? (
         <div className="space-y-2" role="status" aria-live="polite">
           <p className="font-mono text-[11px] text-muted-foreground">
-            Loading attachments…
+            Loading {noun}…
           </p>
           <Skeleton className="h-8 w-full" />
           <Skeleton className="h-8 w-2/3" />
@@ -116,12 +146,12 @@ export function AttachmentsPanel({
       ) : items.length === 0 && !error ? (
         <p className="flex items-start gap-2 text-sm text-muted-foreground">
           <Paperclip className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          <span>No attachments yet. Use Upload to add a file.</span>
+          <span>No {noun} yet. Use Upload to add a file.</span>
         </p>
       ) : items.length > 0 ? (
         <NamedFileGroups
           items={items}
-          hrefFor={(item) => attachmentsApiPath(issue.id, item.name)}
+          hrefFor={hrefFor}
           thumbExtra={(item) => (
             <DeleteButton
               item={item}
