@@ -5,7 +5,8 @@ export type OutlineMockupStackPhase = "live" | "stopped" | "failed";
  * The outline's Storybook, as the Mockups tab reads it.
  * `authorRun` is the mockup author's last reported run, which decides whether
  * Start restores bundles or serves the tree the author left.
- * `directions` are the accepted live bundles.
+ * `directions` are the accepted live bundles. `storybookPath` is the public
+ * prefix the tracker serves the Storybook at.
  */
 export type OutlineMockupStackStatus = {
   phase: OutlineMockupStackPhase;
@@ -13,7 +14,7 @@ export type OutlineMockupStackStatus = {
   outputTail?: string;
   canRestore: boolean;
   treeMatchesPack: boolean;
-  sessionId?: string;
+  storybookPath: string;
   authorRun: "running" | "failed" | "clean";
   directions: string[];
 };

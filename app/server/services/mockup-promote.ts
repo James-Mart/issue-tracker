@@ -32,12 +32,13 @@ import {
   directionDir,
   harnessConfigPath,
   listDirectionIds,
+  mockupScratchDir,
   resolveMockupConversationId,
 } from "./mockup-scratch.js";
 import type { CaptureResult, ViewportName } from "./mockup-story-capture.js";
 import { outlineMockupFilesDir } from "./outline-artifact-paths.js";
 import { liveBundleName } from "./outline-attachments.js";
-import { STORY_FILE_RE } from "./replay-bundle.js";
+import { packReplayBundle, STORY_FILE_RE } from "./replay-bundle.js";
 import { slugify } from "./slug.js";
 
 export type PromoteMode = "candidate" | "chosen" | "copy";
@@ -345,6 +346,27 @@ export function createDirectionArchive(
   }
 }
 
+/**
+ * The chosen direction's archive. An Effort's outline serves its directions
+ * from replay bundles, which the planning scratch packs as a replay tree;
+ * any other issue keeps the harness and stories alone.
+ */
+function chosenDirectionArchive(
+  issueId: string,
+  conversationId: string,
+  directionId: string,
+): Buffer {
+  if (isEffortDirectory(issueId)) {
+    return packReplayBundle(mockupScratchDir(conversationId), directionId);
+  }
+  const archivePath = createDirectionArchive(conversationId, directionId);
+  try {
+    return readFileSync(archivePath);
+  } finally {
+    rmSync(dirname(archivePath), { recursive: true, force: true });
+  }
+}
+
 export function assertAttachmentSizes(files: PendingAttachment[]): void {
   for (const file of files) {
     if (file.bytes.byteLength > MAX_ATTACHMENT_BYTES) {
@@ -484,18 +506,14 @@ export async function attachCapturedDirection(options: {
       options.conversationId,
     );
     await detachChosenArchiveForDirection(target, options.directionId);
-    const archivePath = createDirectionArchive(
-      options.conversationId,
-      options.directionId,
-    );
-    try {
-      pending.files.push({
-        name: liveBundleName(options.directionId),
-        bytes: readFileSync(archivePath),
-      });
-    } finally {
-      rmSync(dirname(archivePath), { recursive: true, force: true });
-    }
+    pending.files.push({
+      name: liveBundleName(options.directionId),
+      bytes: chosenDirectionArchive(
+        options.issueId!,
+        options.conversationId,
+        options.directionId,
+      ),
+    });
   }
 
   const attached = await attachAll(target, pending.files);

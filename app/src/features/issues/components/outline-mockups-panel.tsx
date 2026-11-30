@@ -18,23 +18,6 @@ function errorText(err: unknown, fallback: string): string {
   return err instanceof Error ? err.message : fallback;
 }
 
-function ForkedSessionLine({ sessionId }: { sessionId: string }) {
-  return (
-    <div
-      className="flex max-w-full flex-col gap-0.5 border-b border-border/60 px-2.5 py-1.5 shell:flex-row shell:items-baseline shell:justify-between shell:gap-2 shell:px-3 shell:py-2"
-      data-testid="outline-mockups-session"
-    >
-      <div className="min-w-0">
-        <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
-          Session{" "}
-        </span>
-        <span className="font-mono text-xs text-foreground/90">{sessionId}</span>
-      </div>
-      <span className="font-mono text-[10px] text-muted-foreground">forked from mockup author</span>
-    </div>
-  );
-}
-
 function busyOutlineChannel(
   planningActive: boolean,
   decompositionActive: boolean,
@@ -45,8 +28,8 @@ function busyOutlineChannel(
 }
 
 /**
- * Mockups tab: Storybook start, open, and stop for the bound session, and
- * that session's chat when the Effort has a forked mockup author.
+ * Mockups tab: Storybook start, open, and stop for the Effort, and the
+ * mockup author's conversation once planning has delegated to one.
  */
 export function OutlineMockupsPanel({
   issueId,
@@ -73,9 +56,7 @@ export function OutlineMockupsPanel({
       : undefined;
   const pending = start.isPending || stop.isPending;
   const status = stack.data;
-  const bound = status?.sessionId
-    ? mockups.data?.find((session) => session.id === status.sessionId)
-    : undefined;
+  const author = mockups.data?.find((session) => !session.archived);
   const planningBusy = planning.data?.find((session) => session.activeRun);
   const decompositionBusy = decomposition.data?.find((session) => session.activeRun);
   const busyChannel = busyOutlineChannel(
@@ -150,7 +131,7 @@ export function OutlineMockupsPanel({
     </div>
   );
 
-  if (!status.sessionId) {
+  if (!author) {
     return (
       <div
         className="flex min-h-0 flex-1 flex-col overflow-y-auto"
@@ -166,6 +147,18 @@ export function OutlineMockupsPanel({
           />
         ) : null}
         {stackView}
+        {mockups.isError ? (
+          <div className="min-h-0 flex-1 overflow-y-auto p-4">
+            <ShellInlineFault
+              message={errorText(mockups.error, "The mockup author session failed to load.")}
+              hint="Reload the effort to read the session."
+            />
+          </div>
+        ) : mockups.data ? null : (
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <ShellLoadingState label="Loading mockup author" />
+          </div>
+        )}
       </div>
     );
   }
@@ -176,52 +169,33 @@ export function OutlineMockupsPanel({
       data-testid="outline-mockups-panel"
     >
       {stackView}
-      {bound ? (
-        // The pane is shorter than the stack card plus the thread chrome.
-        // A floor on the thread keeps the author's reply scrollable instead
-        // of collapsing under the composer.
-        <div className="flex min-h-[24rem] flex-1 flex-col">
-          <ConversationThread
-            conversationId={bound.id}
-            meta={{ title: bound.title, model: bound.model }}
-            onBack={mobileBack?.onBack}
-            backAriaLabel={mobileBack?.backAriaLabel}
-            composerDisabled={busyChannel !== undefined}
-            composerDisabledPlaceholder={
-              busyChannel
-                ? `Open ${issueDetailChannelLabel(busyChannel)} to supervise the live run.`
-                : undefined
-            }
-            composerNote={
-              busyRun && busyChannel ? (
-                <OutlineChannelBusyNote
-                  projectId={projectId}
-                  issueId={issueId}
-                  channel={busyChannel}
-                  runTitle={busyRun.title}
-                />
-              ) : undefined
-            }
-            banner={<ForkedSessionLine sessionId={status.sessionId} />}
-          />
-        </div>
-      ) : mockups.isError ? (
-        <div className="min-h-0 flex-1 overflow-y-auto p-4">
-          <ShellInlineFault
-            message={errorText(mockups.error, "The mockup author session failed to load.")}
-            hint="Reload the effort to read the session."
-          />
-        </div>
-      ) : mockups.data ? (
-        <p className="px-3 py-2 text-sm text-muted-foreground">
-          Session <span className="font-mono text-xs">{status.sessionId}</span> is not on this
-          effort.
-        </p>
-      ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <ShellLoadingState label="Loading mockup author" />
-        </div>
-      )}
+      {/* The pane is shorter than the stack card plus the thread chrome. A
+          floor on the thread keeps the author's reply scrollable instead of
+          collapsing under the composer. */}
+      <div className="flex min-h-[24rem] flex-1 flex-col">
+        <ConversationThread
+          conversationId={author.id}
+          meta={{ title: author.title, model: author.model }}
+          onBack={mobileBack?.onBack}
+          backAriaLabel={mobileBack?.backAriaLabel}
+          composerDisabled={busyChannel !== undefined}
+          composerDisabledPlaceholder={
+            busyChannel
+              ? `Open ${issueDetailChannelLabel(busyChannel)} to supervise the live run.`
+              : undefined
+          }
+          composerNote={
+            busyRun && busyChannel ? (
+              <OutlineChannelBusyNote
+                projectId={projectId}
+                issueId={issueId}
+                channel={busyChannel}
+                runTitle={busyRun.title}
+              />
+            ) : undefined
+          }
+        />
+      </div>
     </div>
   );
 }

@@ -10,6 +10,7 @@ function status(patch: Partial<OutlineMockupStackStatus> = {}): OutlineMockupSta
     phase: "stopped",
     canRestore: false,
     treeMatchesPack: false,
+    storybookPath: "/outline-mockups/spec/",
     authorRun: "clean",
     directions: [],
     ...patch,
@@ -36,19 +37,17 @@ it("stands the empty message alone when nothing can be restored", () => {
   const { container } = mount(status());
   expect(container.textContent).toContain("No mockups for this effort.");
   expect(container.querySelector("button")).toBeNull();
-  expect(container.querySelector("[data-testid='outline-mockups-session']")).toBeNull();
 });
 
-it("starts a clean stack and names the bound session", () => {
+it("starts a clean stack and lists its directions", () => {
   const { container, onStart } = mount(
     status({
       canRestore: true,
-      sessionId: "agent-mockup",
       directions: ["split-index-canvas"],
     }),
   );
   expect(container.textContent).toContain("Storybook is not running.");
-  expect(container.textContent).toContain("agent-mockup");
+  expect(container.textContent).toContain("Restore this effort's saved bundle");
   expect(container.textContent).toContain("split-index-canvas");
   const button = Array.from(container.querySelectorAll("button")).find((el) =>
     el.textContent?.includes("Start mockups stack"),
@@ -59,16 +58,15 @@ it("starts a clean stack and names the bound session", () => {
   expect(onStart).toHaveBeenCalledOnce();
 });
 
-it("opens the bound session's Storybook and stops the viewer lease", () => {
+it("opens the effort's Storybook and stops the viewer lease", () => {
   const { container, onStop } = mount(
     status({
       phase: "live",
-      sessionId: "agent-mockup",
       canRestore: true,
     }),
   );
   const open = container.querySelector("[data-testid='outline-mockups-open']");
-  expect(open?.getAttribute("href")).toBe("/mockups/agent-mockup/");
+  expect(open?.getAttribute("href")).toBe("/outline-mockups/spec/");
   expect(open?.getAttribute("target")).toBe("_blank");
   const stop = Array.from(container.querySelectorAll("button")).find((el) =>
     el.textContent?.includes("Stop stack"),
@@ -85,7 +83,6 @@ it("shows the command tail and retries a failed start", () => {
       phase: "failed",
       command: "npm install",
       outputTail: "EADDRINUSE",
-      sessionId: "agent-mockup",
       canRestore: true,
     }),
   );

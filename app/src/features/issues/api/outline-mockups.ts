@@ -7,11 +7,6 @@ function outlineMockupsUrl(outlineId: string): string {
   return `/api/issues/${encodeURIComponent(outlineId)}/mockups`;
 }
 
-/** Public Storybook path for the outline's bound session. */
-export function outlineStorybookPath(sessionId: string): string {
-  return `/mockups/${encodeURIComponent(sessionId)}/`;
-}
-
 export function fetchOutlineMockupStack(
   outlineId: string,
 ): Promise<OutlineMockupStackStatus> {

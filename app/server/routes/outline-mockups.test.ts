@@ -56,14 +56,8 @@ it("reads mockup stack status for an Effort", async () => {
     phase: "stopped",
     canRestore: false,
     treeMatchesPack: false,
+    storybookPath: "/outline-mockups/spec/",
     authorRun: "clean",
     directions: [],
   });
-});
-
-it("refuses to start without a bound session", async () => {
-  const res = await fetch(`${baseUrl}/api/issues/spec/mockups`, { method: "POST" });
-  expect(res.status).toBe(400);
-  const body = (await res.json()) as { error: string };
-  expect(body.error).toMatch(/no bound mockup session/);
 });

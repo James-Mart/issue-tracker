@@ -2,11 +2,9 @@ import { existsSync } from "node:fs";
 import { requireEffortDirectory } from "./effort-store.js";
 import { join } from "node:path";
 import type { OutlineMockupStackStatus } from "../schemas.js";
-import { IssueError } from "./errors.js";
 import {
   liveLeases,
   readAuthorRunState,
-  readBoundSession,
   readOutlineStorybookState,
   readStackFailure,
   removeStackFailure,
@@ -19,7 +17,7 @@ import {
   replayTreeServePlan,
 } from "./outline-replay-tree.js";
 import { acquireViewerLease, releaseLease } from "./outline-storybook.js";
-import { isRecordedProcessLive } from "./storybook-process.js";
+import { isRecordedProcessLive, outlineStorybookBase } from "./storybook-process.js";
 
 function liveOutlineStorybook(outlineId: string): boolean {
   const state = readOutlineStorybookState(outlineId);
@@ -38,7 +36,6 @@ function failureOf(err: unknown): { command?: string; outputTail: string } {
 export function readOutlineMockupStack(outlineId: string): OutlineMockupStackStatus {
   requireEffortDirectory(outlineId);
   const directions = listAcceptedDirections(outlineId).map((direction) => direction.directionId);
-  const sessionId = readBoundSession(outlineId);
   const live = liveOutlineStorybook(outlineId);
   const failure = live ? null : readStackFailure(outlineId);
   const authorRun = readAuthorRunState(outlineId);
@@ -53,7 +50,7 @@ export function readOutlineMockupStack(outlineId: string): OutlineMockupStackSta
     // Clean plus bundles is not enough: the tree matches the pack only once
     // harness.json is on disk.
     treeMatchesPack: plan === "restore" && hasHarness,
-    ...(sessionId ? { sessionId } : {}),
+    storybookPath: outlineStorybookBase(outlineId),
     authorRun,
     directions,
   };
@@ -62,18 +59,12 @@ export function readOutlineMockupStack(outlineId: string): OutlineMockupStackSta
 /**
  * Hold the viewer lease, starting Storybook when it is down. Install and
  * start failures stay on the status as `failed` with the command and output
- * tail. An outline with no bound session is refused before anything starts.
+ * tail.
  */
 export async function startOutlineMockupStack(
   outlineId: string,
 ): Promise<OutlineMockupStackStatus> {
   requireEffortDirectory(outlineId);
-  if (!readBoundSession(outlineId)) {
-    throw new IssueError(
-      "validation",
-      `outline ${JSON.stringify(outlineId)} has no bound mockup session`,
-    );
-  }
   try {
     await acquireViewerLease(outlineId);
     removeStackFailure(outlineId);

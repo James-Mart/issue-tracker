@@ -226,6 +226,34 @@ export function persistForkedConversation(
   });
 }
 
+export type CreateDelegatedAgentSessionInput = {
+  title: string;
+  projectId: string;
+  model: string;
+  role: string;
+  agentId: string;
+  delegatedFrom: string;
+  anchor: Pick<ConversationMeta, "issueId" | "channel" | "outlineRole">;
+};
+
+/**
+ * Write meta + empty transcript/delegations for a channel session that drives
+ * `agentId`, the agent `delegatedFrom` delegated to. Caller must hold `serialize()`.
+ */
+export function persistDelegatedAgentSession(
+  input: CreateDelegatedAgentSessionInput,
+): ConversationMeta {
+  return persistNewConversation({
+    title: input.title,
+    projectId: input.projectId,
+    model: requireModel(input.model),
+    role: input.role,
+    agentId: input.agentId,
+    delegatedFrom: input.delegatedFrom,
+    ...input.anchor,
+  });
+}
+
 export function createForkedConversation(
   input: CreateForkedConversationInput,
 ): Promise<ConversationMeta> {

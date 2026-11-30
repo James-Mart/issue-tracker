@@ -1,11 +1,11 @@
-import { chatConversationPath } from "@/features/agents/lib/links";
-
 /**
- * Bare centered fallback for a conversation whose Storybook is not live.
- * Markup follows ShellState: eyebrow, title, detail, one quiet link.
+ * Bare centered fallback for a conversation or Effort whose Storybook is not
+ * live. Markup follows ShellState: eyebrow, title, detail, one quiet link.
  */
 
-export type MockupFallbackKind = "session-ended" | "stack-down";
+export type MockupFallbackKind = "session-ended" | "stack-down" | "effort-stack-down";
+
+export type MockupFallbackLink = { href: string; label: string };
 
 function escapeHtml(value: string): string {
   return value
@@ -32,6 +32,16 @@ function pageCopy(kind: MockupFallbackKind): {
       role: "status",
     };
   }
+  if (kind === "effort-stack-down") {
+    return {
+      eyebrow: "Fault",
+      title: "Mockup preview is unavailable.",
+      detail:
+        "This effort's Storybook is not running. Start it from the effort's Mockups tab.",
+      tone: "blocked",
+      role: "alert",
+    };
+  }
   return {
     eyebrow: "Fault",
     title: "Mockup preview is unavailable.",
@@ -44,10 +54,9 @@ function pageCopy(kind: MockupFallbackKind): {
 
 export function mockupFallbackHtml(
   kind: MockupFallbackKind,
-  conversationId: string,
+  back: MockupFallbackLink,
 ): string {
   const copy = pageCopy(kind);
-  const href = chatConversationPath(conversationId);
   const eyebrowClass = copy.tone === "blocked" ? "eyebrow eyebrow-blocked" : "eyebrow";
   return `<!doctype html>
 <html lang="en" data-theme="dark">
@@ -159,7 +168,7 @@ h1 {
     <p class="${eyebrowClass}">${escapeHtml(copy.eyebrow)}</p>
     <h1>${escapeHtml(copy.title)}</h1>
     <p class="detail">${escapeHtml(copy.detail)}</p>
-    <a class="back" href="${escapeHtml(href)}">Back to conversation</a>
+    <a class="back" href="${escapeHtml(back.href)}">${escapeHtml(back.label)}</a>
   </div>
 </body>
 </html>

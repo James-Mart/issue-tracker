@@ -1158,7 +1158,7 @@ A follow-up, and a grill on an Effort with no `stakeholder`, take the planner mo
 
 **Initialize outline from work.** `POST /api/issues/:effortId/outline/describe` with `{}` calls `startDescriber` (`app/server/services/effort-describer.ts`) and answers `201` `{ sessionId }`. It starts a session with `outlineRole` `describer` on the Effort's `decomposition` channel, titled `Describe <effort title>`, on the outline planner model rule above. Its first prompt names `_issue-tracker-describer.md` and states `Effort`. There is no grill. The describer writes the outline from the Effort's work roots, Stories, and Tasks, saves it as version 1 with `issue effort outline set`, and stamps every Story and Task in those roots `coversOutlineVersion` 1, so a later outline version shows the roots behind. `# Background` describes the codebase without the work and the shortcoming it addresses; `# Implementation` describes what the work roots implement. A body with any field, an Effort with no work root, or a Project with no workspace is an error; an Effort that already has an outline, or a busy session on any of its outline channels, is `409` `conflict`; an id that is not an Effort is `404`. The Effort page's canonical spec shows **Initialize outline from work** only while the Effort has a work root and no outline. It is disabled while any of the Effort's agent channels has a live run, and a start opens the Decomposition tab.
 
-A mockup round in an Effort planning session takes the Effort id as both its issue and its outline id. `npm run mockup-promote -- --mode chosen` onto an Effort stores the chosen captures and live bundle in the Effort's `outline/` directory under their exact names. It prints no embed lines, since that directory has no attachments route.
+A mockup round in an Effort planning session takes the Effort id as both its issue and its outline id. `npm run mockup-promote -- --mode chosen` onto an Effort stores the chosen captures and live bundle in the Effort's `outline/` directory under their exact names; the live bundle is a replay bundle packed from the planning scratch, so the Effort's Storybook can restore it. It prints no embed lines, since that directory has no attachments route.
 
 `issue summary <effortId>` and the `issue_read` `summary` operation print the Project section, then `Effort: <id> — <title>`. `Workspace:` is the Project workspace.
 
@@ -2174,7 +2174,7 @@ Accepted mockup directions stay runnable on their Effort as replay bundles in
 the Effort's `outline/` directory. Every `outlineId` below is an Effort id.
 Services: `outline-attachments.ts` (names), `replay-bundle.ts` (bundle
 layout), `outline-replay-tree.ts` (restore, pack, author run),
-`outline-storybook.ts` (leases, binding, routing), and
+`outline-storybook.ts` (leases, routing), `mockup-author-session.ts`, and
 `outline-captures.ts`. Agents drive them with `npm run outline-mockups --`
 from `app/`; `--help` lists the commands.
 
@@ -2238,19 +2238,36 @@ a pack reads `failed`.
 
 **Leases.** One loopback Storybook serves an Effort. It runs while a lease is
 held and stops on the last release. `acquireViewerLease` is the human session:
-one per Effort, held until released, and refused when no session is bound.
-It returns the public `/mockups/<conversationId>/`. `acquireCaptureLease` is an
+one per Effort, held until released. It returns the Effort's public
+`/outline-mockups/<outlineId>/`. `acquireCaptureLease` is an
 agent screenshot: it ends with its process and returns the loopback URL. A
 start restores a `clean` tree that has bundles. A `running` or `failed` run
 keeps the tree as it is, and only installs. A failed install or start leaves
 the bundles and tree as they are and throws `MockupCommandFailure` with the
 command and its output tail.
 
-**Routing.** `bindMockupSession(outlineId, conversationId)` binds one
-conversation to the Effort; another binding is refused while Storybook is
-live. `/mockups/<conversationId>/` for a bound conversation proxies to the
-Effort's Storybook, or shows the stack-down page while it is stopped. An
-unbound conversation keeps its planning scratch stack.
+**Routing.** Storybook starts under the Effort's `/outline-mockups/<outlineId>/`
+prefix. That prefix proxies to the Effort's live Storybook, or shows the
+stack-down page, linking back to the Effort's Mockups tab, while it is
+stopped. `/mockups/<conversationId>/` serves only that conversation's
+planning scratch stack.
+
+**Mockup author session.** The Effort's `mockups` session continues the
+mockup author the Effort's planning conversation delegated to. The first
+time that conversation runs an `issue-tracker-mockup-author`, at any depth, a
+`mockups` session is created with `outlineRole` `mockup-author`, the
+author's `agentId`, and `delegatedFrom` naming the planning conversation; an
+earlier open `mockups` session on the Effort is archived. The session has no
+store of its own: it runs that agent on the planning conversation's nested
+store, so a human prompt there and a delegate `resumeId` drive one agent, and
+a failed resume is refused rather than replaced with a fresh agent. Its
+handle is released as soon as its run settles, so a later delegated resume
+never meets a stale handle. Each delegated run of the author appends its
+prompt when it starts and the author's text, thinking, and tool calls when
+it ends, so the session's transcript is the author's one conversation in
+order. The Effort's shared live run keeps a human prompt and a delegated run
+from overlapping. The Mockups tab shows the newest open `mockups` session's
+thread beside the stack.
 
 **Captures.** `captureOutlineDirections(outlineId, { fromPack })` captures
 phone and desktop PNGs of every accepted direction under a capture lease and

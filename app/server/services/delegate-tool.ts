@@ -33,6 +33,11 @@ import {
 } from "./guest-agent-launch.js";
 import { readIssueOrThrow } from "./issues.js";
 import { EventPipeline } from "./event-pipeline.js";
+import {
+  MOCKUP_AUTHOR_ROLE,
+  recordMockupAuthorPrompt,
+  recordMockupAuthorRunEnd,
+} from "./mockup-author-session.js";
 import { formatEffectiveModel } from "./model-selection.js";
 import { loadRoleModelPin } from "./role-bodies.js";
 import {
@@ -428,6 +433,15 @@ function nestedStorePath(storeDir: string, agentId: string): string {
   return join(storeDir, "nested", agentId);
 }
 
+/** The Mockups session is a copy of the author's runs; a failed update leaves the delegation's result alone. */
+async function updateMockupAuthorSession(update: () => Promise<void>): Promise<void> {
+  try {
+    await update();
+  } catch (err) {
+    console.error("mockup author session update failed:", err);
+  }
+}
+
 type ParentFrame = {
   depth: number;
   /** Delegation ids from the outermost delegation down to this one (last). */
@@ -756,6 +770,16 @@ export function createDelegateCustomTools(
               ...(parentCallId !== undefined ? { parentCallId } : {}),
             });
             delegationStarted = true;
+            if (role === MOCKUP_AUTHOR_ROLE) {
+              const authorRun = {
+                conversationId: options.conversationId,
+                agentId: handle.agentId,
+                delegationId,
+              };
+              await updateMockupAuthorSession(() =>
+                recordMockupAuthorPrompt(authorRun, prompt, model),
+              );
+            }
           }
 
           const run = await handle.send(fullPrompt);
@@ -880,6 +904,14 @@ export function createDelegateCustomTools(
                 ? { failureClass: endFailureClass }
                 : {}),
             });
+            if (role === MOCKUP_AUTHOR_ROLE && handle) {
+              const authorRun = {
+                conversationId: options.conversationId,
+                agentId: handle.agentId,
+                delegationId: activeDelegationId,
+              };
+              await updateMockupAuthorSession(() => recordMockupAuthorRunEnd(authorRun));
+            }
           }
           untrackNested(concurrencyKey, tracked);
           release();

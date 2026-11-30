@@ -59,6 +59,11 @@ export const conversationMetaSchema = z
     /** What an outline-anchored session does for its outline. */
     outlineRole: z.enum(OUTLINE_SESSION_ROLES).optional(),
     agentId: nonEmpty.optional(),
+    /**
+     * Conversation that delegated to `agentId`. The session runs that agent on
+     * its nested store there, so both conversations drive one agent.
+     */
+    delegatedFrom: nonEmpty.optional(),
     model: nonEmpty,
     pendingMessage: z
       .object({
@@ -102,6 +107,14 @@ export const conversationMetaSchema = z
     const roleError = outlineRoleChannelError(meta.channel, meta.outlineRole);
     if (roleError) {
       ctx.addIssue({ code: "custom", message: roleError, path: ["outlineRole"] });
+    }
+
+    if (meta.delegatedFrom !== undefined && meta.agentId === undefined) {
+      ctx.addIssue({
+        code: "custom",
+        message: "agentId is required when delegatedFrom is set",
+        path: ["agentId"],
+      });
     }
 
     const hasForkedFrom = meta.forkedFrom !== undefined;

@@ -20,6 +20,7 @@ import {
   isAuthFailureEvent,
 } from "./agent-failure.js";
 import { evictConversationStoreCaches } from "./agent-state-caches.js";
+import { sessionAgentStateDir } from "./conversation-fork.js";
 import {
   appendErrorEvent,
   appendEvent,
@@ -149,6 +150,12 @@ type SessionEntry = {
   idleTimer?: ReturnType<typeof setTimeout>;
   /** A fresh create's inject, attached to the first send that starts a run. */
   pendingInject: readonly InjectRow[];
+  storeDir: string;
+  /**
+   * The agent is one another conversation delegated to and resumes from the
+   * same store, so this handle must not outlive the run that opened it.
+   */
+  sharesDelegatedAgent: boolean;
 };
 
 /**
@@ -185,10 +192,6 @@ function hasRunInFlight(entry: SessionEntry): boolean {
 
 function conversationDir(conversationId: string): string {
   return join(conversationsDir, conversationId);
-}
-
-function conversationStoreDir(conversationId: string): string {
-  return join(conversationDir(conversationId), "agent-state");
 }
 
 /** Tell issue readers that sessions or runs on `issueId` changed. */
@@ -287,7 +290,8 @@ export function createAgentSessions(sdk: AgentSdk = agentSdk): AgentSessions {
     const meta = readConversationMeta(conversationId);
     const cwd = conversationWorkingDirectory(meta);
     const model = parseModelKey(meta.model);
-    const storeDir = conversationStoreDir(conversationId);
+    const storeDir = sessionAgentStateDir(meta);
+    const sharesDelegatedAgent = meta.delegatedFrom !== undefined;
     if (!existsSync(storeDir)) {
       mkdirSync(storeDir, { recursive: true });
     }
@@ -341,6 +345,14 @@ export function createAgentSessions(sdk: AgentSdk = agentSdk): AgentSessions {
           capabilities: capabilitiesFor(runtime),
         });
       } catch (err) {
+        // A fresh agent here would replace the delegated one for both
+        // conversations, so the delegated agent's context must not be dropped.
+        if (sharesDelegatedAgent) {
+          throw new IssueError(
+            "conflict",
+            `agent "${meta.agentId}" delegated from conversation "${meta.delegatedFrom}" could not be resumed: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        }
         handle = await create();
         await appendEvent(conversationId, {
           type: "error",
@@ -356,7 +368,13 @@ export function createAgentSessions(sdk: AgentSdk = agentSdk): AgentSessions {
       handle = await create();
     }
 
-    const entry: SessionEntry = { handle, pumps: new Set(), pendingInject };
+    const entry: SessionEntry = {
+      handle,
+      pumps: new Set(),
+      pendingInject,
+      storeDir,
+      sharesDelegatedAgent,
+    };
     sessions.set(conversationId, entry);
     return entry;
   }
@@ -395,7 +413,7 @@ export function createAgentSessions(sdk: AgentSdk = agentSdk): AgentSessions {
     } catch {
       // Best-effort dispose.
     }
-    evictConversationStoreCaches(conversationStoreDir(conversationId));
+    evictConversationStoreCaches(entry.storeDir);
   }
 
   function releaseConversationEphemeralState(conversationId: string): void {
@@ -450,20 +468,24 @@ export function createAgentSessions(sdk: AgentSdk = agentSdk): AgentSessions {
   /**
    * (Re)start the idle clock once the session has no turn and no pump left.
    * A nested delegation still in flight at the deadline defers teardown by
-   * another full timeout rather than cancelling it.
+   * another full timeout rather than cancelling it. A session sharing a
+   * delegated agent is torn down as soon as it idles.
    */
-  function startIdleClock(conversationId: string): void {
+  function startIdleClock(conversationId: string, deferred = false): void {
     const entry = sessions.get(conversationId);
     if (!entry || hasRunInFlight(entry)) return;
     stopIdleClock(entry);
-    entry.idleTimer = setTimeout(() => {
-      entry.idleTimer = undefined;
-      if (hasOutstandingDelegations(conversationId)) {
-        startIdleClock(conversationId);
-        return;
-      }
-      tearDownIdle(conversationId, entry);
-    }, AGENT_SESSION_IDLE_TIMEOUT_MS);
+    entry.idleTimer = setTimeout(
+      () => {
+        entry.idleTimer = undefined;
+        if (hasOutstandingDelegations(conversationId)) {
+          startIdleClock(conversationId, true);
+          return;
+        }
+        tearDownIdle(conversationId, entry);
+      },
+      entry.sharesDelegatedAgent && !deferred ? 0 : AGENT_SESSION_IDLE_TIMEOUT_MS,
+    );
     entry.idleTimer.unref();
   }
 

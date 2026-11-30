@@ -16,6 +16,7 @@ import {
 import {
   parseDelegationEndRecord,
   parseDelegationRecord,
+  type ConversationMeta,
   type TranscriptEvent,
 } from "../schemas/conversation.js";
 import { conversationsDir } from "../config.js";
@@ -90,6 +91,19 @@ export function nestedAgentStateDir(
   agentId: string,
 ): string {
   return join(agentStateDir(conversationId), "nested", agentId);
+}
+
+/**
+ * Store a session's agent runs on: its own, or the nested store of the agent
+ * it continues for the conversation that delegated to it.
+ */
+export function sessionAgentStateDir(
+  meta: Pick<ConversationMeta, "id" | "agentId" | "delegatedFrom">,
+): string {
+  if (meta.delegatedFrom !== undefined && meta.agentId !== undefined) {
+    return nestedAgentStateDir(meta.delegatedFrom, meta.agentId);
+  }
+  return agentStateDir(meta.id);
 }
 
 function timestampMs(at: string, context: string): number {

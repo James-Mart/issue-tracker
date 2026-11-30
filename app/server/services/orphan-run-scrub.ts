@@ -12,7 +12,13 @@ import { JSONL_LOCAL_AGENT_STORE_FILES } from "@cursor/sdk";
 import { conversationsDir } from "../config.js";
 import type { TranscriptEvent, TranscriptEventInput } from "../schemas.js";
 import { evictConversationStoreCaches } from "./agent-state-caches.js";
-import { appendEvent, listConversationIds, readConversation } from "./conversations.js";
+import { sessionAgentStateDir } from "./conversation-fork.js";
+import {
+  appendEvent,
+  listConversationIds,
+  readConversation,
+  readConversationMeta,
+} from "./conversations.js";
 import {
   isQuestionResearcherConversation,
   recordResearcherRunEnd,
@@ -54,7 +60,7 @@ function conversationDir(conversationId: string): string {
 }
 
 function agentStateDir(conversationId: string): string {
-  return join(conversationDir(conversationId), "agent-state");
+  return sessionAgentStateDir(readConversationMeta(conversationId));
 }
 
 function lockPath(conversationId: string): string {

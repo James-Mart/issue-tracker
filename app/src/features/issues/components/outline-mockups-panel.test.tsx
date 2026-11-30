@@ -22,7 +22,6 @@ vi.mock("../api/outline-mockups", () => ({
   }),
   useStartOutlineMockupStack: () => ({ mutate: fixtures.start, isPending: false }),
   useStopOutlineMockupStack: () => ({ mutate: fixtures.stop, isPending: false }),
-  outlineStorybookPath: (sessionId: string) => `/mockups/${sessionId}/`,
 }));
 
 vi.mock("../api/queries", () => ({
@@ -42,12 +41,10 @@ vi.mock("../api/queries", () => ({
 vi.mock("@/features/agents/components/conversation-thread", () => ({
   ConversationThread: ({
     conversationId,
-    banner,
     composerDisabled,
     composerNote,
   }: {
     conversationId: string;
-    banner?: ReactNode;
     composerDisabled?: boolean;
     composerNote?: ReactNode;
   }) => (
@@ -56,7 +53,6 @@ vi.mock("@/features/agents/components/conversation-thread", () => ({
       data-conversation-id={conversationId}
       data-composer-disabled={composerDisabled ? "true" : "false"}
     >
-      {banner}
       {composerNote}
     </div>
   ),
@@ -107,16 +103,16 @@ afterEach(() => {
   fixtures.stop.mockReset();
 });
 
-it("keeps the forked author's chat on the empty state", () => {
+it("keeps the mockup author's chat on the empty state", () => {
   fixtures.status = {
     phase: "stopped",
     canRestore: false,
     treeMatchesPack: false,
+    storybookPath: "/outline-mockups/spec/",
     authorRun: "clean",
     directions: [],
-    sessionId: "agent-mockup",
   };
-  fixtures.sessions = [session("agent-mockup")];
+  fixtures.sessions = [{ ...session("agent-old"), archived: true }, session("agent-mockup")];
   const view = mount();
   root = view.root;
   expect(view.container.textContent).toContain("No mockups for this effort.");
@@ -125,15 +121,15 @@ it("keeps the forked author's chat on the empty state", () => {
       .querySelector("[data-testid='conversation-thread']")
       ?.getAttribute("data-conversation-id"),
   ).toBe("agent-mockup");
-  expect(view.container.textContent).toContain("forked from mockup author");
   expect(view.container.textContent).not.toMatch(/start a session|new session/i);
 });
 
-it("does not render chat when the outline has no forked session", () => {
+it("does not render chat when planning has not delegated to a mockup author", () => {
   fixtures.status = {
     phase: "stopped",
     canRestore: true,
     treeMatchesPack: false,
+    storybookPath: "/outline-mockups/spec/",
     authorRun: "clean",
     directions: ["alpha"],
   };
@@ -148,9 +144,9 @@ it("pauses the composer while Planning holds the outline", () => {
     phase: "live",
     canRestore: true,
     treeMatchesPack: true,
+    storybookPath: "/outline-mockups/spec/",
     authorRun: "clean",
     directions: [],
-    sessionId: "agent-mockup",
   };
   fixtures.sessions = [session("agent-mockup")];
   fixtures.planning = [{ ...session("planner"), title: "Planning Spec", activeRun: true, outlineRole: "planner" }];

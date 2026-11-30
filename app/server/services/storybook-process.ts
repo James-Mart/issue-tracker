@@ -187,6 +187,11 @@ export function mockupStorybookBase(conversationId: string): string {
   return `/mockups/${conversationId}/`;
 }
 
+/** Public prefix of an Effort's outline Storybook. */
+export function outlineStorybookBase(outlineId: string): string {
+  return `/outline-mockups/${outlineId}/`;
+}
+
 /** Storybook stays on loopback. The tracker origin proxies this prefix. */
 export function storybookDevArgs(port: number): string[] {
   return [

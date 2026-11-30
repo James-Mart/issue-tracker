@@ -55,7 +55,7 @@ it("releases the viewer lease and leaves a capture-only stack live", async () =>
     pid: process.pid,
     startTime: info.startTime,
     baseUrl: "http://127.0.0.1:9",
-    base: "/mockups/agent-mockup/",
+    base: "/outline-mockups/spec/",
     startedAt: AT,
   });
   expect(readOutlineMockupStack("spec").phase).toBe("live");

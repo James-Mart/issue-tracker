@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { currentGlow, liveChip } from "@/components/ui/overlay-surfaces";
 import { cn } from "@/lib/utils/cn";
-import { outlineStorybookPath } from "../api/outline-mockups";
 
 const EMPTY_DETAIL =
   "Accept a design direction during planning, or resume the mockup author after the outline exists, to attach a replay bundle here.";
@@ -39,31 +38,18 @@ function failureLog(status: OutlineMockupStackStatus): string {
 }
 
 function StartDetail({ status }: { status: OutlineMockupStackStatus }) {
-  const session = status.sessionId ? (
-    <span className="whitespace-nowrap font-mono text-xs text-foreground/90">
-      {status.sessionId}
-    </span>
-  ) : null;
-  if (status.authorRun === "clean" && session && status.directions.length > 0) {
+  if (status.authorRun === "clean" && status.directions.length > 0) {
     return (
       <>
-        Restore this effort&apos;s saved bundle into session {session} and start the stack.
-        Storybook opens on this host — not embedded in the tab.
-      </>
-    );
-  }
-  if (session) {
-    return (
-      <>
-        Start Storybook on the tree session {session} is editing. It opens on this host — not
-        embedded in the tab.
+        Restore this effort&apos;s saved bundle and start the stack. Storybook opens on this host
+        — not embedded in the tab.
       </>
     );
   }
   return (
     <>
-      This effort has saved mockups. Storybook opens on this host once a forked mockup-author
-      session is bound.
+      Start Storybook on the tree the mockup author is editing. It opens on this host — not
+      embedded in the tab.
     </>
   );
 }
@@ -180,7 +166,7 @@ function LiveStack({
   pending: boolean;
   onStop: () => void;
 }) {
-  const path = status.sessionId ? outlineStorybookPath(status.sessionId) : undefined;
+  const path = status.storybookPath;
   return (
     <Card
       className="mx-auto box-border w-full min-w-0 max-w-2xl px-4 py-4 shell:px-6 shell:py-8"
@@ -200,11 +186,9 @@ function LiveStack({
             Open Storybook in a new tab. The tab keeps your mockup-author chat; it does not embed
             the canvas or a phone pager.
           </p>
-          {path ? (
-            <p className="mt-2 font-mono text-xs text-[hsl(var(--current))] [overflow-wrap:anywhere] shell:mt-3">
-              {path}
-            </p>
-          ) : null}
+          <p className="mt-2 font-mono text-xs text-[hsl(var(--current))] [overflow-wrap:anywhere] shell:mt-3">
+            {path}
+          </p>
           <DirectionsList ids={status.directions} />
         </div>
         <span className="hidden shrink-0 shell:inline-flex">
@@ -212,14 +196,12 @@ function LiveStack({
         </span>
       </div>
       <ButtonRow className="mt-4 shell:mt-6">
-        {path ? (
-          <Button asChild variant="current">
-            <a href={path} target="_blank" rel="noreferrer" data-testid="outline-mockups-open">
-              Open Storybook
-              <ExternalLink className="h-4 w-4" />
-            </a>
-          </Button>
-        ) : null}
+        <Button asChild variant="current">
+          <a href={path} target="_blank" rel="noreferrer" data-testid="outline-mockups-open">
+            Open Storybook
+            <ExternalLink className="h-4 w-4" />
+          </a>
+        </Button>
         <Button type="button" variant="outline" disabled={pending} onClick={onStop}>
           Stop stack
         </Button>
@@ -228,7 +210,7 @@ function LiveStack({
   );
 }
 
-/** Stack controls for one Effort. The forked session's chat sits beside this. */
+/** Stack controls for one Effort. The mockup author's chat sits beside this. */
 export function OutlineMockupsStack({
   status,
   pending,

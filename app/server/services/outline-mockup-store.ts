@@ -23,7 +23,6 @@ import { isRecordedProcessLive, readProcInfo } from "./storybook-process.js";
  *   leases/           one <leaseId>.json per held viewer or capture lease
  *   captures/         PNGs from the latest capture run
  *   author-run.json   the mockup author's last reported run state
- *   session.json      the conversation bound to this outline's Storybook
  *   stack-failure.json  the last install or Storybook start that failed
  * ```
  */
@@ -44,8 +43,6 @@ const authorRunSchema = z.object({
   state: z.enum(AUTHOR_RUN_STATES),
   at: z.string().min(1),
 });
-
-const sessionSchema = z.object({ conversationId: z.string().min(1) });
 
 const stackFailureSchema = z.object({
   command: z.string().min(1).optional(),
@@ -69,7 +66,7 @@ const storybookStateSchema = z.object({
   pid: z.number().int().positive(),
   startTime: z.string().min(1),
   baseUrl: z.string().min(1),
-  /** Public prefix Storybook was started under; null when no session was bound. */
+  /** Public prefix Storybook was started under; null on records from before Effort-keyed prefixes. */
   base: z.string().min(1).nullable(),
   startedAt: z.string().min(1),
 });
@@ -212,15 +209,6 @@ export function writeAuthorRunState(outlineId: string, state: AuthorRunState): v
   writeRecord(path, { state, at: new Date().toISOString() });
 }
 
-export function readBoundSession(outlineId: string): string | null {
-  const path = join(outlineMockupsRoot(outlineId), "session.json");
-  return readRecord(path, sessionSchema)?.conversationId ?? null;
-}
-
-export function writeBoundSession(outlineId: string, conversationId: string): void {
-  writeRecord(join(outlineMockupsRoot(outlineId), "session.json"), { conversationId });
-}
-
 export function readStackFailure(outlineId: string): OutlineStackFailure | null {
   return readRecord(join(outlineMockupsRoot(outlineId), "stack-failure.json"), stackFailureSchema);
 }
@@ -231,16 +219,6 @@ export function writeStackFailure(outlineId: string, failure: OutlineStackFailur
 
 export function removeStackFailure(outlineId: string): void {
   rmSync(join(outlineMockupsRoot(outlineId), "stack-failure.json"), { force: true });
-}
-
-/** The outline whose Storybook a conversation is bound to, if any. */
-export function outlineForBoundSession(conversationId: string): string | null {
-  if (!existsSync(outlineMockupsDir)) return null;
-  for (const outlineId of readdirSync(outlineMockupsDir).sort()) {
-    if (!isSlugSafe(outlineId)) continue;
-    if (readBoundSession(outlineId) === conversationId) return outlineId;
-  }
-  return null;
 }
 
 export function readOutlineStorybookState(outlineId: string): OutlineStorybookState | null {

@@ -105,6 +105,7 @@ export function createApp(
   app.use("/api/backup", createBackupRouter());
   app.use("/api/transcriptions", transcriptionsRouter);
   app.use("/mockups/:conversationId", mockupStackMiddleware);
+  app.use("/outline-mockups/:effortId", mockupStackMiddleware);
   app.get("/api/diagnostics/connections", (_req, res) => {
     res.json(getConnectionDiagnostics());
   });

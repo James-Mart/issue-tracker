@@ -16,11 +16,7 @@ import {
   packOutlineTree,
   restoreOutlineTree,
 } from "../server/services/outline-replay-tree.js";
-import {
-  acquireViewerLease,
-  bindMockupSession,
-  releaseLease,
-} from "../server/services/outline-storybook.js";
+import { acquireViewerLease, releaseLease } from "../server/services/outline-storybook.js";
 
 function usage(): string {
   return `Usage: npm run outline-mockups -- <command> <args...>
@@ -49,8 +45,6 @@ accept <effortId> <directionId> <issueId>
        the outline. A new direction is attached to the issue.
 author-run <effortId> running|failed|clean
        Record the mockup author's run state.
-bind <effortId> <conversationId>
-       Serve the outline's Storybook at /mockups/<conversationId>/.
 view <effortId>
        Hold the viewer lease, starting Storybook when down. Prints the lease
        id, then the public path.
@@ -121,11 +115,6 @@ async function main(): Promise<void> {
     case "author-run": {
       const [effortId, state] = expectArgs(args, 2);
       await noteAuthorRun(effortId!, authorRunState(state));
-      return;
-    }
-    case "bind": {
-      const [effortId, conversationId] = expectArgs(args, 2);
-      await bindMockupSession(effortId!, conversationId!);
       return;
     }
     case "view": {

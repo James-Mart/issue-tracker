@@ -171,6 +171,10 @@ export default defineConfig({
         target: apiProxyTarget,
         ws: true,
       },
+      "/outline-mockups": {
+        target: apiProxyTarget,
+        ws: true,
+      },
     },
   },
   test: {

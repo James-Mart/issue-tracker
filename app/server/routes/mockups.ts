@@ -7,21 +7,38 @@ import {
 import { connect, type Socket } from "node:net";
 import type { NextFunction, Request, Response } from "express";
 import { isMockupStackLive } from "../services/mockup-stack.js";
+import { chatConversationPath } from "@/features/agents/lib/links";
+import { issueChannelPath } from "@/features/issues/lib/links";
+import { readEffort } from "../services/effort-store.js";
 import { readMockupStackState, readSessionOutcome } from "../services/mockup-scratch.js";
-import { boundMockupSessionTarget } from "../services/outline-storybook.js";
-import { mockupFallbackHtml, type MockupFallbackKind } from "./mockup-fallback-page.js";
+import { outlineStorybookTarget } from "../services/outline-storybook.js";
+import {
+  mockupFallbackHtml,
+  type MockupFallbackKind,
+  type MockupFallbackLink,
+} from "./mockup-fallback-page.js";
 
 const PREFIX = "/mockups/";
+const OUTLINE_PREFIX = "/outline-mockups/";
+
+/** A conversation's planning scratch stack, or an Effort's outline Storybook. */
+type MockupRoute = { kind: "conversation" | "outline"; id: string; base: string };
 
 function requestUrl(req: IncomingMessage): string {
   const withOriginal = req as IncomingMessage & { originalUrl?: string };
   return withOriginal.originalUrl ?? req.url ?? "/";
 }
 
-function conversationIdFromPath(pathname: string): string | null {
-  if (!pathname.startsWith(PREFIX)) return null;
-  const id = pathname.slice(PREFIX.length).split("/")[0];
-  return id ? id : null;
+function mockupRouteFromPath(pathname: string): MockupRoute | null {
+  for (const [prefix, kind] of [
+    [PREFIX, "conversation"],
+    [OUTLINE_PREFIX, "outline"],
+  ] as const) {
+    if (!pathname.startsWith(prefix)) continue;
+    const id = pathname.slice(prefix.length).split("/")[0];
+    return id ? { kind, id, base: `${prefix}${id}` } : null;
+  }
+  return null;
 }
 
 /**
@@ -34,10 +51,9 @@ function conversationIdFromPath(pathname: string): string | null {
 export function forwardedMockupPath(
   pathname: string,
   search: string,
-  conversationId: string,
+  base: string,
   upgrade: boolean,
 ): string {
-  const base = `/mockups/${conversationId}`;
   const exact = pathname === base || pathname === `${base}/`;
   if (upgrade && exact) return `${pathname}${search}`;
   let rest = pathname.startsWith(base) ? pathname.slice(base.length) : pathname;
@@ -70,10 +86,10 @@ function emptyStatus(res: ServerResponse, status: number): void {
 
 function sendFallback(
   res: ServerResponse,
-  conversationId: string,
   kind: MockupFallbackKind,
+  back: MockupFallbackLink,
 ): void {
-  const html = mockupFallbackHtml(kind, conversationId);
+  const html = mockupFallbackHtml(kind, back);
   res.statusCode = 200;
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   res.end(html);
@@ -88,9 +104,8 @@ function rejectUpgrade(socket: Socket): void {
 function publicLocation(
   location: string,
   baseUrl: string,
-  conversationId: string,
+  prefix: string,
 ): string {
-  const prefix = `/mockups/${conversationId}`;
   if (location.startsWith(baseUrl)) {
     const rest = location.slice(baseUrl.length);
     const path = rest.startsWith("/") ? rest : `/${rest}`;
@@ -107,7 +122,7 @@ function proxyHttp(
   res: ServerResponse,
   target: URL,
   path: string,
-  conversationId: string,
+  prefix: string,
 ): void {
   const headers = { ...req.headers, host: target.host };
   delete headers.connection;
@@ -126,7 +141,7 @@ function proxyHttp(
         upstreamRes.headers.location = publicLocation(
           location,
           target.origin,
-          conversationId,
+          prefix,
         );
       }
       res.writeHead(upstreamRes.statusCode ?? 502, upstreamRes.headers);
@@ -195,13 +210,35 @@ function proxyUpgrade(
   });
 }
 
+function effortMockupsLink(outlineId: string): MockupFallbackLink {
+  return {
+    href: issueChannelPath(readEffort(outlineId).partOf, outlineId, "mockups"),
+    label: "Back to effort",
+  };
+}
+
+/** The page shown when a route has no live Storybook, or undefined for a 404. */
+function fallbackFor(
+  route: MockupRoute,
+): { kind: MockupFallbackKind; back: MockupFallbackLink } | undefined {
+  if (route.kind === "outline") {
+    return outlineStorybookTarget(route.id)
+      ? { kind: "effort-stack-down", back: effortMockupsLink(route.id) }
+      : undefined;
+  }
+  return {
+    kind: readSessionOutcome(route.id) === "ended" ? "session-ended" : "stack-down",
+    back: { href: chatConversationPath(route.id), label: "Back to conversation" },
+  };
+}
+
 /**
- * Reverse-proxy one conversation's loopback Storybook. HTTP and the websocket
- * upgrade on `/mockups/:conversationId/` share this handler. A conversation
- * bound to an outline is served that outline's Storybook; any other
- * conversation is served its planning scratch stack. A conversation with no
- * live stack is never sent to another port: HTTP gets the session-ended page
- * when the scratch outcome is ended, and the loud-failure page otherwise.
+ * Reverse-proxy one loopback Storybook. HTTP and the websocket upgrade share
+ * this handler. `/mockups/:conversationId/` serves that conversation's
+ * planning scratch stack; `/outline-mockups/:effortId/` serves the Effort's
+ * outline Storybook. A route with no live stack is never sent to another
+ * port: HTTP gets the session-ended page when the scratch outcome is ended,
+ * and the loud-failure page otherwise.
  */
 export function mockupStackProxy(
   req: IncomingMessage,
@@ -210,42 +247,36 @@ export function mockupStackProxy(
 ): void {
   const url = new URL(requestUrl(req), "http://127.0.0.1");
   const upgrade = !isServerResponse(resOrSocket);
-  const conversationId = conversationIdFromPath(url.pathname);
-  if (!conversationId) {
+  const route = mockupRouteFromPath(url.pathname);
+  if (!route) {
     if (upgrade) rejectUpgrade(resOrSocket);
     else if (typeof nextOrHead === "function") nextOrHead();
     else emptyStatus(resOrSocket, 404);
     return;
   }
 
-  const outline = boundMockupSessionTarget(conversationId);
-  const baseUrl = outline ? outline.baseUrl : liveBaseUrl(conversationId);
+  const baseUrl =
+    route.kind === "outline"
+      ? (outlineStorybookTarget(route.id)?.baseUrl ?? null)
+      : liveBaseUrl(route.id);
   if (!baseUrl) {
-    if (upgrade) rejectUpgrade(resOrSocket);
-    else {
-      sendFallback(
-        resOrSocket,
-        conversationId,
-        !outline && readSessionOutcome(conversationId) === "ended"
-          ? "session-ended"
-          : "stack-down",
-      );
+    if (upgrade) {
+      rejectUpgrade(resOrSocket);
+      return;
     }
+    const fallback = fallbackFor(route);
+    if (fallback) sendFallback(resOrSocket, fallback.kind, fallback.back);
+    else emptyStatus(resOrSocket, 404);
     return;
   }
 
   const target = new URL(baseUrl);
-  const path = forwardedMockupPath(
-    url.pathname,
-    url.search,
-    conversationId,
-    upgrade,
-  );
+  const path = forwardedMockupPath(url.pathname, url.search, route.base, upgrade);
   if (upgrade) {
     proxyUpgrade(req, resOrSocket, Buffer.isBuffer(nextOrHead) ? nextOrHead : Buffer.alloc(0), target, path);
     return;
   }
-  proxyHttp(req, resOrSocket, target, path, conversationId);
+  proxyHttp(req, resOrSocket, target, path, route.base);
 }
 
 export function mockupStackMiddleware(
@@ -258,7 +289,7 @@ export function mockupStackMiddleware(
 
 export function attachMockupStackProxy(server: Server): void {
   server.on("upgrade", (req, socket, head) => {
-    if (!(req.url ?? "").startsWith(PREFIX)) return;
+    if (!mockupRouteFromPath(req.url ?? "")) return;
     mockupStackProxy(req, socket as Socket, head);
   });
 }

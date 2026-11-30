@@ -1,26 +1,22 @@
 import { randomUUID } from "node:crypto";
-import { requireEffortDirectory } from "./effort-store.js";
+import { isEffortDirectory, requireEffortDirectory } from "./effort-store.js";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { isSlugSafe } from "../slug.js";
 import { ensureChildReaper } from "./child-reaper.js";
 import { assertPluginAppManifestClean } from "./mockup-app-manifest.js";
-import { conversationMetaExists } from "./mockup-scratch.js";
 import {
   currentProcessHolder,
   leaseOutlineId,
   liveLeases,
-  outlineForBoundSession,
   outlineMockupsRoot,
   outlineStorybookDir,
   outlineStorybookLogPath,
-  readBoundSession,
   readOutlineStorybookState,
   removeLease,
   removeOutlineStorybookState,
   replayTreeDir,
   withOutlineMockupsLock,
-  writeBoundSession,
   writeLease,
   writeOutlineStorybookState,
   type OutlineLease,
@@ -29,7 +25,7 @@ import {
 import { MockupCommandFailure, prepareReplayTreeForServe } from "./outline-replay-tree.js";
 import {
   isRecordedProcessLive,
-  mockupStorybookBase,
+  outlineStorybookBase,
   pickFreePort,
   reportStorybookHeapLimit,
   spawnStorybook,
@@ -69,16 +65,16 @@ async function stopStorybook(outlineId: string): Promise<void> {
 
 /** Start the outline's Storybook on its prepared replay tree unless it is live. */
 async function ensureStorybook(outlineId: string): Promise<OutlineStorybookState> {
+  const base = outlineStorybookBase(outlineId);
   const live = liveStorybook(outlineId);
-  if (live) return live;
+  // A Storybook started under another prefix cannot be reached at this one.
+  if (live && live.base === base) return live;
   await stopStorybook(outlineId);
   await assertPluginAppManifestClean();
   ensureChildReaper();
 
   await prepareReplayTreeForServe(outlineId);
 
-  const conversationId = readBoundSession(outlineId);
-  const base = conversationId ? mockupStorybookBase(conversationId) : null;
   const port = await pickFreePort();
   const baseUrl = `http://127.0.0.1:${port}`;
   const logPath = outlineStorybookLogPath(outlineId);
@@ -96,7 +92,7 @@ async function ensureStorybook(outlineId: string): Promise<OutlineStorybookState
       heapReportDir: heapReportDir(outlineId),
       port,
       harnessPath: join(replayTreeDir(outlineId), "harness.json"),
-      base: base ?? undefined,
+      base,
     });
   } catch (err) {
     throw startFailure(err);
@@ -150,16 +146,12 @@ async function acquireLease(
 /**
  * Hold the human session on the outline's Storybook, starting it when down.
  * One viewer lease per outline: a second acquire returns the held one. The
- * base URL is the public `/mockups/<conversationId>/` of the bound session.
+ * base URL is the Effort's public `/outline-mockups/<outlineId>/`.
  */
 export async function acquireViewerLease(outlineId: string): Promise<OutlineLeaseHandle> {
   requireEffortDirectory(outlineId);
-  const conversationId = readBoundSession(outlineId);
-  if (!conversationId) {
-    throw new Error(`outline ${JSON.stringify(outlineId)} has no bound mockup session`);
-  }
   const { leaseId } = await acquireLease(outlineId, "viewer");
-  return { leaseId, baseUrl: mockupStorybookBase(conversationId) };
+  return { leaseId, baseUrl: outlineStorybookBase(outlineId) };
 }
 
 /**
@@ -185,54 +177,17 @@ export async function releaseLease(leaseId: string): Promise<void> {
 }
 
 /**
- * Serve the outline's Storybook at `/mockups/<conversationId>/`. A conversation
- * binds to one outline; binding another session is refused while Storybook
- * runs under the current one.
+ * Where `/outline-mockups/<outlineId>/` goes: the live Storybook's loopback
+ * URL, or null while it is down. Undefined when no Effort has that id.
  */
-export async function bindMockupSession(
+export function outlineStorybookTarget(
   outlineId: string,
-  conversationId: string,
-): Promise<void> {
-  requireEffortDirectory(outlineId);
-  if (!isSlugSafe(conversationId) || !conversationMetaExists(conversationId)) {
-    throw new Error(`unknown conversation ${JSON.stringify(conversationId)}`);
-  }
-  const bound = outlineForBoundSession(conversationId);
-  if (bound !== null && bound !== outlineId) {
-    throw new Error(
-      `conversation ${JSON.stringify(conversationId)} is already bound to outline ${JSON.stringify(bound)}`,
-    );
-  }
-  await withOutlineMockupsLock(outlineId, async () => {
-    if (readBoundSession(outlineId) === conversationId) return;
-    refuseRebindWhileLive(outlineId);
-    writeBoundSession(outlineId, conversationId);
-  });
-}
-
-function refuseRebindWhileLive(outlineId: string): void {
-  if (liveStorybook(outlineId)) {
-    throw new Error(
-      `outline ${JSON.stringify(outlineId)}'s Storybook is running under another session; release its leases first`,
-    );
-  }
-}
-
-/**
- * Where `/mockups/<conversationId>/` goes for a conversation bound to an
- * outline: the live Storybook's loopback URL, or null while it is down.
- * Undefined when the conversation is not bound, so the planning scratch
- * stack serves it.
- */
-export function boundMockupSessionTarget(
-  conversationId: string,
 ): { baseUrl: string | null } | undefined {
-  const outlineId = outlineForBoundSession(conversationId);
-  if (outlineId === null) return undefined;
+  if (!isSlugSafe(outlineId) || !isEffortDirectory(outlineId)) return undefined;
   const state = liveStorybook(outlineId);
   return {
     baseUrl:
-      state !== null && state.base === mockupStorybookBase(conversationId)
+      state !== null && state.base === outlineStorybookBase(outlineId)
         ? state.baseUrl
         : null,
   };
