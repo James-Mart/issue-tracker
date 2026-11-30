@@ -24,6 +24,7 @@ import { ExecutionGateControl } from "./execution-gate-control";
 import { ExecutionGateEffectLine } from "./execution-gate-effect-line";
 import { GateToggleButton } from "./gate-toggle-button";
 import { NewPlanningSessionDialog } from "./outline-new-planning-session";
+import { PlannerModelSelect } from "./planner-model-select";
 
 const EMPTY_CLASS = "border-0 bg-transparent px-4 py-8 shadow-none";
 
@@ -52,29 +53,41 @@ export function EffortNewPlanningSessionControl({
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [model, setModel] = useState<string | undefined>();
   const start = useStartEffortPlanningSession(effort.id);
   const version = effort.outline?.version;
   const unavailable = disabled || start.isPending;
+  const manual = effort.stakeholder === undefined;
 
   if (version === undefined) {
     return (
-      <Button
-        type="button"
-        variant="outline"
-        className={cn("w-full", className)}
-        data-testid="effort-new-planning-session"
-        disabled={unavailable}
-        title={
-          disabled
-            ? "Unavailable while the other channel has a live run."
-            : undefined
-        }
-        onClick={() => {
-          start.mutate(undefined, { onSuccess: onStarted });
-        }}
-      >
-        New planning session
-      </Button>
+      <div className={cn("flex w-full items-center gap-2", className)}>
+        {manual ? (
+          <PlannerModelSelect
+            value={model}
+            disabled={unavailable}
+            className="h-9"
+            onChange={setModel}
+          />
+        ) : null}
+        <Button
+          type="button"
+          variant="outline"
+          className="flex-1"
+          data-testid="effort-new-planning-session"
+          disabled={unavailable}
+          title={
+            disabled
+              ? "Unavailable while the other channel has a live run."
+              : undefined
+          }
+          onClick={() => {
+            start.mutate(manual ? { model } : undefined, { onSuccess: onStarted });
+          }}
+        >
+          New planning session
+        </Button>
+      </div>
     );
   }
 

@@ -38,6 +38,7 @@ import { useIssueTitle } from "../hooks/use-issue-title";
 import { DetailEyebrow } from "./detail-section";
 import { EffortIdeaEditor } from "./effort-idea-editor";
 import { Markdown } from "./markdown";
+import { PlannerModelSelect } from "./planner-model-select";
 import { NamedFileGroups } from "./named-file-gallery";
 
 function EffortIdeaBody({
@@ -251,21 +252,33 @@ function EffortOutlineSpec({
   );
 }
 
-function EffortPlanButton({ effortId }: { effortId: string }) {
-  const start = useStartEffortPlanningSession(effortId);
+/** Plan, with a planner model picker when the human is the stakeholder. */
+function EffortPlanButton({ effort }: { effort: EffortDetail }) {
+  const start = useStartEffortPlanningSession(effort.id);
+  const [model, setModel] = useState<string | undefined>();
+  const manual = effort.stakeholder === undefined;
   return (
-    <Button
-      type="button"
-      variant="outline"
-      size="sm"
-      className="w-fit"
-      disabled={start.isPending}
-      aria-busy={start.isPending || undefined}
-      data-testid="effort-plan"
-      onClick={() => start.mutate(undefined)}
-    >
-      {start.isPending ? "Starting…" : "Plan"}
-    </Button>
+    <>
+      {manual ? (
+        <PlannerModelSelect
+          value={model}
+          disabled={start.isPending}
+          onChange={setModel}
+        />
+      ) : null}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="w-fit"
+        disabled={start.isPending}
+        aria-busy={start.isPending || undefined}
+        data-testid="effort-plan"
+        onClick={() => start.mutate(manual ? { model } : undefined)}
+      >
+        {start.isPending ? "Starting…" : "Plan"}
+      </Button>
+    </>
   );
 }
 
@@ -331,7 +344,7 @@ function EffortIdeaSpec({
       <EffortIdeaEditor effort={effort} upload={ideaUpload} />
       {showPlan || effort.artifacts.work ? (
         <div className="flex flex-wrap items-center gap-2">
-          {showPlan ? <EffortPlanButton effortId={effort.id} /> : null}
+          {showPlan ? <EffortPlanButton effort={effort} /> : null}
           {effort.artifacts.work ? (
             <EffortDescribeButton effortId={effort.id} channelsBusy={channelsBusy} />
           ) : null}

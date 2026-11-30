@@ -15,6 +15,10 @@ vi.mock("../api/mutations", () => ({
   }),
 }));
 
+vi.mock("./planner-model-select", () => ({
+  PlannerModelSelect: () => null,
+}));
+
 function mount(): { container: HTMLDivElement; root: Root } {
   const container = document.createElement("div");
   document.body.appendChild(container);

@@ -12,7 +12,9 @@ import { latestOutlineVersion, outlineVersionExists } from "./effort-outline.js"
 import { readEffort } from "./effort-store.js";
 import { IssueError } from "./errors.js";
 
-const requestSchema = z.object({ brief: z.string().optional() }).strict();
+const requestSchema = z
+  .object({ brief: z.string().optional(), model: z.string().min(1).optional() })
+  .strict();
 
 export type EffortPlanningSessionRequest = z.infer<typeof requestSchema>;
 
@@ -55,7 +57,8 @@ function followUpFor(
 /**
  * Open a planner session on an Effort's planning channel and start its first
  * turn. A grill on an Effort with a stakeholder runs auto-plan on the
- * stakeholder's model.
+ * stakeholder's model; any other run uses the requested planner model or the
+ * planner pin.
  */
 export async function startEffortPlanningSession(
   effortId: string,
@@ -65,11 +68,20 @@ export async function startEffortPlanningSession(
   const effort = readEffort(effortId);
   const followUp = followUpFor(effort.id, request.brief);
   const autoPlanModel = followUp === undefined ? effort.stakeholder : undefined;
+  if (autoPlanModel !== undefined && request.model !== undefined) {
+    throw new IssueError(
+      "conflict",
+      `effort "${effort.id}" is auto-planned on its stakeholder's model; clear the stakeholder to pick a planner model`,
+    );
+  }
   return startIssueChannelSession(
     {
       projectId: effort.partOf,
       title: planningSessionTitle(effort.title),
-      model: autoPlanModel ?? outlinePlanningSessionModel(effort.stakeholder),
+      model:
+        autoPlanModel ??
+        request.model ??
+        outlinePlanningSessionModel(effort.stakeholder),
       issueId: effort.id,
       channel: "planning",
       outlineRole: "planner",

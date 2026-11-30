@@ -11,6 +11,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import type { StartedChannelSession } from "../api/channel-sessions";
 import { useStartEffortPlanningSession } from "../api/mutations";
+import { PlannerModelSelect } from "./planner-model-select";
 
 /**
  * Brief dialog for a follow-up planner session on an Effort. Without
@@ -33,18 +34,21 @@ export function NewPlanningSessionDialog({
   onStarted: (session: StartedChannelSession) => void;
 }) {
   const [brief, setBrief] = useState("");
+  const [model, setModel] = useState<string | undefined>();
   const start = useStartEffortPlanningSession(effortId);
   const trimmed = brief.trim();
   const ready = bodyVersion !== undefined;
 
   useEffect(() => {
-    if (open) setBrief("");
+    if (!open) return;
+    setBrief("");
+    setModel(undefined);
   }, [open]);
 
   const submit = () => {
     if (!ready) return;
     start.mutate(
-      { brief: trimmed },
+      { brief: trimmed, model },
       {
         onSuccess: (session) => {
           onOpenChange(false);
@@ -91,6 +95,19 @@ export function NewPlanningSessionDialog({
               value={brief}
               disabled={start.isPending}
               onChange={(event) => setBrief(event.target.value)}
+            />
+            <label
+              htmlFor={`outline-new-planning-model-${effortId}`}
+              className="mt-2 font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground"
+            >
+              Planner model
+            </label>
+            <PlannerModelSelect
+              id={`outline-new-planning-model-${effortId}`}
+              value={model}
+              disabled={start.isPending}
+              className="w-fit"
+              onChange={setModel}
             />
           </div>
         ) : null}

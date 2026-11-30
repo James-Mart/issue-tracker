@@ -13,6 +13,7 @@ import {
   createChannelSession,
   startEffortPlanningSession,
   type CreateChannelSessionBody,
+  type EffortPlanningSessionBody,
   type CreateChannelSessionResult,
   type StartedChannelSession,
 } from "./channel-sessions";
@@ -685,7 +686,7 @@ function planningSessionCacheHandlers(qc: QueryClient, issueId: string) {
  */
 export function useStartEffortPlanningSession(effortId: string) {
   const qc = useQueryClient();
-  return useMutation<StartedChannelSession, Error, { brief: string } | undefined>({
+  return useMutation<StartedChannelSession, Error, EffortPlanningSessionBody | undefined>({
     mutationFn: (body) => startEffortPlanningSession(effortId, body),
     ...planningSessionCacheHandlers(qc, effortId),
   });

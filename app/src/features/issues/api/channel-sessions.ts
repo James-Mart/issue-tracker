@@ -131,25 +131,21 @@ export type StartedChannelSession = {
   model: string;
 };
 
-function requestStartPlanningSession(
-  id: string,
-  body: { brief: string } | Record<string, never>,
-): Promise<StartedChannelSession> {
-  return request<StartedChannelSession>(
-    `/api/issues/${encodeURIComponent(id)}/planning/sessions`,
-    { method: "POST", body },
-  );
-}
+/** Without a brief the session grills the idea. `model` picks the planner a human drives. */
+export type EffortPlanningSessionBody = { brief?: string; model?: string };
 
 /**
- * Start the Effort's planning session. An empty body grills its idea.
- * A brief follows up on the latest outline version.
+ * Start the Effort's planning session. Without a brief it grills the idea;
+ * a brief follows up on the latest outline version.
  */
 export function startEffortPlanningSession(
   effortId: string,
-  body?: { brief: string },
+  body?: EffortPlanningSessionBody,
 ): Promise<StartedChannelSession> {
-  return requestStartPlanningSession(effortId, body ?? {});
+  return request<StartedChannelSession>(
+    `/api/issues/${encodeURIComponent(effortId)}/planning/sessions`,
+    { method: "POST", body: body ?? {} },
+  );
 }
 
 export function formatSessionStartTime(createdAt: string): string {
