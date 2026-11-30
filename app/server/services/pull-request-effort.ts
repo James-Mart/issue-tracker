@@ -23,7 +23,7 @@ export type PullRequestEffortRecords = {
   tasks: Task[];
 };
 
-export function parsedOfKind<K extends Issue["kind"]>(
+function parsedOfKind<K extends Issue["kind"]>(
   kind: K,
   fields: Record<string, unknown>,
 ): Extract<Issue, { kind: K }> {
@@ -33,7 +33,7 @@ export function parsedOfKind<K extends Issue["kind"]>(
 }
 
 /** The locked Story an outside pull request's work lives in, on its head branch. */
-export function lockedPullRequestStory(
+function lockedPullRequestStory(
   pr: ReviewPrSource,
   fields: Record<string, unknown> & { id: string; partOf: string; title: string },
 ): Story {

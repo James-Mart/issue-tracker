@@ -103,7 +103,7 @@ export function readIdeaText(id: string): string {
   return readFileSync(path, "utf8");
 }
 
-export function effortRecordText(effort: Effort): string {
+function effortRecordText(effort: Effort): string {
   return `${JSON.stringify(effort, null, 2)}\n`;
 }
 

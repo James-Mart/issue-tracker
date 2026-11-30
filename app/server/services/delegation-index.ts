@@ -115,20 +115,6 @@ export function recordDelegation(
   writeIndex(next);
 }
 
-/** Re-point entries recorded for an old issue id at its new id. A missing index is left to rebuild. */
-export function retargetDelegationIssues(issueIds: ReadonlyMap<string, string>): void {
-  if (!existsSync(indexPath())) return;
-  const next = new Map(ensureIndex());
-  let changed = false;
-  for (const [id, location] of next) {
-    const issueId = issueIds.get(location.issueId);
-    if (issueId === undefined) continue;
-    next.set(id, { ...location, issueId });
-    changed = true;
-  }
-  if (changed) writeIndex(next);
-}
-
 /** Drop index entries for a conversation that has been deleted. */
 export function forgetConversationDelegations(conversationId: string): void {
   if (!existsSync(indexPath())) return;

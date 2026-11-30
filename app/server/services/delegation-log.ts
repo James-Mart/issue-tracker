@@ -7,7 +7,6 @@ import {
   type DelegationEndRecord,
   type DelegationRecord,
 } from "../schemas.js";
-import { replaceFileAtomically } from "./issues-store-lock.js";
 
 export type ParsedDelegationLine =
   | { kind: "start"; record: DelegationRecord }
@@ -15,32 +14,6 @@ export type ParsedDelegationLine =
 
 function delegationsPathOf(id: string): string {
   return join(conversationsDir, id, "delegations.jsonl");
-}
-
-/**
- * Re-point start lines spawned for an old issue id at its new id. Every other
- * line, malformed ones included, is kept as written.
- */
-export function retargetDelegationIssueIds(
-  id: string,
-  issueIds: ReadonlyMap<string, string>,
-): void {
-  const path = delegationsPathOf(id);
-  if (!existsSync(path)) return;
-  const lines = readFileSync(path, "utf8").split("\n");
-  const next = lines.map((line) => {
-    let raw: unknown;
-    try {
-      raw = JSON.parse(line);
-    } catch {
-      return line;
-    }
-    const parsed = parseDelegationRecord(raw);
-    if (!parsed.ok || parsed.record.issueId === undefined) return line;
-    const issueId = issueIds.get(parsed.record.issueId);
-    return issueId === undefined ? line : JSON.stringify({ ...(raw as object), issueId });
-  });
-  replaceFileAtomically(path, next.join("\n"));
 }
 
 /** Start and end lines in append order. Malformed lines are skipped. */

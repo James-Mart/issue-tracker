@@ -237,7 +237,7 @@ export function requireKindCapability(
 }
 
 /** The text of an issue's record file: `root.json` for a work root, else `issue.json`. */
-export function serializeIssue(issue: Issue): string {
+function serializeIssue(issue: Issue): string {
   if (issue.kind === "root") return workRootRecordText(issue);
   return `${JSON.stringify(issue, null, 2)}\n`;
 }

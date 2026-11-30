@@ -821,14 +821,6 @@ issues/<effortId>/
   items/<storyId>/review/review.json  # that Story's one Review
 ```
 
-A store written before Efforts existed is regrouped once at server boot,
-after every other store migration: its Ideas, Outlines, Epics, project-level
-root Stories, and Reviews become Efforts, work roots, and the items inside
-them, and each Story and Task keeps its outline version as
-`coversOutlineVersion`. The run is journaled and then writes the marker file
-`.efforts-migrated` in the store directory; once the marker exists, the
-migration does nothing.
-
 A new Story or Task whose parent lives in an Effort is written under that
 Effort's `items/`. Two directories holding one id are a store problem
 (`duplicate issue id "<id>" at <path>`), and the later one is left out of the

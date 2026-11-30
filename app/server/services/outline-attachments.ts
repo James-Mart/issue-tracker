@@ -50,7 +50,7 @@ export function liveReplayDirectionIds(outlineId: string): string[] {
   });
 }
 
-export function isOutlineAttachmentName(name: string): boolean {
+function isOutlineAttachmentName(name: string): boolean {
   return (
     LIVE_BUNDLE_RE.test(name) ||
     BACKUP_BUNDLE_RE.test(name) ||

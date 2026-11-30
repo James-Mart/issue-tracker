@@ -1,6 +1,4 @@
 import { Archive, ArchiveRestore } from "lucide-react";
-import type { IssueRecord } from "@server/schemas";
-import { isArchived } from "@server/services/archived-visibility";
 import { Button } from "@/components/ui/button";
 import { useUpdateIssue } from "../api/mutations";
 
@@ -44,22 +42,5 @@ export function ArchiveToggleButton({
       )}
       {compact ? null : label}
     </Button>
-  );
-}
-
-export function ArchiveIssueButton({
-  issue,
-  compact = false,
-}: {
-  issue: IssueRecord;
-  compact?: boolean;
-}) {
-  if (issue.kind === "project") return null;
-  return (
-    <ArchiveToggleButton
-      id={issue.id}
-      archived={isArchived(issue)}
-      compact={compact}
-    />
   );
 }
