@@ -214,6 +214,9 @@ export const FIELD_LABELS = {
   planQueuedAt: "Plan queued",
 } as const;
 
+/** Select value for manual planning — unset on disk. */
+export const MANUAL_STAKEHOLDER_VALUE = "__manual__";
+
 export const MANUAL_STAKEHOLDER_LABEL = "The human drives";
 
 export const MERGE_POLICY_LABELS = {

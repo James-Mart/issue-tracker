@@ -27,19 +27,35 @@ export function IssueAssignmentLabelsField({
   catalog: ProjectLabel[];
 }) {
   const update = useUpdateIssue();
+  return (
+    <AssignmentLabelsField
+      labels={issue.labels}
+      catalog={catalog}
+      onSave={async (labels) => {
+        await update.mutateAsync({ id: issue.id, patch: { labels } });
+      }}
+    />
+  );
+}
+
+/** Assigned catalog labels with a checklist editor that saves each toggle. */
+export function AssignmentLabelsField({
+  labels,
+  catalog,
+  onSave,
+}: {
+  labels: string[] | undefined;
+  catalog: ProjectLabel[];
+  onSave: (labels: string[]) => Promise<void>;
+}) {
   const { error, saving, run } = useIssuePatchAction();
-  const assignedLabels = resolveAssignedLabels(issue.labels, catalog);
+  const assignedLabels = resolveAssignedLabels(labels, catalog);
   const selected = assignedLabels.map((label) => label.id);
 
   const onChange = (next: string[]) => {
     const sanitized = sanitizeAssignmentIds(next, catalog);
-    if (assignmentLabelsEqual(issue.labels, sanitized)) return;
-    void run(async () => {
-      await update.mutateAsync({
-        id: issue.id,
-        patch: { labels: sanitized },
-      });
-    });
+    if (assignmentLabelsEqual(labels, sanitized)) return;
+    void run(() => onSave(sanitized));
   };
 
   const editTrigger =

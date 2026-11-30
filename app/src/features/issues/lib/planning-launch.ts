@@ -1,4 +1,3 @@
-import { MANUAL_STAKEHOLDER_LABEL } from "@server/fields";
 import type { AgentModel } from "@/features/agents/api/client";
 import { skillPath } from "@/lib/plugin-paths";
 
@@ -23,15 +22,6 @@ export function planningSessionMessage(
     `Plan ${planId} in the issue tracker using the issue-tracker-plan skill. ` +
     `Read ${skillPath("issue-tracker-plan")} and follow it.`
   );
-}
-
-/** Catalog display name, the stored slug, or the manual-planning label when unset. */
-export function stakeholderDisplayName(
-  stakeholder: string | undefined,
-  models: readonly AgentModel[],
-): string {
-  if (!stakeholder) return MANUAL_STAKEHOLDER_LABEL;
-  return models.find((model) => model.id === stakeholder)?.displayName ?? stakeholder;
 }
 
 /** Preferred agent chat model when the catalog lists it. */

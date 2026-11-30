@@ -15,6 +15,17 @@ export function CompactMetaItem({
   return <MetaRow label={label} value={value} className={className} />;
 }
 
+/** Hairline between the editable rows and the fixed rows of one meta block. */
+export function CompactMetaDivider() {
+  return (
+    <div
+      role="separator"
+      aria-orientation="horizontal"
+      className="my-1.5 border-t border-border"
+    />
+  );
+}
+
 /** Single aligned metadata block (not a stack of separate cards). */
 export function CompactMetaBlock({
   children,

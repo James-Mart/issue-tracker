@@ -21,7 +21,7 @@ import { IssueAssigneeField } from "./issue-assignee-field";
 import { IssueLockedField } from "./issue-locked-field";
 import { IssueAssignmentLabelsField } from "./issue-assignment-labels-field";
 import { IssuePartOfField } from "./issue-part-of-field";
-import { CompactMetaBlock } from "./compact-meta";
+import { CompactMetaBlock, CompactMetaDivider } from "./compact-meta";
 import {
   buildStoryGitStackModel,
   GitStackPanelInner,
@@ -224,13 +224,7 @@ function IssueMetaPanelSections({
   return (
     <CompactMetaBlock dataRegion="meta-scalars">
       {editableRows}
-      {showDivider ? (
-        <div
-          role="separator"
-          aria-orientation="horizontal"
-          className="my-1.5 border-t border-border"
-        />
-      ) : null}
+      {showDivider ? <CompactMetaDivider /> : null}
       {fixedRows}
     </CompactMetaBlock>
   );

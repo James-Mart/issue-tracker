@@ -26,11 +26,11 @@ const CONTROL_WIDTH_CLASS = "w-full sm:max-w-[13rem]";
 
 type RootIssue = Extract<IssueDetail, { kind: "root" }>;
 
-function trunkPlaceholder(trunk: string): string {
+export function trunkPlaceholder(trunk: string): string {
   return `${trunk} (project trunk)`;
 }
 
-function inheritOptionLabel(policy: MergePolicy): string {
+export function inheritOptionLabel(policy: MergePolicy): string {
   return `Inherit (${MERGE_POLICY_LABELS[policy]})`;
 }
 

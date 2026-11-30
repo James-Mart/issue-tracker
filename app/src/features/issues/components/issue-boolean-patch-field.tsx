@@ -5,20 +5,18 @@ import { Switch } from "@/components/ui/switch";
 import { useUpdateIssue } from "../api/mutations";
 import { useIssuePatchAction } from "../hooks/use-issue-patch-action";
 
-export function IssueBooleanPatchField({
-  issueId,
+/** Switch that saves each flip through `onSave`, showing its state label and any error. */
+export function BooleanSwitchField({
   checked,
   labels,
-  patchFor,
+  onSave,
   testId,
 }: {
-  issueId: string;
   checked: boolean;
   labels: { on: string; off: string };
-  patchFor: (next: boolean) => IssuePatch;
+  onSave: (next: boolean) => Promise<void>;
   testId?: string;
 }) {
-  const update = useUpdateIssue();
   const { error, saving, run } = useIssuePatchAction();
   const id = useId();
   const stateLabel = checked ? labels.on : labels.off;
@@ -33,12 +31,7 @@ export function IssueBooleanPatchField({
           disabled={saving}
           onCheckedChange={(next) => {
             if (next === checked) return;
-            void run(async () => {
-              await update.mutateAsync({
-                id: issueId,
-                patch: patchFor(next),
-              });
-            });
+            void run(() => onSave(next));
           }}
         />
         <Label htmlFor={id} className="cursor-pointer font-normal">
@@ -47,5 +40,31 @@ export function IssueBooleanPatchField({
       </div>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
     </div>
+  );
+}
+
+export function IssueBooleanPatchField({
+  issueId,
+  checked,
+  labels,
+  patchFor,
+  testId,
+}: {
+  issueId: string;
+  checked: boolean;
+  labels: { on: string; off: string };
+  patchFor: (next: boolean) => IssuePatch;
+  testId?: string;
+}) {
+  const update = useUpdateIssue();
+  return (
+    <BooleanSwitchField
+      checked={checked}
+      labels={labels}
+      testId={testId}
+      onSave={async (next) => {
+        await update.mutateAsync({ id: issueId, patch: patchFor(next) });
+      }}
+    />
   );
 }

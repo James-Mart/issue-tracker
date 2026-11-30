@@ -1,5 +1,5 @@
 /**
- * Which plan-setting controls show on an Idea. Out of band hides the others;
+ * Which plan-setting controls show on an Effort. Out of band hides the others;
  * execution stays hidden while the decomposition gate is on.
  */
 export function planSettingVisibility(input: {
