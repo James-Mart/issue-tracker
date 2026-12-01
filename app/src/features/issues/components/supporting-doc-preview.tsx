@@ -98,7 +98,7 @@ function SupportingDocMarkdown({
 
   return (
     <article className="min-w-0">
-      <Markdown issueId={tab.ref.type === "attachment" ? projectId : undefined}>
+      <Markdown issueId={tab.ref.type === "attachment" ? projectId : undefined} renderMermaid>
         {body}
       </Markdown>
     </article>

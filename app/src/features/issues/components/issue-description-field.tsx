@@ -28,7 +28,7 @@ export function IssueDescriptionField({
         });
       }}
       renderValue={(value) => (
-        <Markdown issueId={attach ? issue.id : undefined}>{value}</Markdown>
+        <Markdown issueId={attach ? issue.id : undefined} renderMermaid>{value}</Markdown>
       )}
       emptyText="Add a description."
     />

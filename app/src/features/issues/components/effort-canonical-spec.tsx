@@ -61,7 +61,7 @@ function EffortIdeaBody({
   return (
     <div className="flex flex-col gap-3" data-testid="effort-idea-body">
       {text.trim() ? (
-        <Markdown relativeHref={relativeHref}>{text}</Markdown>
+        <Markdown relativeHref={relativeHref} renderMermaid>{text}</Markdown>
       ) : null}
       {extra.length > 0 ? (
         <NamedFileGroups
@@ -240,7 +240,7 @@ function EffortOutlineSpec({
       ) : null}
       {!olderPending && body ? (
         <div data-testid="effort-outline-body">
-          <Markdown>{body}</Markdown>
+          <Markdown renderMermaid>{body}</Markdown>
         </div>
       ) : null}
       <EffortOriginalIdeaDialog

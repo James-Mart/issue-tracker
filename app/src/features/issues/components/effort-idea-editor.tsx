@@ -37,7 +37,7 @@ export function EffortIdeaEditor({
           await update.mutateAsync({ id: effort.id, patch: { ideaText: next } });
         }}
         renderValue={(value) => (
-          <Markdown relativeHref={relativeHref}>{value}</Markdown>
+          <Markdown relativeHref={relativeHref} renderMermaid>{value}</Markdown>
         )}
         emptyText="Describe the idea. Planning grills it into the first outline."
       />
