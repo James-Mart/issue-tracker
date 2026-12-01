@@ -196,34 +196,6 @@ export function EffortMeta({ effort }: { effort: EffortDetail }) {
           />
         }
       />
-      <EffortMetaRow
-        label={FIELD_LABELS.needsAttention}
-        value={
-          <BooleanSwitchField
-            checked={effort.needsAttention}
-            labels={ON_OFF}
-            onSave={(next) =>
-              save(
-                next
-                  ? { needsAttention: true }
-                  : { needsAttention: false, attentionReason: null },
-              )
-            }
-          />
-        }
-      />
-      {effort.needsAttention ? (
-        <EffortMetaRow
-          label={FIELD_LABELS.attentionReason}
-          value={
-            <EffortOptionalTextField
-              value={effort.attentionReason}
-              emptyLabel="no reason"
-              onSave={(attentionReason) => save({ attentionReason })}
-            />
-          }
-        />
-      ) : null}
     </CompactMetaBlock>
   );
 }
