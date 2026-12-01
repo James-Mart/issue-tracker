@@ -41,6 +41,8 @@ export const issuesKeys = {
     [...issuesKeys.change(issueId), "file", sha, path] as const,
   outlineBody: (issueId: string, version: number) =>
     [...issuesKeys.all, "outlineBody", issueId, version] as const,
+  outlineDiff: (issueId: string, from: number, to: number) =>
+    [...issuesKeys.all, "outlineDiff", issueId, from, to] as const,
   outlineMockups: (outlineId: string) =>
     [...issuesKeys.all, "outlineMockups", outlineId] as const,
 };

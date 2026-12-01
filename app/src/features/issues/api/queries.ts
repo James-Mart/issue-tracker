@@ -9,6 +9,7 @@ import type {
   IssueDetail,
   IssuesResponse,
   OutlineBodyResponse,
+  OutlineDiffResponse,
   ProjectWorktreesResponse,
 } from "@server/schemas";
 import type { EffortDetail } from "@server/services/efforts";
@@ -368,6 +369,25 @@ export function useOutlineBodyQuery(
         `/api/issues/${encodeURIComponent(id)}/outline/body?${new URLSearchParams({ version: String(version) })}`,
       ),
     enabled: enabled && Boolean(id) && version >= 1,
+    retry: (count, error) =>
+      !(error instanceof ApiError && error.status >= 400 && error.status < 500) &&
+      count < 2,
+  });
+}
+
+export function useOutlineDiffQuery(
+  id: string,
+  from: number,
+  to: number,
+  enabled = true,
+): UseQueryResult<OutlineDiffResponse, Error> {
+  return useQuery({
+    queryKey: issuesKeys.outlineDiff(id, from, to),
+    queryFn: () =>
+      request<OutlineDiffResponse>(
+        `/api/issues/${encodeURIComponent(id)}/outline/diff?${new URLSearchParams({ from: String(from), to: String(to) })}`,
+      ),
+    enabled: enabled && Boolean(id) && from >= 1 && to >= 1,
     retry: (count, error) =>
       !(error instanceof ApiError && error.status >= 400 && error.status < 500) &&
       count < 2,

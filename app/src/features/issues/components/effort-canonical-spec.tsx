@@ -1,8 +1,11 @@
 import { useCallback, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { ArrowRight, GitCompare } from "lucide-react";
+import { PatchDiff } from "@pierre/diffs/react";
 import type { Attachment } from "@server/services/attachments";
 import type { EffortDetail, EffortOutline } from "@server/services/efforts";
 import { ShellInlineFault } from "@/app/shell-state";
+import { APP_THEME } from "@/lib/theme/theme";
 import { reviewIssuePath } from "@/features/reviews/lib/links";
 import { Button } from "@/components/ui/button";
 import {
@@ -25,7 +28,11 @@ import {
 } from "@/components/ui/tooltip";
 import { useStartDescriber } from "../api/effort-placement";
 import { useStartEffortPlanningSession } from "../api/mutations";
-import { useIdeaFilesQuery, useOutlineBodyQuery } from "../api/queries";
+import {
+  useIdeaFilesQuery,
+  useOutlineBodyQuery,
+  useOutlineDiffQuery,
+} from "../api/queries";
 import type { UploadAttachmentMutation } from "../hooks/use-issue-detail-file-upload";
 import {
   ideaFileLinkHref,
@@ -117,32 +124,26 @@ function EffortOriginalIdeaDialog({
   );
 }
 
-function EffortOutlineVersion({
+function EffortOutlineVersionSelect({
+  label,
+  testId,
   version,
   latest,
   versions,
   onChange,
 }: {
+  label: string;
+  testId: string;
   version: number;
   latest: number;
   versions: number[];
   onChange: (version: number) => void;
 }) {
-  if (versions.length < 2) {
-    return (
-      <p
-        className="font-mono text-xs tabular-nums text-muted-foreground"
-        data-testid="effort-outline-version"
-      >
-        {linkedRootVersionLabel(latest, latest)}
-      </p>
-    );
-  }
   return (
     <Select value={String(version)} onValueChange={(next) => onChange(Number(next))}>
       <SelectTrigger
-        aria-label="Outline version"
-        data-testid="effort-outline-version"
+        aria-label={label}
+        data-testid={testId}
         className="h-8 w-auto min-w-[8.5rem] gap-2 px-2.5 font-mono text-xs tabular-nums"
       >
         <SelectValue />
@@ -155,6 +156,56 @@ function EffortOutlineVersion({
         ))}
       </SelectContent>
     </Select>
+  );
+}
+
+function EffortOutlineDiff({
+  effortId,
+  from,
+  to,
+}: {
+  effortId: string;
+  from: number;
+  to: number;
+}) {
+  const query = useOutlineDiffQuery(effortId, from, to);
+  if (query.isPending) {
+    return (
+      <p role="status" className="font-mono text-[11px] text-muted-foreground">
+        Loading diff…
+      </p>
+    );
+  }
+  if (query.error) {
+    return (
+      <ShellInlineFault
+        message={query.error.message}
+        hint="Check the versions, then reload."
+      />
+    );
+  }
+  if (query.data.diff === "") {
+    return (
+      <p className="text-sm text-muted-foreground" data-testid="effort-outline-diff-empty">
+        No changes.
+      </p>
+    );
+  }
+  return (
+    <div
+      className="overflow-hidden rounded-lg border border-border"
+      data-testid="effort-outline-diff"
+    >
+      <PatchDiff
+        patch={query.data.diff}
+        options={{
+          disableFileHeader: true,
+          diffStyle: "unified",
+          overflow: "wrap",
+          themeType: APP_THEME,
+        }}
+      />
+    </div>
   );
 }
 
@@ -190,10 +241,15 @@ function EffortOutlineSpec({
   effort: EffortDetail;
   outline: EffortOutline;
 }) {
-  const [selected, setSelected] = useState(outline.version);
+  const { versions, version: latest } = outline;
+  const previous = versions.at(-2) ?? latest;
+  const [selected, setSelected] = useState(latest);
+  const [comparing, setComparing] = useState(false);
+  const [diffFrom, setDiffFrom] = useState(previous);
+  const [diffTo, setDiffTo] = useState(latest);
   const [ideaOpen, setIdeaOpen] = useState(false);
-  const version = outline.versions.includes(selected) ? selected : outline.version;
-  const older = version !== outline.version;
+  const version = versions.includes(selected) ? selected : latest;
+  const older = !comparing && version !== latest;
   const query = useOutlineBodyQuery(effort.id, version, older);
   const olderPending = older && (query.isPending || query.isError);
   const body = older ? (query.data?.body ?? "") : outline.body;
@@ -202,12 +258,68 @@ function EffortOutlineSpec({
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <DetailEyebrow>Canonical spec</DetailEyebrow>
-        <EffortOutlineVersion
-          version={version}
-          latest={outline.version}
-          versions={outline.versions}
-          onChange={setSelected}
-        />
+        {versions.length < 2 ? (
+          <p
+            className="font-mono text-xs tabular-nums text-muted-foreground"
+            data-testid="effort-outline-version"
+          >
+            {linkedRootVersionLabel(latest, latest)}
+          </p>
+        ) : comparing ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <EffortOutlineVersionSelect
+              label="From version"
+              testId="effort-outline-diff-from"
+              version={diffFrom}
+              latest={latest}
+              versions={versions}
+              onChange={setDiffFrom}
+            />
+            <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+            <EffortOutlineVersionSelect
+              label="To version"
+              testId="effort-outline-diff-to"
+              version={diffTo}
+              latest={latest}
+              versions={versions}
+              onChange={setDiffTo}
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              data-testid="effort-outline-back-to-read"
+              onClick={() => setComparing(false)}
+            >
+              Back to read
+            </Button>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid="effort-outline-compare"
+              onClick={() => {
+                setDiffFrom(previous);
+                setDiffTo(latest);
+                setComparing(true);
+              }}
+            >
+              <GitCompare />
+              Compare versions
+            </Button>
+            <EffortOutlineVersionSelect
+              label="Outline version"
+              testId="effort-outline-version"
+              version={version}
+              latest={latest}
+              versions={versions}
+              onChange={setSelected}
+            />
+          </div>
+        )}
       </div>
       {effort.pendingDraft ? (
         <EffortOutlineDraftNote
@@ -236,7 +348,10 @@ function EffortOutlineSpec({
           hint="Check the version, then reload."
         />
       ) : null}
-      {!olderPending && body ? (
+      {comparing ? (
+        <EffortOutlineDiff effortId={effort.id} from={diffFrom} to={diffTo} />
+      ) : null}
+      {!comparing && !olderPending && body ? (
         <div data-testid="effort-outline-body">
           <Markdown renderMermaid>{body}</Markdown>
         </div>
