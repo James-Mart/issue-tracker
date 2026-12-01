@@ -56,7 +56,7 @@ export function EffortSummaryRow({
           ) : null}
         </div>
         <div className="pointer-events-auto flex shrink-0 items-center justify-end">
-          <EffortArtifactIcons artifacts={row.artifacts} phrase="narrow" variant="ghost" />
+          <EffortArtifactIcons artifacts={row.artifacts} variant="ghost" />
         </div>
       </div>
     </li>

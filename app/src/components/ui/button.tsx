@@ -35,10 +35,27 @@ const buttonVariants = cva(
         icon: "h-9 w-9 touch:size-11",
         "icon-sm": "h-7 w-7 touch:size-11",
       },
+      interactive: {
+        true: "",
+        false: "cursor-default transition-none",
+      },
     },
+    compoundVariants: [
+      {
+        interactive: false,
+        variant: "ghost",
+        class: "hover:bg-transparent hover:text-foreground",
+      },
+      {
+        interactive: false,
+        variant: "outline",
+        class: "hover:border-border hover:bg-card hover:text-foreground",
+      },
+    ],
     defaultVariants: {
       variant: "default",
       size: "default",
+      interactive: true,
     },
   },
 );
@@ -50,11 +67,11 @@ export interface ButtonProps
 }
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
+  ({ className, variant, size, interactive, asChild = false, ...props }, ref) => {
     const Comp = asChild ? Slot : "button";
     return (
       <Comp
-        className={cn(buttonVariants({ variant, size, className }))}
+        className={cn(buttonVariants({ variant, size, interactive, className }))}
         ref={ref}
         {...props}
       />
