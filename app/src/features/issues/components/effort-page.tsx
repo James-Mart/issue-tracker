@@ -12,15 +12,18 @@ import { CopyTextButton } from "./copy-text-button";
 import { EffortArtifactIcons } from "./effort-artifact-icons";
 import { EffortCanonicalSpec } from "./effort-canonical-spec";
 import { EffortChannels } from "./effort-channels";
+import { EffortHeaderLabelRow } from "./effort-header-labels";
 import { EffortMeta } from "./effort-meta";
 import { EffortWorkTree } from "./effort-work-tree";
 
 function EffortHeader({
   effort,
   sessions,
+  catalog,
 }: {
   effort: EffortDetail;
   sessions: readonly { activeRun: boolean }[];
+  catalog: ProjectLabel[];
 }) {
   const state = effortActivityState(effort, sessions);
   return (
@@ -47,6 +50,12 @@ function EffortHeader({
           />
         </span>
         <EffortArtifactIcons artifacts={effort.artifacts} className="mt-2" />
+        <EffortHeaderLabelRow
+          effortId={effort.id}
+          labels={effort.labels}
+          catalog={catalog}
+          codeApprovalRequired={effort.codeApprovalRequired === true}
+        />
       </div>
       <ArchiveToggleButton
         id={effort.id}
@@ -83,8 +92,12 @@ export function EffortPage({
 
   return (
     <div className="flex flex-col gap-4" data-testid="effort-detail">
-      <EffortHeader effort={effort} sessions={liveSessions} />
-      <EffortMeta effort={effort} catalog={catalog} />
+      <EffortHeader
+        effort={effort}
+        sessions={liveSessions}
+        catalog={catalog}
+      />
+      <EffortMeta effort={effort} />
       <EffortCanonicalSpec
         effort={effort}
         ideaUpload={ideaUpload}

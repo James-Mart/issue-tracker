@@ -1,31 +1,21 @@
 import type { ReactNode } from "react";
 import { FIELD_LABELS } from "@server/fields";
-import type { ExecutionGate, MergePolicy, ProjectLabel } from "@server/schemas";
-import type { EffortDetail, EffortPatchBody } from "@server/services/efforts";
-import { useUpdateEffort } from "../api/mutations";
+import type { ExecutionGate, MergePolicy } from "@server/schemas";
+import type { EffortDetail } from "@server/services/efforts";
 import { useIssuesQuery } from "../api/queries";
 import { useIssuePatchAction } from "../hooks/use-issue-patch-action";
+import { useSaveEffort, type SaveEffort } from "../hooks/use-save-effort";
 import { planSettingVisibility } from "../lib/plan-setting-visibility";
-import { CompactMetaBlock, CompactMetaDivider } from "./compact-meta";
+import { CompactMetaBlock } from "./compact-meta";
 import { EffortStakeholderField } from "./effort-stakeholder-field";
 import { ExecutionGateControl } from "./execution-gate-control";
 import { InlineField } from "./inline-field";
-import { AssignmentLabelsField } from "./issue-assignment-labels-field";
 import { BooleanSwitchField } from "./issue-boolean-patch-field";
 import { inheritOptionLabel, trunkPlaceholder } from "./issue-root-merge-settings";
 import { MergePolicySelect } from "./merge-policy-select";
 import { MetaRow } from "./meta-row";
 
 const ON_OFF = { on: "on", off: "off" };
-
-type SaveEffort = (patch: EffortPatchBody) => Promise<void>;
-
-function useSaveEffort(effortId: string): SaveEffort {
-  const update = useUpdateEffort();
-  return async (patch) => {
-    await update.mutateAsync({ id: effortId, patch });
-  };
-}
 
 function EffortMetaRow({ label, value }: { label: string; value: ReactNode }) {
   // These labels name defaults for new work roots, so the column is wider
@@ -136,24 +126,14 @@ function useEffortProject(projectId: string) {
   return project?.kind === "project" ? project : undefined;
 }
 
-/**
- * Effort settings: editable rows first, then the fixed rows planning writes
- * (hairline between them when both are present).
- */
-export function EffortMeta({
-  effort,
-  catalog,
-}: {
-  effort: EffortDetail;
-  catalog: ProjectLabel[];
-}) {
+/** Effort settings the operator edits on the detail page. */
+export function EffortMeta({ effort }: { effort: EffortDetail }) {
   const save = useSaveEffort(effort.id);
   const project = useEffortProject(effort.partOf);
   const shown = planSettingVisibility({
     outOfBand: effort.outOfBand,
     decompositionGate: effort.decompositionGate,
   });
-  const showFixed = effort.codeApprovalRequired === true;
 
   return (
     <CompactMetaBlock>
@@ -217,16 +197,6 @@ export function EffortMeta({
         }
       />
       <EffortMetaRow
-        label={FIELD_LABELS.labels}
-        value={
-          <AssignmentLabelsField
-            labels={effort.labels}
-            catalog={catalog}
-            onSave={(labels) => save({ labels })}
-          />
-        }
-      />
-      <EffortMetaRow
         label={FIELD_LABELS.needsAttention}
         value={
           <BooleanSwitchField
@@ -253,12 +223,6 @@ export function EffortMeta({
             />
           }
         />
-      ) : null}
-      {showFixed ? (
-        <>
-          <CompactMetaDivider />
-          <EffortMetaRow label={FIELD_LABELS.codeApprovalRequired} value="Yes" />
-        </>
       ) : null}
     </CompactMetaBlock>
   );
