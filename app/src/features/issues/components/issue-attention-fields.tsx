@@ -1,6 +1,9 @@
 import type { IssueDetail } from "@server/schemas";
 import { useUpdateIssue } from "../api/mutations";
-import { needsAttentionPatch } from "../lib/needs-attention-patch";
+import {
+  needsAttentionPatch,
+  storedAttentionReason,
+} from "../lib/needs-attention-patch";
 import { InlineField } from "./inline-field";
 import { IssueBooleanPatchField } from "./issue-boolean-patch-field";
 
@@ -32,12 +35,16 @@ export function IssueAttentionReasonField({
       issue={issue}
       emptyLabel="no reason"
       onSave={async (next) => {
-        const trimmed = next.trim();
-        const current = issue.attentionReason ?? "";
-        if (trimmed === current) return;
+        const attentionReason = storedAttentionReason(next);
+        if (
+          attentionReason ===
+          storedAttentionReason(issue.attentionReason ?? "")
+        ) {
+          return;
+        }
         await update.mutateAsync({
           id: issue.id,
-          patch: { attentionReason: trimmed === "" ? null : trimmed },
+          patch: { attentionReason },
         });
       }}
     />

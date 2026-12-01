@@ -264,7 +264,7 @@ export function useIdeaFilesQuery(
 }
 
 /** Poll so closed-tab runs clear without an open SSE subscription. */
-const CHANNEL_SESSIONS_REFETCH_INTERVAL_MS = 15_000;
+export const CHANNEL_SESSIONS_REFETCH_INTERVAL_MS = 15_000;
 
 /** Poll while a new launch is waiting for its session to appear on the channel. */
 const LAUNCH_SESSION_POLL_MS = 1_000;

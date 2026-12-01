@@ -1,5 +1,6 @@
-import { MERGE_POLICY_LABELS, MERGE_POLICY_OPTIONS } from "@server/fields";
+import { MERGE_POLICY_OPTIONS } from "@server/fields";
 import type { MergePolicy } from "@server/schemas";
+import { mergePolicyControlLabel } from "../lib/merge-policy-labels";
 import {
   Select,
   SelectContent,
@@ -11,6 +12,7 @@ import {
 type MergePolicySelectProps = {
   id?: string;
   disabled?: boolean;
+  testId?: string;
 } & (
   | {
       inheritLabel?: undefined;
@@ -28,9 +30,7 @@ type MergePolicySelectProps = {
 export function MergePolicySelect(props: MergePolicySelectProps) {
   const selectedLabel =
     props.inheritLabel !== undefined
-      ? props.value === "inherit"
-        ? props.inheritLabel
-        : MERGE_POLICY_LABELS[props.value]
+      ? mergePolicyControlLabel(props.value, props.inheritLabel)
       : undefined;
 
   return (
@@ -45,7 +45,7 @@ export function MergePolicySelect(props: MergePolicySelectProps) {
         props.onChange(next as MergePolicy);
       }}
     >
-      <SelectTrigger id={props.id}>
+      <SelectTrigger id={props.id} data-testid={props.testId}>
         {selectedLabel ? (
           <SelectValue>{selectedLabel}</SelectValue>
         ) : (

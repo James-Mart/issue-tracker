@@ -1,4 +1,3 @@
-import { useRef } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { Paperclip, Trash2, Upload } from "lucide-react";
 import type { IssueDetail } from "@server/schemas";
@@ -9,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAttachmentsQuery } from "../api/queries";
 import { useDeleteAttachment } from "../api/mutations";
 import type { UploadAttachmentMutation } from "../hooks/use-issue-detail-file-upload";
+import { useSingleFilePick } from "../hooks/use-single-file-pick";
 import { attachmentsApiPath, supportsAttachments } from "../lib/attachments";
 import { SettingsCard } from "./detail-section";
 import { NamedFileGroups } from "./named-file-gallery";
@@ -87,22 +87,10 @@ export function NamedFilesPanel({
   upload: UploadAttachmentMutation;
   remove: DeleteFileMutation;
 }) {
-  const inputRef = useRef<HTMLInputElement>(null);
   const { data, isLoading, error } = files;
   const items = data ?? [];
   const noun = title.toLowerCase();
-
-  const onPick = () => inputRef.current?.click();
-
-  const onFileChange = (files: FileList | null) => {
-    const file = files?.[0];
-    if (!file || upload.isPending) return;
-    upload.mutate(file, {
-      onSettled: () => {
-        if (inputRef.current) inputRef.current.value = "";
-      },
-    });
-  };
+  const { inputRef, onPick, onFileChange } = useSingleFilePick(upload);
 
   return (
     <SettingsCard
@@ -123,7 +111,7 @@ export function NamedFilesPanel({
             ref={inputRef}
             type="file"
             className="hidden"
-            onChange={(e) => onFileChange(e.target.files)}
+            onChange={(event) => onFileChange(event.target.files)}
           />
         </>
       }

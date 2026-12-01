@@ -1,4 +1,4 @@
-import { FIELD_LABELS, MERGE_POLICY_LABELS } from "@server/fields";
+import { FIELD_LABELS } from "@server/fields";
 import type {
   DerivedState,
   IssueDetail,
@@ -6,6 +6,7 @@ import type {
   MergePolicy,
   MergeSettingsLock,
 } from "@server/schemas";
+import { inheritOptionLabel } from "../lib/merge-policy-labels";
 import { useUpdateIssue } from "../api/mutations";
 import { useIssuePatchAction } from "../hooks/use-issue-patch-action";
 import { InlineField } from "./inline-field";
@@ -28,10 +29,6 @@ type RootIssue = Extract<IssueDetail, { kind: "root" }>;
 
 export function trunkPlaceholder(trunk: string): string {
   return `${trunk} (project trunk)`;
-}
-
-export function inheritOptionLabel(policy: MergePolicy): string {
-  return `Inherit (${MERGE_POLICY_LABELS[policy]})`;
 }
 
 /**

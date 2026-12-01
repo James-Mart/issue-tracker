@@ -34,13 +34,13 @@ export function EffortStakeholderField({ effort }: { effort: EffortDetail }) {
   };
 
   return (
-    <div className="flex min-w-0 flex-col items-start gap-1">
+    <div className="flex w-full min-w-0 flex-col items-start gap-1">
       <StakeholderSelect
         value={effort.stakeholder}
         models={modelsData?.models ?? []}
         loading={modelsLoading}
         disabled={saving || awaitingConfirm || confirming}
-        className="h-7 w-auto min-w-[12rem] gap-2 px-2.5 text-xs"
+        className="h-7 w-full min-w-0 gap-2 px-2.5 text-xs"
         onChange={onChange}
       />
       {error ? <p className="text-sm text-destructive">{error}</p> : null}

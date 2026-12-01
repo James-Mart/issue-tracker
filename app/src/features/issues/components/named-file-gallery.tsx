@@ -16,7 +16,7 @@ function cycleImageIndex(index: number, delta: number, length: number): number {
   return (index + delta + length) % length;
 }
 
-function DownloadLink({
+export function DownloadLink({
   href,
   name,
   className,
@@ -25,6 +25,7 @@ function DownloadLink({
   name: string;
   className?: string;
 }) {
+  const label = `Download ${name}`;
   return (
     <a
       href={href}
@@ -33,7 +34,8 @@ function DownloadLink({
         "inline-flex shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground",
         className,
       )}
-      title={`Download ${name}`}
+      title={label}
+      aria-label={label}
     >
       <Download className="h-3.5 w-3.5" />
     </a>

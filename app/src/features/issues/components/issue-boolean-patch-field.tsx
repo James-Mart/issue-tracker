@@ -5,27 +5,41 @@ import { Switch } from "@/components/ui/switch";
 import { useUpdateIssue } from "../api/mutations";
 import { useIssuePatchAction } from "../hooks/use-issue-patch-action";
 
-/** Switch that saves each flip through `onSave`, showing its state label and any error. */
+type BooleanSwitchFieldProps = {
+  checked: boolean;
+  onSave: (next: boolean) => Promise<void>;
+  testId?: string;
+} & (
+  | {
+      /** Beside-switch on/off text. */
+      labels: { on: string; off: string };
+      label?: undefined;
+    }
+  | {
+      labels?: undefined;
+      /** Accessible name when the row label is the only visible name. */
+      label: string;
+    }
+);
+
+/** Switch that saves each flip through `onSave`. */
 export function BooleanSwitchField({
   checked,
   labels,
+  label,
   onSave,
   testId,
-}: {
-  checked: boolean;
-  labels: { on: string; off: string };
-  onSave: (next: boolean) => Promise<void>;
-  testId?: string;
-}) {
+}: BooleanSwitchFieldProps) {
   const { error, saving, run } = useIssuePatchAction();
   const id = useId();
-  const stateLabel = checked ? labels.on : labels.off;
+  const stateLabel = labels ? (checked ? labels.on : labels.off) : undefined;
 
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <div className="flex h-7 items-center gap-2">
         <Switch
           id={id}
+          aria-label={stateLabel ? undefined : label}
           data-testid={testId}
           checked={checked}
           disabled={saving}
@@ -34,9 +48,11 @@ export function BooleanSwitchField({
             void run(() => onSave(next));
           }}
         />
-        <Label htmlFor={id} className="cursor-pointer font-normal">
-          {stateLabel}
-        </Label>
+        {stateLabel ? (
+          <Label htmlFor={id} className="cursor-pointer font-normal">
+            {stateLabel}
+          </Label>
+        ) : null}
       </div>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
     </div>
