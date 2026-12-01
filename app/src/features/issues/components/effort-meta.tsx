@@ -1,30 +1,27 @@
 import type { ReactNode } from "react";
 import { FIELD_LABELS } from "@server/fields";
-import type { ExecutionGate, MergePolicy } from "@server/schemas";
+import type { ExecutionGate } from "@server/schemas";
 import type { EffortDetail } from "@server/services/efforts";
 import { useIssuesQuery } from "../api/queries";
 import { useIssuePatchAction } from "../hooks/use-issue-patch-action";
 import { useSaveEffort, type SaveEffort } from "../hooks/use-save-effort";
 import { planSettingVisibility } from "../lib/plan-setting-visibility";
 import { CompactMetaBlock } from "./compact-meta";
+import {
+  DELIVERY_SETTINGS_LABEL,
+  EffortDeliverySettings,
+} from "./effort-delivery-settings";
 import { EffortStakeholderField } from "./effort-stakeholder-field";
 import { ExecutionGateControl } from "./execution-gate-control";
-import { InlineField } from "./inline-field";
 import { BooleanSwitchField } from "./issue-boolean-patch-field";
-import { inheritOptionLabel, trunkPlaceholder } from "./issue-root-merge-settings";
-import { MergePolicySelect } from "./merge-policy-select";
 import { MetaRow } from "./meta-row";
 
-const ON_OFF = { on: "on", off: "off" };
-
 function EffortMetaRow({ label, value }: { label: string; value: ReactNode }) {
-  // These labels name defaults for new work roots, so the column is wider
-  // than the shared 9rem meta row.
   return (
     <MetaRow
       label={label}
       value={value}
-      className="sm:grid-cols-[16rem_minmax(0,1fr)]"
+      className="items-center sm:grid-cols-[10.5rem_13rem]"
     />
   );
 }
@@ -42,7 +39,7 @@ function EffortExecutionGateField({
     void run(() => save({ executionGate: next }));
   };
   return (
-    <div className="flex min-w-0 flex-col gap-1">
+    <div className="flex w-full min-w-0 flex-col gap-1">
       <ExecutionGateControl
         id={`execution-gate-${effort.id}`}
         testId="effort-execution-gate"
@@ -56,70 +53,6 @@ function EffortExecutionGateField({
   );
 }
 
-function EffortMergePolicyField({
-  effort,
-  inheritedPolicy,
-  save,
-}: {
-  effort: EffortDetail;
-  inheritedPolicy: MergePolicy | undefined;
-  save: SaveEffort;
-}) {
-  const { error, saving, run } = useIssuePatchAction();
-  const selected = effort.mergePolicy ?? "inherit";
-  const onChange = (value: MergePolicy | "inherit") => {
-    if (value === selected) return;
-    void run(() => save({ mergePolicy: value === "inherit" ? null : value }));
-  };
-  return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <div className="w-full sm:max-w-[13rem]">
-        <MergePolicySelect
-          value={selected}
-          inheritLabel={
-            inheritedPolicy ? inheritOptionLabel(inheritedPolicy) : "Inherit"
-          }
-          disabled={saving}
-          onChange={onChange}
-        />
-      </div>
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
-    </div>
-  );
-}
-
-/** Text setting that saves on commit; a blank value clears it. */
-function EffortOptionalTextField({
-  value,
-  emptyLabel,
-  mono,
-  onSave,
-}: {
-  value: string | null | undefined;
-  emptyLabel: string;
-  mono?: boolean;
-  onSave: (next: string | null) => Promise<void>;
-}) {
-  const current = value ?? "";
-  const monoClass = mono ? "font-mono text-[13px] tabular-nums" : undefined;
-  return (
-    <InlineField
-      value={current}
-      // The Effort detail has no record version; the field's own text is its version.
-      issue={{ version: current }}
-      emptyLabel={emptyLabel}
-      placeholder={emptyLabel}
-      displayClassName={monoClass}
-      inputClassName={monoClass}
-      onSave={async (next) => {
-        const trimmed = next.trim();
-        if (trimmed === current) return;
-        await onSave(trimmed === "" ? null : trimmed);
-      }}
-    />
-  );
-}
-
 function useEffortProject(projectId: string) {
   const { data } = useIssuesQuery();
   const project = data?.issues.find((issue) => issue.id === projectId);
@@ -130,6 +63,8 @@ function useEffortProject(projectId: string) {
 export function EffortMeta({ effort }: { effort: EffortDetail }) {
   const save = useSaveEffort(effort.id);
   const project = useEffortProject(effort.partOf);
+  // main until the issues list includes the parent project.
+  const trunk = project?.trunk ?? "main";
   const shown = planSettingVisibility({
     outOfBand: effort.outOfBand,
     decompositionGate: effort.decompositionGate,
@@ -147,7 +82,7 @@ export function EffortMeta({ effort }: { effort: EffortDetail }) {
           value={
             <BooleanSwitchField
               checked={effort.decompositionGate}
-              labels={ON_OFF}
+              label={FIELD_LABELS.decompositionGate}
               testId="effort-decomposition-gate"
               onSave={(next) => save({ decompositionGate: next })}
             />
@@ -161,38 +96,13 @@ export function EffortMeta({ effort }: { effort: EffortDetail }) {
         />
       ) : null}
       <EffortMetaRow
-        label={FIELD_LABELS.outOfBand}
+        label={DELIVERY_SETTINGS_LABEL}
         value={
-          <BooleanSwitchField
-            checked={effort.outOfBand}
-            labels={ON_OFF}
-            testId="effort-out-of-band"
-            onSave={(next) => save({ outOfBand: next })}
-          />
-        }
-      />
-      <EffortMetaRow
-        label="Merge base for new work roots"
-        value={
-          <div className="w-full sm:max-w-[13rem]">
-            <EffortOptionalTextField
-              value={effort.mergeBase}
-              emptyLabel={
-                project ? trunkPlaceholder(project.trunk) : "Project trunk"
-              }
-              mono
-              onSave={(mergeBase) => save({ mergeBase })}
-            />
-          </div>
-        }
-      />
-      <EffortMetaRow
-        label="Merge policy for new work roots"
-        value={
-          <EffortMergePolicyField
+          <EffortDeliverySettings
+            key={effort.id}
             effort={effort}
+            trunk={trunk}
             inheritedPolicy={project?.mergePolicy}
-            save={save}
           />
         }
       />

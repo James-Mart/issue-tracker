@@ -61,10 +61,10 @@ export function ExecutionGateControl({
       data-testid={testId}
       data-value={ideaExecutionGateOption(value).slug}
       className={cn(
-        "inline-flex h-7 w-fit items-center rounded-md touch:h-11",
+        "inline-flex h-7 items-center rounded-md touch:h-11",
         field
-          ? cn(formControlSurface, "px-0.5 text-sm")
-          : "border border-border bg-card px-2 font-mono text-[10px] tracking-[0.08em]",
+          ? cn(formControlSurface, "w-full px-0.5 text-sm")
+          : "w-fit border border-border bg-card px-2 font-mono text-[10px] tracking-[0.08em]",
       )}
       onKeyDown={(event) => {
         if (disabled) return;
@@ -97,7 +97,7 @@ export function ExecutionGateControl({
             className={cn(
               "h-full rounded-sm touch:min-w-11",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              field ? "px-2" : "px-1.5",
+              field ? "flex-1 px-2 text-center" : "px-1.5",
               field
                 ? selected
                   ? "bg-primary text-primary-foreground"
