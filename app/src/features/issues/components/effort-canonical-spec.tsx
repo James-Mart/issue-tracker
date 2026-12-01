@@ -37,9 +37,9 @@ import { writeEffortChannelTabParam } from "../lib/issue-detail-tabs";
 import { useIssueTitle } from "../hooks/use-issue-title";
 import { DetailEyebrow } from "./detail-section";
 import { EffortIdeaEditor } from "./effort-idea-editor";
+import { IdeaFileChipRow } from "./idea-file-chip-row";
 import { Markdown } from "./markdown";
 import { PlannerModelSelect } from "./planner-model-select";
-import { NamedFileGroups } from "./named-file-gallery";
 
 function EffortIdeaBody({
   effortId,
@@ -60,14 +60,12 @@ function EffortIdeaBody({
   if (!text.trim() && extra.length === 0) return null;
   return (
     <div className="flex flex-col gap-3" data-testid="effort-idea-body">
+      <IdeaFileChipRow
+        files={extra}
+        hrefFor={(name) => ideaFilesApiPath(effortId, name)}
+      />
       {text.trim() ? (
         <Markdown relativeHref={relativeHref} renderMermaid>{text}</Markdown>
-      ) : null}
-      {extra.length > 0 ? (
-        <NamedFileGroups
-          items={extra}
-          hrefFor={(item) => ideaFilesApiPath(effortId, item.name)}
-        />
       ) : null}
     </div>
   );

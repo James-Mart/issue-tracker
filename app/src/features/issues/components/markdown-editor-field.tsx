@@ -50,6 +50,7 @@ export function MarkdownEditorField({
   onSave,
   renderValue,
   emptyText,
+  leading,
 }: {
   title: string;
   /** Owner id for the unsaved draft in local storage. */
@@ -62,6 +63,8 @@ export function MarkdownEditorField({
   /** Display for a non-blank `value`. */
   renderValue: (value: string) => ReactNode;
   emptyText: string;
+  /** Sits in the card between the title and the editor body. */
+  leading?: ReactNode;
 }) {
   const [draft, setDraft] = useState(value);
   const [editing, setEditing] = useState(false);
@@ -273,6 +276,9 @@ export function MarkdownEditorField({
           )}
         </div>
       </div>
+      {leading ? (
+        <div className={cn("mb-3 min-w-0", READING_MEASURE_CLASS)}>{leading}</div>
+      ) : null}
       <div className={cn("min-w-0", READING_MEASURE_CLASS)}>
         <InlineField
           value={value}
