@@ -12,6 +12,8 @@ const COPY_MARKDOWN_LABEL = "Copy Markdown";
 const FORK_LABEL = "Fork conversation from here";
 const READ_ALOUD_LABEL = "Read aloud";
 const STOP_READING_LABEL = "Stop reading";
+const META_ICON_BUTTON_CLASS =
+  "inline-flex shrink-0 items-center justify-center text-muted-foreground hover:text-foreground touch:h-8 touch:w-8 [&_svg]:h-3 [&_svg]:w-3 touch:[&_svg]:h-4 touch:[&_svg]:w-4";
 
 export function AssistantMetaRow({
   at,
@@ -32,16 +34,16 @@ export function AssistantMetaRow({
         text={markdown}
         label={COPY_MARKDOWN_LABEL}
         testId="assistant-meta-copy-markdown"
-        className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground [&_svg]:h-3 [&_svg]:w-3"
+        className={`h-6 w-6 ${META_ICON_BUTTON_CLASS}`}
       />
       <button
         type="button"
-        className="inline-flex items-center justify-center text-muted-foreground hover:text-foreground"
+        className={META_ICON_BUTTON_CLASS}
         aria-label={FORK_LABEL}
         title={FORK_LABEL}
         onClick={onFork}
       >
-        <GitBranch className="h-3 w-3" aria-hidden />
+        <GitBranch aria-hidden />
       </button>
       {isSpeechSupported() ? (
         <ReadAloudButton markdown={markdown} speechKey={speechKey} />
@@ -62,7 +64,7 @@ function ReadAloudButton({
   return (
     <button
       type="button"
-      className="inline-flex items-center justify-center text-muted-foreground hover:text-foreground"
+      className={META_ICON_BUTTON_CLASS}
       aria-label={label}
       title={label}
       aria-pressed={speaking}
@@ -70,9 +72,9 @@ function ReadAloudButton({
       onClick={() => (speaking ? stopSpeaking() : speakMarkdown(speechKey, markdown))}
     >
       {speaking ? (
-        <Square className="h-3 w-3" aria-hidden />
+        <Square aria-hidden />
       ) : (
-        <Volume2 className="h-3 w-3" aria-hidden />
+        <Volume2 aria-hidden />
       )}
     </button>
   );
