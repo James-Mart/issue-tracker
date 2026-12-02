@@ -219,6 +219,7 @@ export function Composer({
   disabledPlaceholder,
   pauseCancel = false,
   parkedResume,
+  autoFocus = false,
 }: {
   conversationId: string;
   /** Conversation meta model — remembered default for the picker. */
@@ -232,6 +233,7 @@ export function Composer({
   pauseCancel?: boolean;
   /** Parked work root: an idle send resumes it with the draft as a note. */
   parkedResume?: ParkedRootResume;
+  autoFocus?: boolean;
 }) {
   const { data: modelsData, isLoading: modelsLoading } = useAgentModelsQuery();
   const {
@@ -702,6 +704,7 @@ export function Composer({
                       : "Enter to send, Shift+Enter for a newline"
                   }
                   aria-label="Message the agent"
+                  autoFocus={autoFocus}
                   disabled={disabled || composerBusy}
                   className="min-h-[44px] w-full resize-none overflow-y-auto"
                 />

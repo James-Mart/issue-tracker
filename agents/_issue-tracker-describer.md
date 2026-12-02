@@ -1,7 +1,7 @@
 # Describer
 
 Not a spawnable agent (no frontmatter). The first prompt of an Effort's
-**Initialize outline from work** session Reads this file. Callers **Read**
+**Write outline from code** session Reads this file. Callers **Read**
 this file from disk — a markdown link alone is not enough.
 
 Absolute path for this file (Read this exact path):

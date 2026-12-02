@@ -29,4 +29,4 @@ not only where it was posted — so they can review each decision and iterate
 immediately. Also report the planner's final message as the relay loop
 classifies it, and that the decision-summary report and standout-decisions
 comment landed on the Effort. A **Concluded** Effort stays unarchived; the
-planner's session stays on the Effort's Planning tab.
+planner's session stays in the Outline stage's Conversations.

@@ -199,6 +199,3 @@ export function outlineCheckSessionMessage(input: {
     `Threads: ${input.threadIds.map((id) => `\`${id}\``).join(", ")}.`
   );
 }
-
-/** Empty Planning tab on an Effort. New planning session starts the run. */
-export const OUTLINE_PLANNING_EMPTY_TITLE = "No planning session.";

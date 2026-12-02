@@ -1,3 +1,5 @@
+import type { StageId } from "./effort-lifecycle";
+
 export const ISSUE_LINK_PREFIX = "issue:";
 
 export function issuePath(projectId: string, id: string): string {
@@ -13,6 +15,11 @@ export const PROJECT_SECRETS_CARD_ID = "secrets";
 
 export function projectSecretsCardPath(projectId: string): string {
   return `${projectPath(projectId)}?tab=overview#${PROJECT_SECRETS_CARD_ID}`;
+}
+
+/** The Effort page opened on one stage tab. */
+export function effortStagePath(projectId: string, effortId: string, stage: StageId): string {
+  return `${issuePath(projectId, effortId)}?stage=${stage}`;
 }
 
 export function issueChannelPath(

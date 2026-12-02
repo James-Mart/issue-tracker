@@ -72,24 +72,8 @@ vi.mock("../hooks/use-parked-root-resume", () => ({
 }));
 
 vi.mock("./effort-channel-actions", () => ({
-  EffortPlanningChannelEmptyState: () => (
-    <div data-testid="effort-planning-channel-empty-state" />
-  ),
   EffortDecompositionEmptyState: () => (
     <div data-testid="effort-decomposition-empty-state" />
-  ),
-  EffortNewPlanningSessionControl: ({
-    disabled,
-  }: {
-    disabled?: boolean;
-  }) => (
-    <button
-      type="button"
-      data-testid="effort-new-planning-session"
-      disabled={disabled}
-    >
-      New planning session
-    </button>
   ),
 }));
 

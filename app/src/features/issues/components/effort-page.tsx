@@ -1,35 +1,35 @@
+import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import type { ProjectLabel } from "@server/schemas";
 import type { EffortDetail } from "@server/services/efforts";
 import { StateIcon } from "@/components/ui/rail";
-import { useChannelSessionsQuery } from "../api/queries";
 import type { UploadAttachmentMutation } from "../hooks/use-issue-detail-file-upload";
-import {
-  effortActivityState,
-  effortHasLiveChannelRun,
-} from "../lib/effort-detail";
+import { continuesRun, useLifecycleAction } from "../hooks/use-lifecycle-action";
+import { effortActivityState, effortFinished } from "../lib/effort-detail";
+import type { LifecycleAction, StageId } from "../lib/effort-lifecycle";
+import { selectedStage, STAGE_PARAM, writeStageParam } from "../lib/effort-stage";
 import { ArchiveToggleButton } from "./archive-issue-button";
 import { CopyTextButton } from "./copy-text-button";
-import { EffortArtifactIcons } from "./effort-artifact-icons";
-import { EffortCanonicalSpec } from "./effort-canonical-spec";
-import { EffortChannels } from "./effort-channels";
+import {
+  EffortConversationsButton,
+  EffortConversationsSheet,
+  type ConversationsTarget,
+} from "./effort-conversations";
 import { EffortHeaderLabelRow } from "./effort-header-labels";
+import { EffortIdeaPanel } from "./effort-idea-panel";
+import { EffortCodeReviewPanel, EffortWorkRootPanel } from "./effort-later-stage-panels";
 import { EffortMeta } from "./effort-meta";
 import {
   EffortHeaderOverflowMenu,
   EffortNeedsAttentionBanner,
 } from "./effort-needs-attention";
-import { EffortWorkTree } from "./effort-work-tree";
+import { EffortOutlinePanel } from "./effort-outline-panel";
+import { EffortPlanDialog } from "./effort-plan-dialog";
+import { LifecycleActionButton, StageStrip, stripActionOf } from "./effort-stage-strip";
+import { EffortStageTabs } from "./effort-stage-tabs";
 
-function EffortHeader({
-  effort,
-  sessions,
-  catalog,
-}: {
-  effort: EffortDetail;
-  sessions: readonly { activeRun: boolean }[];
-  catalog: ProjectLabel[];
-}) {
-  const state = effortActivityState(effort, sessions);
+function EffortHeader({ effort, catalog }: { effort: EffortDetail; catalog: ProjectLabel[] }) {
+  const state = effortActivityState(effort.lifecycle);
   return (
     <header
       className="flex flex-col"
@@ -47,6 +47,14 @@ function EffortHeader({
           <h1 className="min-w-0 break-words text-xl font-semibold tracking-tight text-foreground">
             {effort.title}
           </h1>
+          {effortFinished(effort.lifecycle) ? (
+            <span
+              className="mt-1.5 shrink-0 font-mono text-xs text-muted-foreground"
+              data-testid="effort-merged"
+            >
+              Merged
+            </span>
+          ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <EffortHeaderOverflowMenu effort={effort} />
@@ -68,7 +76,6 @@ function EffortHeader({
           className="shrink-0 text-muted-foreground"
         />
       </span>
-      <EffortArtifactIcons artifacts={effort.artifacts} className="mt-2" />
       <EffortHeaderLabelRow
         effortId={effort.id}
         labels={effort.labels}
@@ -79,7 +86,9 @@ function EffortHeader({
   );
 }
 
-/** Effort detail: header, settings, canonical spec, work tree, and channels. */
+type PlanDialogState = { open: boolean; reopened: boolean };
+
+/** Effort detail: header, settings, the four stage tabs, and one stage panel. */
 export function EffortPage({
   effort,
   catalog,
@@ -91,34 +100,95 @@ export function EffortPage({
   projectId: string;
   ideaUpload: UploadAttachmentMutation;
 }) {
-  const planning = useChannelSessionsQuery(effort.id, "planning");
-  const decomposition = useChannelSessionsQuery(effort.id, "decomposition");
-  const mockups = useChannelSessionsQuery(effort.id, "mockups");
-  const hasSession = (planning.data?.length ?? 0) > 0;
-  const showPlan = !effort.outline && !planning.isLoading && !hasSession;
-  const liveSessions = [
-    ...(planning.data ?? []),
-    ...(decomposition.data ?? []),
-    ...(mockups.data ?? []),
-  ];
+  const { lifecycle } = effort;
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selected = selectedStage(searchParams.get(STAGE_PARAM), lifecycle.stages);
+  const stage = lifecycle.stages.find((item) => item.stage === selected)!;
+  const outline = lifecycle.stages.find((item) => item.stage === "outline")!;
+  // Work root and Code review run only Retry and Resume here; their other actions come later.
+  const runsHere = (item: LifecycleAction) =>
+    selected === "idea" || selected === "outline" || continuesRun(item);
+  const wait = lifecycle.waits.find((item) => item.stage === selected);
+  const [conversations, setConversations] = useState<
+    (ConversationsTarget & { stage: StageId }) | undefined
+  >();
+  const [plan, setPlan] = useState<PlanDialogState>({ open: false, reopened: false });
+  const action = useLifecycleAction(effort.id, {
+    onPlanDialog: () => setPlan({ open: true, reopened: false }),
+    onSlideOver: (sessionId, focusComposer) =>
+      setConversations({ stage: selected, sessionId, focusComposer }),
+  });
+
+  const renderAction = (item: LifecycleAction) =>
+    runsHere(item) ? (
+      <LifecycleActionButton
+        key={item.label}
+        action={item}
+        pending={action.pendingLabel === item.label}
+        onAction={action.run}
+      />
+    ) : null;
+  const onSelect = (next: StageId) =>
+    setSearchParams((prev) => writeStageParam(prev, next), { replace: true });
+  const stripAction = stripActionOf(stage, wait);
+  const body = {
+    stage,
+    actions: stage.actions
+      .filter((item) => runsHere(item) && item.label !== stripAction?.label)
+      .map(renderAction),
+  };
 
   return (
     <div className="flex flex-col gap-4" data-testid="effort-detail">
-      <EffortHeader
-        effort={effort}
-        sessions={liveSessions}
-        catalog={catalog}
-      />
+      <EffortHeader effort={effort} catalog={catalog} />
       <EffortNeedsAttentionBanner effort={effort} />
       <EffortMeta effort={effort} />
-      <EffortCanonicalSpec
+      <EffortStageTabs stages={lifecycle.stages} selected={selected} onSelect={onSelect} />
+      <div
+        id="effort-stage-panel"
+        role="tabpanel"
+        aria-labelledby={`effort-stage-tab-${selected}`}
+        className="flex flex-col gap-4"
+        data-testid="effort-stage-panel"
+        data-stage={selected}
+      >
+        <StageStrip stage={stage} wait={wait} ownerId={effort.id} renderAction={renderAction} />
+        {selected === "idea" ? (
+          <EffortIdeaPanel effort={effort} stage={stage} ideaUpload={ideaUpload} />
+        ) : null}
+        {selected === "outline" ? (
+          <>
+            <EffortOutlinePanel
+              effort={effort}
+              {...body}
+              onPlanSettings={() => setPlan({ open: true, reopened: true })}
+            />
+            <EffortConversationsButton
+              stage={stage}
+              onOpen={() => setConversations({ stage: selected })}
+            />
+          </>
+        ) : null}
+        {selected === "workRoot" ? (
+          <EffortWorkRootPanel effort={effort} projectId={projectId} {...body} />
+        ) : null}
+        {selected === "codeReview" ? <EffortCodeReviewPanel {...body} /> : null}
+      </div>
+      {conversations ? (
+        <EffortConversationsSheet
+          effort={effort}
+          stage={lifecycle.stages.find((item) => item.stage === conversations.stage)!}
+          target={conversations}
+          onClose={() => setConversations(undefined)}
+        />
+      ) : null}
+      <EffortPlanDialog
         effort={effort}
-        ideaUpload={ideaUpload}
-        showPlan={showPlan}
-        channelsBusy={effortHasLiveChannelRun(liveSessions)}
+        open={plan.open}
+        reopened={plan.reopened}
+        disabled={outline.settings?.disabled ?? []}
+        onOpenChange={(open) => setPlan((prev) => ({ ...prev, open }))}
       />
-      {effort.artifacts.work ? <EffortWorkTree effort={effort} /> : null}
-      <EffortChannels effort={effort} projectId={projectId} />
     </div>
   );
 }

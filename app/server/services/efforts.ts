@@ -231,7 +231,7 @@ export function clearEffortPlanQueuedAt(id: string): Promise<void> {
 export function setEffortIdea(id: string, ideaText: string): Promise<{ id: string }> {
   return serialize(() => {
     readEffort(id);
-    writeIdeaText(id, ideaText);
+    writeEditableIdea(id, ideaText);
     return { id };
   });
 }

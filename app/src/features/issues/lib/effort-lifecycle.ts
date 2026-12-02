@@ -33,12 +33,21 @@ export type LifecycleAction = {
   tone: "primary" | "warn" | "quiet";
   destination:
     | { kind: "dialog"; dialog: LifecycleDialog }
-    | { kind: "slide-over"; sessionId: string }
+    /** `focusComposer` opens it ready to type, as Refine does. */
+    | { kind: "slide-over"; sessionId: string; focusComposer?: true }
     | { kind: "story"; issueId: string }
     | { kind: "review"; issueId: string }
-    /** Acts at once. `sessionId` names the run a Retry or Resume continues. */
-    | { kind: "immediate"; sessionId?: string };
+    /** Acts at once. A Retry or Resume continues the run `sessionId` names. */
+    | { kind: "immediate"; effect: "continue-run"; sessionId: string }
+    | { kind: "immediate"; effect: LifecycleImmediateEffect };
 };
+
+export type LifecycleImmediateEffect =
+  | "write-outline-from-code"
+  | "queue-root"
+  | "pause-root"
+  | "resume-root"
+  | "merge-story";
 
 /**
  * One thing only the human can move on a stage. `answer` is an agent waiting

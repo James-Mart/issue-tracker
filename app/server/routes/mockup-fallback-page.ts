@@ -37,7 +37,7 @@ function pageCopy(kind: MockupFallbackKind): {
       eyebrow: "Fault",
       title: "Mockup preview is unavailable.",
       detail:
-        "This effort's Storybook is not running. Start it from the effort's Mockups tab.",
+        "This effort's Storybook is not running. Start it with Launch Storybook on the effort's Outline stage.",
       tone: "blocked",
       role: "alert",
     };

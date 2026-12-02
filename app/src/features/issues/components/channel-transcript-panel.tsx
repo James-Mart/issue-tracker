@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type {
   ChannelSessionListItem,
   ConversationChannel,
@@ -18,14 +18,8 @@ import {
 import { cn } from "@/lib/utils/cn";
 import {
   defaultChannelSession,
-  labelPlanningSessions,
   type StartedChannelSession,
 } from "../api/channel-sessions";
-import { issueDetailChannelLabel } from "../lib/issue-detail-tabs";
-import {
-  isOutlineChannel,
-  otherOutlineChannel,
-} from "../lib/outline-session-role";
 import { useChannelSessionsQuery } from "../api/queries";
 import {
   cockpitLaunchOverlayForIssue,
@@ -48,26 +42,7 @@ import {
   ImplementingNewRunControl,
 } from "./implementing-launch-control";
 import { OutlineChannelBusyNote } from "./outline-channel-busy-note";
-import { OutlineReviewDraftNote } from "./outline-review-draft-note";
-import {
-  EffortDecompositionEmptyState,
-  EffortNewPlanningSessionControl,
-  EffortPlanningChannelEmptyState,
-} from "./effort-channel-actions";
-
-function effortOnChannel(
-  channel: ConversationChannel,
-  effort: EffortDetail | undefined,
-): { effort: EffortDetail; channel: "planning" | "decomposition" } | undefined {
-  if (
-    effort === undefined ||
-    !isOutlineChannel(channel) ||
-    channel === "mockups"
-  ) {
-    return undefined;
-  }
-  return { effort, channel };
-}
+import { EffortDecompositionEmptyState } from "./effort-channel-actions";
 
 /** Placeholder until the channel-sessions list refetch includes the new id. */
 function pendingChannelSession(
@@ -131,7 +106,7 @@ export function ChannelTranscriptPanel({
 }: {
   issueId: string;
   issue?: IssueDetail;
-  /** Effort page channels. Outline actions address this id. */
+  /** The Effort page's decomposition channel. */
   effort?: EffortDetail;
   channel: ConversationChannel;
   label: string;
@@ -141,9 +116,6 @@ export function ChannelTranscriptPanel({
   onBackToOverview?: () => void;
 }) {
   const [selectedId, setSelectedId] = useState<string | undefined>();
-  const [pendingStart, setPendingStart] = useState<
-    StartedChannelSession | undefined
-  >();
   const pending = useCockpitLaunchStore((s) => s.pending);
   const ack = useCockpitLaunchStore((s) => s.ack);
   const fault = useCockpitLaunchStore((s) => s.fault);
@@ -151,22 +123,13 @@ export function ChannelTranscriptPanel({
   const launchingThis = launchOverlaysChannel(issueId, channel, overlay);
   const pendingLaunch =
     launchingThis && pending?.issueId === issueId ? pending : null;
-  const effortView = effortOnChannel(channel, effort);
-  const pairedChannel = effortView?.channel;
-  const planningEffort =
-    effortView?.channel === "planning" ? effortView.effort : undefined;
-  const otherChannel = pairedChannel
-    ? otherOutlineChannel(pairedChannel)
-    : undefined;
+  const decompositionEffort = channel === "decomposition" ? effort : undefined;
   const { data, isLoading, error } = useChannelSessionsQuery(issueId, channel, {
     awaitingLaunchSession: Boolean(pendingLaunch && !pendingLaunch.resumeSession),
   });
-  // Channel is unused while the paired-channel query is disabled.
-  const otherSessions = useChannelSessionsQuery(
-    issueId,
-    otherChannel ?? "decomposition",
-    { enabled: otherChannel !== undefined },
-  );
+  const planningSessions = useChannelSessionsQuery(issueId, "planning", {
+    enabled: decompositionEffort !== undefined,
+  });
   const listLoading = isLoading && !data;
   const listError = error;
   const parkedResume = useParkedRootResume(issueId, channel);
@@ -182,52 +145,24 @@ export function ChannelTranscriptPanel({
     ? issue
     : undefined;
 
-  const listed = data ?? [];
-  const sessions =
-    pairedChannel === "planning" ? labelPlanningSessions(listed) : listed;
-  const busyRun = otherSessions.data?.find((session) => session.activeRun);
+  const sessions = data ?? [];
+  const busyRun = decompositionEffort
+    ? planningSessions.data?.find((session) => session.activeRun)
+    : undefined;
   const busyNote =
-    busyRun && otherChannel && projectId ? (
-      <OutlineChannelBusyNote
-        projectId={projectId}
-        issueId={issueId}
-        channel={otherChannel}
-        runTitle={busyRun.title}
-      />
+    busyRun && projectId ? (
+      <OutlineChannelBusyNote projectId={projectId} issueId={issueId} runTitle={busyRun.title} />
     ) : null;
-  const reviewDraftNote = planningEffort?.pendingDraft ? (
-    <OutlineReviewDraftNote
-      projectId={planningEffort.partOf}
-      reviewId={planningEffort.pendingDraft.review}
-    />
-  ) : null;
   const launchFromList = pendingLaunch
     ? launchTranscriptSession(pendingLaunch, sessions)
     : undefined;
   // Resume keeps this id even before the sessions query returns the row.
   const launchId = launchFromList?.id ?? pendingLaunch?.resumeSession?.id;
 
-  const sawLaunchOverlay = useRef(false);
-
   useEffect(() => {
     if (!launchId) return;
     setSelectedId(launchId);
   }, [launchId]);
-
-  useEffect(() => {
-    if (pending?.issueId === issueId || ack?.issueId === issueId) {
-      sawLaunchOverlay.current = true;
-      return;
-    }
-    if (!sawLaunchOverlay.current || !pendingStart) return;
-    if ((data ?? []).some((session) => session.id === pendingStart.id)) {
-      sawLaunchOverlay.current = false;
-      return;
-    }
-    sawLaunchOverlay.current = false;
-    setPendingStart(undefined);
-    setSelectedId((id) => (id === pendingStart.id ? undefined : id));
-  }, [ack?.issueId, data, issueId, pending?.issueId, pendingStart]);
 
   const mobileBack =
     mobileFullViewport && onBackToOverview
@@ -296,7 +231,7 @@ export function ChannelTranscriptPanel({
   const selectedFromList = selectedId
     ? sessions.find((session) => session.id === selectedId)
     : undefined;
-  const started = pendingStart ?? (launchingThis ? ack?.session : undefined);
+  const started = launchingThis ? ack?.session : undefined;
   const pendingSession =
     started &&
     !selectedFromList &&
@@ -311,11 +246,6 @@ export function ChannelTranscriptPanel({
     selectedFromList ??
     pendingSession ??
     defaultSession;
-
-  const onSessionStarted = (session: StartedChannelSession) => {
-    setSelectedId(session.id);
-    setPendingStart(session);
-  };
 
   if (pendingLaunch && !launchId) {
     const pendingBody = (
@@ -346,17 +276,10 @@ export function ChannelTranscriptPanel({
   }
 
   if (!selectedSession) {
-    const emptyAction = planningEffort ? (
-      <EffortPlanningChannelEmptyState
-        label={label}
-        effort={planningEffort}
-        blocked={Boolean(busyRun)}
-        onStarted={onSessionStarted}
-      />
-    ) : effortView?.channel === "decomposition" ? (
+    const emptyAction = decompositionEffort ? (
       <EffortDecompositionEmptyState
         label={label}
-        effort={effortView.effort}
+        effort={decompositionEffort}
         blocked={Boolean(busyRun)}
       />
     ) : implementingWorkRoot && projectId ? (
@@ -371,7 +294,6 @@ export function ChannelTranscriptPanel({
     );
     const emptyBody = (
       <>
-        {reviewDraftNote}
         {launchFaultBanner}
         {emptyAction}
         {busyNote}
@@ -398,14 +320,6 @@ export function ChannelTranscriptPanel({
 
   const showSessionSelect = sessions.length >= 2;
   const showSessionControls = sessions.length >= 1;
-  const newPlanningSession = planningEffort ? (
-    <EffortNewPlanningSessionControl
-      effort={planningEffort}
-      disabled={Boolean(busyRun)}
-      className="w-auto shrink-0"
-      onStarted={onSessionStarted}
-    />
-  ) : null;
   const channelNewRun =
     implementingWorkRoot && projectId ? (
       <ImplementingNewRunControl issue={implementingWorkRoot} />
@@ -422,7 +336,7 @@ export function ChannelTranscriptPanel({
     ) : null;
 
   const overflowActions =
-    showSessionControls || channelHeaderActions || newPlanningSession ? (
+    showSessionControls || channelHeaderActions ? (
       <ChannelSessionOverflowMenu>
         {showSessionControls ? (
           <ChannelSessionSwitcher
@@ -435,7 +349,6 @@ export function ChannelTranscriptPanel({
             className="border-0 px-0 py-0"
           />
         ) : null}
-        {newPlanningSession}
         {channelHeaderActions ? (
           <div className="flex flex-wrap items-center justify-end gap-2">
             {channelHeaderActions}
@@ -444,13 +357,7 @@ export function ChannelTranscriptPanel({
       </ChannelSessionOverflowMenu>
     ) : null;
 
-  const sessionTrailing =
-    channelHeaderActions || newPlanningSession ? (
-      <>
-        {channelHeaderActions}
-        {newPlanningSession}
-      </>
-    ) : null;
+  const sessionTrailing = channelHeaderActions;
   const desktopHeader = showSessionControls ? (
     <ChannelSessionSwitcher
       issueId={issueId}
@@ -480,9 +387,7 @@ export function ChannelTranscriptPanel({
         hideComposer={selectedSession.archived}
         composerDisabled={!selectedSession.archived && Boolean(busyRun)}
         composerDisabledPlaceholder={
-          otherChannel
-            ? `Open ${issueDetailChannelLabel(otherChannel)} to supervise the live run.`
-            : undefined
+          decompositionEffort ? "Open the Outline stage to supervise the live run." : undefined
         }
         composerNote={busyNote}
         pauseCancel={channel === "implementing"}
@@ -490,14 +395,7 @@ export function ChannelTranscriptPanel({
         onBack={mobileBack?.onBack}
         backAriaLabel={mobileBack?.backAriaLabel}
         headerActions={mobileFullViewport ? (overflowActions ?? undefined) : undefined}
-        banner={
-          launchFaultBanner || reviewDraftNote ? (
-            <>
-              {reviewDraftNote}
-              {launchFaultBanner}
-            </>
-          ) : undefined
-        }
+        banner={launchFaultBanner ?? undefined}
       />
     </ChannelPanelFrame>
   );

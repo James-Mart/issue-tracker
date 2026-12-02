@@ -105,45 +105,42 @@ describe("ChannelTranscriptPanel", () => {
     expect(thread?.getAttribute("data-hide-composer")).toBe("true");
   });
 
-  it("says the other channel is live once, above the composer, and links the run", () => {
+  it("says a live planning run once, above the decomposition composer, and links the Outline stage", () => {
     queryState.byChannel = {
-      planning: [channelSessionListItem({ id: "planner", title: "Plan spec" })],
+      planning: [
+        channelSessionListItem({ id: "planner", title: "Plan spec", activeRun: true }),
+      ],
       decomposition: [
         channelSessionListItem({
           id: "decomposer",
           outlineRole: "decomposer",
           title: "Decompose spec",
-          activeRun: true,
         }),
       ],
     };
-    const { container } = mountPanel(undefined, { projectId: "platform", effort });
+    const { container } = mountPanel(undefined, {
+      channel: "decomposition",
+      label: "Decomposition",
+      projectId: "platform",
+      effort,
+    });
 
     const notes = container.querySelectorAll(
       '[data-testid="outline-channel-busy"]',
     );
     expect(notes).toHaveLength(1);
     const note = notes[0];
-    expect(note?.textContent).toContain(
-      "Composer paused while Decomposition run",
-    );
-    expect(note?.textContent).toContain("Decompose spec");
+    expect(note?.textContent).toContain("Composer paused while planning run");
+    expect(note?.textContent).toContain("Plan spec");
     expect(note?.textContent).toContain("is live on this effort.");
     expect(note?.querySelector("a")?.getAttribute("href")).toBe(
-      "/projects/platform/issues/spec?tab=decomposition",
+      "/projects/platform/issues/spec?stage=outline",
     );
     const thread = container.querySelector(
       '[data-testid="conversation-thread"]',
     );
     expect(thread?.contains(note!)).toBe(true);
     expect(thread?.getAttribute("data-composer-disabled")).toBe("true");
-    expect(
-      (
-        container.querySelector(
-          '[data-testid="effort-new-planning-session"]',
-        ) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
     expect(container.textContent).not.toContain("Sessions");
   });
 });

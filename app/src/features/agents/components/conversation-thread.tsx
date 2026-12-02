@@ -852,6 +852,7 @@ export function ConversationThread({
   parkedResume,
   banner,
   composerNote,
+  autoFocusComposer,
 }: {
   conversationId: string;
   onBack?: () => void;
@@ -881,6 +882,7 @@ export function ConversationThread({
   banner?: ReactNode;
   /** One line pinned above the composer. */
   composerNote?: ReactNode;
+  autoFocusComposer?: boolean;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const {
@@ -986,6 +988,7 @@ export function ConversationThread({
           disabledPlaceholder={composerDisabledPlaceholder}
           pauseCancel={pauseCancel}
           parkedResume={parkedResume}
+          autoFocus={autoFocusComposer}
         />
       ) : null}
     </div>

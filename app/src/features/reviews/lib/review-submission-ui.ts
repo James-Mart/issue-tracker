@@ -34,7 +34,7 @@ export type ReviewOpenRound = {
 
 /**
  * The phase a tasking submission is in. `gateOutlineId` is set while the
- * outline check waits at the outline gate in that outline's Planning tab.
+ * outline check waits at the outline gate on that Effort's Outline stage.
  */
 export type ReviewTaskingStatus = {
   label: string;

@@ -32,7 +32,7 @@ function failureOf(err: unknown): { command?: string; outputTail: string } {
   return { outputTail: message };
 }
 
-/** Status the Mockups tab reads for one outline. */
+/** Status Launch Storybook reads for one outline. */
 export function readOutlineMockupStack(outlineId: string): OutlineMockupStackStatus {
   requireEffortDirectory(outlineId);
   const directions = listAcceptedDirections(outlineId).map((direction) => direction.directionId);
