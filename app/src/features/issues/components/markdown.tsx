@@ -272,6 +272,17 @@ function MarkdownParagraph({
   return <p {...props}>{children}</p>;
 }
 
+function MarkdownTable({
+  children,
+  ...props
+}: ComponentPropsWithoutRef<"table">) {
+  return (
+    <div className="issue-md-table-scroll">
+      <table {...props}>{children}</table>
+    </div>
+  );
+}
+
 function MarkdownDetails({ children }: ComponentPropsWithoutRef<"details">) {
   return <details className="issue-md-details group">{children}</details>;
 }
@@ -305,6 +316,7 @@ function markdownComponents(
     ),
     img: MarkdownImage,
     p: MarkdownParagraph,
+    table: MarkdownTable,
     details: MarkdownDetails,
     summary: MarkdownSummary,
   };
@@ -356,7 +368,7 @@ export function Markdown({
   );
 
   return (
-    <div className={cn("prose-issue min-w-0", READING_MEASURE_CLASS)}>
+    <div className={cn("prose-issue min-w-0 max-w-full", READING_MEASURE_CLASS)}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkDetailsSummary, remarkImageGallery]}
         urlTransform={urlTransform}

@@ -261,7 +261,7 @@ function OutlineReader({
         <EffortOutlineDiff effortId={effort.id} from={diffFrom} to={diffTo} />
       ) : null}
       {!comparing && !olderPending && body ? (
-        <div data-testid="effort-outline-body">
+        <div className="min-w-0 max-w-full" data-testid="effort-outline-body">
           <Markdown renderMermaid>{body}</Markdown>
         </div>
       ) : null}

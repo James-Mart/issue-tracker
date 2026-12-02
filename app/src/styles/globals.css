@@ -167,6 +167,8 @@
      Width capped by READING_MEASURE_CLASS at call sites. */
   .prose-issue {
     min-width: 0;
+    max-width: 100%;
+    contain: inline-size;
     font-size: 15px;
     line-height: 1.55;
     color: hsl(var(--foreground));
@@ -309,9 +311,16 @@
   .prose-issue blockquote p:last-child {
     margin-bottom: 0;
   }
-  .prose-issue table {
-    width: 100%;
+  .prose-issue .issue-md-table-scroll {
     margin: 12px 0;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .prose-issue table {
+    width: max-content;
+    min-width: 100%;
+    margin: 0;
     border-collapse: collapse;
     font-size: 13px;
     text-align: left;
