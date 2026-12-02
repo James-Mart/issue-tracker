@@ -87,16 +87,18 @@ export type LifecycleStage = {
 
 export type LandedRoot = { mergedAt: string; pr?: string; mergeCommit?: string };
 
+export type LifecycleRoot = {
+  id: string;
+  state: RootState;
+  behind: boolean;
+  landed?: LandedRoot;
+  actions: LifecycleAction[];
+};
+
 export type EffortLifecycle = {
   stages: LifecycleStage[];
   /** The open work root, or the latest merged one when none is open. */
-  root?: {
-    id: string;
-    state: RootState;
-    behind: boolean;
-    landed?: LandedRoot;
-    actions: LifecycleAction[];
-  };
+  root?: LifecycleRoot;
   /** Merged unarchived roots before `root`, newest first. */
   history: Array<{ id: string } & LandedRoot>;
   /** At most one per stage. */

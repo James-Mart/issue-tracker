@@ -33,15 +33,53 @@ export function pausedPlayOpensDetail(input: {
   return input.needsAttention || input.awaitingHuman;
 }
 
-/** Icon-only pause for a running queue row. Cancels the live implementing turn. */
-export function QueuePauseControl({ issueId }: { issueId: string }) {
+/** Cancels a work root's live implementing turn. `target` is unset until its sessions load. */
+export function usePauseWorkRoot(issueId: string) {
   const { data: sessions, isLoading } = useChannelSessionsQuery(
     issueId,
     "implementing",
   );
   const cancel = useCancelConversationRun();
   const target = implementingSessionToPause(sessions);
-  const busy = cancel.isPending;
+  return {
+    target,
+    isLoading,
+    busy: cancel.isPending,
+    pause: () => {
+      if (target) cancel.mutate(target.id);
+    },
+  };
+}
+
+/** Sends a paused work root's coordinator session its resume prompt. */
+export function useResumePausedWorkRoot(issueId: string) {
+  const qc = useQueryClient();
+  const { data: sessions, isLoading } = useChannelSessionsQuery(
+    issueId,
+    "implementing",
+  );
+  const send = useSendConversationMessage();
+  const session = currentChannelSession(sessions ?? []);
+  const resume = () => {
+    if (!session) return;
+    send.mutate(
+      { id: session.id, body: { prompt: implementingResumePrompt() } },
+      {
+        onSuccess: (result) => {
+          // A pending or steered accept has no runId. The list refetch
+          // carries implementingLive either way.
+          if (result.runId) patchIssueImplementingLive(qc, issueId, true);
+          void qc.invalidateQueries({ queryKey: issuesKeys.list() });
+        },
+      },
+    );
+  };
+  return { session, isLoading, busy: send.isPending, resume };
+}
+
+/** Icon-only pause for a running queue row. Cancels the live implementing turn. */
+export function QueuePauseControl({ issueId }: { issueId: string }) {
+  const { target, isLoading, busy, pause } = usePauseWorkRoot(issueId);
   const disabled = busy || isLoading || target === undefined;
 
   return (
@@ -54,10 +92,7 @@ export function QueuePauseControl({ issueId }: { issueId: string }) {
       aria-busy={busy || undefined}
       data-testid={busy ? "flow-row-pause-pending" : "flow-row-pause"}
       disabled={disabled}
-      onClick={() => {
-        if (!target) return;
-        cancel.mutate(target.id);
-      }}
+      onClick={pause}
     >
       {busy ? (
         <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" />
@@ -70,18 +105,11 @@ export function QueuePauseControl({ issueId }: { issueId: string }) {
 
 /** Icon-only resume for a paused queue row. */
 export function QueueResumeControl({ issue }: { issue: WorkRoot }) {
-  const qc = useQueryClient();
-  const { data: sessions, isLoading } = useChannelSessionsQuery(
-    issue.id,
-    "implementing",
-  );
-  const send = useSendConversationMessage();
-  const session = currentChannelSession(sessions ?? []);
+  const { session, isLoading, busy, resume } = useResumePausedWorkRoot(issue.id);
   const opensDetail = pausedPlayOpensDetail({
     needsAttention: issue.needsAttention,
     awaitingHuman: session?.awaitingHuman === true,
   });
-  const busy = send.isPending;
 
   if (opensDetail) {
     return (
@@ -103,20 +131,6 @@ export function QueueResumeControl({ issue }: { issue: WorkRoot }) {
   if (!isLoading && session === undefined) return null;
 
   const disabled = busy || isLoading || session === undefined;
-  const resume = () => {
-    if (!session) return;
-    send.mutate(
-      { id: session.id, body: { prompt: implementingResumePrompt() } },
-      {
-        onSuccess: (result) => {
-          // A pending or steered accept has no runId. The list refetch
-          // carries implementingLive either way.
-          if (result.runId) patchIssueImplementingLive(qc, issue.id, true);
-          void qc.invalidateQueries({ queryKey: issuesKeys.list() });
-        },
-      },
-    );
-  };
 
   return (
     <Button

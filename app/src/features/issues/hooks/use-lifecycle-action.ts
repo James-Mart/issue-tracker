@@ -1,27 +1,42 @@
 import { useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useSendConversationMessage } from "@/features/agents/api/mutations";
 import { useStartDescriber } from "../api/effort-placement";
-import type { LifecycleAction } from "../lib/effort-lifecycle";
+import type { LifecycleAction, LifecycleDialog } from "../lib/effort-lifecycle";
 import { CONTINUE_RUN_PROMPT } from "../lib/effort-stage";
+import { type IssueBackLocationState, issueBackNavigateState } from "../lib/issue-back";
+import { issuePath } from "../lib/links";
 
 export type LifecycleActionHandlers = {
-  onPlanDialog: () => void;
+  onDialog: (dialog: LifecycleDialog) => void;
   onSlideOver: (sessionId: string, focusComposer: boolean) => void;
 };
 
 /** Runs a lifecycle action at its destination; the page decides nothing about which apply. */
-export function useLifecycleAction(effortId: string, handlers: LifecycleActionHandlers) {
+export function useLifecycleAction(
+  effort: { id: string; partOf: string },
+  handlers: LifecycleActionHandlers,
+) {
   const send = useSendConversationMessage();
-  const describe = useStartDescriber(effortId);
+  const describe = useStartDescriber(effort.id);
+  const navigate = useNavigate();
+  const location = useLocation();
   const [pendingLabel, setPendingLabel] = useState<string | undefined>();
   const settle = { onSettled: () => setPendingLabel(undefined) };
 
   const run = (action: LifecycleAction) => {
     const { destination } = action;
-    if (destination.kind === "dialog" && destination.dialog === "plan") {
-      handlers.onPlanDialog();
+    if (destination.kind === "dialog") {
+      handlers.onDialog(destination.dialog);
     } else if (destination.kind === "slide-over") {
       handlers.onSlideOver(destination.sessionId, destination.focusComposer === true);
+    } else if (destination.kind === "story") {
+      const state = issueBackNavigateState(
+        location.pathname,
+        location.search,
+        (location.state as IssueBackLocationState | null)?.issueBackStack,
+      );
+      navigate(issuePath(effort.partOf, destination.issueId), state ? { state } : undefined);
     } else if (destination.kind === "immediate" && destination.effect === "continue-run") {
       setPendingLabel(action.label);
       send.mutate(
@@ -39,7 +54,7 @@ export function useLifecycleAction(effortId: string, handlers: LifecycleActionHa
   return { run, pendingLabel };
 }
 
-/** Actions the Work root and Code review bodies run here: Retry and Resume. */
+/** Actions the Code review body runs here: Retry and Resume. */
 export function continuesRun(action: LifecycleAction): boolean {
   return action.destination.kind === "immediate" && action.destination.effect === "continue-run";
 }

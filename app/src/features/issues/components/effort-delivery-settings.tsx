@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import { ChevronRight } from "lucide-react";
 import { FIELD_LABELS } from "@server/fields";
 import type { MergePolicy } from "@server/schemas";
@@ -34,6 +41,59 @@ export const DELIVERY_SETTINGS_LABEL = "Delivery settings";
 
 const TARGET_BRANCH_LABEL = "Target branch";
 
+/** Target branch and merge policy fields over an Effort's delivery draft. */
+export function TargetBranchPolicyFields({
+  idPrefix,
+  testIdPrefix,
+  draft,
+  setDraft,
+  trunk,
+  inheritedPolicy,
+  branchDisabled,
+  policyDisabled,
+}: {
+  idPrefix: string;
+  testIdPrefix: string;
+  draft: EffortDeliveryDraft;
+  setDraft: Dispatch<SetStateAction<EffortDeliveryDraft>>;
+  trunk: string;
+  inheritedPolicy: MergePolicy | undefined;
+  branchDisabled: boolean;
+  policyDisabled: boolean;
+}) {
+  const inheritLabel = inheritedPolicy ? inheritOptionLabel(inheritedPolicy) : "Inherit";
+  return (
+    <>
+      <DialogField>
+        <Label htmlFor={`${idPrefix}-branch`}>{TARGET_BRANCH_LABEL}</Label>
+        <Input
+          id={`${idPrefix}-branch`}
+          value={draft.mergeBase}
+          placeholder={trunk}
+          disabled={branchDisabled}
+          className="font-mono"
+          data-testid={`${testIdPrefix}-target-branch`}
+          onChange={(event) => {
+            const mergeBase = event.target.value;
+            setDraft((current) => ({ ...current, mergeBase }));
+          }}
+        />
+      </DialogField>
+      <DialogField>
+        <Label htmlFor={`${idPrefix}-policy`}>{FIELD_LABELS.mergePolicy}</Label>
+        <MergePolicySelect
+          id={`${idPrefix}-policy`}
+          testId={`${testIdPrefix}-merge-policy`}
+          value={draft.mergePolicy}
+          inheritLabel={inheritLabel}
+          disabled={policyDisabled}
+          onChange={(mergePolicy) => setDraft((current) => ({ ...current, mergePolicy }))}
+        />
+      </DialogField>
+    </>
+  );
+}
+
 function DeliverySettingsDialog({
   effortId,
   effort,
@@ -52,17 +112,12 @@ function DeliverySettingsDialog({
   const save = useSaveEffort(effortId);
   const { error, saving, run } = useIssuePatchAction();
   const baseId = useId();
-  const branchId = `${baseId}-branch`;
-  const policyId = `${baseId}-policy`;
   const outOfBandId = `${baseId}-out-of-band`;
   const [draft, setDraft] = useState<EffortDeliveryDraft>(() =>
     effortDeliveryDraft(effort),
   );
   const effortRef = useRef(effort);
   effortRef.current = effort;
-  const inheritLabel = inheritedPolicy
-    ? inheritOptionLabel(inheritedPolicy)
-    : "Inherit";
 
   // Reseed only as the dialog opens. A live effort update must not wipe the draft.
   useEffect(() => {
@@ -92,34 +147,16 @@ function DeliverySettingsDialog({
           <DialogTitle>{DELIVERY_SETTINGS_LABEL}</DialogTitle>
         </DialogHeader>
         <DialogFields>
-          <DialogField>
-            <Label htmlFor={branchId}>{TARGET_BRANCH_LABEL}</Label>
-            <Input
-              id={branchId}
-              value={draft.mergeBase}
-              placeholder={trunk}
-              disabled={saving}
-              className="font-mono"
-              data-testid="effort-delivery-target-branch"
-              onChange={(event) => {
-                const mergeBase = event.target.value;
-                setDraft((current) => ({ ...current, mergeBase }));
-              }}
-            />
-          </DialogField>
-          <DialogField>
-            <Label htmlFor={policyId}>{FIELD_LABELS.mergePolicy}</Label>
-            <MergePolicySelect
-              id={policyId}
-              testId="effort-delivery-merge-policy"
-              value={draft.mergePolicy}
-              inheritLabel={inheritLabel}
-              disabled={saving || draft.outOfBand}
-              onChange={(mergePolicy) =>
-                setDraft((current) => ({ ...current, mergePolicy }))
-              }
-            />
-          </DialogField>
+          <TargetBranchPolicyFields
+            idPrefix={baseId}
+            testIdPrefix="effort-delivery"
+            draft={draft}
+            setDraft={setDraft}
+            trunk={trunk}
+            inheritedPolicy={inheritedPolicy}
+            branchDisabled={saving}
+            policyDisabled={saving || draft.outOfBand}
+          />
           <DialogField>
             <Label htmlFor={outOfBandId}>{FIELD_LABELS.outOfBand}</Label>
             <Switch

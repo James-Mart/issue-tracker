@@ -17,7 +17,7 @@ import {
 } from "./effort-conversations";
 import { EffortHeaderLabelRow } from "./effort-header-labels";
 import { EffortIdeaPanel } from "./effort-idea-panel";
-import { EffortCodeReviewPanel, EffortWorkRootPanel } from "./effort-later-stage-panels";
+import { EffortCodeReviewPanel } from "./effort-later-stage-panels";
 import { EffortMeta } from "./effort-meta";
 import {
   EffortHeaderOverflowMenu,
@@ -25,8 +25,11 @@ import {
 } from "./effort-needs-attention";
 import { EffortOutlinePanel } from "./effort-outline-panel";
 import { EffortPlanDialog } from "./effort-plan-dialog";
+import { RootEffectButton, rootEffectOf } from "./effort-root-actions";
 import { LifecycleActionButton, StageStrip, stripActionOf } from "./effort-stage-strip";
 import { EffortStageTabs } from "./effort-stage-tabs";
+import { EffortWorkDialog, type WorkDialog } from "./effort-work-dialog";
+import { EffortWorkRootPanel } from "./effort-work-root-panel";
 
 function EffortHeader({ effort, catalog }: { effort: EffortDetail; catalog: ProjectLabel[] }) {
   const state = effortActivityState(effort.lifecycle);
@@ -87,17 +90,16 @@ function EffortHeader({ effort, catalog }: { effort: EffortDetail; catalog: Proj
 }
 
 type PlanDialogState = { open: boolean; reopened: boolean };
+type WorkDialogState = PlanDialogState & { dialog: WorkDialog };
 
 /** Effort detail: header, settings, the four stage tabs, and one stage panel. */
 export function EffortPage({
   effort,
   catalog,
-  projectId,
   ideaUpload,
 }: {
   effort: EffortDetail;
   catalog: ProjectLabel[];
-  projectId: string;
   ideaUpload: UploadAttachmentMutation;
 }) {
   const { lifecycle } = effort;
@@ -105,38 +107,50 @@ export function EffortPage({
   const selected = selectedStage(searchParams.get(STAGE_PARAM), lifecycle.stages);
   const stage = lifecycle.stages.find((item) => item.stage === selected)!;
   const outline = lifecycle.stages.find((item) => item.stage === "outline")!;
-  // Work root and Code review run only Retry and Resume here; their other actions come later.
-  const runsHere = (item: LifecycleAction) =>
-    selected === "idea" || selected === "outline" || continuesRun(item);
+  const workRoot = lifecycle.stages.find((item) => item.stage === "workRoot")!;
+  // Code review offers only Retry and Resume here.
+  const runsHere = (item: LifecycleAction) => selected !== "codeReview" || continuesRun(item);
   const wait = lifecycle.waits.find((item) => item.stage === selected);
   const [conversations, setConversations] = useState<
     (ConversationsTarget & { stage: StageId }) | undefined
   >();
   const [plan, setPlan] = useState<PlanDialogState>({ open: false, reopened: false });
-  const action = useLifecycleAction(effort.id, {
-    onPlanDialog: () => setPlan({ open: true, reopened: false }),
+  const [work, setWork] = useState<WorkDialogState>({
+    dialog: "decompose",
+    open: false,
+    reopened: false,
+  });
+  const action = useLifecycleAction(effort, {
+    onDialog: (dialog) =>
+      dialog === "plan"
+        ? setPlan({ open: true, reopened: false })
+        : setWork({ dialog, open: true, reopened: false }),
     onSlideOver: (sessionId, focusComposer) =>
       setConversations({ stage: selected, sessionId, focusComposer }),
   });
 
-  const renderAction = (item: LifecycleAction) =>
-    runsHere(item) ? (
+  const renderAction = (item: LifecycleAction) => {
+    if (!runsHere(item)) return null;
+    const effect = rootEffectOf(item);
+    // The lifecycle offers a root's Queue, Pause, and Resume only while it has that root.
+    return effect ? (
+      <RootEffectButton key={item.label} action={item} effect={effect} root={lifecycle.root!} />
+    ) : (
       <LifecycleActionButton
         key={item.label}
         action={item}
         pending={action.pendingLabel === item.label}
         onAction={action.run}
       />
-    ) : null;
+    );
+  };
   const onSelect = (next: StageId) =>
     setSearchParams((prev) => writeStageParam(prev, next), { replace: true });
   const stripAction = stripActionOf(stage, wait);
-  const body = {
-    stage,
-    actions: stage.actions
-      .filter((item) => runsHere(item) && item.label !== stripAction?.label)
-      .map(renderAction),
-  };
+  const offStrip = (items: LifecycleAction[]) =>
+    items.filter((item) => item.label !== stripAction?.label).map(renderAction);
+  const body = { stage, actions: offStrip(stage.actions) };
+  const openConversations = () => setConversations({ stage: selected });
 
   return (
     <div className="flex flex-col gap-4" data-testid="effort-detail">
@@ -163,14 +177,20 @@ export function EffortPage({
               {...body}
               onPlanSettings={() => setPlan({ open: true, reopened: true })}
             />
-            <EffortConversationsButton
-              stage={stage}
-              onOpen={() => setConversations({ stage: selected })}
-            />
+            <EffortConversationsButton stage={stage} onOpen={openConversations} />
           </>
         ) : null}
         {selected === "workRoot" ? (
-          <EffortWorkRootPanel effort={effort} projectId={projectId} {...body} />
+          <>
+            <EffortWorkRootPanel
+              effort={effort}
+              {...body}
+              rootActions={offStrip(lifecycle.root?.actions ?? [])}
+              wait={wait}
+              onSettings={(dialog) => setWork({ dialog, open: true, reopened: true })}
+            />
+            <EffortConversationsButton stage={stage} onOpen={openConversations} />
+          </>
         ) : null}
         {selected === "codeReview" ? <EffortCodeReviewPanel {...body} /> : null}
       </div>
@@ -188,6 +208,14 @@ export function EffortPage({
         reopened={plan.reopened}
         disabled={outline.settings?.disabled ?? []}
         onOpenChange={(open) => setPlan((prev) => ({ ...prev, open }))}
+      />
+      <EffortWorkDialog
+        effort={effort}
+        dialog={work.dialog}
+        open={work.open}
+        reopened={work.reopened}
+        disabled={workRoot.settings?.disabled ?? []}
+        onOpenChange={(open) => setWork((prev) => ({ ...prev, open }))}
       />
     </div>
   );

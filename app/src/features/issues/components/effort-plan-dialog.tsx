@@ -13,25 +13,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useStartEffortPlanningSession, useUpdateEffort } from "../api/mutations";
 import { useChannelSessionsQuery } from "../api/queries";
 import type { LifecycleSettingsField } from "../lib/effort-lifecycle";
-import {
-  gateForStartImplementation,
-  START_IMPLEMENTATION_OPTIONS,
-  startImplementationSlug,
-} from "../lib/start-implementation-options";
 import { PlannerModelSelect } from "./planner-model-select";
 import { StakeholderSelect } from "./stakeholder-select";
+import { StartImplementationSelect } from "./start-implementation-select";
 
 function Field({ id, label, children }: { id: string; label: string; children: ReactNode }) {
   return (
@@ -124,22 +113,13 @@ function PlanForm({
               />
             </div>
             <Field id={id("execution")} label="Start implementation automatically after decomposing">
-              <Select
-                value={startImplementationSlug(executionGate)}
+              <StartImplementationSelect
+                id={id("execution")}
+                testId="effort-plan-start-implementation"
+                value={executionGate}
                 disabled={pending}
-                onValueChange={(slug) => setExecutionGate(gateForStartImplementation(slug))}
-              >
-                <SelectTrigger id={id("execution")} data-testid="effort-plan-start-implementation">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {START_IMPLEMENTATION_OPTIONS.map((option) => (
-                    <SelectItem key={option.slug} value={option.slug}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                onChange={setExecutionGate}
+              />
             </Field>
           </>
         )}

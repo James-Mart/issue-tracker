@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { FIELD_LABELS } from "@server/fields";
 import type { EffortDetail } from "@server/services/efforts";
-import { useIssuesQuery } from "../api/queries";
+import { useEffortProject } from "../hooks/use-effort-project";
 import { CompactMetaBlock } from "./compact-meta";
 import {
   DELIVERY_SETTINGS_LABEL,
@@ -18,12 +18,6 @@ function EffortMetaRow({ label, value }: { label: string; value: ReactNode }) {
       className="items-center sm:grid-cols-[10.5rem_13rem]"
     />
   );
-}
-
-function useEffortProject(projectId: string) {
-  const { data } = useIssuesQuery();
-  const project = data?.issues.find((issue) => issue.id === projectId);
-  return project?.kind === "project" ? project : undefined;
 }
 
 /** Effort settings the operator edits on the detail page. */

@@ -4,7 +4,6 @@ import type {
   ConversationChannel,
   IssueDetail,
 } from "@server/schemas";
-import type { EffortDetail } from "@server/services/efforts";
 import {
   ShellFaultDetail,
   ShellInlineFault,
@@ -41,8 +40,6 @@ import {
   ImplementingChannelEmptyState,
   ImplementingNewRunControl,
 } from "./implementing-launch-control";
-import { OutlineChannelBusyNote } from "./outline-channel-busy-note";
-import { EffortDecompositionEmptyState } from "./effort-channel-actions";
 
 /** Placeholder until the channel-sessions list refetch includes the new id. */
 function pendingChannelSession(
@@ -97,7 +94,6 @@ function ChannelPanelFrame({
 export function ChannelTranscriptPanel({
   issueId,
   issue,
-  effort,
   channel,
   label,
   projectId,
@@ -106,8 +102,6 @@ export function ChannelTranscriptPanel({
 }: {
   issueId: string;
   issue?: IssueDetail;
-  /** The Effort page's decomposition channel. */
-  effort?: EffortDetail;
   channel: ConversationChannel;
   label: string;
   projectId?: string;
@@ -123,12 +117,8 @@ export function ChannelTranscriptPanel({
   const launchingThis = launchOverlaysChannel(issueId, channel, overlay);
   const pendingLaunch =
     launchingThis && pending?.issueId === issueId ? pending : null;
-  const decompositionEffort = channel === "decomposition" ? effort : undefined;
   const { data, isLoading, error } = useChannelSessionsQuery(issueId, channel, {
     awaitingLaunchSession: Boolean(pendingLaunch && !pendingLaunch.resumeSession),
-  });
-  const planningSessions = useChannelSessionsQuery(issueId, "planning", {
-    enabled: decompositionEffort !== undefined,
   });
   const listLoading = isLoading && !data;
   const listError = error;
@@ -146,13 +136,6 @@ export function ChannelTranscriptPanel({
     : undefined;
 
   const sessions = data ?? [];
-  const busyRun = decompositionEffort
-    ? planningSessions.data?.find((session) => session.activeRun)
-    : undefined;
-  const busyNote =
-    busyRun && projectId ? (
-      <OutlineChannelBusyNote projectId={projectId} issueId={issueId} runTitle={busyRun.title} />
-    ) : null;
   const launchFromList = pendingLaunch
     ? launchTranscriptSession(pendingLaunch, sessions)
     : undefined;
@@ -276,13 +259,7 @@ export function ChannelTranscriptPanel({
   }
 
   if (!selectedSession) {
-    const emptyAction = decompositionEffort ? (
-      <EffortDecompositionEmptyState
-        label={label}
-        effort={decompositionEffort}
-        blocked={Boolean(busyRun)}
-      />
-    ) : implementingWorkRoot && projectId ? (
+    const emptyAction = implementingWorkRoot && projectId ? (
       <ImplementingChannelEmptyState issue={implementingWorkRoot} />
     ) : (
       <ShellState
@@ -296,7 +273,6 @@ export function ChannelTranscriptPanel({
       <>
         {launchFaultBanner}
         {emptyAction}
-        {busyNote}
       </>
     );
 
@@ -385,11 +361,6 @@ export function ChannelTranscriptPanel({
         conversationId={selectedSession.id}
         meta={{ title: selectedSession.title, model: selectedSession.model }}
         hideComposer={selectedSession.archived}
-        composerDisabled={!selectedSession.archived && Boolean(busyRun)}
-        composerDisabledPlaceholder={
-          decompositionEffort ? "Open the Outline stage to supervise the live run." : undefined
-        }
-        composerNote={busyNote}
         pauseCancel={channel === "implementing"}
         parkedResume={parkedResume}
         onBack={mobileBack?.onBack}

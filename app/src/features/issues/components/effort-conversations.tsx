@@ -24,18 +24,36 @@ export type ConversationsTarget = { sessionId?: string; focusComposer?: boolean 
 
 const NEW_SESSION_VALUE = "__new-session-from-brief__";
 
-type SessionMeta = Pick<ChannelSessionListItem, "id" | "title" | "model" | "activeRun">;
+type SessionMeta = Pick<ChannelSessionListItem, "id" | "title" | "model" | "activeRun"> & {
+  /** On one of the Effort's outline channels, where one live run holds every composer. */
+  outline: boolean;
+};
 
-/** Title, model, and live run of each conversation on the Effort's outline channels. */
-function useEffortSessionMetas(effortId: string): Map<string, SessionMeta> | undefined {
-  const planning = useChannelSessionsQuery(effortId, "planning");
-  const decomposition = useChannelSessionsQuery(effortId, "decomposition");
-  const mockups = useChannelSessionsQuery(effortId, "mockups");
+/**
+ * Title, model, and live run of each conversation on the Effort's outline
+ * channels and, on Work root, its current root's implementing channel.
+ */
+function useEffortSessionMetas(
+  effort: EffortDetail,
+  stage: LifecycleStage,
+): Map<string, SessionMeta> | undefined {
+  const rootId = stage.stage === "workRoot" ? effort.lifecycle.root?.id : undefined;
+  const planning = useChannelSessionsQuery(effort.id, "planning");
+  const decomposition = useChannelSessionsQuery(effort.id, "decomposition");
+  const mockups = useChannelSessionsQuery(effort.id, "mockups");
+  const implementing = useChannelSessionsQuery(rootId ?? "", "implementing", {
+    enabled: rootId !== undefined,
+  });
   return useMemo(() => {
     if (!planning.data || !decomposition.data || !mockups.data) return undefined;
-    const all = [...planning.data, ...decomposition.data, ...mockups.data];
+    if (rootId !== undefined && !implementing.data) return undefined;
+    const outline = [...planning.data, ...decomposition.data, ...mockups.data];
+    const all = [
+      ...outline.map((session) => ({ ...session, outline: true })),
+      ...(implementing.data ?? []).map((session) => ({ ...session, outline: false })),
+    ];
     return new Map(all.map((session) => [session.id, session]));
-  }, [planning.data, decomposition.data, mockups.data]);
+  }, [rootId, planning.data, decomposition.data, mockups.data, implementing.data]);
 }
 
 /** The requested session, else the stage's live one, else its newest open one. */
@@ -79,7 +97,10 @@ function ConversationsBody({
   const meta = selectedId
     ? (metas.get(selectedId) ?? (started?.id === selectedId ? started : undefined))
     : undefined;
-  const busy = [...metas.values()].some((other) => other.activeRun && other.id !== selectedId);
+  const onCoordinator = meta !== undefined && "outline" in meta && !meta.outline;
+  const busy =
+    !onCoordinator &&
+    [...metas.values()].some((other) => other.outline && other.activeRun && other.id !== selectedId);
 
   const onStarted = (session: StartedChannelSession) => {
     setStarted(session);
@@ -155,7 +176,7 @@ function LoadedConversations(props: {
   stage: LifecycleStage;
   target: ConversationsTarget;
 }) {
-  const metas = useEffortSessionMetas(props.effort.id);
+  const metas = useEffortSessionMetas(props.effort, props.stage);
   if (!metas) return <ShellLoadingState label="Loading conversations…" />;
   return <ConversationsBody {...props} metas={metas} />;
 }

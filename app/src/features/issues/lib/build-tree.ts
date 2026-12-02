@@ -155,3 +155,12 @@ export function buildTree(
 
   return roots.map(toNode);
 }
+
+/** The Stories under `node`, each followed by the Stories stacked on it. */
+export function storiesInStackOrder(
+  node: IssueNode,
+): Extract<IssueRecord, { kind: "story" }>[] {
+  return node.children.flatMap((child) =>
+    child.issue.kind === "story" ? [child.issue, ...storiesInStackOrder(child)] : [],
+  );
+}
