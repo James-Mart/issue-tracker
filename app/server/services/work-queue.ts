@@ -2,7 +2,10 @@ import { existsSync, mkdirSync, writeFileSync } from "fs";
 import { join } from "path";
 import { issuesDir } from "../config.js";
 import type { Issue, IssuePatch } from "../schemas.js";
-import { isWorkRootFinished } from "../../src/features/issues/lib/derived.js";
+import {
+  isWorkRootFinished,
+  workRootPlanIsFinal,
+} from "../../src/features/issues/lib/derived.js";
 import { derive } from "./derive.js";
 import { forEachOnDiskIssue } from "./scan-disk.js";
 import { projectContaining } from "./subtree.js";
@@ -58,12 +61,14 @@ export function nextQueuePosition(
 
 export const ENQUEUE_ALREADY_QUEUED = "already-queued";
 export const ENQUEUE_HOLDS_SLOT = "holds-slot";
+export const ENQUEUE_PLAN_NOT_FINAL = "plan-not-final";
 
 type QueueRefusal = { reason: string; message: string };
 
 /**
  * Why `root` cannot join its Project's queue now: archived, finished,
- * already queued or parked, or holding a slot. Undefined when it can join.
+ * plan not final, already queued or parked, or holding a slot. Undefined
+ * when it can join.
  */
 export function queueRefusal(
   root: WorkRoot,
@@ -76,6 +81,12 @@ export function queueRefusal(
   const derived = derive(issues);
   if (isWorkRootFinished(root, issues, derived.byId)) {
     return { reason: "finished", message: `work root "${root.title}" is finished` };
+  }
+  if (!workRootPlanIsFinal(root)) {
+    return {
+      reason: ENQUEUE_PLAN_NOT_FINAL,
+      message: `work root "${root.title}" plan is not final`,
+    };
   }
   if (root.workQueuedAt || root.workParkedAt) {
     return {

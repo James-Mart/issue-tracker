@@ -7,6 +7,7 @@ import {
   rootEveryUnmergedStoryReadyToLand,
   rootHasActivelyImplementingStory,
   rootStories,
+  workRootPlanIsFinal,
 } from "./derived";
 import {
   compareQueueItems,
@@ -74,8 +75,8 @@ function isSlotlessActivelyImplementingRoot(
 }
 
 /**
- * Ready work root the cockpit can queue: a todo root, a root with
- * not-started work, or a slotless actively implementing root.
+ * Ready work root the cockpit can queue: plan final, and a todo root, a
+ * root with not-started work, or a slotless actively implementing root.
  */
 export function isReadyWorkFlowItem(
   item: FlowItem,
@@ -83,15 +84,40 @@ export function isReadyWorkFlowItem(
   derived: Record<string, DerivedState> = {},
 ): item is FlowItem & { issue: RootRecord } {
   if (item.issue.kind !== "root") return false;
-  if (flowItemNeedsAttention(item) || item.issue.workQueuedAt) return false;
-  if (
-    isSlotlessActivelyImplementingRoot(item.issue, item.state, issues, derived)
-  ) {
+  if (!workRootPlanIsFinal(item.issue) || flowItemNeedsAttention(item)) return false;
+  return readyToQueueOrSlotless(item.issue, item.state, issues, derived);
+}
+
+/**
+ * Pre-partition ready bucket. Plan-final roots that are ready to queue or
+ * implementing without a slot belong. A flagged root in that shape whose
+ * plan is not final also belongs, so the cockpit can lift it into Needs
+ * attention. The Ready for implementation group is what remains after that lift.
+ */
+function readyForImplementation(
+  item: FlowItem & { issue: RootRecord },
+  issues: IssueRecord[],
+  derived: Record<string, DerivedState>,
+): boolean {
+  if (!readyToQueueOrSlotless(item.issue, item.state, issues, derived)) {
+    return false;
+  }
+  return workRootPlanIsFinal(item.issue) || flowItemNeedsAttention(item);
+}
+
+function readyToQueueOrSlotless(
+  issue: RootRecord,
+  state: DerivedState | undefined,
+  issues: IssueRecord[],
+  derived: Record<string, DerivedState>,
+): boolean {
+  if (issue.workQueuedAt) return false;
+  if (isSlotlessActivelyImplementingRoot(issue, state, issues, derived)) {
     return true;
   }
   return (
-    item.state?.rootStatus === "todo" ||
-    rootPlacedInReady(item.issue.id, issues, derived)
+    state?.rootStatus === "todo" ||
+    rootPlacedInReady(issue.id, issues, derived)
   );
 }
 
@@ -202,7 +228,9 @@ function recentlyMergedInstant(
  * running, paused, and waiting roots. Ready-to-land Stories go to
  * `readyToLand`; a root whose every unmerged Story is Ready to land is left
  * out. `recentlyMerged` keeps done roots that have a merge instant, newest
- * first; equal instants tie-break on issue id, smaller id first.
+ * first; equal instants tie-break on issue id, smaller id first. The ready
+ * bucket is {@link readyForImplementation}: the Ready for implementation
+ * group is that bucket after flagged rows are lifted out.
  */
 export function flowBuckets(
   issues: IssueRecord[],
@@ -240,7 +268,7 @@ export function flowBuckets(
       if (at !== undefined) {
         recentlyMergedRanked.push({ item, at });
       }
-    } else {
+    } else if (readyForImplementation({ issue, state }, issues, derived)) {
       ready.push(item);
     }
   }

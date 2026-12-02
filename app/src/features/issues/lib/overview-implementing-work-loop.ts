@@ -4,7 +4,7 @@ import type {
   IssuesResponse,
 } from "@server/schemas";
 import type { ImplementingWorkRoot } from "@server/services/implementing-launch";
-import { leafTasksOf } from "./derived";
+import { leafTasksOf, workRootPlanIsFinal } from "./derived";
 import {
   overviewWorkLoopAction,
   type OverviewWorkLoopAction,
@@ -47,5 +47,6 @@ export function resolveImplementingOverviewWorkLoop(
     parked: facts.parked || Boolean(issue.workParkedAt),
     finished: facts.finished,
     archived: Boolean(facts.record.archived),
+    planFinal: workRootPlanIsFinal(facts.record),
   });
 }

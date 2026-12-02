@@ -222,6 +222,7 @@ export function rootRecord(id: string, partOf: string): RecordOf<"root"> {
     needsAttention: false,
     attentionReason: null,
     archived: false,
+    releasedAt: t0,
   };
 }
 

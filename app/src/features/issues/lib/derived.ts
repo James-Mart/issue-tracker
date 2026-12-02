@@ -231,6 +231,11 @@ export function rootEveryUnmergedStoryReadyToLand(
   );
 }
 
+/** A work root's plan is final once release has stamped `releasedAt`. */
+export function workRootPlanIsFinal(root: { releasedAt?: string }): boolean {
+  return root.releasedAt !== undefined;
+}
+
 /**
  * True when a work root's loop is finished: done, or every unmerged Story in
  * it is Ready to land.

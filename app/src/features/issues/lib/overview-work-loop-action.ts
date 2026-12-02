@@ -11,6 +11,7 @@ export type OverviewWorkLoopAction =
  * Waiting is hidden. A parked root shows Play to rejoin the waiting roots.
  * A paused slot-holder resumes into its coordinator.
  * Anything else that can still be queued shows the queue control.
+ * A plan that is not final has no queue control; resume and unpark stay.
  */
 export function overviewWorkLoopAction(input: {
   liveRun: boolean;
@@ -21,6 +22,7 @@ export function overviewWorkLoopAction(input: {
   parked: boolean;
   finished: boolean;
   archived: boolean;
+  planFinal: boolean;
 }): OverviewWorkLoopAction {
   if (input.finished || input.archived) {
     return { action: "hidden" };
@@ -46,5 +48,6 @@ export function overviewWorkLoopAction(input: {
   ) {
     return { action: "hidden" };
   }
+  if (!input.planFinal) return { action: "hidden" };
   return { action: "queue" };
 }

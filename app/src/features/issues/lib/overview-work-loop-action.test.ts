@@ -48,6 +48,7 @@ describe("overviewWorkLoopAction", () => {
         parked: false,
         finished: false,
         archived: false,
+        planFinal: true,
       }),
     ).toEqual({ action: "resume", resumeSession: current });
     expect(current?.id).toBe("current");

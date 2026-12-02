@@ -37,7 +37,12 @@ export function seedReviewTasking(): void {
     createdAt: AT,
     updatedAt: AT,
   });
-  writeWorkRoot(issuesDir, { id: "e", effort: EFFORT_ID, project: "p" });
+  writeWorkRoot(issuesDir, {
+    id: "e",
+    effort: EFFORT_ID,
+    project: "p",
+    releasedAt: AT,
+  });
   writeReviewTaskingIssue("s", {
     kind: "story",
     title: "S",

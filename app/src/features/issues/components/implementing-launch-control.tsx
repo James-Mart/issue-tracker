@@ -16,7 +16,7 @@ import {
   type ImplementingWorkRoot,
 } from "@server/services/implementing-launch";
 import { issuesById } from "../lib/build-tree";
-import { isWorkRootFinished } from "../lib/derived";
+import { isWorkRootFinished, workRootPlanIsFinal } from "../lib/derived";
 import {
   resolveImplementingOverviewWorkLoop,
   type WorkRootLaunchFactsForOverview,
@@ -223,21 +223,19 @@ export function ImplementingFlowRowLaunch({
 }
 
 function queueControlHidden(
-  facts: {
-    sessionsLoading: boolean;
-    finished: boolean;
-    queued: boolean;
-    holdsSlot: boolean;
-  },
-  issue: { workQueuedAt?: string; archived?: boolean },
+  facts: WorkRootLaunchFactsForOverview,
+  issue: ImplementingWorkRoot,
 ): boolean {
+  // The issues query is the live root. The prop covers the paint before it loads.
+  const root = facts.record ?? issue;
   return (
     facts.sessionsLoading ||
     facts.finished ||
-    facts.queued ||
-    Boolean(issue.workQueuedAt) ||
+    Boolean(root.workQueuedAt) ||
     facts.holdsSlot ||
-    Boolean(issue.archived)
+    Boolean(root.archived) ||
+    // Enqueue refuses a root whose plan is not final.
+    !workRootPlanIsFinal(root)
   );
 }
 
@@ -249,18 +247,28 @@ export function ImplementingChannelEmptyState({
 }) {
   const facts = useWorkRootLaunchFacts(issue.id);
   const copy = implementingLaunchCopy();
-  const queued = facts.queued || Boolean(issue.workQueuedAt);
+  const root = facts.record ?? issue;
+  const planFinal = workRootPlanIsFinal(root);
+  const queued = Boolean(root.workQueuedAt);
   const canQueue = !queueControlHidden(facts, issue);
 
   return (
     <ShellState
       className="border-0 bg-transparent px-4 py-8 shadow-none"
       eyebrow="Implementing"
-      title={queued ? "Waiting in the queue." : copy.title}
+      title={
+        queued
+          ? "Waiting in the queue."
+          : planFinal
+            ? copy.title
+            : "Plan is not final."
+      }
       detail={
         queued
           ? "It starts when it is next and a slot is free."
-          : copy.detail
+          : planFinal
+            ? copy.detail
+            : "Release the plan before this work can join the queue."
       }
       action={
         canQueue ? (

@@ -38,7 +38,7 @@ async function load() {
 describe("enqueueWorkRoot", () => {
   it("starts an eligible root immediately with only the work-loop message", async () => {
     seedProject();
-    seedRoot("ship", 1);
+    seedRoot("ship", 1, { releasedAt: "2026-07-09T14:00:00.000Z" });
     const { sessions } = fakeLauncherSessions();
     const { enqueueWorkRoot, listConversations, readConversation, implementingSessionMessage, implementingResumePrompt } =
       await load();
