@@ -7,7 +7,7 @@ import type { UploadAttachmentMutation } from "../hooks/use-issue-detail-file-up
 import { useLifecycleAction } from "../hooks/use-lifecycle-action";
 import { useOpenOrCreateStoryReview } from "@/features/reviews/hooks/use-open-or-create-story-review";
 import { effortActivityState, effortFinished } from "../lib/effort-detail";
-import type { LifecycleAction, StageId } from "../lib/effort-lifecycle";
+import type { LifecycleAction, LifecycleSettingsField, StageId } from "../lib/effort-lifecycle";
 import { selectedStage, STAGE_PARAM, writeStageParam } from "../lib/effort-stage";
 import { ArchiveToggleButton } from "./archive-issue-button";
 import { CopyTextButton } from "./copy-text-button";
@@ -19,11 +19,11 @@ import {
 import { EffortHeaderLabelRow } from "./effort-header-labels";
 import { EffortIdeaPanel } from "./effort-idea-panel";
 import { EffortCodeReviewPanel, useStoryMergeConfirm } from "./effort-code-review-panel";
-import { EffortMeta } from "./effort-meta";
 import {
   EffortHeaderOverflowMenu,
   EffortNeedsAttentionBanner,
 } from "./effort-needs-attention";
+import { EffortSettingsButton } from "./effort-settings-dialog";
 import { EffortOutlinePanel } from "./effort-outline-panel";
 import { EffortPlanDialog } from "./effort-plan-dialog";
 import { RootEffectButton, rootEffectOf } from "./effort-root-actions";
@@ -32,7 +32,15 @@ import { EffortStageTabs } from "./effort-stage-tabs";
 import { EffortWorkDialog, type WorkDialog } from "./effort-work-dialog";
 import { EffortWorkRootPanel } from "./effort-work-root-panel";
 
-function EffortHeader({ effort, catalog }: { effort: EffortDetail; catalog: ProjectLabel[] }) {
+function EffortHeader({
+  effort,
+  catalog,
+  disabled,
+}: {
+  effort: EffortDetail;
+  catalog: ProjectLabel[];
+  disabled: readonly LifecycleSettingsField[];
+}) {
   const state = effortActivityState(effort.lifecycle);
   return (
     <header
@@ -61,13 +69,16 @@ function EffortHeader({ effort, catalog }: { effort: EffortDetail; catalog: Proj
           ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-2">
+          <div className="hidden shell:flex">
+            <ArchiveToggleButton
+              id={effort.id}
+              archived={effort.archived}
+              testId="effort-archive"
+              className="shrink-0"
+            />
+          </div>
+          <EffortSettingsButton effort={effort} disabled={disabled} />
           <EffortHeaderOverflowMenu effort={effort} />
-          <ArchiveToggleButton
-            id={effort.id}
-            archived={effort.archived}
-            testId="effort-archive"
-            className="shrink-0"
-          />
         </div>
       </div>
       <span className="mt-0.5 inline-flex items-center gap-0.5">
@@ -131,6 +142,7 @@ export function EffortPage({
     onOpenReview: reviews.openReview,
     onMergeStory: merge.requestMerge,
   });
+  const outlineDisabled = outline.settings?.disabled ?? [];
 
   const renderAction = (item: LifecycleAction) => {
     const effect = rootEffectOf(item);
@@ -156,9 +168,8 @@ export function EffortPage({
 
   return (
     <div className="flex flex-col gap-4" data-testid="effort-detail">
-      <EffortHeader effort={effort} catalog={catalog} />
+      <EffortHeader effort={effort} catalog={catalog} disabled={outlineDisabled} />
       <EffortNeedsAttentionBanner effort={effort} />
-      <EffortMeta effort={effort} />
       <EffortStageTabs stages={lifecycle.stages} selected={selected} onSelect={onSelect} />
       <div
         id="effort-stage-panel"
@@ -216,7 +227,7 @@ export function EffortPage({
         effort={effort}
         open={plan.open}
         reopened={plan.reopened}
-        disabled={outline.settings?.disabled ?? []}
+        disabled={outlineDisabled}
         onOpenChange={(open) => setPlan((prev) => ({ ...prev, open }))}
       />
       {merge.dialog}

@@ -22,7 +22,7 @@ import {
   type EffortDeliveryDraft,
 } from "../lib/effort-delivery-summary";
 import type { LifecycleDialog, LifecycleSettingsField } from "../lib/effort-lifecycle";
-import { TargetBranchPolicyFields } from "./effort-delivery-settings";
+import { TargetBranchPolicyFields } from "./target-branch-policy-fields";
 import { StartImplementationSelect } from "./start-implementation-select";
 
 /** The Work root stage's dialogs. */
