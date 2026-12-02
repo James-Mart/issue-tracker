@@ -10,6 +10,8 @@ import { issuePath } from "../lib/links";
 export type LifecycleActionHandlers = {
   onDialog: (dialog: LifecycleDialog) => void;
   onSlideOver: (sessionId: string, focusComposer: boolean) => void;
+  onOpenReview: (storyId: string) => void;
+  onMergeStory: (storyId: string) => void;
 };
 
 /** Runs a lifecycle action at its destination; the page decides nothing about which apply. */
@@ -37,6 +39,10 @@ export function useLifecycleAction(
         (location.state as IssueBackLocationState | null)?.issueBackStack,
       );
       navigate(issuePath(effort.partOf, destination.issueId), state ? { state } : undefined);
+    } else if (destination.kind === "review") {
+      handlers.onOpenReview(destination.issueId);
+    } else if (destination.kind === "immediate" && destination.effect === "merge-story") {
+      handlers.onMergeStory(destination.issueId);
     } else if (destination.kind === "immediate" && destination.effect === "continue-run") {
       setPendingLabel(action.label);
       send.mutate(
@@ -52,9 +58,4 @@ export function useLifecycleAction(
   };
 
   return { run, pendingLabel };
-}
-
-/** Actions the Code review body runs here: Retry and Resume. */
-export function continuesRun(action: LifecycleAction): boolean {
-  return action.destination.kind === "immediate" && action.destination.effect === "continue-run";
 }

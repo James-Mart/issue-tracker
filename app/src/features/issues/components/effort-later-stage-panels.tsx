@@ -34,7 +34,3 @@ export function StageBody({
     </section>
   );
 }
-
-export function EffortCodeReviewPanel(body: StageBodyProps) {
-  return <StageBody {...body} />;
-}

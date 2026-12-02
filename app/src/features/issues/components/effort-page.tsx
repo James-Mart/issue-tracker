@@ -4,7 +4,8 @@ import type { ProjectLabel } from "@server/schemas";
 import type { EffortDetail } from "@server/services/efforts";
 import { StateIcon } from "@/components/ui/rail";
 import type { UploadAttachmentMutation } from "../hooks/use-issue-detail-file-upload";
-import { continuesRun, useLifecycleAction } from "../hooks/use-lifecycle-action";
+import { useLifecycleAction } from "../hooks/use-lifecycle-action";
+import { useOpenOrCreateStoryReview } from "@/features/reviews/hooks/use-open-or-create-story-review";
 import { effortActivityState, effortFinished } from "../lib/effort-detail";
 import type { LifecycleAction, StageId } from "../lib/effort-lifecycle";
 import { selectedStage, STAGE_PARAM, writeStageParam } from "../lib/effort-stage";
@@ -17,7 +18,7 @@ import {
 } from "./effort-conversations";
 import { EffortHeaderLabelRow } from "./effort-header-labels";
 import { EffortIdeaPanel } from "./effort-idea-panel";
-import { EffortCodeReviewPanel } from "./effort-later-stage-panels";
+import { EffortCodeReviewPanel, useStoryMergeConfirm } from "./effort-code-review-panel";
 import { EffortMeta } from "./effort-meta";
 import {
   EffortHeaderOverflowMenu,
@@ -108,8 +109,6 @@ export function EffortPage({
   const stage = lifecycle.stages.find((item) => item.stage === selected)!;
   const outline = lifecycle.stages.find((item) => item.stage === "outline")!;
   const workRoot = lifecycle.stages.find((item) => item.stage === "workRoot")!;
-  // Code review offers only Retry and Resume here.
-  const runsHere = (item: LifecycleAction) => selected !== "codeReview" || continuesRun(item);
   const wait = lifecycle.waits.find((item) => item.stage === selected);
   const [conversations, setConversations] = useState<
     (ConversationsTarget & { stage: StageId }) | undefined
@@ -120,6 +119,8 @@ export function EffortPage({
     open: false,
     reopened: false,
   });
+  const reviews = useOpenOrCreateStoryReview(effort.partOf);
+  const merge = useStoryMergeConfirm(effort.partOf);
   const action = useLifecycleAction(effort, {
     onDialog: (dialog) =>
       dialog === "plan"
@@ -127,10 +128,11 @@ export function EffortPage({
         : setWork({ dialog, open: true, reopened: false }),
     onSlideOver: (sessionId, focusComposer) =>
       setConversations({ stage: selected, sessionId, focusComposer }),
+    onOpenReview: reviews.openReview,
+    onMergeStory: merge.requestMerge,
   });
 
   const renderAction = (item: LifecycleAction) => {
-    if (!runsHere(item)) return null;
     const effect = rootEffectOf(item);
     // The lifecycle offers a root's Queue, Pause, and Resume only while it has that root.
     return effect ? (
@@ -192,7 +194,15 @@ export function EffortPage({
             <EffortConversationsButton stage={stage} onOpen={openConversations} />
           </>
         ) : null}
-        {selected === "codeReview" ? <EffortCodeReviewPanel {...body} /> : null}
+        {selected === "codeReview" ? (
+          <EffortCodeReviewPanel
+            {...body}
+            effort={effort}
+            wait={wait}
+            reviews={reviews}
+            onMergeStory={merge.requestMerge}
+          />
+        ) : null}
       </div>
       {conversations ? (
         <EffortConversationsSheet
@@ -209,6 +219,7 @@ export function EffortPage({
         disabled={outline.settings?.disabled ?? []}
         onOpenChange={(open) => setPlan((prev) => ({ ...prev, open }))}
       />
+      {merge.dialog}
       <EffortWorkDialog
         effort={effort}
         dialog={work.dialog}

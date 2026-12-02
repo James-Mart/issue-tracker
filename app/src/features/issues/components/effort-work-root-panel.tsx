@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Rail, RailNode } from "@/components/ui/rail";
 import { shortSha } from "@/lib/utils/short-sha";
 import { useIssuesQuery } from "../api/queries";
-import { buildTree, issuesById, storiesInStackOrder } from "../lib/build-tree";
+import { issuesById, storiesOnRoot } from "../lib/build-tree";
+import { waitedStoryId } from "../lib/waited-story";
 import type {
   EffortLifecycle,
   LandedRoot,
@@ -86,17 +87,6 @@ function IssueIdentity({ id, title, chips }: { id: string; title: string; chips?
       <span className="font-mono text-[11px] text-muted-foreground">{id}</span>
     </span>
   );
-}
-
-/** The Story a wait is about: the Story itself, or a flagged Task's Story. */
-function waitedStoryId(
-  wait: LifecycleWait | undefined,
-  byId: ReadonlyMap<string, IssueRecord>,
-): string | undefined {
-  const issue = wait ? byId.get(wait.issueId) : undefined;
-  if (issue?.kind === "story") return issue.id;
-  if (issue?.kind === "task") return issue.partOf;
-  return undefined;
 }
 
 function StoryRail({
@@ -227,13 +217,12 @@ function ArchivedRoots({ roots }: { roots: Extract<IssueRecord, { kind: "root" }
 /** Unarchived Stories of the root in stack order, with the indexes their rail states read. */
 function useRootStories(issues: readonly IssueRecord[] | undefined, rootId: string | undefined) {
   return useMemo(() => {
-    const work = (issues ?? []).filter(
+    const list = issues ?? [];
+    const work = list.filter(
       (issue) => (issue.kind === "story" || issue.kind === "task") && !issue.archived,
     );
-    const root = issues?.find((issue) => issue.id === rootId);
-    const [rootNode] = root ? buildTree(work, [root]) : [];
     return {
-      stories: rootNode ? storiesInStackOrder(rootNode) : [],
+      stories: rootId ? storiesOnRoot(list, rootId) : [],
       indexes: buildTreeRowIndexes(work),
     };
   }, [issues, rootId]);

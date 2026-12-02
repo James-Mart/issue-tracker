@@ -512,7 +512,7 @@ function landAction(ctx: Context, story: Story): LifecycleAction {
   return {
     label: merge === "auto" ? "Enable auto-merge" : "Merge",
     tone: "primary",
-    destination: { kind: "immediate", effect: "merge-story" },
+    destination: { kind: "immediate", effect: "merge-story", issueId: story.id },
   };
 }
 

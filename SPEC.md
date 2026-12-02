@@ -2867,7 +2867,19 @@ the panel.
   stay on the Cockpit. **Conversations (n)** sits under Work root as it does
   under Outline, over the Effort's decomposition-channel sessions and the
   shown root's coordinator sessions.
-- **Code review** shows the stage's reason and its Retry and Resume.
+- **Code review** shows the stage's reason and its Retry and Resume, and
+  lists the current root's Stories whose effective merge policy is `manual`
+  or `pull-request`, in stack order. Each row has its rail dot, title link,
+  id, and quiet actions: **Open review**, which creates the Story's review
+  when it has none and opens the workbench; **Merge** or **Enable
+  auto-merge** where the Story page would show that button, opening that
+  page's confirmation; and a plain `PR #n` link when the Story has a pull
+  request. A `manual` Story with no pull request, or a pull request GitHub
+  will not merge yet, offers **Open Story** instead of the merge button. The
+  Story a wait names carries the amber dot, a merged Story the merged
+  colour, and the rest a neutral dot. The stage reads done once every listed
+  Story is merged. Skipped, the panel says "Every Story on this root merges
+  automatically" or "Out of band".
 
 ### How runs end
 

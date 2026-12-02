@@ -39,7 +39,9 @@ export type LifecycleAction = {
     | { kind: "review"; issueId: string }
     /** Acts at once. A Retry or Resume continues the run `sessionId` names. */
     | { kind: "immediate"; effect: "continue-run"; sessionId: string }
-    | { kind: "immediate"; effect: LifecycleImmediateEffect };
+    /** Opens the Story page's merge confirmation for this Story. */
+    | { kind: "immediate"; effect: "merge-story"; issueId: string }
+    | { kind: "immediate"; effect: Exclude<LifecycleImmediateEffect, "merge-story"> };
 };
 
 export type LifecycleImmediateEffect =
