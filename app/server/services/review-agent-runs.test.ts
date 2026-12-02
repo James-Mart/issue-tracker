@@ -142,7 +142,7 @@ describe("review agent runs", () => {
       by: { role: "agent" },
     });
     await appendErrorEvent(later.id, "the later run failed");
-    writeRunLiveMarker(runningTasker.id);
+    writeRunLiveMarker(runningTasker.id, new Date().toISOString());
 
     writeReviewSubmissions([
       {

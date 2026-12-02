@@ -1,9 +1,14 @@
 import * as fs from "fs";
-import type { ConversationTranscriptPage, TranscriptEvent } from "../schemas.js";
+import type {
+  ConversationTranscriptPage,
+  LastTurn,
+  TranscriptEvent,
+} from "../schemas.js";
 import {
   awaitingHumanAfterTurnBoundary,
   awaitingHumanFromTranscript,
 } from "./awaiting-human.js";
+import { lastTurnFromTranscript, turnEndOf } from "./last-turn.js";
 import {
   forEachLineBackward,
   lastEventStoredSeq,
@@ -227,7 +232,10 @@ function readLineFrom(
 export function awaitingHumanFromTranscriptFile(
   conversationId: string,
 ): boolean {
-  const tail = scanAwaitingHumanTailEvents(conversationId);
+  const tail = scanTailToBoundary(
+    conversationId,
+    (type) => awaitingHumanAfterTurnBoundary(type) !== undefined,
+  );
   if (tail === "full") {
     return awaitingHumanFromTranscript(
       readAllTranscriptEvents(conversationId),
@@ -236,8 +244,23 @@ export function awaitingHumanFromTranscriptFile(
   return awaitingHumanFromTranscript(tail);
 }
 
-function scanAwaitingHumanTailEvents(
+/** The transcript's last turn on disk, read the same way as awaitingHuman. */
+export function lastTurnFromTranscriptFile(
   conversationId: string,
+): LastTurn | undefined {
+  const tail = scanTailToBoundary(
+    conversationId,
+    (type) => turnEndOf(type) !== undefined,
+  );
+  return lastTurnFromTranscript(
+    tail === "full" ? readAllTranscriptEvents(conversationId) : tail,
+  );
+}
+
+/** Events from the newest turn boundary `isBoundary` names to the end, in order. */
+function scanTailToBoundary(
+  conversationId: string,
+  isBoundary: (type: TranscriptEvent["type"]) => boolean,
 ): readonly TranscriptEvent[] | "full" {
   return withOpenTranscript<readonly TranscriptEvent[] | "full">(
     conversationId,
@@ -254,7 +277,7 @@ function scanAwaitingHumanTailEvents(
           return true;
         }
         tailEvents.push(parsed.event);
-        return awaitingHumanAfterTurnBoundary(parsed.event.type) !== undefined;
+        return isBoundary(parsed.event.type);
       });
       if (full) return "full";
       tailEvents.reverse();

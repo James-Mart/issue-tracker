@@ -3,8 +3,10 @@ import type {
   ChannelSessionListItem,
   ChannelSessionPair,
   ConversationChannel,
-  OutlineSessionRole,
 } from "@server/schemas";
+import { outlineSessionRoleLabel } from "../lib/outline-session-role";
+
+export { outlineSessionRoleLabel };
 
 export type CreateChannelSessionBody = {
   model: string;
@@ -92,22 +94,6 @@ export function orderChannelSessionsForSwitcher(
   const active = sessions.filter((session) => !session.archived);
   const archived = sessions.filter((session) => session.archived);
   return [...active.sort(byUpdatedAtDesc), ...archived.sort(byUpdatedAtDesc)];
-}
-
-const OUTLINE_SESSION_ROLE_LABELS: Record<OutlineSessionRole, string> = {
-  planner: "Planner",
-  decomposer: "Decomposer",
-  reconcile: "Reconcile",
-  reconciler: "Reconciler",
-  polish: "Plan polish",
-  check: "Outline check",
-  describer: "Describer",
-  "mockup-author": "Mockup author",
-};
-
-/** Picker name for an outline session's role. */
-export function outlineSessionRoleLabel(role: OutlineSessionRole): string {
-  return OUTLINE_SESSION_ROLE_LABELS[role];
 }
 
 /**

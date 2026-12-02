@@ -11,6 +11,22 @@ export const OUTLINE_SESSION_ROLES = [
 
 export type OutlineSessionRole = (typeof OUTLINE_SESSION_ROLES)[number];
 
+const OUTLINE_SESSION_ROLE_LABELS: Record<OutlineSessionRole, string> = {
+  planner: "Planner",
+  decomposer: "Decomposer",
+  reconcile: "Reconcile",
+  reconciler: "Reconciler",
+  polish: "Plan polish",
+  check: "Outline check",
+  describer: "Describer",
+  "mockup-author": "Mockup author",
+};
+
+/** Picker name for an outline session's role. */
+export function outlineSessionRoleLabel(role: OutlineSessionRole): string {
+  return OUTLINE_SESSION_ROLE_LABELS[role];
+}
+
 /** Channels an outline offers. One live run is allowed across all of them. */
 export const OUTLINE_CHANNELS = ["planning", "decomposition", "mockups"] as const;
 

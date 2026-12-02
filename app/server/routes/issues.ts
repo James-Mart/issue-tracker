@@ -54,7 +54,7 @@ import {
   readEffort,
   requireEffortDirectory,
 } from "../services/effort-store.js";
-import { removeEffort } from "../services/effort-lifecycle.js";
+import { removeEffort } from "../services/effort-deletion.js";
 import {
   parseEffortPlanningSessionRequest,
   startEffortPlanningSession,

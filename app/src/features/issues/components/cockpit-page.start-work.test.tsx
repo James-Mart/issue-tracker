@@ -144,6 +144,7 @@ function workRoot(id: string, partOf: string): IssueRecord {
     needsAttention: false,
     attentionReason: null,
     archived: false,
+    releasedAt: t0,
   };
 }
 

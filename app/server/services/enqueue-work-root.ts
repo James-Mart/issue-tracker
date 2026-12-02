@@ -19,9 +19,10 @@ import {
 import { drainWorkQueue } from "./work-queue-launcher.js";
 
 /**
- * Queue an unarchived, unfinished work root that is not already in the queue.
- * When it is eligible to start and a slot is free, the launcher starts it
- * before this returns. The response is the root after that pass.
+ * Queue an unarchived, unfinished work root whose plan is final and that is
+ * not already in the queue. When it is eligible to start and a slot is free,
+ * the launcher starts it before this returns. The response is the root after
+ * that pass.
  */
 export async function enqueueWorkRoot(
   id: string,

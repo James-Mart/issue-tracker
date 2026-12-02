@@ -1,6 +1,7 @@
 import { outlinePlanningSessionTitle } from "../../src/features/issues/lib/outline-planning-launch.js";
 import type {
   ConversationMeta,
+  DelegationEnd,
   NestedStep,
   TranscriptEventInput,
 } from "../schemas.js";
@@ -10,7 +11,9 @@ import {
   type SequencedTranscriptEvent,
 } from "./conversation-transcript-seq.js";
 import {
+  appendErrorEvent,
   appendEvent,
+  appendRunCancelled,
   archiveIdleConversation,
   channelPredecessors,
   persistDelegatedAgentSession,
@@ -160,8 +163,14 @@ async function copyRunSteps(
   }
 }
 
-/** Copy what the mockup author did in one delegated run into its Mockups session. */
-export async function recordMockupAuthorRunEnd(run: MockupAuthorRun): Promise<void> {
+/**
+ * Copy what the mockup author did in one delegated run into its Mockups
+ * session, then how that run ended when it did not complete.
+ */
+export async function recordMockupAuthorRunEnd(
+  run: MockupAuthorRun,
+  ending: Pick<DelegationEnd, "status" | "failureClass">,
+): Promise<void> {
   const effortId = plannedEffortId(run.conversationId);
   if (!effortId) return;
   const session = channelPredecessors(effortId, "mockups").find((meta) =>
@@ -169,5 +178,11 @@ export async function recordMockupAuthorRunEnd(run: MockupAuthorRun): Promise<vo
   );
   if (!session) return;
   await copyRunSteps(session.id, readAllTranscriptEvents(run.conversationId), run.delegationId);
+  if (ending.failureClass === "cancelled") {
+    await appendRunCancelled(session.id);
+  } else if (ending.status === "error") {
+    const cause = ending.failureClass !== undefined ? ` (${ending.failureClass})` : "";
+    await appendErrorEvent(session.id, `The delegated mockup author run failed${cause}.`);
+  }
   publishPlanningRunIssueFrame(effortId);
 }

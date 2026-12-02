@@ -19,6 +19,8 @@ import {
   readConversation,
   readConversationMeta,
 } from "./conversations.js";
+import { lastTurnBoundary } from "./last-turn.js";
+import { clearChainCutOffIn } from "./placement-chain.js";
 import {
   isQuestionResearcherConversation,
   recordResearcherRunEnd,
@@ -255,18 +257,15 @@ function idleAgentRows(agents: JsonRecord[], updatedAt: number): boolean {
   return dirty;
 }
 
-function scrubStores(stores: StoreSnapshot[], scrubbedAt: number): boolean {
-  let closedRun = false;
+function scrubStores(stores: StoreSnapshot[], scrubbedAt: number): void {
   for (const store of stores) {
     if (closeNonTerminalRuns(store.runs, scrubbedAt)) {
       store.runsDirty = true;
-      closedRun = true;
     }
     if (idleAgentRows(store.agents, scrubbedAt)) {
       store.agentsDirty = true;
     }
   }
-  return closedRun;
 }
 
 function writeStores(stores: readonly StoreSnapshot[]): void {
@@ -338,12 +337,16 @@ function runningToolCloses(
   return closes;
 }
 
+/**
+ * The host-crash note is the cut-off run's failed ending; nothing restarts the
+ * run. A scrub retried after a partial one finds the note already last.
+ */
 async function scrubOrphan(conversationId: string): Promise<void> {
   const scrubbedAt = Date.now();
   const stores = readStores(conversationId);
   const { meta, transcript } = readConversation(conversationId);
   const closes = runningToolCloses(transcript);
-  const closedRun = scrubStores(stores, scrubbedAt);
+  scrubStores(stores, scrubbedAt);
   try {
     writeStores(stores);
   } finally {
@@ -356,10 +359,7 @@ async function scrubOrphan(conversationId: string): Promise<void> {
   for (const event of closes) {
     await appendEvent(conversationId, event);
   }
-  const alreadyRecovered = transcript.some(
-    (event) => event.type === "host_crash_recovery",
-  );
-  if ((closedRun || closes.length > 0) && !alreadyRecovered) {
+  if (lastTurnBoundary(transcript)?.type !== "host_crash_recovery") {
     await appendEvent(conversationId, {
       type: "host_crash_recovery",
       message: HOST_CRASH_RECOVERY_MESSAGE,
@@ -368,6 +368,7 @@ async function scrubOrphan(conversationId: string): Promise<void> {
   if (isQuestionResearcherConversation(meta)) {
     recordResearcherRunEnd(conversationId);
   }
+  await clearChainCutOffIn(meta);
   clearRunLiveMarker(conversationId);
   if (isQuestionResearcherConversation(meta) && meta.issueId) {
     const { syncReviewWorktree } = await import("./review-worktree-sync.js");

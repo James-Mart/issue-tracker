@@ -69,6 +69,28 @@ export async function startPlacementChain(
   }
 }
 
+/** The chain this conversation runs the current step of, or undefined. */
+function chainStepRunBy(
+  meta: ConversationMeta,
+): { host: PlacementHost; chain: PlacementChain } | undefined {
+  const role = meta.outlineRole;
+  if (role !== "decomposer" && role !== "reconciler" && role !== "polish") {
+    return undefined;
+  }
+  if (meta.issueId === undefined) return undefined;
+  requireEffortDirectory(meta.issueId);
+  const host = effortPlacementHost(meta.issueId);
+  const chain = host.readChain();
+  if (!chain || chain.step !== role) return undefined;
+  return { host, chain };
+}
+
+/** A restart cut this conversation's run off; clear the chain it was the current step of. */
+export async function clearChainCutOffIn(meta: ConversationMeta): Promise<void> {
+  const step = chainStepRunBy(meta);
+  if (step) await clearMatchingChainLater(step.host, step.chain);
+}
+
 /**
  * Advance the host's placement chain when its current step's run ends.
  * `finished` starts the next session, or releases the root after polish.
@@ -87,15 +109,9 @@ export async function classifyPlacementRun(
     if (error instanceof IssueError && error.code === "not_found") return false;
     throw error;
   }
-  const role = meta.outlineRole;
-  if (role !== "decomposer" && role !== "reconciler" && role !== "polish") {
-    return false;
-  }
-  if (meta.issueId === undefined) return false;
-  requireEffortDirectory(meta.issueId);
-  const host = effortPlacementHost(meta.issueId);
-  const chain = host.readChain();
-  if (!chain || chain.step !== role) return false;
+  const step = chainStepRunBy(meta);
+  if (!step) return false;
+  const { host, chain } = step;
 
   if (outcome.status !== "finished") {
     await clearMatchingChainLater(host, chain);

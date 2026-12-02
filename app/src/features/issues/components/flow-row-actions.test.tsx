@@ -75,6 +75,7 @@ function workRoot(id: string): Extract<IssueRecord, { kind: "root" }> {
     needsAttention: false,
     attentionReason: null,
     archived: false,
+    releasedAt: t0,
   };
 }
 

@@ -47,6 +47,22 @@ export function outlineRoleChannelError(
   return undefined;
 }
 
+/**
+ * How the conversation's last turn ended: the human spoke last, the agent
+ * finished its turn, or the run failed or was cancelled.
+ */
+export const TURN_ENDS = ["human", "agent", "failed", "cancelled"] as const;
+export type TurnEnd = (typeof TURN_ENDS)[number];
+
+export const lastTurnSchema = z.object({
+  end: z.enum(TURN_ENDS),
+  at: nonEmpty,
+  /** The failure's message on a `failed` end. */
+  reason: z.string().optional(),
+});
+
+export type LastTurn = z.infer<typeof lastTurnSchema>;
+
 export const conversationMetaSchema = z
   .object({
     id: nonEmpty,
@@ -88,6 +104,8 @@ export const conversationMetaSchema = z
     readOnly: z.boolean().optional(),
     /** Cached from the last turn-boundary event; backfilled on first read when absent. */
     awaitingHuman: z.boolean().optional(),
+    /** Cached from the last turn-boundary event; derived from the transcript when absent. */
+    lastTurn: lastTurnSchema.optional(),
     createdAt: nonEmpty,
     updatedAt: nonEmpty,
   })
@@ -323,6 +341,10 @@ const hostCrashRecoveryEventInput = z.object({
   type: z.literal("host_crash_recovery"),
   message: z.string(),
 });
+/** The conversation's run settled `cancelled`. */
+const runCancelledEventInput = z.object({
+  type: z.literal("run_cancelled"),
+});
 /** SDK re-invoked a custom tool for a call this process already ran. */
 const absorbedReplayEventInput = z.object({
   type: z.literal("absorbed_replay"),
@@ -346,6 +368,7 @@ export const transcriptEventInputSchema = z.discriminatedUnion("type", [
   errorEventInput,
   delegationRecoveryEventInput,
   hostCrashRecoveryEventInput,
+  runCancelledEventInput,
   absorbedReplayEventInput,
 ]);
 
@@ -452,6 +475,7 @@ export const transcriptEventSchema = z.discriminatedUnion("type", [
   withStoredTranscriptMeta(errorEventInput),
   withStoredTranscriptMeta(delegationRecoveryEventInput),
   withStoredTranscriptMeta(hostCrashRecoveryEventInput),
+  withStoredTranscriptMeta(runCancelledEventInput),
   withStoredTranscriptMeta(absorbedReplayEventInput),
 ]);
 
@@ -473,6 +497,7 @@ export const conversationStreamEventSchema = z.union([
     withStreamFrameMeta(errorEventInput),
     withStreamFrameMeta(delegationRecoveryEventInput),
     withStreamFrameMeta(hostCrashRecoveryEventInput),
+    withStreamFrameMeta(runCancelledEventInput),
     withStreamFrameMeta(absorbedReplayEventInput),
   ]),
   withStreamFrameMeta(runFrameInput),

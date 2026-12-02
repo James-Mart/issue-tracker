@@ -54,6 +54,7 @@ import {
 import { recordSubagentUpdate } from "./run-event-log.js";
 import { readAllTranscriptEvents } from "./conversation-transcript-seq.js";
 import { awaitingHumanAfterTurnBoundary } from "./awaiting-human.js";
+import { lastTurnAfter } from "./last-turn.js";
 import { awaitingHumanFromTranscriptFile } from "./transcript-page.js";
 import { readTranscriptPage } from "./transcript-page.js";
 import { IssueError } from "./errors.js";
@@ -166,6 +167,7 @@ function persistNewConversation(
     createdAt: now,
     updatedAt: now,
     awaitingHuman: false,
+    ...(opts?.initialPrompt ? { lastTurn: { end: "human", at: now } } : {}),
   };
   mkdirSync(dirOf(id), { recursive: true });
   writeFileSync(transcriptPathOf(id), "");
@@ -611,10 +613,12 @@ export function appendEvent(
       recordSubagentUpdate(id, stamped);
     }
     const awaitingHuman = awaitingHumanAfterTurnBoundary(stamped.type);
+    const lastTurn = lastTurnAfter(stamped);
     writeMeta({
       ...meta,
       updatedAt: new Date().toISOString(),
       ...(awaitingHuman !== undefined ? { awaitingHuman } : {}),
+      ...(lastTurn !== undefined ? { lastTurn } : {}),
     });
     if (stamped.type === "prompt") {
       publishFrame(id, { event: stamped, persist: false });
@@ -629,6 +633,13 @@ export async function appendErrorEvent(
   message: string,
 ): Promise<void> {
   const event = { type: "error" as const, message };
+  publishFrame(id, { event, persist: true });
+  await appendEvent(id, event);
+}
+
+/** Record that the conversation's run was cancelled. */
+export async function appendRunCancelled(id: string): Promise<void> {
+  const event = { type: "run_cancelled" as const };
   publishFrame(id, { event, persist: true });
   await appendEvent(id, event);
 }

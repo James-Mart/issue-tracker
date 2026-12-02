@@ -36,6 +36,7 @@ function root(id: string, partOf: string): RootRecord {
     needsAttention: false,
     attentionReason: null,
     archived: false,
+    releasedAt: t0,
   };
 }
 

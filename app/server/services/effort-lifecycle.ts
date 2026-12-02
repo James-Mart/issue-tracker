@@ -1,134 +1,657 @@
-import type { Issue } from "../schemas.js";
-import { checkIntegrity } from "./integrity.js";
 import {
-  applyDeletionPlan,
-  expandDeletionSet,
-  repairForeignReferences,
-  type DeletionMember,
-  type DeletionPlan,
-  type DeletionResult,
-} from "./deletion.js";
+  isReadyToLandStory,
+  isWorkRootFinished,
+} from "../../src/features/issues/lib/derived.js";
 import {
-  containedIssueRecords,
-  type ContainedIssueRecord,
-} from "./effort-contents.js";
-import { requireEffortDirectory } from "./effort-store.js";
-import { IssueError } from "./errors.js";
-import { prepareDeletionSideEffects } from "./deletion-side-effects.js";
-import { locateIssue, recordPath } from "./issues-file.js";
-import { commitIssueBatch, readAll, serialize } from "./issues.js";
-import { assertStoreWritable } from "./store-read-only.js";
+  EFFORT_ASK_KINDS,
+  effortAsk,
+  type EffortAsk,
+} from "../../src/features/issues/lib/effort-asks.js";
+import {
+  STAGE_IDS,
+  STAGE_STATES,
+  type EffortLifecycle,
+  type LandedRoot,
+  type LifecycleAction,
+  type LifecycleSettingsField,
+  type LifecycleStage,
+  type LifecycleWait,
+  type RootState,
+  type StageId,
+  type StageState,
+} from "../../src/features/issues/lib/effort-lifecycle.js";
+import { effortChannelDecompose } from "../../src/features/issues/lib/effort-work.js";
+import type { PullRequestMerge } from "../../src/features/issues/lib/pull-request-summary.js";
+import type {
+  ConversationChannel,
+  DerivedState,
+  Issue,
+  LastTurn,
+  OutlineSessionRole,
+} from "../schemas.js";
+import type { Effort } from "../schemas/effort.js";
+import {
+  actionsOutOf,
+  EFFORT_TRANSITIONS,
+  ROOT_TRANSITIONS,
+  type EffortPhase,
+  type LifecycleActionId,
+} from "./effort-lifecycle-machine.js";
+import type { EffortContents } from "./effort-board.js";
+import { storyIsOpen } from "./work-root-coverage.js";
 
-function optionalId(id: string, field: string, value: unknown): string | undefined {
-  if (value === undefined) return undefined;
-  if (typeof value !== "string" || value.length === 0) {
-    throw new IssueError("validation", `${field} on "${id}" must be an issue id`);
-  }
-  return value;
+type Root = EffortContents["roots"][number];
+type Story = EffortContents["stories"][number];
+
+/** One conversation the Effort's stages may own. */
+export type LifecycleSession = {
+  id: string;
+  /** Role label the session switcher and wait asks name it by. */
+  role: string;
+  channel: ConversationChannel;
+  outlineRole?: OutlineSessionRole;
+  issueId: string;
+  archived: boolean;
+  createdAt: string;
+  lastTurn?: LastTurn;
+  live?: { startedAt: string; activity: string };
+};
+
+/** Stored facts and live runs the lifecycle is derived from. */
+export type LifecycleFacts = EffortContents & {
+  effort: Effort;
+  issues: Issue[];
+  derived: Record<string, DerivedState>;
+  hasIdea: boolean;
+  latestOutline?: number;
+  /** Sessions on the Effort's outline channels and its roots' implementing channel, oldest first. */
+  sessions: LifecycleSession[];
+  /** The mockup author's recorded author run is still `running`. */
+  mockupDraftOpen: boolean;
+  /** The merge button the Story page shows for this Story's pull request, if any. */
+  storyMerge: (story: Story) => PullRequestMerge | undefined;
+};
+
+type Context = LifecycleFacts & {
+  unarchivedRoots: Root[];
+  /** The one unarchived, unmerged root. */
+  openRoot?: Root;
+  /** The open root, or the latest merged root when none is open. */
+  currentRoot?: Root;
+  rootState?: RootState;
+  /** The newest unarchived implementing session on the current root. */
+  coordinator?: LifecycleSession;
+  phase: EffortPhase;
+};
+
+type WaitCandidate = { wait: LifecycleWait; ask?: EffortAsk };
+
+/** What a stage's state is chosen from, in STAGE_STATES precedence. */
+type StageFacts = {
+  owned: LifecycleSession[];
+  /** Agent waits, then next steps, then flags. The first is the wait the stage shows. */
+  candidates: WaitCandidate[];
+  running: boolean;
+  paused?: boolean;
+  done: boolean;
+  /** Why the stage is skipped, when it is. */
+  skipped?: string;
+  emptyReason?: string;
+  actions: LifecycleAction[];
+  settings?: LifecycleStage["settings"];
+};
+
+const ACTIONS: Record<LifecycleActionId, LifecycleAction> = {
+  plan: { label: "Plan…", tone: "primary", destination: { kind: "dialog", dialog: "plan" } },
+  decompose: {
+    label: "Decompose…",
+    tone: "primary",
+    destination: { kind: "dialog", dialog: "decompose" },
+  },
+  redecompose: {
+    label: "Redecompose…",
+    tone: "primary",
+    destination: { kind: "dialog", dialog: "redecompose" },
+  },
+  update: { label: "Update…", tone: "primary", destination: { kind: "dialog", dialog: "update" } },
+  reconcile: {
+    label: "Reconcile only…",
+    tone: "quiet",
+    destination: { kind: "dialog", dialog: "reconcile" },
+  },
+  queue: { label: "Queue", tone: "primary", destination: { kind: "immediate" } },
+  pause: { label: "Pause", tone: "quiet", destination: { kind: "immediate" } },
+  resume: { label: "Resume", tone: "primary", destination: { kind: "immediate" } },
+};
+
+const PLACEMENT_ROLES: ReadonlySet<OutlineSessionRole | undefined> = new Set([
+  "decomposer",
+  "reconcile",
+  "reconciler",
+  "polish",
+]);
+
+/** Outline owns planning, mockups, the describer, and the outline check; Work root the rest. */
+function ownerOf(session: LifecycleSession): "outline" | "workRoot" {
+  if (session.channel === "implementing") return "workRoot";
+  return PLACEMENT_ROLES.has(session.outlineRole) ? "workRoot" : "outline";
 }
 
-function deletionMember(record: ContainedIssueRecord): DeletionMember {
-  const raw = record.raw;
-  if ("kind" in raw && typeof raw.kind !== "string") {
-    throw new IssueError(
-      "validation",
-      `${record.fileName} for "${record.id}" has a non-string kind`,
-    );
+/** Idle and unarchived, with its last turn the agent's. */
+function waitsOnHuman(session: LifecycleSession | undefined): session is LifecycleSession {
+  return (
+    session !== undefined &&
+    !session.archived &&
+    session.live === undefined &&
+    session.lastTurn?.end === "agent"
+  );
+}
+
+function newestOpen(
+  sessions: readonly LifecycleSession[],
+  matches: (session: LifecycleSession) => boolean,
+): LifecycleSession | undefined {
+  for (let i = sessions.length - 1; i >= 0; i--) {
+    if (!sessions[i].archived && matches(sessions[i])) return sessions[i];
   }
-  const kind =
-    typeof raw.kind === "string"
-      ? raw.kind
-      : record.fileName === "review.json"
-        ? "review"
-        : record.fileName === "root.json"
-          ? "root"
-          : undefined;
-  if (!kind) {
-    throw new IssueError("validation", `${record.fileName} for "${record.id}" is missing kind`);
+  return undefined;
+}
+
+/** The unarchived session whose run started or ended most recently. */
+function lastRunOf(sessions: readonly LifecycleSession[]): LifecycleSession | undefined {
+  const runAt = (session: LifecycleSession) =>
+    session.live?.startedAt ?? session.lastTurn?.at ?? session.createdAt;
+  let last: LifecycleSession | undefined;
+  for (const session of sessions) {
+    if (session.archived) continue;
+    if (last === undefined || runAt(session) >= runAt(last)) last = session;
   }
+  return last;
+}
+
+function endedAs(
+  session: LifecycleSession | undefined,
+  end: LastTurn["end"],
+): session is LifecycleSession {
+  return session !== undefined && session.live === undefined && session.lastTurn?.end === end;
+}
+
+function openSession(session: LifecycleSession): LifecycleAction {
   return {
-    id: record.id,
-    kind,
-    partOf: optionalId(record.id, "partOf", raw.partOf),
-    stackedOn: optionalId(record.id, "stackedOn", raw.stackedOn),
-    story: optionalId(record.id, "story", raw.story),
+    label: `Open ${session.role.toLowerCase()}`,
+    tone: "warn",
+    destination: { kind: "slide-over", sessionId: session.id },
   };
 }
 
-function isGraphRecord(record: ContainedIssueRecord): boolean {
-  const location = locateIssue(record.id);
-  return location !== undefined && recordPath(location) === record.filePath;
+function continueRun(label: "Retry" | "Resume", session: LifecycleSession): LifecycleAction {
+  return { label, tone: "primary", destination: { kind: "immediate", sessionId: session.id } };
 }
 
-// Work roots and items are graph issues. Other contained records (reviews)
-// are not; their ids join the graph for the same foreign-reference repair
-// Project delete uses. Every contained record is deleted, along with any
-// graph issue whose `partOf` chain reaches the Effort or one of them and any
-// review of a deleted Story.
-function planEffortDeletion(
-  issues: readonly Issue[],
-  effortId: string,
-  contained: readonly ContainedIssueRecord[],
-): DeletionPlan {
-  const graphIds = new Set(issues.map((issue) => issue.id));
-  const directoryRecords = contained.filter((record) => !isGraphRecord(record));
-  for (const record of directoryRecords) {
-    if (record.id === effortId || graphIds.has(record.id)) {
-      throw new IssueError(
-        "validation",
-        `issue id "${record.id}" is already in the store`,
-      );
-    }
-  }
-  const members: DeletionMember[] = [
-    ...issues,
-    ...directoryRecords.map(deletionMember),
+function agentWait(
+  stage: LifecycleWait["stage"],
+  session: LifecycleSession,
+  issueId: string,
+  ask = effortAsk("attention", issueId, `${session.role} is waiting on you`),
+): WaitCandidate {
+  return { wait: { stage, kind: "answer", issueId, action: openSession(session) }, ask };
+}
+
+function nextStep(
+  stage: LifecycleWait["stage"],
+  issueId: string,
+  action: LifecycleAction,
+  ask?: EffortAsk,
+): WaitCandidate {
+  return { wait: { stage, kind: "step", issueId, action }, ...(ask ? { ask } : {}) };
+}
+
+function flagWait(
+  stage: LifecycleWait["stage"],
+  item: { id: string; needsAttention: boolean; attentionReason: string | null },
+): WaitCandidate[] {
+  if (!item.needsAttention) return [];
+  const reason = item.attentionReason ?? undefined;
+  return [
+    {
+      wait: { stage, kind: "flag", issueId: item.id, ...(reason ? { reason } : {}) },
+      ask: effortAsk("attention", item.id, reason),
+    },
   ];
-  const deleteSet = expandDeletionSet(members, [
-    effortId,
-    ...contained.map((record) => record.id),
-  ]);
+}
+
+function planQueued(effort: Effort): boolean {
+  return effort.planQueuedAt !== undefined && effort.stakeholder !== undefined;
+}
+
+function isMerged(ctx: LifecycleFacts, root: Root): boolean {
+  return ctx.derived[root.id]?.merged === true;
+}
+
+function rootStateOf(ctx: LifecycleFacts, root: Root, coordinator?: LifecycleSession): RootState {
+  if (isMerged(ctx, root)) return "merged";
+  if (isWorkRootFinished(root, ctx.issues, ctx.derived)) return "finished";
+  if (root.releasedAt === undefined) return "plan-not-final";
+  if (root.workParkedAt !== undefined) return "parked";
+  if (coordinator) return endedAs(coordinator, "cancelled") ? "paused" : "implementing";
+  return root.workQueuedAt !== undefined ? "queued" : "ready";
+}
+
+function decomposeReady(ctx: LifecycleFacts): boolean {
+  return effortChannelDecompose(ctx.effort, ctx.latestOutline, ctx.roots, ctx.issues, ctx.derived)
+    .ready;
+}
+
+function decomposerLive(ctx: LifecycleFacts): boolean {
+  return ctx.sessions.some((s) => s.outlineRole === "decomposer" && s.live !== undefined);
+}
+
+function effortPhaseOf(ctx: Omit<Context, "phase">): EffortPhase {
+  const { effort, openRoot } = ctx;
+  if (openRoot) {
+    if (effort.placementChain !== undefined) return "Placing";
+    if (ctx.rootState === "plan-not-final") return "Decomposing";
+    return ctx.derived[openRoot.id]?.behind === true ? "Behind" : "Working";
+  }
+  if (decomposerLive(ctx)) return "Decomposing";
+  if (ctx.unarchivedRoots.length > 0 && !decomposeReady(ctx)) return "Merged";
+  if (effort.concludedAt !== undefined) return effort.outOfBand ? "OutOfBand" : "Outlined";
+  const planner = newestOpen(ctx.sessions, (s) => s.channel === "planning");
+  if (planner?.live) return "Planning";
+  if (planQueued(effort)) return "PlanQueued";
+  if (planner && !(endedAs(planner, "cancelled") && ctx.latestOutline === undefined)) {
+    return "Planning";
+  }
+  return ctx.latestOutline !== undefined ? "Planning" : "Captured";
+}
+
+function contextOf(facts: LifecycleFacts): Context {
+  const unarchivedRoots = facts.roots.filter((root) => !root.archived);
+  const openRoot = unarchivedRoots.find((root) => !isMerged(facts, root));
+  const currentRoot = openRoot ?? unarchivedRoots.at(-1);
+  const coordinator =
+    currentRoot &&
+    newestOpen(facts.sessions, (s) => s.channel === "implementing" && s.issueId === currentRoot.id);
+  const rootState = currentRoot && rootStateOf(facts, currentRoot, coordinator);
+  const base = { ...facts, unarchivedRoots, openRoot, currentRoot, coordinator, rootState };
+  return { ...base, phase: effortPhaseOf(base) };
+}
+
+/** Page actions on the steps out of the Effort's phase or the root's state. */
+function machineActions(ctx: Context, of: "effort" | "root"): LifecycleActionId[] {
+  const ids =
+    of === "effort"
+      ? actionsOutOf(EFFORT_TRANSITIONS, ctx.phase)
+      : ctx.rootState
+        ? actionsOutOf(ROOT_TRANSITIONS, ctx.rootState)
+        : [];
+  return ids.filter((id) => {
+    if (id === "decompose") return ctx.roots.length === 0 && decomposeReady(ctx);
+    if (id === "redecompose") return ctx.roots.length > 0 && decomposeReady(ctx);
+    if (id === "pause") return ctx.coordinator?.live !== undefined;
+    return true;
+  });
+}
+
+function storiesOf(ctx: LifecycleFacts, root: Root | undefined): Story[] {
+  return root ? ctx.stories.filter((story) => story.partOf === root.id && !story.archived) : [];
+}
+
+/** Retry after a failed run; Resume after a cancelled one, when `resumable`. */
+function runEndingActions(
+  last: LifecycleSession | undefined,
+  resumable: (session: LifecycleSession) => boolean,
+): { retry: LifecycleAction[]; resume: LifecycleAction[] } {
   return {
-    deleteIds: [...deleteSet],
-    ...repairForeignReferences(members, deleteSet),
+    retry: endedAs(last, "failed") ? [continueRun("Retry", last)] : [],
+    resume: endedAs(last, "cancelled") && resumable(last) ? [continueRun("Resume", last)] : [],
   };
 }
 
-export async function removeEffort(id: string): Promise<DeletionResult> {
-  requireEffortDirectory(id);
-  const previewContained = containedIssueRecords(id);
-  const graph = readAll().issues;
-  const preview = planEffortDeletion(graph, id, previewContained);
-  const kinds = new Map(graph.map((issue) => [issue.id, issue.kind]));
-  const retainedWorktrees = await prepareDeletionSideEffects(preview.deleteIds, kinds, id);
-
-  return serialize(() => {
-    assertStoreWritable();
-    requireEffortDirectory(id);
-    const contained = containedIssueRecords(id);
-    const { issues } = readAll();
-    const plan = planEffortDeletion(issues, id, contained);
-    const { survivors, persist } = applyDeletionPlan(issues, plan, new Date().toISOString());
-
-    const problems = checkIntegrity(survivors);
-    if (problems.length > 0) {
-      throw new IssueError("validation", problems.map((p) => p.message).join("; "));
+function outlineWaits(ctx: Context, owned: LifecycleSession[]): WaitCandidate[] {
+  const { effort } = ctx;
+  const candidates: WaitCandidate[] = [];
+  const planner = newestOpen(owned, (s) => s.channel === "planning");
+  const sinceConclude =
+    effort.concludedAt === undefined || (planner?.createdAt ?? "") > effort.concludedAt;
+  if (waitsOnHuman(planner) && sinceConclude) {
+    candidates.push(agentWait("outline", planner, effort.id, effortAsk("planner", effort.id)));
+  }
+  const author = newestOpen(owned, (s) => s.channel === "mockups");
+  if (ctx.mockupDraftOpen && waitsOnHuman(author)) {
+    candidates.push(agentWait("outline", author, effort.id));
+  }
+  for (const review of ctx.reviews) {
+    for (const submission of review.submissions) {
+      const check = submission.outlineCheck;
+      if (check?.status !== "waiting") continue;
+      const session = owned.find((s) => s.id === check.conversationId);
+      if (waitsOnHuman(session)) {
+        candidates.push(agentWait("outline", session, effort.id, effortAsk("review", effort.id)));
+      }
     }
+  }
+  const describer = newestOpen(owned, (s) => s.outlineRole === "describer");
+  if (ctx.latestOutline === undefined && waitsOnHuman(describer)) {
+    candidates.push(agentWait("outline", describer, effort.id));
+  }
+  return [...candidates, ...flagWait("outline", effort)];
+}
 
-    const graphIds = new Set(issues.map((issue) => issue.id));
-    const directoryDeletes = [
-      ...plan.deleteIds.filter((delId) => delId !== id && graphIds.has(delId)),
-      id,
-    ];
-    commitIssueBatch(
-      persist.map((issue) => ({ issue })),
-      directoryDeletes,
-    );
+function outlineStage(ctx: Context): StageFacts {
+  const { effort, sessions } = ctx;
+  const owned = sessions.filter((s) => ownerOf(s) === "outline");
+  const anyLive = owned.some((s) => s.live !== undefined);
+  const planner = newestOpen(owned, (s) => s.channel === "planning");
+  const ending = runEndingActions(lastRunOf(owned), () => true);
+  const writeFromCode =
+    ctx.latestOutline === undefined && ctx.unarchivedRoots.length > 0 && !anyLive;
+  const done = ctx.latestOutline !== undefined;
+  const planningStarted = planQueued(effort) || owned.some((s) => s.channel === "planning");
+  const disabled: LifecycleSettingsField[] = planner?.live
+    ? ["Stakeholder", "Planner model"]
+    : ["Planner model"];
+  return {
+    owned,
+    candidates: outlineWaits(ctx, owned),
+    running: anyLive || planQueued(effort),
+    done,
+    actions: [
+      ...ending.retry,
+      ...(machineActions(ctx, "effort").includes("plan") ? [ACTIONS.plan] : []),
+      ...(writeFromCode
+        ? [{ label: "Write outline from code", tone: "quiet", destination: { kind: "immediate" } } as const]
+        : []),
+      ...ending.resume,
+      ...(done ? refine(ctx) : []),
+    ],
+    ...(planningStarted && effort.concludedAt === undefined
+      ? { settings: { dialog: "plan", disabled } }
+      : {}),
+  };
+}
 
-    return {
-      deleted: [id, ...plan.deleteIds.filter((delId) => delId !== id)],
-      repointed: plan.repoint,
-      retainedWorktrees,
+function refine(ctx: Context): LifecycleAction[] {
+  const planner = ctx.sessions.filter((s) => s.channel === "planning").at(-1);
+  if (!planner) return [];
+  return [
+    { label: "Refine", tone: "quiet", destination: { kind: "slide-over", sessionId: planner.id } },
+  ];
+}
+
+function storyReviewWait(story: Story): WaitCandidate {
+  return {
+    wait: {
+      stage: "workRoot",
+      kind: "answer",
+      issueId: story.id,
+      action: { label: "Open Story", tone: "warn", destination: { kind: "story", issueId: story.id } },
+    },
+    ask: effortAsk("attention", story.id, "Story review is waiting on you"),
+  };
+}
+
+/** While a placement chain is stored its agents have no wait; the chain is running. */
+function workRootAgentWaits(ctx: Context, owned: LifecycleSession[]): WaitCandidate[] {
+  const { effort, openRoot, coordinator, rootState } = ctx;
+  if (effort.placementChain !== undefined || !openRoot) return [];
+  const candidates: WaitCandidate[] = [];
+  const decomposer = newestOpen(owned, (s) => s.outlineRole === "decomposer");
+  if (rootState === "plan-not-final" && waitsOnHuman(decomposer)) {
+    candidates.push(agentWait("workRoot", decomposer, effort.id));
+  }
+  for (const story of storiesOf(ctx, openRoot)) {
+    if (!story.merged && story.review === "awaiting-human") candidates.push(storyReviewWait(story));
+  }
+  if (rootState === "implementing" && waitsOnHuman(coordinator)) {
+    candidates.push(agentWait("workRoot", coordinator, openRoot.id));
+  }
+  return candidates;
+}
+
+function workRootSteps(ctx: Context): WaitCandidate[] {
+  const { effort, openRoot } = ctx;
+  const steps = machineActions(ctx, "effort")
+    .filter((id) => id === "decompose" || id === "redecompose")
+    .map((id) => nextStep("workRoot", effort.id, ACTIONS[id], effortAsk("work", effort.id)));
+  if (!openRoot) return steps;
+  if (ctx.phase === "Behind") {
+    steps.push(nextStep("workRoot", openRoot.id, ACTIONS.update, effortAsk("work", openRoot.id)));
+  }
+  if (ctx.rootState === "ready") {
+    steps.push(nextStep("workRoot", openRoot.id, ACTIONS.queue, effortAsk("gate", openRoot.id)));
+  }
+  return steps;
+}
+
+/** The open root, then each unmerged Story and its open Tasks, in tree order. */
+function workRootFlags(ctx: Context): WaitCandidate[] {
+  if (!ctx.openRoot) return [];
+  const flags = flagWait("workRoot", ctx.openRoot);
+  for (const story of ctx.stories) {
+    if (story.merged) continue;
+    flags.push(...flagWait("workRoot", story));
+    if (!storyIsOpen(story)) continue;
+    for (const task of ctx.tasksByStory.get(story.id)!) {
+      if (!task.archived) flags.push(...flagWait("workRoot", task));
+    }
+  }
+  return flags;
+}
+
+/** Decompose settings until the minted root's plan is final; Update settings while a chain runs. */
+function workRootSettings(ctx: Context): LifecycleStage["settings"] {
+  if (ctx.effort.placementChain !== undefined) return { dialog: "update", disabled: [] };
+  const decomposing =
+    ctx.rootState === "plan-not-final" || (ctx.openRoot === undefined && decomposerLive(ctx));
+  if (!decomposing) return undefined;
+  return { dialog: "decompose", disabled: ctx.openRoot ? ["Target branch", "Merge policy"] : [] };
+}
+
+function workRootStage(ctx: Context): StageFacts {
+  const { effort, currentRoot, rootState } = ctx;
+  const owned = ctx.sessions.filter(
+    (s) =>
+      ownerOf(s) === "workRoot" && (s.channel !== "implementing" || s.issueId === currentRoot?.id),
+  );
+  const ending = runEndingActions(lastRunOf(owned), (s) => s.outlineRole === "decomposer");
+  const allArchived = ctx.roots.length > 0 && ctx.unarchivedRoots.length === 0;
+  const settings = workRootSettings(ctx);
+  return {
+    owned,
+    candidates: [...workRootAgentWaits(ctx, owned), ...workRootSteps(ctx), ...workRootFlags(ctx)],
+    running:
+      owned.some((s) => s.live !== undefined) ||
+      effort.placementChain !== undefined ||
+      rootState === "queued",
+    paused: rootState === "paused" || rootState === "parked",
+    done:
+      ctx.unarchivedRoots.length > 0 &&
+      ctx.unarchivedRoots.every(
+        (root) => isMerged(ctx, root) || isWorkRootFinished(root, ctx.issues, ctx.derived),
+      ),
+    ...(effort.outOfBand ? { skipped: "Out of band" } : {}),
+    ...(allArchived ? { emptyReason: "All work roots archived" } : {}),
+    actions: [...ending.retry, ...ending.resume, ...(allArchived ? refine(ctx) : [])],
+    ...(settings ? { settings } : {}),
+  };
+}
+
+const REVIEWED_POLICIES: ReadonlySet<string | undefined> = new Set(["manual", "pull-request"]);
+
+/** The Story page's merge button when it would show one, else the Story itself. */
+function landAction(ctx: Context, story: Story): LifecycleAction {
+  const merge = ctx.storyMerge(story);
+  if (merge === undefined) {
+    return { label: "Open Story", tone: "primary", destination: { kind: "story", issueId: story.id } };
+  }
+  return {
+    label: merge === "auto" ? "Enable auto-merge" : "Merge",
+    tone: "primary",
+    destination: { kind: "immediate" },
+  };
+}
+
+function codeReviewStage(ctx: Context): StageFacts {
+  const rootStories = storiesOf(ctx, ctx.currentRoot);
+  const listed = rootStories.filter((story) =>
+    REVIEWED_POLICIES.has(ctx.derived[story.id]?.mergePolicy),
+  );
+  const unmerged = new Set(ctx.stories.filter((story) => !story.merged).map((story) => story.id));
+  const candidates: WaitCandidate[] = [];
+  for (const review of ctx.reviews) {
+    if (!unmerged.has(review.story)) continue;
+    if (!review.submissions.some((submission) => submission.standards?.status === "ready")) {
+      continue;
+    }
+    const open: LifecycleAction = {
+      label: "Open review",
+      tone: "primary",
+      destination: { kind: "review", issueId: review.story },
     };
-  });
+    candidates.push(nextStep("codeReview", review.id, open, effortAsk("review", review.id)));
+  }
+  // A Story ready to land is a next step, not an ask.
+  for (const story of listed) {
+    if (story.merged || !isReadyToLandStory(story, ctx.derived[story.id], ctx.issues)) continue;
+    candidates.push(nextStep("codeReview", story.id, landAction(ctx, story)));
+  }
+  let skipped: string | undefined;
+  if (ctx.effort.outOfBand) skipped = "Out of band";
+  else if (rootStories.length > 0 && listed.length === 0) {
+    skipped = "Every Story on this root merges automatically";
+  }
+  return {
+    owned: [],
+    candidates,
+    running: false,
+    done: listed.length > 0 && listed.every((story) => story.merged),
+    ...(skipped ? { skipped } : {}),
+    actions: [],
+  };
+}
+
+function ideaStage(ctx: Context): StageFacts {
+  return {
+    owned: [],
+    candidates: [],
+    running: false,
+    done: ctx.hasIdea,
+    ...(!ctx.hasIdea && ctx.roots.length > 0 ? { skipped: "Created from a PR link" } : {}),
+    actions: [],
+  };
+}
+
+function stageReason(state: StageState, facts: StageFacts, last?: LifecycleSession) {
+  if (state === "failed") return last?.lastTurn?.reason;
+  if (state === "skipped") return facts.skipped;
+  if (state === "empty") return facts.emptyReason;
+  return undefined;
+}
+
+function stageOf(stage: StageId, facts: StageFacts): LifecycleStage {
+  const last = lastRunOf(facts.owned);
+  const holds: Record<StageState, boolean> = {
+    failed: endedAs(last, "failed"),
+    waiting: facts.candidates.length > 0,
+    running: facts.running,
+    paused: facts.paused === true,
+    done: facts.done,
+    skipped: facts.skipped !== undefined,
+    empty: true,
+  };
+  const state = STAGE_STATES.find((candidate) => holds[candidate])!;
+  const reason = stageReason(state, facts, last);
+  const newestLive = newestLiveRun(facts.owned);
+  return {
+    stage,
+    state,
+    ...(reason ? { reason } : {}),
+    actions: facts.actions,
+    ...(facts.settings ? { settings: facts.settings } : {}),
+    sessions: facts.owned.map((s) => ({ conversationId: s.id, role: s.role, archived: s.archived })),
+    ...(newestLive ? { running: { role: newestLive.role, ...newestLive.live } } : {}),
+  };
+}
+
+type LiveSession = LifecycleSession & { live: NonNullable<LifecycleSession["live"]> };
+
+/** The owned live run that started most recently. */
+function newestLiveRun(owned: readonly LifecycleSession[]): LiveSession | undefined {
+  return owned
+    .filter((session): session is LiveSession => session.live !== undefined)
+    .reduce<LiveSession | undefined>(
+      (newest, session) =>
+        newest === undefined || session.live.startedAt >= newest.live.startedAt ? session : newest,
+      undefined,
+    );
+}
+
+function landedOf(ctx: LifecycleFacts, root: Root): LandedRoot {
+  const latest = storiesOf(ctx, root)
+    .filter((story): story is Story & { mergedAt: string } => story.mergedAt !== undefined)
+    .reduce<(Story & { mergedAt: string }) | undefined>(
+      (newest, story) =>
+        newest === undefined || story.mergedAt > newest.mergedAt ? story : newest,
+      undefined,
+    );
+  // Stories merged before `mergedAt` was recorded leave only the root's own stamp.
+  if (!latest) return { mergedAt: root.updatedAt };
+  return { mergedAt: latest.mergedAt, ...(latest.prUrl ? { pr: latest.prUrl } : {}) };
+}
+
+function rootOf(ctx: Context): EffortLifecycle["root"] {
+  const { currentRoot, rootState } = ctx;
+  if (!currentRoot || !rootState) return undefined;
+  return {
+    id: currentRoot.id,
+    state: rootState,
+    behind: ctx.derived[currentRoot.id]?.behind === true,
+    ...(rootState === "merged" ? { landed: landedOf(ctx, currentRoot) } : {}),
+    actions: [
+      ...machineActions(ctx, "root").map((id) => ACTIONS[id]),
+      ...(ctx.phase === "Behind" ? [ACTIONS.update, ACTIONS.reconcile] : []),
+    ],
+  };
+}
+
+/** An archived Effort shows where it stopped and offers nothing to press. */
+function withoutActions(lifecycle: EffortLifecycle): EffortLifecycle {
+  return {
+    ...lifecycle,
+    stages: lifecycle.stages.map(({ settings: _settings, ...stage }) => ({ ...stage, actions: [] })),
+    ...(lifecycle.root ? { root: { ...lifecycle.root, actions: [] } } : {}),
+    waits: lifecycle.waits.map(({ action: _action, ...wait }) => wait),
+  };
+}
+
+/** The Effort's stages, its open root and landed history, its waits, asks, and activity. */
+export function deriveEffortLifecycle(facts: LifecycleFacts): EffortLifecycle {
+  const ctx = contextOf(facts);
+  const parts: Record<StageId, StageFacts> = {
+    idea: ideaStage(ctx),
+    outline: outlineStage(ctx),
+    workRoot: workRootStage(ctx),
+    codeReview: codeReviewStage(ctx),
+  };
+  const stages = STAGE_IDS.map((stage) => stageOf(stage, parts[stage]));
+  const candidates = Object.values(parts).flatMap((part) => part.candidates);
+  const asks = EFFORT_ASK_KINDS.flatMap((kind) =>
+    candidates.flatMap((candidate) => (candidate.ask?.kind === kind ? [candidate.ask] : [])),
+  );
+  const root = rootOf(ctx);
+  const lifecycle: EffortLifecycle = {
+    stages,
+    ...(root ? { root } : {}),
+    history: ctx.unarchivedRoots
+      .filter((other) => other !== ctx.currentRoot && isMerged(ctx, other))
+      .map((other) => ({ id: other.id, ...landedOf(ctx, other) }))
+      .sort((a, b) => b.mergedAt.localeCompare(a.mergedAt)),
+    waits: Object.values(parts).flatMap((part) => part.candidates.slice(0, 1).map((c) => c.wait)),
+    asks,
+    activity: asks.length > 0 ? "needsYou" : stages.some((s) => s.state === "running") ? "running" : "idle",
+    merged:
+      ctx.unarchivedRoots.length > 0 && ctx.unarchivedRoots.every((other) => isMerged(ctx, other)),
+  };
+  return facts.effort.archived ? withoutActions(lifecycle) : lifecycle;
 }

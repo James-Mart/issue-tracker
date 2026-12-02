@@ -910,7 +910,13 @@ export function createDelegateCustomTools(
                 agentId: handle.agentId,
                 delegationId: activeDelegationId,
               };
-              await updateMockupAuthorSession(() => recordMockupAuthorRunEnd(authorRun));
+              const ending = {
+                status: endStatus,
+                ...(endFailureClass !== undefined ? { failureClass: endFailureClass } : {}),
+              };
+              await updateMockupAuthorSession(() =>
+                recordMockupAuthorRunEnd(authorRun, ending),
+              );
             }
           }
           untrackNested(concurrencyKey, tracked);
