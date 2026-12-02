@@ -646,6 +646,7 @@ function ThreadBody({
               markdown={
                 segment.event.type === "assistant" ? segment.event.text : ""
               }
+              speechKey={`${conversationId}:${forkSeq}`}
               onFork={() =>
                 forkConversation.mutate(
                   { id: conversationId, seq: forkSeq },
