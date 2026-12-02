@@ -24,10 +24,10 @@ import {
   TranscriptThinking,
   TranscriptToolCall,
 } from "@/features/agents/components/transcript-ui";
-import { pipelineRunPath } from "@/features/pipeline/paths";
+import { effortStageRunPath } from "../lib/links";
 import { cn } from "@/lib/utils/cn";
 import type { AgentRun, NestedStep, TranscriptEvent } from "@server/schemas";
-import type { IssueAgentRunsWorkRoot } from "../api/agent-runs";
+import type { IssueAgentRunsWorkRoot, StageDiagramTarget } from "../api/agent-runs";
 import {
   useIssueAgentRunEventsQuery,
   useIssueAgentRunsQuery,
@@ -303,11 +303,14 @@ export function AgentRunCard({
   run,
   issueId,
   projectId,
+  diagram,
   liveEvents = EMPTY_LIVE_EVENTS,
 }: {
   run: AgentRun;
   issueId: string;
   projectId: string;
+  /** Set when this run's conversation has a row on the owning Effort stage. */
+  diagram?: StageDiagramTarget;
   liveEvents?: SubagentUpdateEvent[];
 }) {
   const running = run.status === "running";
@@ -381,13 +384,20 @@ export function AgentRunCard({
             Thread
           </Link>
         ) : null}
-        <Link
-          to={pipelineRunPath(run.conversationId)}
-          className="flex min-h-11 shrink-0 items-center px-3 text-[11px] font-medium text-[hsl(var(--current))] no-underline hover:underline hover:underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          data-testid="agent-run-diagram-link"
-        >
-          Diagram
-        </Link>
+        {diagram ? (
+          <Link
+            to={effortStageRunPath(
+              projectId,
+              diagram.effortId,
+              diagram.stage,
+              run.conversationId,
+            )}
+            className="flex min-h-11 shrink-0 items-center px-3 text-[11px] font-medium text-[hsl(var(--current))] no-underline hover:underline hover:underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            data-testid="agent-run-diagram-link"
+          >
+            Diagram
+          </Link>
+        ) : null}
       </div>
       {expanded ? (
         isQuestionResearcherRun(run) ? (
@@ -467,6 +477,7 @@ export function AgentRunsPanel({
           run={run}
           issueId={issueId}
           projectId={projectId}
+          diagram={data?.stageDiagrams?.[run.conversationId]}
           liveEvents={
             liveEventsByParentCallId[run.parentCallId] ?? EMPTY_LIVE_EVENTS
           }

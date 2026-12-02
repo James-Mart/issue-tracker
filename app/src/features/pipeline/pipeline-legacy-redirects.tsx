@@ -1,4 +1,4 @@
-import { Navigate, useLocation, useParams } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 
 export function LegacyPipelineRedirect() {
   const { search } = useLocation();
@@ -6,15 +6,13 @@ export function LegacyPipelineRedirect() {
 }
 
 export function LegacyPipelineRunsRedirect() {
-  return <Navigate to="/runs" replace />;
+  return <Navigate to="/pipelines" replace />;
 }
 
+/**
+ * A bookmarked run URL does not name the Effort that now owns the run, so it
+ * cannot reopen that stage row. The run is opened from the Effort page.
+ */
 export function LegacyPipelineRunRedirect() {
-  const { conversationId } = useParams<{ conversationId: string }>();
-  return (
-    <Navigate
-      to={`/runs/${encodeURIComponent(conversationId!)}`}
-      replace
-    />
-  );
+  return <Navigate to="/pipelines" replace />;
 }

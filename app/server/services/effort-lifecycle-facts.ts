@@ -5,7 +5,11 @@ import { pullRequestSummary } from "../../src/features/issues/lib/pull-request-s
 import type { ConversationChannel, ConversationMeta } from "../schemas.js";
 import type { Effort } from "../schemas/effort.js";
 import { effortArtifacts } from "./effort-artifacts.js";
-import { deriveEffortLifecycle, type LifecycleSession } from "./effort-lifecycle.js";
+import {
+  deriveEffortLifecycle,
+  type LifecycleFacts,
+  type LifecycleSession,
+} from "./effort-lifecycle.js";
 import { latestOutlineVersionIfAny } from "./effort-outline.js";
 import {
   effortContents,
@@ -88,13 +92,13 @@ function lifecycleSessions(
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
-export function effortLifecycleOn(
+function lifecycleFacts(
   effort: Effort,
   board: EffortBoard,
-  contents: EffortContents = effortContents(board.issues, effort.id),
-): EffortLifecycle {
+  contents: EffortContents,
+): LifecycleFacts {
   const prFacts = readPrFactsCache(effort.partOf);
-  return deriveEffortLifecycle({
+  return {
     ...contents,
     effort,
     issues: board.issues,
@@ -108,12 +112,27 @@ export function effortLifecycleOn(
       if (facts === undefined || "reason" in facts) return undefined;
       return pullRequestSummary(facts, story.merged).merge;
     },
-  });
+  };
+}
+
+/** Facts the lifecycle and the stage Runs list are both derived from. */
+export function effortLifecycleFacts(effortId: string): LifecycleFacts {
+  const effort = readEffort(effortId);
+  const board = loadEffortBoard();
+  return lifecycleFacts(effort, board, effortContents(board.issues, effort.id));
+}
+
+export function effortLifecycleOn(
+  effort: Effort,
+  board: EffortBoard,
+  contents: EffortContents = effortContents(board.issues, effort.id),
+): EffortLifecycle {
+  return deriveEffortLifecycle(lifecycleFacts(effort, board, contents));
 }
 
 /** The Effort's lifecycle, as its detail and `issue effort get <id> lifecycle` carry it. */
 export function effortLifecycle(effortId: string): EffortLifecycle {
-  return effortLifecycleOn(readEffort(effortId), loadEffortBoard());
+  return deriveEffortLifecycle(effortLifecycleFacts(effortId));
 }
 
 /** Cockpit rows' `activity`, `asks`, and `merged`. */

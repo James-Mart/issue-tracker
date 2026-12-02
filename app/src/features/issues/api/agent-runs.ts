@@ -6,9 +6,16 @@ export type IssueAgentRunsWorkRoot = {
   conversationId: string;
 };
 
+export type StageDiagramTarget = {
+  effortId: string;
+  stage: "outline" | "workRoot";
+};
+
 export type IssueAgentRunsResponse = {
   runs: AgentRun[];
   workRoot?: IssueAgentRunsWorkRoot;
+  /** Conversations on this issue that have a row on an Effort stage. */
+  stageDiagrams?: Record<string, StageDiagramTarget>;
 };
 
 /** List agent runs linked to an issue, oldest spawn first. */

@@ -44,8 +44,6 @@ export function originEntryFromLocation(
   if (
     pathname === "/pipelines" ||
     pathname.startsWith("/pipelines/") ||
-    pathname === "/runs" ||
-    pathname.startsWith("/runs/") ||
     pathname === "/pipeline" ||
     pathname.startsWith("/pipeline/")
   ) {

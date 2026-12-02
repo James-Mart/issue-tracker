@@ -186,15 +186,20 @@ function headerBorder(kind: SequenceLifelineKind): string {
   return "border-[hsl(var(--rail))]";
 }
 
-/** Sequence diagram: lifelines at desktop width, Rail at phone width. */
+/**
+ * Sequence diagram: lifelines at desktop width, Rail at phone width.
+ * `pane` fills a side column. `content` hugs the diagram up to a max height.
+ */
 export function RunSequenceDiagram({
   sequence,
   className,
   layout,
+  fit = "pane",
 }: {
   sequence: RunSequence;
   className?: string;
   layout?: "desktop" | "phone";
+  fit?: "pane" | "content";
 }) {
   const isMobile = useIsMobile();
   const resolvedLayout = layout ?? (isMobile ? "phone" : "desktop");
@@ -298,7 +303,7 @@ export function RunSequenceDiagram({
     <div
       className={cn(
         "flex min-w-0 flex-col",
-        resolvedLayout === "phone" ? "min-h-0 w-full" : "flex-1",
+        resolvedLayout === "phone" || fit === "content" ? "min-h-0 w-full" : "flex-1",
         className,
       )}
     >
@@ -307,9 +312,12 @@ export function RunSequenceDiagram({
           "relative min-w-0 rounded-lg border border-border bg-[hsl(var(--panel)/0.35)]",
           resolvedLayout === "phone"
             ? "overflow-visible"
-            : "min-h-[16rem] flex-1 overflow-auto shell:min-h-[calc(100svh-14rem)]",
+            : fit === "content"
+              ? "w-fit max-w-full overflow-auto max-h-[min(32rem,70vh)]"
+              : "min-h-[16rem] flex-1 overflow-auto shell:min-h-[calc(100svh-14rem)]",
         )}
         data-testid="run-sequence-frame"
+        data-fit={fit}
       >
         {resolvedLayout === "phone" ? (
           <RunSequenceRail

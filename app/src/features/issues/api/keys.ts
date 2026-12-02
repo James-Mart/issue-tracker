@@ -19,6 +19,8 @@ export const issuesKeys = {
   comments: (id: string) => [...issuesKeys.all, "comments", id] as const,
   agentRuns: (issueId: string) =>
     [...issuesKeys.all, "agentRuns", issueId] as const,
+  stageRuns: (effortId: string, stage: string) =>
+    [...issuesKeys.all, "stageRuns", effortId, stage] as const,
   agentRunEvents: (issueId: string, delegationId: string) =>
     [...issuesKeys.all, "agentRunEvents", issueId, delegationId] as const,
   attachments: (id: string) =>

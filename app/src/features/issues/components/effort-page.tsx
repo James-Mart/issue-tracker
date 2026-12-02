@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { ProjectLabel } from "@server/schemas";
 import type { EffortDetail } from "@server/services/efforts";
@@ -8,7 +8,8 @@ import { useLifecycleAction } from "../hooks/use-lifecycle-action";
 import { useOpenOrCreateStoryReview } from "@/features/reviews/hooks/use-open-or-create-story-review";
 import { effortActivityState, effortFinished } from "../lib/effort-detail";
 import type { LifecycleAction, LifecycleSettingsField, StageId } from "../lib/effort-lifecycle";
-import { selectedStage, STAGE_PARAM, writeStageParam } from "../lib/effort-stage";
+import { STAGE_PARAM, selectedStage, writeStageParam } from "../lib/effort-stage";
+import { readStageRunParam, writeStageRunParam } from "../lib/stage-runs";
 import { ArchiveToggleButton } from "./archive-issue-button";
 import { CopyTextButton } from "./copy-text-button";
 import {
@@ -25,6 +26,7 @@ import {
 } from "./effort-needs-attention";
 import { EffortSettingsButton } from "./effort-settings-dialog";
 import { EffortOutlinePanel } from "./effort-outline-panel";
+import { EffortStageRuns } from "./effort-stage-runs";
 import { EffortPlanDialog } from "./effort-plan-dialog";
 import { RootEffectButton, rootEffectOf } from "./effort-root-actions";
 import { LifecycleActionButton, StageStrip, stripActionOf } from "./effort-stage-strip";
@@ -159,7 +161,18 @@ export function EffortPage({
     );
   };
   const onSelect = (next: StageId) =>
-    setSearchParams((prev) => writeStageParam(prev, next), { replace: true });
+    setSearchParams(
+      (prev) => writeStageRunParam(writeStageParam(prev, next), undefined),
+      { replace: true },
+    );
+  const setRunId = useCallback(
+    (conversationId: string | undefined) => {
+      setSearchParams((prev) => writeStageRunParam(prev, conversationId), { replace: true });
+    },
+    [setSearchParams],
+  );
+  const runId = readStageRunParam(searchParams);
+  const rootMerged = lifecycle.root?.state === "merged";
   const stripAction = stripActionOf(stage, wait);
   const offStrip = (items: LifecycleAction[]) =>
     items.filter((item) => item.label !== stripAction?.label).map(renderAction);
@@ -184,23 +197,30 @@ export function EffortPage({
           <EffortIdeaPanel effort={effort} stage={stage} ideaUpload={ideaUpload} />
         ) : null}
         {selected === "outline" ? (
-          <>
-            <EffortOutlinePanel
-              effort={effort}
-              {...body}
-              onPlanSettings={() => setPlan({ open: true, reopened: true })}
-            />
-            <EffortConversationsButton stage={stage} onOpen={openConversations} />
-          </>
+          <EffortOutlinePanel
+            effort={effort}
+            {...body}
+            onPlanSettings={() => setPlan({ open: true, reopened: true })}
+          />
         ) : null}
         {selected === "workRoot" ? (
+          <EffortWorkRootPanel
+            effort={effort}
+            {...body}
+            rootActions={offStrip(lifecycle.root?.actions ?? [])}
+            wait={wait}
+            onSettings={(dialog) => setWork({ dialog, open: true, reopened: true })}
+          />
+        ) : null}
+        {selected === "outline" || selected === "workRoot" ? (
           <>
-            <EffortWorkRootPanel
-              effort={effort}
-              {...body}
-              rootActions={offStrip(lifecycle.root?.actions ?? [])}
-              wait={wait}
-              onSettings={(dialog) => setWork({ dialog, open: true, reopened: true })}
+            <EffortStageRuns
+              key={selected}
+              effortId={effort.id}
+              stage={stage}
+              rootMerged={rootMerged}
+              runId={runId}
+              onRunId={setRunId}
             />
             <EffortConversationsButton stage={stage} onOpen={openConversations} />
           </>

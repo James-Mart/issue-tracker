@@ -214,72 +214,6 @@ async function gotoPath(page: Page, baseUrl: string, path: string): Promise<void
 }
 
 const ISSUE_DETAIL_PATH = /^\/projects\/[^/]+\/issues\/[^/]+/;
-const PIPELINE_RUNS_PATH = /^\/runs(?:\/|$)/;
-const PIPELINE_SELECTED_RUN_PATH = /^\/runs\/.+/;
-
-/** Index scan runs `runSequence` per conversation; 20s misses a cold load. */
-export const PIPELINE_RUNS_READY_MS = 90_000;
-
-export type PipelineRunsReadySnap = {
-  pathname: string;
-  body: string;
-  hasList: boolean;
-  hasDiagram: boolean;
-  hasPlaceholder: boolean;
-};
-
-/** Selected-run looks wait on the sequence, not the slow runs index. */
-export function pipelineRunsPageReady(snap: PipelineRunsReadySnap): boolean {
-  if (snap.body.includes("Loading sequence")) return false;
-  if (PIPELINE_SELECTED_RUN_PATH.test(snap.pathname)) {
-    return (
-      snap.hasDiagram ||
-      snap.hasPlaceholder ||
-      snap.body.includes("Check the server, then reload.")
-    );
-  }
-  if (snap.body.includes("Loading runs")) return false;
-  return (
-    snap.hasList ||
-    snap.hasPlaceholder ||
-    snap.hasDiagram ||
-    snap.body.includes("No runs yet") ||
-    snap.body.includes("Check the server, then reload.")
-  );
-}
-
-/** Runs hydrate from a slow index; 800ms settle alone captures the skeleton. */
-async function waitForPipelineRunsReady(page: Page, path: string): Promise<void> {
-  const pathname = path.split("?")[0] ?? path;
-  if (!PIPELINE_RUNS_PATH.test(pathname)) return;
-
-  const deadline = Date.now() + PIPELINE_RUNS_READY_MS;
-  for (;;) {
-    const snap = await page.evaluate((pathName) => {
-      const body = document.body.textContent ?? "";
-      return {
-        pathname: pathName,
-        body,
-        hasList:
-          document.querySelector('[data-testid="pipeline-run-list"]') != null,
-        hasDiagram:
-          document.querySelector('[data-testid="run-sequence-diagram"]') !=
-          null,
-        hasPlaceholder:
-          document.querySelector(
-            '[data-testid="pipeline-run-sequence-placeholder"]',
-          ) != null,
-      };
-    }, pathname);
-    if (pipelineRunsPageReady(snap)) return;
-    if (Date.now() >= deadline) {
-      throw new Error(
-        `pipeline runs page not ready after ${PIPELINE_RUNS_READY_MS}ms: ${pathname}`,
-      );
-    }
-    await page.waitForTimeout(250);
-  }
-}
 
 /** Issue detail hydrates after navigation; 800ms settle alone captures the skeleton. */
 async function waitForIssueDetailReady(page: Page, path: string): Promise<void> {
@@ -604,7 +538,6 @@ async function captureTarget(
 
   await gotoPath(page, baseUrl, target);
   await waitForIssueDetailReady(page, target);
-  await waitForPipelineRunsReady(page, target);
   await writeScreenshot(page, outDir, pathFilename(target));
   let count = 1;
 

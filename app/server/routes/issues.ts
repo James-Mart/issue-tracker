@@ -46,6 +46,11 @@ import {
   listAgentRunsForIssue,
 } from "../services/agent-runs.js";
 import {
+  listStageRuns,
+  stageDiagramsForConversations,
+} from "../services/stage-runs.js";
+import { isStageRunStage } from "../../src/features/issues/lib/stage-runs.js";
+import {
   assertEmptyDescribeBody,
   startDescriber,
 } from "../services/effort-describer.js";
@@ -349,15 +354,32 @@ export function createIssuesRouter(
   );
 
   router.get(
+    "/:id/stage-runs",
+    asyncRoute((req, res) => {
+      const raw = req.query.stage;
+      const stage = Array.isArray(raw) ? raw[0] : raw;
+      if (typeof stage !== "string" || !isStageRunStage(stage)) {
+        throw new IssueError("validation", "stage must be outline or workRoot");
+      }
+      res.json({ runs: listStageRuns(req.params.id, stage) });
+    }),
+  );
+
+  router.get(
     "/:id/agent-runs",
     asyncRoute((req, res) => {
       const issueId = req.params.id;
       const { issues } = readAll();
       if (!issues.some((item) => item.id === issueId)) readIssueOrThrow(issueId);
+      const runs = listAgentRunsForIssue(issueId, issues);
       const workRoot = findAgentRunsWorkRoot(issueId, issues);
+      const stageDiagrams = stageDiagramsForConversations(
+        runs.map((run) => run.conversationId),
+      );
       res.json({
-        runs: listAgentRunsForIssue(issueId, issues),
+        runs,
         ...(workRoot ? { workRoot } : {}),
+        ...(Object.keys(stageDiagrams).length > 0 ? { stageDiagrams } : {}),
       });
     }),
   );

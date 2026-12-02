@@ -96,19 +96,16 @@ export function App() {
               element={<CapabilityCatalogPage />}
             />
             <Route path="/pipelines" element={<PipelinePage />} />
-            <Route path="/runs" element={<PipelinePage />} />
-            <Route
-              path="/runs/:conversationId"
-              element={<PipelinePage />}
-            />
             <Route
               path="/pipeline/runs/:conversationId"
               element={<LegacyPipelineRunRedirect />}
             />
+            <Route path="/runs/:conversationId" element={<LegacyPipelineRunRedirect />} />
             <Route
               path="/pipeline/runs"
               element={<LegacyPipelineRunsRedirect />}
             />
+            <Route path="/runs" element={<LegacyPipelineRunsRedirect />} />
             <Route path="/pipeline" element={<LegacyPipelineRedirect />} />
             <Route path="/settings" element={<AppSettingsPage />} />
             <Route

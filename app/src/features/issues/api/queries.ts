@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from "react";
-import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { request } from "@/lib/api/client";
 import type {
   ChannelSessionListItem,
@@ -30,7 +30,11 @@ import {
   useCommentOutboxStore,
   useIssueCommentOutbox,
 } from "../store/use-comment-outbox-store";
+import { PIPELINE_RUNS_TOPIC } from "@/features/pipeline/api/live";
+import { subscribeTopic } from "@/lib/ws/transport";
+import type { StageRunStage } from "../lib/stage-runs";
 import { fetchIssueAgentRunEvents, fetchIssueAgentRuns } from "./agent-runs";
+import { fetchStageRuns, type StageRunsResponse } from "./stage-runs";
 import { loadChannelSessions } from "./channel-sessions-loader";
 import { healthKeys, issuesKeys, type ArchivedListParam } from "./keys";
 
@@ -391,6 +395,26 @@ export function useOutlineDiffQuery(
     retry: (count, error) =>
       !(error instanceof ApiError && error.status >= 400 && error.status < 500) &&
       count < 2,
+  });
+}
+
+/** Stage rows, loaded once the Runs section is open, and refreshed when a run starts or finishes. */
+export function useStageRunsQuery(
+  effortId: string,
+  stage: StageRunStage,
+  enabled: boolean,
+): UseQueryResult<StageRunsResponse, Error> {
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (!enabled) return;
+    return subscribeTopic(PIPELINE_RUNS_TOPIC, () => {
+      void qc.invalidateQueries({ queryKey: issuesKeys.stageRuns(effortId, stage) });
+    });
+  }, [qc, effortId, stage, enabled]);
+  return useQuery({
+    queryKey: issuesKeys.stageRuns(effortId, stage),
+    queryFn: () => fetchStageRuns(effortId, stage),
+    enabled: enabled && Boolean(effortId),
   });
 }
 
