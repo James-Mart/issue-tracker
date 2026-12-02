@@ -649,6 +649,19 @@ function withoutActions(lifecycle: EffortLifecycle): EffortLifecycle {
   };
 }
 
+/**
+ * Sessions a stage owns, and whether the root it is showing has merged.
+ * Coordinator rows are the open root's; a merged current root has none.
+ */
+export function ownedStageSessions(
+  facts: LifecycleFacts,
+  stage: "outline" | "workRoot",
+): { sessions: LifecycleSession[]; rootMerged: boolean } {
+  const ctx = contextOf(facts);
+  const owned = (stage === "outline" ? outlineStage(ctx) : workRootStage(ctx)).owned;
+  return { sessions: owned, rootMerged: ctx.rootState === "merged" };
+}
+
 /** The Effort's stages, its open root and landed history, its waits, asks, and activity. */
 export function deriveEffortLifecycle(facts: LifecycleFacts): EffortLifecycle {
   const ctx = contextOf(facts);

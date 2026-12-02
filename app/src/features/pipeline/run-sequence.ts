@@ -212,3 +212,27 @@ export function formatSequenceTokenTotal(
   return `${compact} tokens`;
 }
 
+/**
+ * Wall-clock span of a run, from the beats the run endpoint returns.
+ * An open beat with no elapsed time is measured through `now`.
+ */
+export function sequenceRunDurationMs(
+  sequence: RunSequence,
+  now = Date.now(),
+): number | undefined {
+  let start: number | undefined;
+  let end: number | undefined;
+  for (const beat of sequence.beats) {
+    const beatStart = Date.parse(beat.startedAt);
+    if (Number.isNaN(beatStart)) continue;
+    start = start === undefined ? beatStart : Math.min(start, beatStart);
+    let beatEnd: number | undefined;
+    if (beat.durationMs !== undefined) beatEnd = beatStart + beat.durationMs;
+    else if (beat.liveElapsedMs !== undefined) beatEnd = beatStart + beat.liveElapsedMs;
+    else if (sequence.condition === "in-flight") beatEnd = now;
+    if (beatEnd !== undefined) end = end === undefined ? beatEnd : Math.max(end, beatEnd);
+  }
+  if (start === undefined || end === undefined || end < start) return undefined;
+  return end - start;
+}
+

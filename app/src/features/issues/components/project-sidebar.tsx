@@ -17,7 +17,6 @@ import {
   Plus,
   Settings,
   Trash2,
-  History,
   Workflow,
   type LucideIcon,
 } from "lucide-react";
@@ -144,7 +143,6 @@ export function ProjectSidebar() {
   const isAgents = isAgentsCatalogPath(pathname);
   const isPipelines =
     pathname === "/pipelines" || pathname.startsWith("/pipelines/");
-  const isRuns = pathname === "/runs" || pathname.startsWith("/runs/");
   const isSettings =
     pathname === "/settings" || pathname.startsWith("/settings/");
   const showProjectRows =
@@ -201,13 +199,6 @@ export function ProjectSidebar() {
               tooltip="Pipelines"
               label="Pipelines"
               icon={Workflow}
-            />
-            <NavItem
-              to="/runs"
-              isActive={isRuns}
-              tooltip="Runs"
-              label="Runs"
-              icon={History}
             />
           </SidebarMenu>
         </SidebarGroup>
