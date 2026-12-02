@@ -155,3 +155,25 @@ export function buildTree(
 
   return roots.map(toNode);
 }
+
+/** The Stories under `node`, each followed by the Stories stacked on it. */
+export function storiesInStackOrder(
+  node: IssueNode,
+): Extract<IssueRecord, { kind: "story" }>[] {
+  return node.children.flatMap((child) =>
+    child.issue.kind === "story" ? [child.issue, ...storiesInStackOrder(child)] : [],
+  );
+}
+
+/** Unarchived Stories of one root, in stack order. */
+export function storiesOnRoot(
+  issues: readonly IssueRecord[],
+  rootId: string,
+): Extract<IssueRecord, { kind: "story" }>[] {
+  const work = issues.filter(
+    (issue) => (issue.kind === "story" || issue.kind === "task") && !issue.archived,
+  );
+  const root = issues.find((issue) => issue.id === rootId);
+  const [rootNode] = root ? buildTree(work, [root]) : [];
+  return rootNode ? storiesInStackOrder(rootNode) : [];
+}

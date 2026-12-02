@@ -332,7 +332,6 @@ function EffortDetailRoute({
         <EffortPage
           effort={effort}
           catalog={catalog}
-          projectId={projectId}
           ideaUpload={ideaUpload}
         />
       )}

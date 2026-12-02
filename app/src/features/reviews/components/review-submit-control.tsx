@@ -5,7 +5,7 @@ import type { ReviewView } from "@server/schemas";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { CommentThread } from "@/features/issues/lib/comment-threads";
-import { issueChannelPath } from "@/features/issues/lib/links";
+import { effortStagePath } from "@/features/issues/lib/links";
 import {
   useArchiveReview,
   useReopenReview,
@@ -65,9 +65,9 @@ function TaskingStatus({
   if (status.gateOutlineId) {
     return (
       <Link
-        to={issueChannelPath(projectId, status.gateOutlineId, "planning")}
+        to={effortStagePath(projectId, status.gateOutlineId, "outline")}
         className="rounded-md hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        aria-label={`${status.label}: open the outline's Planning tab`}
+        aria-label={`${status.label}: open the Effort's Outline stage`}
         data-testid="review-outline-gate-link"
       >
         <Badge

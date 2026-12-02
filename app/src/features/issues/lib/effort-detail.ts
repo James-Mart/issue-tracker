@@ -1,6 +1,7 @@
 import type { EffortDetail } from "@server/services/efforts";
 import type { IssueDetail } from "@server/schemas";
 import type { EffortArtifactPhrase } from "./effort-artifact-catalog";
+import type { EffortLifecycle } from "./effort-lifecycle";
 import type { RailNodeState } from "./rail-state";
 
 /**
@@ -13,24 +14,21 @@ export function isEffortDetail(
   return value.kind === "effort";
 }
 
-/** True while any of the Effort's agent channels has a live run. */
-export function effortHasLiveChannelRun(
-  sessions: readonly { activeRun: boolean }[],
-): boolean {
-  return sessions.some((session) => session.activeRun);
+/** Every stage reads done or skipped and every unarchived root is merged. */
+export function effortFinished(lifecycle: Pick<EffortLifecycle, "stages" | "merged">): boolean {
+  return (
+    lifecycle.merged &&
+    lifecycle.stages.every((stage) => stage.state === "done" || stage.state === "skipped")
+  );
 }
 
-/**
- * Header status dot. Attention outranks a live channel run; otherwise the
- * Effort is ready.
- */
+/** Header status dot from the Effort's lifecycle. */
 export function effortActivityState(
-  effort: { needsAttention: boolean },
-  sessions: readonly { activeRun: boolean }[],
+  lifecycle: Pick<EffortLifecycle, "activity" | "stages" | "merged">,
 ): RailNodeState {
-  if (effort.needsAttention) return "needs-attention";
-  if (effortHasLiveChannelRun(sessions)) return "in-flight";
-  return "ready";
+  if (lifecycle.activity === "needsYou") return "needs-attention";
+  if (lifecycle.activity === "running") return "in-flight";
+  return effortFinished(lifecycle) ? "merged" : "ready";
 }
 
 export function effortArtifactPhrase(

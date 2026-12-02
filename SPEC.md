@@ -589,8 +589,9 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
   under the Effort's `idea/` directory. The Effort page edits the idea
   through `PATCH /api/issues/:effortId` with `{ ideaText }` and the
   `/api/issues/:effortId/idea/files` routes until outline version 1 exists;
-  after that the page shows the idea read-only and the PATCH answers `409`
-  `conflict`. The CLI verbs stay writable so retro can attach evidence.
+  after that the page shows the idea read-only, and the PATCH and
+  `effort idea set` answer the same `409` `conflict`. The idea file verbs
+  stay writable so retro can attach evidence.
 - **`effort outline view`** — `issue effort outline view <effortId>
   [--version <n>]` prints the latest saved outline body, or version `<n>`. A
   version past the latest, or a non-integer, is an error.
@@ -1142,7 +1143,7 @@ it. Idle or archived sessions do not hold the lock.
 
 ### Outline channels
 
-An Effort offers three channels under its Effort id: `planning` for planner sessions, `decomposition` for decomposer, reconciler, polish, check, and describer sessions, and `mockups` for the mockup author. Each outline session stores its `outlineRole` (`planner`, `decomposer`, `reconcile`, `reconciler`, `polish`, `check`, `describer`, or `mockup-author`) on its conversation meta. A `planner` session runs on `planning`, a `mockup-author` session runs on `mockups`, and every other role runs on `decomposition`. A `decomposition` or `mockups` session always has an `outlineRole`. The Effort page shows the three channels as tabs under its work tree; a missing or unknown `tab` opens Planning. Each tab lists only that channel's sessions. Each entry names its role: Planner, Decomposer, Reconcile, Reconciler, Plan polish, Outline check, or Describer; a mockup-author session is named Mockup author. The server does not start `outlineRole` `reconcile`; a session that already stores that role still lists as Reconcile. A planning session with no stored role is shown as Planner. On Planning or Decomposition, while the other of those two channels has a live run, that reason is said once above the composer, and the run name links to the other tab. On Planning, while a review-owned draft is open, a note links the review that owns the draft. `POST /api/channel-sessions` includes `outlineRole` on an outline session and omits it otherwise.
+An Effort offers three channels under its Effort id: `planning` for planner sessions, `decomposition` for decomposer, reconciler, polish, check, and describer sessions, and `mockups` for the mockup author. Each outline session stores its `outlineRole` (`planner`, `decomposer`, `reconcile`, `reconciler`, `polish`, `check`, `describer`, or `mockup-author`) on its conversation meta. A `planner` session runs on `planning`, a `mockup-author` session runs on `mockups`, and every other role runs on `decomposition`. A `decomposition` or `mockups` session always has an `outlineRole`. The Effort page reaches them through its stages ([Effort page](#effort-page)): the Outline stage's Conversations, and the Work root stage's Conversations. Each entry names its role: Planner, Decomposer, Reconcile, Reconciler, Plan polish, Outline check, or Describer; a mockup-author session is named Mockup author. The server does not start `outlineRole` `reconcile`; a session that already stores that role still lists as Reconcile. A planning session with no stored role is shown as Planner. `POST /api/channel-sessions` includes `outlineRole` on an outline session and omits it otherwise.
 
 An Effort allows one live run across its three channels. A start on any of them while a session on another is busy is refused with the same `409` `conflict` as a busy predecessor. Its `error` names the busy channel, and the body carries `holderIssueId` and `holderIssueTitle` (the Effort's title). A prompt that would start a turn on an idle outline session is refused the same way. That check and the start claim happen in one write step, so a start on another channel sees this turn as busy. A prompt to a session with a live run steers it as usual.
 
@@ -1150,14 +1151,14 @@ Unless a planning start names a `model`, the planner model is `claude-opus-5-5-t
 
 ### Effort planning sessions
 
-`POST /api/issues/:id/planning/sessions` on an Effort id takes optional `brief` and `model`; any other field is refused. `model` (a catalog id) replaces the planner model for a run the human drives; it is a `409` `conflict` on a grill of an Effort with a `stakeholder`, which runs on the stakeholder's model. With no `stakeholder`, the Plan button and **New planning session** show a **Planner model** picker beside them, and the follow-up brief dialog always does. Its **Default planner** entry sends no `model`. The handler calls `startEffortPlanningSession` (`app/server/services/effort-planning-session.ts`), which starts a session with `outlineRole` `planner` on the Effort's `planning` channel, titled `Plan <effort title>`. Every first prompt states `Effort`, `Decomposition gate`, `Execution gate`, `Code approval required`, `Merge base`, `Merge policy`, and `Out of band`; a setting the Effort does not store is `unset`.
+`POST /api/issues/:id/planning/sessions` on an Effort id takes optional `brief` and `model`; any other field is refused. `model` (a catalog id) replaces the planner model for a run the human drives; it is a `409` `conflict` on a grill of an Effort with a `stakeholder`, which runs on the stakeholder's model. With no `stakeholder`, the **Plan…** dialog shows a **Planner model** field, and the follow-up brief dialog always does. Its **Default planner** entry sends no `model`. The handler calls `startEffortPlanningSession` (`app/server/services/effort-planning-session.ts`), which starts a session with `outlineRole` `planner` on the Effort's `planning` channel, titled `Plan <effort title>`. Every first prompt states `Effort`, `Decomposition gate`, `Execution gate`, `Code approval required`, `Merge base`, `Merge policy`, and `Out of band`; a setting the Effort does not store is `unset`.
 
 - **Without `brief`** the session grills the idea and saves outline version 1 with `issue effort outline set`. An Effort that already has a saved version is `409` `conflict`. The prompt names `issue-tracker-auto-plan` and states `Stakeholder model` when the Effort has a `stakeholder`, and names `issue-tracker-plan` otherwise. The model is the Effort's `stakeholder` when set.
-- **With `brief`** the session is a follow-up. A blank `brief`, or an Effort with no saved version, is an error. The prompt names `issue-tracker-plan` and adds `Version` (the latest saved version) after `Effort`, then `Brief` last. **New planning session** on the Planning tab opens this brief dialog; on a phone, that dialog keeps its title on screen.
+- **With `brief`** the session is a follow-up. A blank `brief`, or an Effort with no saved version, is an error. The prompt names `issue-tracker-plan` and adds `Version` (the latest saved version) after `Effort`, then `Brief` last. **New session from a brief…** in the Outline stage's Conversations opens this brief dialog; on a phone, that dialog keeps its title on screen.
 
 A follow-up, and a grill on an Effort with no `stakeholder`, take the planner model rule above. The start archives each idle session on that channel, and an archived session stays listed read-only. A Project with no workspace is an error. The response is `201` `{ id, title, model }`. A follow-up saves later versions with `issue effort outline set` and does not conclude. The grill concludes the Effort after it saves outline version 1 ([Conclude](#conclude)).
 
-**Initialize outline from work.** `POST /api/issues/:effortId/outline/describe` with `{}` calls `startDescriber` (`app/server/services/effort-describer.ts`) and answers `201` `{ sessionId }`. It starts a session with `outlineRole` `describer` on the Effort's `decomposition` channel, titled `Describe <effort title>`, on the outline planner model rule above. Its first prompt names `_issue-tracker-describer.md` and states `Effort`. There is no grill. The describer writes the outline from the Effort's work roots, Stories, and Tasks, saves it as version 1 with `issue effort outline set`, and stamps every Story and Task in those roots `coversOutlineVersion` 1, so a later outline version shows the roots behind. `# Background` describes the codebase without the work and the shortcoming it addresses; `# Implementation` describes what the work roots implement. A body with any field, an Effort with no work root, or a Project with no workspace is an error; an Effort that already has an outline, or a busy session on any of its outline channels, is `409` `conflict`; an id that is not an Effort is `404`. The Effort page's canonical spec shows **Initialize outline from work** only while the Effort has a work root and no outline. It is disabled while any of the Effort's agent channels has a live run, and a start opens the Decomposition tab.
+**Write outline from code.** `POST /api/issues/:effortId/outline/describe` with `{}` calls `startDescriber` (`app/server/services/effort-describer.ts`) and answers `201` `{ sessionId }`. It starts a session with `outlineRole` `describer` on the Effort's `decomposition` channel, titled `Describe <effort title>`, on the outline planner model rule above. Its first prompt names `_issue-tracker-describer.md` and states `Effort`. There is no grill. The describer writes the outline from the Effort's work roots, Stories, and Tasks, saves it as version 1 with `issue effort outline set`, and stamps every Story and Task in those roots `coversOutlineVersion` 1, so a later outline version shows the roots behind. `# Background` describes the codebase without the work and the shortcoming it addresses; `# Implementation` describes what the work roots implement. A body with any field, an Effort with no work root, or a Project with no workspace is an error; an Effort that already has an outline, or a busy session on any of its outline channels, is `409` `conflict`; an id that is not an Effort is `404`. The Outline stage offers **Write outline from code** only while the Effort has a work root and no outline, and nothing on its outline channels is live.
 
 A mockup round in an Effort planning session takes the Effort id as both its issue and its outline id. `npm run mockup-promote -- --mode chosen` onto an Effort stores the chosen captures and live bundle in the Effort's `outline/` directory under their exact names; the live bundle is a replay bundle packed from the planning scratch, so the Effort's Storybook can restore it. It prints no embed lines, since that directory has no attachments route.
 
@@ -1167,11 +1168,11 @@ A Story's follow-up action (the review page's follow-up control and the Story ov
 
 ### Decompose and placement
 
-**Ready to decompose** is true when the Effort has `concludedAt`, `outOfBand` is not true, it has a saved outline, and either it has no work root yet or every work root is merged or archived and the latest outline version is newer than the newest `coversOutlineVersion` in each root. In the closed-roots case, the Decomposition tab's empty state names From as the newest version any of those roots covers. With `outOfBand` set, that tab's empty state reads **Implemented out of band**, shows the out-of-band toggle, and has no Decompose control; turning the toggle off saves `outOfBand: false` and makes the Effort ready to decompose.
+**Ready to decompose** is true when the Effort has `concludedAt`, `outOfBand` is not true, it has a saved outline, and either it has no work root yet or every work root is merged or archived and the latest outline version is newer than the newest `coversOutlineVersion` in each root. It surfaces as the Work root stage's **Decompose…** wait with no root, and **Redecompose…** in the closed-roots case, where the decomposer starts From the newest version any of those roots covers. With `outOfBand` set, the Work root stage reads skipped, Out of band; turning `outOfBand` off makes the Effort ready to decompose.
 
-`POST /api/issues/:effortId/outline/decompose` with `{}` or `{ from }` starts a decomposer at the latest outline version. `from`, when present, is a positive integer less than that version. A body with any other field, or a Project with no workspace, is an error. With no work root the decomposer runs in `decompose` mode; a `from` then is an error. With work roots it is a Redecompose (below). The **Decompose** control saves the execution-gate value beside it on the Effort, then posts this route. The decomposer's first prompt names `_issue-tracker-decomposer.md` and states `Mode` (`decompose`), `Effort`, `Version`, and `Execution gate`; its title is `Decompose <effort title>`. The prompt's execution gate is `on` when the stored gate is `true`, `off` when it is `false`, and, when it is `auto`, `on` when `codeApprovalRequired` is true and `off` otherwise. A stored merge policy is appended. The response is `201` `{ id, title, model }`. The decomposer does not queue the new root; plan-polish's [release](#plan-release) is what queues it.
+`POST /api/issues/:effortId/outline/decompose` with `{}` or `{ from }` starts a decomposer at the latest outline version. `from`, when present, is a positive integer less than that version. A body with any other field, or a Project with no workspace, is an error. With no work root the decomposer runs in `decompose` mode; a `from` then is an error. With work roots it is a Redecompose (below). The **Decompose** control posts this route; it reads the execution gate **Plan…** stored. The decomposer's first prompt names `_issue-tracker-decomposer.md` and states `Mode` (`decompose`), `Effort`, `Version`, and `Execution gate`; its title is `Decompose <effort title>`. The prompt's execution gate is `on` when the stored gate is `true`, `off` when it is `false`, and, when it is `auto`, `on` when `codeApprovalRequired` is true and `off` otherwise. A stored merge policy is appended. The response is `201` `{ id, title, model }`. The decomposer does not queue the new root; plan-polish's [release](#plan-release) is what queues it.
 
-**Effort placement.** `placeOutline(effortId, rootId, { action })` (`app/server/services/effort-placement.ts`) places an Effort's latest outline version on its work from one of its work roots and resolves to `{ sessionId }`. `POST /api/issues/:effortId/roots/:rootId/update`, `/reconcile`, and `/redecompose` with `{}` call it and answer `201` `{ sessionId }`. A body with any field, a root that is not a work root of that Effort, an Effort with no outline, or a Project with no workspace is an error; `/redecompose` on an id that is not an Effort is `404`. **Update** and **Reconcile only** need that root unarchived, unmerged, and [behind](#derived-state). They store the chain on the Effort as `placementChain` in `effort.json` and run it: decomposer in update mode (Update only), reconciler, polish, then release with the Effort's gates. The chain's `from` is the oldest `coversOutlineVersion` among the root's open Stories, omitted when one of them has none; `version` is the latest outline version at the start. When each step's run ends `finished`, the server advances `step` and starts the next role; when polish finishes, the server releases the root with the Effort's current gate settings, including when the root already has `releasedAt`, then clears the chain. Any other ending clears the chain and leaves stamps unchanged. A save during the chain does not move `version`. **Redecompose** needs every work root of the Effort merged or archived, and the latest outline version newer than the newest `coversOutlineVersion` in each root. It starts a decompose-mode decomposer that mints a new work root in the same Effort. Sessions run on the Effort's `decomposition` channel, titled `Update <effort title>`, `Reconcile <effort title>`, `Polish <effort title>`, and `Decompose <effort title>`. Each first prompt states `Effort`, plus `Root` (the work root) for Update, Reconcile only, and polish; polish omits `From` when the chain has none. The Redecompose prompt states `Mode` (`decompose`), `Effort`, `Version`, `From` when any root covers a version (the newest such version), `Previous root` (the root it was started from), and `Execution gate` resolved from the Effort's `executionGate` and `codeApprovalRequired`. A stored chain, or a busy session on any of the Effort's outline channels, is `409` `conflict`; while a chain is stored, a decompose-mode start is refused the same way. Row actions on the Effort's work tree are hidden while a chain is stored and while a review-owned draft is open.
+**Effort placement.** `placeOutline(effortId, rootId, { action })` (`app/server/services/effort-placement.ts`) places an Effort's latest outline version on its work from one of its work roots and resolves to `{ sessionId }`. `POST /api/issues/:effortId/roots/:rootId/update`, `/reconcile`, and `/redecompose` with `{}` call it and answer `201` `{ sessionId }`. A body with any field, a root that is not a work root of that Effort, an Effort with no outline, or a Project with no workspace is an error; `/redecompose` on an id that is not an Effort is `404`. **Update** and **Reconcile only** need that root unarchived, unmerged, and [behind](#derived-state). They store the chain on the Effort as `placementChain` in `effort.json` and run it: decomposer in update mode (Update only), reconciler, polish, then release with the Effort's gates. The chain's `from` is the oldest `coversOutlineVersion` among the root's open Stories, omitted when one of them has none; `version` is the latest outline version at the start. When each step's run ends `finished`, the server advances `step` and starts the next role; when polish finishes, the server releases the root with the Effort's current gate settings, including when the root already has `releasedAt`, then clears the chain. Any other ending clears the chain and leaves stamps unchanged. A save during the chain does not move `version`. **Redecompose** needs every work root of the Effort merged or archived, and the latest outline version newer than the newest `coversOutlineVersion` in each root. It starts a decompose-mode decomposer that mints a new work root in the same Effort. Sessions run on the Effort's `decomposition` channel, titled `Update <effort title>`, `Reconcile <effort title>`, `Polish <effort title>`, and `Decompose <effort title>`. Each first prompt states `Effort`, plus `Root` (the work root) for Update, Reconcile only, and polish; polish omits `From` when the chain has none. The Redecompose prompt states `Mode` (`decompose`), `Effort`, `Version`, `From` when any root covers a version (the newest such version), `Previous root` (the root it was started from), and `Execution gate` resolved from the Effort's `executionGate` and `codeApprovalRequired`. A stored chain, or a busy session on any of the Effort's outline channels, is `409` `conflict`; while a chain is stored, a decompose-mode start is refused the same way.
 
 A decomposer in `update` mode takes `Mode` (`update`), `Effort`, `Version`, and `Root`. It reads the root's whole subtree and diffs the outline from each issue's own `coversOutlineVersion` through `Version`. It places new Stories and Tasks where they belong, stamps them at `Version`, and leaves existing Story descriptions unchanged. Open work whose scope the diff removes or changes is archived when unstarted (a `todo` Task, or a Story with no `branchName`), and changed scope gets a replacement placed at `Version`. Other such work gets `needsAttention` with a reason naming the outline version and the removed or changed `##` section (`agents/_issue-tracker-decomposer-update.md`).
 
@@ -1787,7 +1788,7 @@ Tasks. Plan polish does not run. The review's coordinator continues when that
 run ends. A start failure is logged, leaves the root `behind`, and the
 coordinator continues immediately. The review header shows
 `Checking outline` while checking, then `Waiting on outline update` linking
-to the Effort's Planning tab while waiting, then the tasking label.
+to the Effort's Outline stage while waiting, then the tasking label.
 
 <a id="standards-assessment"></a>
 
@@ -2166,8 +2167,8 @@ lists them under `Validation:` when the item has any.
 | `GET` | `/api/issues/:id/validation/:name` | download bytes + `Content-Type` |
 
 **Detail.** A Story or Task overview shows the captures in a Validation
-section when the folder is non-empty. The Effort page and the work tree do
-not show validation.
+section when the folder is non-empty. The Effort page does not show
+validation.
 
 ## Outline mockups
 
@@ -2249,7 +2250,7 @@ command and its output tail.
 
 **Routing.** Storybook starts under the Effort's `/outline-mockups/<outlineId>/`
 prefix. That prefix proxies to the Effort's live Storybook, or shows the
-stack-down page, linking back to the Effort's Mockups tab, while it is
+stack-down page, linking back to the Effort's Outline stage, while it is
 stopped. `/mockups/<conversationId>/` serves only that conversation's
 planning scratch stack.
 
@@ -2267,8 +2268,8 @@ never meets a stale handle. Each delegated run of the author appends its
 prompt when it starts and the author's text, thinking, and tool calls when
 it ends, so the session's transcript is the author's one conversation in
 order. The Effort's shared live run keeps a human prompt and a delegated run
-from overlapping. The Mockups tab shows the newest open `mockups` session's
-thread beside the stack.
+from overlapping. The Outline stage's Conversations reach the session, and
+its **Launch Storybook** dialog starts, opens, and stops the stack.
 
 **Captures.** `captureOutlineDirections(outlineId, { fromPack })` captures
 phone and desktop PNGs of every accepted direction under a capture lease and
@@ -2801,6 +2802,84 @@ stage shows, ordered `planner`, `gate`, `work`, `review`, `attention`.
 reads running, else `idle`. `merged` is true when the Effort has at least
 one unarchived root and every unarchived root is merged. An archived Effort's
 lifecycle carries no actions and no settings.
+
+### Effort page
+
+The Effort page renders `lifecycle` and decides none of it. Under the header
+and settings, four stage tabs show each stage's name and state; on a phone
+they are one bar whose second line names the first other stage that is
+failed, else the first other that is waiting, in tab order, and whose menu
+lists every stage with its state. `?stage=` selects a tab. Without it the
+page opens on the first failed stage, then the first waiting stage, then the
+running stage, then the latest done stage, never a skipped one, and on Idea
+when none applies.
+
+A panel opens with one strip: "Stage failed" with the reason and Retry,
+"Waiting on you" with the wait's one button, or the running card naming the
+role, its activity, and elapsed time. Retry and Resume send the run's own
+conversation a turn that continues it. A skipped stage gives its reason in
+the panel.
+
+- **Idea** is the inline idea editor with its file chips until an outline
+  exists, then the read-only original.
+- **Outline** is the rendered outline with its version, Compare versions,
+  Refine, and Launch Storybook. Empty, it shows Plan…; with a work root and
+  no outline it offers Write outline from code. **Plan…** opens a dialog of
+  Stakeholder, Planner model (only with no stakeholder; sent with the start
+  and not stored), "Decompose automatically after the outline" (on stores
+  `decompositionGate` false), and "Start implementation automatically after
+  decomposing" (Yes, No, wait for me, or Auto: wait only if code approval is
+  required, storing `executionGate` false, true, or `auto`). Out of band
+  hides both gate fields. Submit saves the fields and starts planning. While
+  the stage's `settings` name `plan`, a quiet **Plan settings…** after the
+  heading reopens the dialog titled Plan settings; Save stores the fields,
+  starts nothing, and the fields the settings list are disabled. **Refine**
+  opens the latest planning conversation in Conversations with the composer
+  focused.
+- **Conversations (n)** sits under Outline when the stage owns a
+  conversation. It opens a right-hand slide-over, full screen on a phone,
+  on the stage's live session, else its newest open one. Its closed
+  switcher lists every conversation the stage owns, archived ones included,
+  newest first, labelled by role ("Planner · session n"), and ends with
+  **New session from a brief…** once an outline exists. A wait's Open
+  button opens it on the waiting session.
+- **Work root** shows the stage's reason, its Retry and Resume, and the
+  open root: its title linking to the root page, its id, and a state chip
+  (Ready for implementation is said on the wait strip instead), then the
+  root's Queue, Pause, Resume, Update…, and Reconcile only… as the lifecycle
+  lists them. **Decompose…** and **Redecompose…** open a dialog of "Start
+  implementation automatically", Target branch, and Merge policy (stored as
+  `executionGate`, `mergeBase`, and `mergePolicy`); **Update…** and
+  **Reconcile only…** offer only the first. Submit saves the changed fields
+  and starts the action. While the stage's `settings` name `decompose` or
+  `update`, a quiet **Decompose settings…** or **Update settings…** after the
+  heading reopens that dialog; Save stores the fields, starts nothing, and
+  the fields the settings list are disabled, so a root keeps the target
+  branch and merge policy it was minted with. A root whose plan is not final
+  reads Plan not final. The Story rail lists the root's Stories in stack
+  order, each with its rail dot, title link, id, and Story status chip; a
+  blocked Story has a dashed edge, and the Story a wait is about carries the
+  amber dot. A merged root shows what landed: its PR or merge commit and
+  date. **Earlier merged roots** is collapsed under it and shows the same
+  for each merged root in `history`. With every root archived the stage
+  reads All work roots archived and offers Show archived, where each
+  archived root offers Unarchive, and Refine. Park, Dequeue, and reordering
+  stay on the Cockpit. **Conversations (n)** sits under Work root as it does
+  under Outline, over the Effort's decomposition-channel sessions and the
+  shown root's coordinator sessions.
+- **Code review** shows the stage's reason and its Retry and Resume, and
+  lists the current root's Stories whose effective merge policy is `manual`
+  or `pull-request`, in stack order. Each row has its rail dot, title link,
+  id, and quiet actions: **Open review**, which creates the Story's review
+  when it has none and opens the workbench; **Merge** or **Enable
+  auto-merge** where the Story page would show that button, opening that
+  page's confirmation; and a plain `PR #n` link when the Story has a pull
+  request. A `manual` Story with no pull request, or a pull request GitHub
+  will not merge yet, offers **Open Story** instead of the merge button. The
+  Story a wait names carries the amber dot, a merged Story the merged
+  colour, and the rest a neutral dot. The stage reads done once every listed
+  Story is merged. Skipped, the panel says "Every Story on this root merges
+  automatically" or "Out of band".
 
 ### How runs end
 

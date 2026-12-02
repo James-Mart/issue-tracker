@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import type { IssueRecord } from "@server/schemas";
 import type { PrFacts, PrUnavailable } from "@server/services/delivery";
 import { commentCountLabel } from "../lib/comments";
+import { isPrUnavailable } from "../lib/pr-facts";
 import type { RowPrData } from "../lib/row-pr-store";
 
 const UNAVAILABLE_LABEL = "PR state unavailable";
@@ -14,12 +15,6 @@ export type PrChipModel =
       label: string;
       variant: NonNullable<BadgeProps["variant"]>;
     };
-
-function isPrUnavailable(
-  value: PrFacts | PrUnavailable,
-): value is PrUnavailable {
-  return "reason" in value;
-}
 
 function readinessPart(isDraft: boolean, storyMerged: boolean): string {
   if (storyMerged) return "Merged";

@@ -96,20 +96,6 @@ export function orderChannelSessionsForSwitcher(
   return [...active.sort(byUpdatedAtDesc), ...archived.sort(byUpdatedAtDesc)];
 }
 
-/**
- * Planning-tab rows. A session with no stored role is a planner. Does not
- * pull in the decomposition channel.
- */
-export function labelPlanningSessions(
-  sessions: readonly ChannelSessionListItem[],
-): ChannelSessionListItem[] {
-  return sessions.map((session) =>
-    session.outlineRole === undefined
-      ? { ...session, outlineRole: "planner" as const }
-      : session,
-  );
-}
-
 /** A channel session the server just started. */
 export type StartedChannelSession = {
   id: string;

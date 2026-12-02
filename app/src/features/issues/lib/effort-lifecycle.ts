@@ -33,12 +33,23 @@ export type LifecycleAction = {
   tone: "primary" | "warn" | "quiet";
   destination:
     | { kind: "dialog"; dialog: LifecycleDialog }
-    | { kind: "slide-over"; sessionId: string }
+    /** `focusComposer` opens it ready to type, as Refine does. */
+    | { kind: "slide-over"; sessionId: string; focusComposer?: true }
     | { kind: "story"; issueId: string }
     | { kind: "review"; issueId: string }
-    /** Acts at once. `sessionId` names the run a Retry or Resume continues. */
-    | { kind: "immediate"; sessionId?: string };
+    /** Acts at once. A Retry or Resume continues the run `sessionId` names. */
+    | { kind: "immediate"; effect: "continue-run"; sessionId: string }
+    /** Opens the Story page's merge confirmation for this Story. */
+    | { kind: "immediate"; effect: "merge-story"; issueId: string }
+    | { kind: "immediate"; effect: Exclude<LifecycleImmediateEffect, "merge-story"> };
 };
+
+export type LifecycleImmediateEffect =
+  | "write-outline-from-code"
+  | "queue-root"
+  | "pause-root"
+  | "resume-root"
+  | "merge-story";
 
 /**
  * One thing only the human can move on a stage. `answer` is an agent waiting
@@ -78,16 +89,18 @@ export type LifecycleStage = {
 
 export type LandedRoot = { mergedAt: string; pr?: string; mergeCommit?: string };
 
+export type LifecycleRoot = {
+  id: string;
+  state: RootState;
+  behind: boolean;
+  landed?: LandedRoot;
+  actions: LifecycleAction[];
+};
+
 export type EffortLifecycle = {
   stages: LifecycleStage[];
   /** The open work root, or the latest merged one when none is open. */
-  root?: {
-    id: string;
-    state: RootState;
-    behind: boolean;
-    landed?: LandedRoot;
-    actions: LifecycleAction[];
-  };
+  root?: LifecycleRoot;
   /** Merged unarchived roots before `root`, newest first. */
   history: Array<{ id: string } & LandedRoot>;
   /** At most one per stage. */

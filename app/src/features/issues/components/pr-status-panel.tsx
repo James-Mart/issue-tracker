@@ -1,15 +1,16 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { RefreshCw } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import type { IssueDetail } from "@server/schemas";
-import type { PrFacts, PrUnavailable } from "@server/services/delivery";
+import type { PrFacts } from "@server/services/delivery";
 import { githubPullRequestUrl } from "@server/services/github-pr-url";
 import { issuesKeys } from "../api/keys";
 import { useMergeStory } from "../api/mutations";
-import { refreshProjectPullRequestsLive } from "../api/pr-sync-live";
 import { useProjectPullRequestsQuery } from "../api/queries";
+import { usePollUnknownMergeable } from "../hooks/use-poll-unknown-mergeable";
 import { mergeControlFor } from "../lib/merge-control";
+import { isPrUnavailable, isUnknownMergeable } from "../lib/pr-facts";
 import {
   pullRequestSummary,
   type PullRequestSummary,
@@ -18,28 +19,11 @@ import { CompactMetaItem } from "./compact-meta";
 import { MergePrDialog } from "./merge-pr-dialog";
 import { MetaFieldActions } from "./meta-row";
 
-/** Poll while GitHub still reports unknown mergeability and this panel is open. */
-export const UNKNOWN_MERGEABLE_REFETCH_MS = 3_000;
+export { UNKNOWN_MERGEABLE_REFETCH_MS } from "../hooks/use-poll-unknown-mergeable";
 
 type StoryWithPr = Extract<IssueDetail, { kind: "story" }> & {
   prUrl: string;
 };
-
-function isPrUnavailable(
-  value: PrFacts | PrUnavailable,
-): value is PrUnavailable {
-  return "reason" in value;
-}
-
-function isUnknownMergeable(
-  value: PrFacts | PrUnavailable | undefined,
-): boolean {
-  return (
-    value !== undefined &&
-    !isPrUnavailable(value) &&
-    value.mergeable === "unknown"
-  );
-}
 
 /** Number from a stored Story URL when cached facts have not arrived. */
 function pullRequestNumberFromUrl(url: string): number | undefined {
@@ -223,7 +207,6 @@ export function PrStatusPanel({
   story: StoryWithPr;
   projectId: string;
 }) {
-  const qc = useQueryClient();
   const { data, isLoading, isFetching } =
     useProjectPullRequestsQuery(projectId);
   const entry = data?.prs[story.id];
@@ -231,15 +214,7 @@ export function PrStatusPanel({
   const summary = facts
     ? pullRequestSummary(facts, story.merged)
     : undefined;
-  const pollUnknown = isUnknownMergeable(entry);
-
-  useEffect(() => {
-    if (!pollUnknown) return;
-    const id = window.setInterval(() => {
-      void refreshProjectPullRequestsLive(qc, projectId);
-    }, UNKNOWN_MERGEABLE_REFETCH_MS);
-    return () => window.clearInterval(id);
-  }, [pollUnknown, projectId, qc]);
+  usePollUnknownMergeable(projectId, isUnknownMergeable(entry));
 
   return (
     <div

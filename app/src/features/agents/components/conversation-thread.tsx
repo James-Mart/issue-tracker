@@ -851,7 +851,7 @@ export function ConversationThread({
   pauseCancel = false,
   parkedResume,
   banner,
-  composerNote,
+  autoFocusComposer,
 }: {
   conversationId: string;
   onBack?: () => void;
@@ -879,8 +879,7 @@ export function ConversationThread({
   parkedResume?: ParkedRootResume;
   /** Sits under the thread chrome, above the transcript. */
   banner?: ReactNode;
-  /** One line pinned above the composer. */
-  composerNote?: ReactNode;
+  autoFocusComposer?: boolean;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const {
@@ -976,7 +975,6 @@ export function ConversationThread({
           forkedAtSeq={forkedAtSeq}
         />
       </div>
-      {composerNote}
       {meta && !hideComposer ? (
         <Composer
           conversationId={conversationId}
@@ -986,6 +984,7 @@ export function ConversationThread({
           disabledPlaceholder={composerDisabledPlaceholder}
           pauseCancel={pauseCancel}
           parkedResume={parkedResume}
+          autoFocus={autoFocusComposer}
         />
       ) : null}
     </div>

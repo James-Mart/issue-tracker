@@ -133,18 +133,20 @@ export function useUpdateIssue() {
       }),
     onError: (err) => toast.error(messageOf(err)),
     onSuccess: (data) => qc.setQueryData(issuesKeys.detail(data.id), data),
-    onSettled: async (_data, _err, vars) => {
+    onSettled: async (data, _err, vars) => {
       if (vars?.patch.archived === undefined) {
         qc.invalidateQueries({ queryKey: issuesKeys.list() });
         return;
       }
       // Archive cascade updates the subtree on disk — await one list resync
       // and refresh detail caches for every affected id so child views do not
-      // lag behind the patched root.
+      // lag behind the patched root. A work root's Effort derives its
+      // lifecycle from the root's archived flag, so it refreshes too.
       const list = qc.getQueryData<IssuesResponse>(issuesKeys.list());
       const affected = list
         ? subtreeIds(list.issues, vars.id)
         : new Set([vars.id]);
+      if (data?.kind === "root") affected.add(data.effort);
       await qc.invalidateQueries({ queryKey: issuesKeys.list() });
       await Promise.all(
         [...affected].map((id) =>

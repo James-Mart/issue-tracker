@@ -42,14 +42,14 @@ function StartDetail({ status }: { status: OutlineMockupStackStatus }) {
     return (
       <>
         Restore this effort&apos;s saved bundle and start the stack. Storybook opens on this host
-        — not embedded in the tab.
+        — not embedded in this page.
       </>
     );
   }
   return (
     <>
       Start Storybook on the tree the mockup author is editing. It opens on this host — not
-      embedded in the tab.
+      embedded in this page.
     </>
   );
 }
@@ -183,8 +183,8 @@ function LiveStack({
             </span>
           </div>
           <p className="mt-1.5 text-sm text-muted-foreground shell:mt-2">
-            Open Storybook in a new tab. The tab keeps your mockup-author chat; it does not embed
-            the canvas or a phone pager.
+            Open Storybook in a new tab. Talk to the mockup author from the Outline&apos;s
+            Conversations.
           </p>
           <p className="mt-2 font-mono text-xs text-[hsl(var(--current))] [overflow-wrap:anywhere] shell:mt-3">
             {path}

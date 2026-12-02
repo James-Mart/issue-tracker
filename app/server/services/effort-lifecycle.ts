@@ -119,9 +119,27 @@ const ACTIONS: Record<LifecycleActionId, LifecycleAction> = {
     tone: "quiet",
     destination: { kind: "dialog", dialog: "reconcile" },
   },
-  queue: { label: "Queue", tone: "primary", destination: { kind: "immediate" } },
-  pause: { label: "Pause", tone: "quiet", destination: { kind: "immediate" } },
-  resume: { label: "Resume", tone: "primary", destination: { kind: "immediate" } },
+  queue: {
+    label: "Queue",
+    tone: "primary",
+    destination: { kind: "immediate", effect: "queue-root" },
+  },
+  pause: {
+    label: "Pause",
+    tone: "quiet",
+    destination: { kind: "immediate", effect: "pause-root" },
+  },
+  resume: {
+    label: "Resume",
+    tone: "primary",
+    destination: { kind: "immediate", effect: "resume-root" },
+  },
+};
+
+const WRITE_OUTLINE_FROM_CODE: LifecycleAction = {
+  label: "Write outline from code",
+  tone: "quiet",
+  destination: { kind: "immediate", effect: "write-outline-from-code" },
 };
 
 const PLACEMENT_ROLES: ReadonlySet<OutlineSessionRole | undefined> = new Set([
@@ -185,7 +203,11 @@ function openSession(session: LifecycleSession): LifecycleAction {
 }
 
 function continueRun(label: "Retry" | "Resume", session: LifecycleSession): LifecycleAction {
-  return { label, tone: "primary", destination: { kind: "immediate", sessionId: session.id } };
+  return {
+    label,
+    tone: "primary",
+    destination: { kind: "immediate", effect: "continue-run", sessionId: session.id },
+  };
 }
 
 function agentWait(
@@ -359,9 +381,7 @@ function outlineStage(ctx: Context): StageFacts {
     actions: [
       ...ending.retry,
       ...(machineActions(ctx, "effort").includes("plan") ? [ACTIONS.plan] : []),
-      ...(writeFromCode
-        ? [{ label: "Write outline from code", tone: "quiet", destination: { kind: "immediate" } } as const]
-        : []),
+      ...(writeFromCode ? [WRITE_OUTLINE_FROM_CODE] : []),
       ...ending.resume,
       ...(done ? refine(ctx) : []),
     ],
@@ -375,7 +395,11 @@ function refine(ctx: Context): LifecycleAction[] {
   const planner = ctx.sessions.filter((s) => s.channel === "planning").at(-1);
   if (!planner) return [];
   return [
-    { label: "Refine", tone: "quiet", destination: { kind: "slide-over", sessionId: planner.id } },
+    {
+      label: "Refine",
+      tone: "quiet",
+      destination: { kind: "slide-over", sessionId: planner.id, focusComposer: true },
+    },
   ];
 }
 
@@ -488,7 +512,7 @@ function landAction(ctx: Context, story: Story): LifecycleAction {
   return {
     label: merge === "auto" ? "Enable auto-merge" : "Merge",
     tone: "primary",
-    destination: { kind: "immediate" },
+    destination: { kind: "immediate", effect: "merge-story", issueId: story.id },
   };
 }
 

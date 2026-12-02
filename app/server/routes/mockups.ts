@@ -8,7 +8,7 @@ import { connect, type Socket } from "node:net";
 import type { NextFunction, Request, Response } from "express";
 import { isMockupStackLive } from "../services/mockup-stack.js";
 import { chatConversationPath } from "@/features/agents/lib/links";
-import { issueChannelPath } from "@/features/issues/lib/links";
+import { effortStagePath } from "@/features/issues/lib/links";
 import { readEffort } from "../services/effort-store.js";
 import { readMockupStackState, readSessionOutcome } from "../services/mockup-scratch.js";
 import { outlineStorybookTarget } from "../services/outline-storybook.js";
@@ -212,7 +212,7 @@ function proxyUpgrade(
 
 function effortMockupsLink(outlineId: string): MockupFallbackLink {
   return {
-    href: issueChannelPath(readEffort(outlineId).partOf, outlineId, "mockups"),
+    href: effortStagePath(readEffort(outlineId).partOf, outlineId, "outline"),
     label: "Back to effort",
   };
 }

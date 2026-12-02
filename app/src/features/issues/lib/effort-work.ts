@@ -111,16 +111,3 @@ export function effortChannelDecompose(
   }
   return { ready: true, ...(from !== undefined ? { from } : {}) };
 }
-
-/**
- * Update and Reconcile only apply to an open root that is behind the
- * published outline. A held draft or a placement already running does not.
- */
-export function rootCanUpdate(
-  root: RootRecord,
-  derived: DerivedState | undefined,
-  held: boolean,
-): boolean {
-  if (held || root.archived || derived?.merged === true) return false;
-  return derived?.behind === true;
-}

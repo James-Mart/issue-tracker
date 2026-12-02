@@ -2,7 +2,7 @@
 export type OutlineMockupStackPhase = "live" | "stopped" | "failed";
 
 /**
- * The outline's Storybook, as the Mockups tab reads it.
+ * The outline's Storybook, as Launch Storybook reads it.
  * `authorRun` is the mockup author's last reported run, which decides whether
  * Start restores bundles or serves the tree the author left.
  * `directions` are the accepted live bundles. `storybookPath` is the public
