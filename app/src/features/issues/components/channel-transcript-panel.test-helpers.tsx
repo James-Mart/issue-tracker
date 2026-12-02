@@ -237,6 +237,7 @@ export const effort: EffortDetail = {
   ideaText: "",
   artifacts: { idea: true, outline: true, work: false, codeReview: false },
   outline: { version: 3, body: "", versions: [1, 2, 3] },
+  lifecycle: { stages: [], history: [], waits: [], asks: [], activity: "idle", merged: false },
 };
 
 afterEach(() => {

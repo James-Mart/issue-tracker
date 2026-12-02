@@ -574,7 +574,8 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
   [--idea-file <path|->] [--stakeholder <slug>]`. Creates an Effort `partOf`
   that Project with that idea text and prints its id.
 - **`effort view` / `get` / `set`** — `issue effort view <id>` prints the
-  Effort's metadata and idea text. `get` reads any `effort.json` field. `set`
+  Effort's metadata and idea text. `get` reads any `effort.json` field, and
+  the derived `lifecycle` (see [Effort lifecycle](#effort-lifecycle)). `set`
   writes `title`, `archived`, `labels`, `stakeholder`, `needsAttention`, and
   the plan settings (`decompositionGate`, `executionGate`,
   `codeApprovalRequired`, `outOfBand`, `mergeBase`, `mergePolicy`); `--clear`
@@ -2643,6 +2644,180 @@ so cannot drift:
   disagrees with its directory name, malformed `comments.jsonl` lines, and a
   surviving legacy `chat.jsonl` — see the
   [writer contract](#writer-contract) and [glossary](#derived-terms)).
+
+## Effort lifecycle
+
+`deriveEffortLifecycle` (`app/server/services/effort-lifecycle.ts`) derives
+an Effort's lifecycle from stored facts and live runs: each stage's state,
+reason, actions, and settings, the current work root and the merged roots
+before it, at most one wait per stage, every ask, `activity`, and `merged`.
+`effortLifecycle` (`effort-lifecycle-facts.ts`) reads those facts.
+`GET /api/issues/:effortId` carries the result as `lifecycle`, and
+`issue effort get <id> lifecycle` prints the same value. The model's type is
+`EffortLifecycle` in `app/src/features/issues/lib/effort-lifecycle.ts`. The
+transition tables below are `EFFORT_TRANSITIONS` and `ROOT_TRANSITIONS` in
+`effort-lifecycle-machine.ts`; `effort-lifecycle-machine.test.ts` fails when
+a diagram, its table here, and the module disagree. `[auto]` marks a step the
+tracker takes without the human. A Page action is the Effort-page button that
+takes the step.
+
+### Effort states
+
+```mermaid
+stateDiagram-v2
+  [*] --> Captured: create
+  [*] --> Working: created from a PR link (root, Story, review, no outline)
+  Captured --> PlanQueued: autonomous Project with a stakeholder [auto]
+  PlanQueued --> Planning: launcher starts the planner [auto]
+  Captured --> Planning: Plan…
+  Planning --> Captured: planner cancelled before outline v1
+  Planning --> Outlined: conclude, decomposition gate on
+  Planning --> Decomposing: conclude, decomposition gate off [auto]
+  Planning --> OutOfBand: conclude, out of band
+  Outlined --> OutOfBand: mark out of band
+  OutOfBand --> Outlined: bring back in band
+  Outlined --> Decomposing: Decompose… or Redecompose…
+  Decomposing --> Outlined: cancelled or failed before minting a root
+  Decomposing --> Working: the decomposer's checks pass and the plan is final
+  Working --> Working: approved outline amendment, reviewed-Story reconciler, then the coordinator resumes [auto]
+  Working --> Behind: a saved outline version is newer than the open root covers
+  Behind --> Placing: Update… or Reconcile only…
+  Placing --> Working: polish finishes and the plan is final again [auto]
+  Placing --> Behind: chain cancelled or failed
+  Working --> Merged: the open root merges
+  Merged --> Outlined: a newer outline version is saved (Redecompose offered)
+  Working --> Outlined: the open root is archived
+  Behind --> Outlined: the open root is archived
+```
+
+| From | To | Step | Page action |
+|---|---|---|---|
+| `[*]` | Captured | create |  |
+| `[*]` | Working | created from a PR link (root, Story, review, no outline) |  |
+| Captured | PlanQueued | autonomous Project with a stakeholder [auto] |  |
+| PlanQueued | Planning | launcher starts the planner [auto] |  |
+| Captured | Planning | Plan… | `plan` |
+| Planning | Captured | planner cancelled before outline v1 |  |
+| Planning | Outlined | conclude, decomposition gate on |  |
+| Planning | Decomposing | conclude, decomposition gate off [auto] |  |
+| Planning | OutOfBand | conclude, out of band |  |
+| Outlined | OutOfBand | mark out of band |  |
+| OutOfBand | Outlined | bring back in band |  |
+| Outlined | Decomposing | Decompose… or Redecompose… | `decompose`, `redecompose` |
+| Decomposing | Outlined | cancelled or failed before minting a root |  |
+| Decomposing | Working | the decomposer's checks pass and the plan is final |  |
+| Working | Working | approved outline amendment, reviewed-Story reconciler, then the coordinator resumes [auto] |  |
+| Working | Behind | a saved outline version is newer than the open root covers |  |
+| Behind | Placing | Update… or Reconcile only… | `update`, `reconcile` |
+| Placing | Working | polish finishes and the plan is final again [auto] |  |
+| Placing | Behind | chain cancelled or failed |  |
+| Working | Merged | the open root merges |  |
+| Merged | Outlined | a newer outline version is saved (Redecompose offered) |  |
+| Working | Outlined | the open root is archived |  |
+| Behind | Outlined | the open root is archived |  |
+
+Outlined with no open root offers Decompose… for the first decompose, and
+Redecompose… once every root is merged or archived and the latest outline is
+newer than each covers.
+
+### Work root states
+
+One open root walks this machine. Behind is the root's `behind` flag, not a
+state.
+
+```mermaid
+stateDiagram-v2
+  state "Plan not final" as Drafting
+  state "Ready for implementation" as Ready
+  [*] --> Drafting: decomposer mints the root
+  [*] --> Finished: created from a PR link (its Story is ready to land)
+  Drafting --> Ready: plan final, execution gate on
+  Drafting --> Queued: plan final, execution gate off [auto]
+  Ready --> Queued: Queue
+  Queued --> Ready: Dequeue (Cockpit)
+  Queued --> Implementing: launcher takes a slot [auto]
+  Implementing --> Paused: Pause (cancels the coordinator's turn)
+  Paused --> Implementing: Resume
+  Paused --> Parked: Park (Cockpit)
+  Parked --> Queued: Resume (front of the queue, with a note)
+  Implementing --> Finished: every unmerged Story is ready to land
+  Finished --> Implementing: a review submission adds Tasks, the coordinator resumes [auto]
+  Finished --> Merged: every Story merged
+  Implementing --> Merged: every Story merged
+  Merged --> [*]
+```
+
+| From | To | Step | Page action |
+|---|---|---|---|
+| `[*]` | Drafting | decomposer mints the root |  |
+| `[*]` | Finished | created from a PR link (its Story is ready to land) |  |
+| Drafting | Ready | plan final, execution gate on |  |
+| Drafting | Queued | plan final, execution gate off [auto] |  |
+| Ready | Queued | Queue | `queue` |
+| Queued | Ready | Dequeue (Cockpit) |  |
+| Queued | Implementing | launcher takes a slot [auto] |  |
+| Implementing | Paused | Pause (cancels the coordinator's turn) | `pause` |
+| Paused | Implementing | Resume | `resume` |
+| Paused | Parked | Park (Cockpit) |  |
+| Parked | Queued | Resume (front of the queue, with a note) | `resume` |
+| Implementing | Finished | every unmerged Story is ready to land |  |
+| Finished | Implementing | a review submission adds Tasks, the coordinator resumes [auto] |  |
+| Finished | Merged | every Story merged |  |
+| Implementing | Merged | every Story merged |  |
+| Merged | `[*]` |  |  |
+
+A root is Merged when derived `merged` holds, Finished when
+`isWorkRootFinished`, Plan not final until `releasedAt`, and Parked while
+`workParkedAt` is set. A root with an unarchived implementing conversation
+is Paused when that conversation's last run was cancelled and Implementing
+otherwise; a root without one is Queued while `workQueuedAt` is set and
+Ready for implementation otherwise.
+
+### Stages, waits, and asks
+
+The stages are `idea`, `outline`, `workRoot`, and `codeReview`. When a stage
+matches several states, the first of failed, waiting, running, paused, done,
+skipped, empty wins. A stage is failed when the owned conversation whose run
+started or ended last ended `failed`; its reason is that turn's first line.
+Outline owns the Effort's planning and mockups conversations and its
+describer and outline-check decomposition sessions. Work root owns the
+Effort's other decomposition sessions and the current root's implementing
+conversations. Idea and Code review own none. The current root is the open
+root (unarchived, unmerged), or the latest merged unarchived root when none
+is open.
+
+`waits` holds at most one wait per stage: an agent waiting on the human
+(`answer`) wins over the lifecycle's next step (`step`), which wins over a
+`needsAttention` flag (`flag`). An agent waits when its conversation is
+unarchived and idle and its last turn ended on the agent's side. While a
+placement chain is stored, Work root reads running and its agents have no
+wait. A Story ready to land is a Code review step and raises no ask.
+
+`asks` holds one ask for every wait that applies, not only the one each
+stage shows, ordered `planner`, `gate`, `work`, `review`, `attention`.
+`activity` is `needsYou` when there is an ask, else `running` when a stage
+reads running, else `idle`. `merged` is true when the Effort has at least
+one unarchived root and every unarchived root is merged. An archived Effort's
+lifecycle carries no actions and no settings.
+
+### How runs end
+
+A conversation's `lastTurn` caches its last turn boundary: `human` (a
+prompt), `agent` (an assistant reply), `failed` (an `error` or
+`host_crash_recovery` event, with the event's first line as `reason`), or
+`cancelled` (a `run_cancelled` event). A conversation with no cached value
+reads the boundary from its transcript tail.
+
+- A cancelled root-session run appends `run_cancelled`; a run that ends in
+  an error appends an `error` event. Review runs keep their own endings.
+- A delegated mockup author run copies its steps into the author's session,
+  then appends `run_cancelled` when it was cancelled and an `error` event
+  when it failed.
+- Restart recovery closes a dead run's open tool calls, appends the
+  host-crash note unless the transcript already ends on one, clears the
+  placement chain the run was the current step of, and clears the live
+  marker. Nothing restarts the run.
+- A placement step that ends any way other than finishing clears the chain.
 
 ## Agent model resolution
 

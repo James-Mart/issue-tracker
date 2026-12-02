@@ -24,6 +24,7 @@ import { sessionAgentStateDir } from "./conversation-fork.js";
 import {
   appendErrorEvent,
   appendEvent,
+  appendRunCancelled,
   assembleAgentPrompt,
   listConversationIds,
   readConversationMeta,
@@ -642,7 +643,7 @@ export function createAgentSessions(sdk: AgentSdk = agentSdk): AgentSessions {
       isReplay,
     };
     entry.turn = turn;
-    writeRunLiveMarker(conversationId);
+    writeRunLiveMarker(conversationId, activeRun.startedAt);
     publishPipelineRunEvent("started", conversationId);
 
     publishFrame(conversationId, {
@@ -687,6 +688,20 @@ export function createAgentSessions(sdk: AgentSdk = agentSdk): AgentSessions {
             `failed to record researcher run failure for ${conversationId}:`,
             err,
           );
+        }
+      } else if (!replaysAuth && result.status !== "finished") {
+        try {
+          if (result.status === "cancelled") {
+            await appendRunCancelled(conversationId);
+          } else {
+            await appendErrorEvent(
+              conversationId,
+              result.error?.message || "The run ended with an error.",
+            );
+          }
+        } catch (err) {
+          // A throw here would leave `wait()` unsettled for every caller.
+          console.error(`failed to record run end for ${conversationId}:`, err);
         }
       }
       const thisTurnEnded = entry.turn === turn;

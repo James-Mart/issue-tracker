@@ -79,7 +79,11 @@ export function effortContents(issues: Issue[], effortId: string): EffortContent
   };
 }
 
-function effortAsk(kind: EffortAskKind, issueId: string, label = ASK_TEXT[kind].label): EffortAsk {
+export function effortAsk(
+  kind: EffortAskKind,
+  issueId: string,
+  label = ASK_TEXT[kind].label,
+): EffortAsk {
   return { kind, label, action: ASK_TEXT[kind].action, issueId };
 }
 

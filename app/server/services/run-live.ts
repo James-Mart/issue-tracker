@@ -10,6 +10,8 @@ const runLiveMarkerSchema = z.object({
   pid: z.number().int().positive(),
   bootId: z.string().optional(),
   processStartedAt: z.number().int().nonnegative().optional(),
+  /** When the run started. Markers written before this was recorded omit it. */
+  startedAt: z.string().optional(),
 });
 
 function runLiveMarkerPath(conversationId: string): string {
@@ -34,14 +36,14 @@ function readProcStartTime(pid: number): number | null {
   return Number(startTime);
 }
 
-export function writeRunLiveMarker(conversationId: string): void {
+export function writeRunLiveMarker(conversationId: string, startedAt: string): void {
   const processStartedAt = readProcStartTime(process.pid);
   if (processStartedAt === null) {
     throw new Error(`unreadable process start time for pid ${process.pid}`);
   }
   writeFileSync(
     runLiveMarkerPath(conversationId),
-    `${JSON.stringify({ pid: process.pid, bootId, processStartedAt })}\n`,
+    `${JSON.stringify({ pid: process.pid, bootId, processStartedAt, startedAt })}\n`,
   );
 }
 
@@ -64,19 +66,19 @@ function isPidLive(pid: number): boolean {
 }
 
 /**
- * True when this conversation has a run-live marker whose recorded
- * process identity is still live. Legacy markers that only store `{ pid }`
- * stay live while that pid is running. New markers also pin the process
- * kernel start time so a reused pid after restart is not treated as live.
- * Does not delete the marker when returning false.
+ * The conversation's live run, from a run-live marker whose recorded process
+ * identity is still live; undefined otherwise. Legacy markers that only store
+ * `{ pid }` stay live while that pid is running. New markers also pin the
+ * process kernel start time so a reused pid after restart is not treated as
+ * live. Does not delete the marker when the run is not live.
  */
-export function isRunLive(conversationId: string): boolean {
+export function readLiveRun(conversationId: string): { startedAt?: string } | undefined {
   const path = runLiveMarkerPath(conversationId);
   let raw: string;
   try {
     raw = readFileSync(path, "utf8");
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined;
     throw new Error(
       `unreadable run-live marker at ${path}: ${err instanceof Error ? err.message : String(err)}`,
     );
@@ -95,11 +97,16 @@ export function isRunLive(conversationId: string): boolean {
       `unparseable run-live marker at ${path}: ${result.error.message}`,
     );
   }
-  const { pid, bootId: markerBootId, processStartedAt } = result.data;
-  if (!isPidLive(pid)) return false;
-  if (markerBootId === undefined) return true;
-  if (processStartedAt === undefined) return false;
-  const currentStartTime = readProcStartTime(pid);
-  if (currentStartTime === null) return false;
-  return currentStartTime === processStartedAt;
+  const { pid, bootId: markerBootId, processStartedAt, startedAt } = result.data;
+  if (!isPidLive(pid)) return undefined;
+  if (markerBootId !== undefined) {
+    if (processStartedAt === undefined) return undefined;
+    if (readProcStartTime(pid) !== processStartedAt) return undefined;
+  }
+  return startedAt !== undefined ? { startedAt } : {};
+}
+
+/** True when {@link readLiveRun} finds a live run. */
+export function isRunLive(conversationId: string): boolean {
+  return readLiveRun(conversationId) !== undefined;
 }

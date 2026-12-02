@@ -10,7 +10,10 @@ import {
 } from "../schemas/effort.js";
 import type { Issue } from "../schemas.js";
 import { formatZodError, type ExecutionGate } from "../schemas/issue.js";
+import type { EffortLifecycle } from "../../src/features/issues/lib/effort-lifecycle.js";
 import { effortArtifacts, type EffortArtifacts } from "./effort-artifacts.js";
+import { effortLifecycleOn } from "./effort-lifecycle-facts.js";
+import { loadEffortBoard } from "./effort-pulse.js";
 import {
   effortOutlineSummary,
   outlineVersionExists,
@@ -59,6 +62,7 @@ export type EffortDetail = Effort & {
   outline?: EffortOutline;
   /** Set while a review owns an outline draft that is not yet a version. */
   pendingDraft?: OutlinePendingDraft;
+  lifecycle: EffortLifecycle;
 };
 
 export function parsedEffort(raw: unknown): Effort {
@@ -77,6 +81,7 @@ function detailOf(effort: Effort): EffortDetail {
     artifacts: effortArtifacts(effort.id),
     ...(outline !== undefined ? { outline } : {}),
     ...(pendingDraft !== undefined ? { pendingDraft } : {}),
+    lifecycle: effortLifecycleOn(effort, loadEffortBoard()),
   };
 }
 
