@@ -1,13 +1,13 @@
 import { statSync } from "fs";
 import type { EffortAsk, EffortActivity } from "../../src/features/issues/lib/effort-asks.js";
 import { effortArtifacts, type EffortArtifacts } from "./effort-artifacts.js";
+import { effortPulseOn } from "./effort-lifecycle-facts.js";
 import {
   effortContents,
-  effortPulseOn,
   loadEffortBoard,
   type EffortBoard,
   type EffortContents,
-} from "./effort-pulse.js";
+} from "./effort-board.js";
 import { effortIds, effortJsonPath, readEffort } from "./effort-store.js";
 import { requireProject } from "./require-project.js";
 import type { Effort } from "../schemas/effort.js";

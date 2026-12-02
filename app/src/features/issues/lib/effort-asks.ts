@@ -18,3 +18,20 @@ export type EffortPulse = {
   asks: EffortAsk[];
   merged: boolean;
 };
+
+const ASK_TEXT: Record<EffortAskKind, { label: string; action: string }> = {
+  planner: { label: "Answer planner question", action: "Answer" },
+  gate: { label: "Approve execution gate", action: "Review" },
+  work: { label: "Place outline work on the line", action: "Place work" },
+  review: { label: "Review awaiting a verdict", action: "Review" },
+  attention: { label: "Needs attention", action: "Open" },
+};
+
+/** An ask of `kind` for `issueId`. `label` replaces that kind's usual label. */
+export function effortAsk(
+  kind: EffortAskKind,
+  issueId: string,
+  label = ASK_TEXT[kind].label,
+): EffortAsk {
+  return { kind, label, action: ASK_TEXT[kind].action, issueId };
+}

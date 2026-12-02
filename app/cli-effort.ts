@@ -14,8 +14,7 @@ import { readCliFileArg } from "./cli-io.js";
 import { MERGE_POLICIES, type MergePolicy } from "./server/issue-constants.js";
 import type { EffortPatchBody, EffortPlanPatch } from "./server/schemas/effort.js";
 import { effortArtifacts } from "./server/services/effort-artifacts.js";
-import { effortLifecycle } from "./server/services/effort-lifecycle-facts.js";
-import { effortPulse } from "./server/services/effort-pulse.js";
+import { effortLifecycle, effortPulse } from "./server/services/effort-lifecycle-facts.js";
 import {
   ideaFilePath,
   readEffort,

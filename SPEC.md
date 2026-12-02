@@ -2653,7 +2653,9 @@ reason, actions, and settings, the current work root and the merged roots
 before it, at most one wait per stage, every ask, `activity`, and `merged`.
 `effortLifecycle` (`effort-lifecycle-facts.ts`) reads those facts.
 `GET /api/issues/:effortId` carries the result as `lifecycle`, and
-`issue effort get <id> lifecycle` prints the same value. The model's type is
+`issue effort get <id> lifecycle` prints the same value. Cockpit effort rows
+and `issue effort get <id> activity`, `asks`, and `merged` are that value's
+`activity`, `asks`, and `merged`. The model's type is
 `EffortLifecycle` in `app/src/features/issues/lib/effort-lifecycle.ts`. The
 transition tables below are `EFFORT_TRANSITIONS` and `ROOT_TRANSITIONS` in
 `effort-lifecycle-machine.ts`; `effort-lifecycle-machine.test.ts` fails when

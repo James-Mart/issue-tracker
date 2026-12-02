@@ -2,7 +2,11 @@ import {
   isReadyToLandStory,
   isWorkRootFinished,
 } from "../../src/features/issues/lib/derived.js";
-import { EFFORT_ASK_KINDS, type EffortAsk } from "../../src/features/issues/lib/effort-asks.js";
+import {
+  EFFORT_ASK_KINDS,
+  effortAsk,
+  type EffortAsk,
+} from "../../src/features/issues/lib/effort-asks.js";
 import {
   STAGE_IDS,
   STAGE_STATES,
@@ -33,7 +37,7 @@ import {
   type EffortPhase,
   type LifecycleActionId,
 } from "./effort-lifecycle-machine.js";
-import { effortAsk, type EffortContents } from "./effort-pulse.js";
+import type { EffortContents } from "./effort-board.js";
 import { storyIsOpen } from "./work-root-coverage.js";
 
 type Root = EffortContents["roots"][number];

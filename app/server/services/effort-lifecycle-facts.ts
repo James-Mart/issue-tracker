@@ -1,4 +1,5 @@
-import type { EffortLifecycle } from "../../src/features/issues/lib/effort-lifecycle.js";
+import type { EffortPulse } from "../../src/features/issues/lib/effort-asks.js";
+import { pulseOf, type EffortLifecycle } from "../../src/features/issues/lib/effort-lifecycle.js";
 import { outlineSessionRoleLabel } from "../../src/features/issues/lib/outline-session-role.js";
 import { pullRequestSummary } from "../../src/features/issues/lib/pull-request-summary.js";
 import type { ConversationChannel, ConversationMeta } from "../schemas.js";
@@ -11,7 +12,7 @@ import {
   loadEffortBoard,
   type EffortBoard,
   type EffortContents,
-} from "./effort-pulse.js";
+} from "./effort-board.js";
 import { readEffort } from "./effort-store.js";
 import { readAuthorRunState } from "./outline-mockup-store.js";
 import { readPrFactsCache } from "./pr-facts-cache.js";
@@ -113,4 +114,18 @@ export function effortLifecycleOn(
 /** The Effort's lifecycle, as its detail and `issue effort get <id> lifecycle` carry it. */
 export function effortLifecycle(effortId: string): EffortLifecycle {
   return effortLifecycleOn(readEffort(effortId), loadEffortBoard());
+}
+
+/** Cockpit rows' `activity`, `asks`, and `merged`. */
+export function effortPulseOn(
+  effort: Effort,
+  board: EffortBoard,
+  contents: EffortContents = effortContents(board.issues, effort.id),
+): EffortPulse {
+  return pulseOf(effortLifecycleOn(effort, board, contents));
+}
+
+/** `issue effort get <id> activity`, `asks`, and `merged`. */
+export function effortPulse(effortId: string): EffortPulse {
+  return pulseOf(effortLifecycle(effortId));
 }

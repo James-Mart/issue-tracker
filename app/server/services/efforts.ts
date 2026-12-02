@@ -13,7 +13,7 @@ import { formatZodError, type ExecutionGate } from "../schemas/issue.js";
 import type { EffortLifecycle } from "../../src/features/issues/lib/effort-lifecycle.js";
 import { effortArtifacts, type EffortArtifacts } from "./effort-artifacts.js";
 import { effortLifecycleOn } from "./effort-lifecycle-facts.js";
-import { loadEffortBoard } from "./effort-pulse.js";
+import { loadEffortBoard } from "./effort-board.js";
 import {
   effortOutlineSummary,
   outlineVersionExists,

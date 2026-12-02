@@ -1,4 +1,4 @@
-import type { EffortActivity, EffortAsk } from "./effort-asks";
+import type { EffortActivity, EffortAsk, EffortPulse } from "./effort-asks";
 
 /** The Effort page's stages, in tab order. */
 export const STAGE_IDS = ["idea", "outline", "workRoot", "codeReview"] as const;
@@ -97,3 +97,11 @@ export type EffortLifecycle = {
   activity: EffortActivity;
   merged: boolean;
 };
+
+/** The Cockpit pulse carried on a lifecycle. */
+export function pulseOf(
+  lifecycle: Pick<EffortLifecycle, "activity" | "asks" | "merged">,
+): EffortPulse {
+  const { activity, asks, merged } = lifecycle;
+  return { activity, asks, merged };
+}
