@@ -1,8 +1,13 @@
-import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { request } from "@/lib/api/client";
+import { subscribeTopic } from "@/lib/ws/transport";
 import type { BackupConfig } from "@server/schemas";
+import type { DiscriminatorView } from "@server/discriminator";
 import type { BackupSurfaceState } from "@server/services/store-backup-status";
-import { backupKeys } from "./keys";
+import { backupKeys, discriminatorKeys } from "./keys";
+
+const DISCRIMINATOR_TOPIC = "discriminator";
 
 export type BackupStatus = {
   state: BackupSurfaceState;
@@ -19,5 +24,19 @@ export function useBackupQuery(): UseQueryResult<BackupResponse, Error> {
   return useQuery({
     queryKey: backupKeys.current(),
     queryFn: () => request<BackupResponse>("/api/backup"),
+  });
+}
+
+/** Model matrices. Refetches on every `discriminator` live frame. */
+export function useDiscriminatorQuery(): UseQueryResult<DiscriminatorView, Error> {
+  const qc = useQueryClient();
+  useEffect(() => {
+    return subscribeTopic(DISCRIMINATOR_TOPIC, () => {
+      void qc.invalidateQueries({ queryKey: discriminatorKeys.current() });
+    });
+  }, [qc]);
+  return useQuery({
+    queryKey: discriminatorKeys.current(),
+    queryFn: () => request<DiscriminatorView>("/api/discriminator"),
   });
 }
