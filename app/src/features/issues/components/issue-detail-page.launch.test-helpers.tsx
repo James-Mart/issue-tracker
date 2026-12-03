@@ -54,6 +54,7 @@ vi.mock("../api/queries", () => ({
     isFetching: false,
   }),
   useProjectWorktreesQuery: () => ({ data: undefined }),
+  useProjectEffortsQuery: () => ({ data: undefined }),
   useChannelSessionsQuery: () => ({
     data: holders.mockState.sessions,
     isLoading: false,

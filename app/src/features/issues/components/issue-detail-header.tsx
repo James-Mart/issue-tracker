@@ -1,5 +1,16 @@
-import { MoreHorizontal } from "lucide-react";
+import { useMemo } from "react";
+import { Link, useLocation, useParams } from "react-router-dom";
+import { ChevronRight, MoreHorizontal } from "lucide-react";
+import { isArchived } from "@server/services/archived-visibility";
 import type { IssueDetail, ProjectLabel } from "@server/schemas";
+import { useProjectEffortsQuery } from "../api/queries";
+import { useIssuesWithArchived } from "../hooks/use-issues-with-archived";
+import { containingEffortId, issuesById } from "../lib/build-tree";
+import {
+  issueBackNavigateState,
+  type IssueBackLocationState,
+} from "../lib/issue-back";
+import { issuePath } from "../lib/links";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -25,6 +36,47 @@ function CopyIssueIdButton({ id }: { id: string }) {
   );
 }
 
+function useContainingEffortId(issue: IssueDetail): string | null {
+  const { data } = useIssuesWithArchived(isArchived(issue));
+  return useMemo(() => {
+    if (issue.kind === "root") return issue.effort;
+    if (issue.kind !== "story" && issue.kind !== "task") return null;
+    return containingEffortId(issue.id, issuesById(data?.issues ?? []));
+  }, [issue, data?.issues]);
+}
+
+/** Link to the Effort a work root, Story, or Task sits under; empty for other kinds. */
+function ContainingEffortCrumb({ issue }: { issue: IssueDetail }) {
+  const { projectId = "" } = useParams();
+  const location = useLocation();
+  const effortId = useContainingEffortId(issue);
+  const { data } = useProjectEffortsQuery(projectId, true);
+  if (!effortId || !projectId) return null;
+  const title =
+    data?.efforts.find((effort) => effort.id === effortId)?.title ?? effortId;
+  const navigateState = issueBackNavigateState(
+    location.pathname,
+    location.search,
+    (location.state as IssueBackLocationState | null)?.issueBackStack,
+  );
+  return (
+    <>
+      <Link
+        to={issuePath(projectId, effortId)}
+        state={navigateState}
+        className="min-w-0 truncate font-sans text-xs font-normal normal-case tracking-normal text-muted-foreground hover:text-foreground hover:underline"
+        data-testid="issue-detail-effort-link"
+      >
+        {title}
+      </Link>
+      <ChevronRight
+        aria-hidden
+        className="h-3 w-3 shrink-0 self-center text-muted-foreground"
+      />
+    </>
+  );
+}
+
 /**
  * Mainline detail header: kind eyebrow, title, Foundations status chips,
  * comments anchor (warn when flagged), labels, badges, and a quiet overflow menu.
@@ -42,8 +94,9 @@ export function IssueDetailHeader({
   return (
     <header className="flex items-start justify-between gap-4">
       <div className="min-w-0">
-        <p className="font-display text-[11px] font-semibold uppercase tracking-[0.22em] text-[hsl(var(--current))]">
-          {KIND_LABEL[issue.kind]}
+        <p className="flex min-w-0 items-baseline gap-1.5 font-display text-[11px] font-semibold uppercase tracking-[0.22em] text-[hsl(var(--current))]">
+          <ContainingEffortCrumb issue={issue} />
+          <span className="shrink-0">{KIND_LABEL[issue.kind]}</span>
         </p>
         <IssueTitleField issue={issue} />
         <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">

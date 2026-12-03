@@ -39,6 +39,21 @@ export function projectIdOf(
   return null;
 }
 
+/** Walk `partOf` to the containing work root and return its Effort id. */
+export function containingEffortId(
+  issueId: string,
+  byId: Map<string, IssueRecord>,
+): string | null {
+  let current = byId.get(issueId);
+  while (current) {
+    if (current.kind === "root") return current.effort;
+    const parent = parentOf(current);
+    if (!parent) return null;
+    current = byId.get(parent);
+  }
+  return null;
+}
+
 export function issueBelongsToProject(
   issueId: string,
   projectId: string,
