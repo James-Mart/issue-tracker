@@ -4,11 +4,10 @@ Refusal and escalation are **resumable** (Story *"Refusal & escalation are
 resumable"* invariant). Recovery differs by kind. Never guess, fall back, or
 default a model — surface the gap directly to the human.
 
-What that forbids is substituting a **different** model for the pinned one.
+What that forbids is substituting a model the spawn step did not name.
 **Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-delegation.md`
-for how each channel applies the role pin — on the app channel the pin always
-selects; on the IDE channel an unadvertised slug is omitted, not substituted.
-Model availability is therefore never a reason to refuse or escalate.
+for how each channel applies the slug that step names. Model availability is
+never a reason to refuse or escalate.
 
 - **Preflight gate** — any **## Bootstrap** steps 2–4 refusal, raised before
   the discriminator is spawned. Nothing to resume: report the specific gap to

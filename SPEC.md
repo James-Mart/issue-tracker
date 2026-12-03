@@ -3013,10 +3013,10 @@ this SPEC entry is where the invariant is durable.
 
 **Per-role craft line.** What the include cannot say is what a particular role
 is good at, so each role carries one line naming the craft it is trusted with,
-sitting with its role intro. A role that exists as several model-pinned
-wrappers carries the line once in its shared body
-(`_issue-tracker-implementor.md`, `_issue-tracker-planner.md`) and not in the
-wrappers. Like the include, the line never modulates scope, effort, or
+sitting with its role intro. A role whose spawnable files share one body
+carries the line once in that body
+(`_issue-tracker-implementor.md`, `_issue-tracker-planner.md`) and not in
+each spawnable file. Like the include, the line never modulates scope, effort, or
 thoroughness.
 
 ## Design rationale
