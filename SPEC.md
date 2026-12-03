@@ -884,6 +884,11 @@ An unknown matrix, row, or column is `400`. When `discriminator.json` is
 missing, the write creates it: that cell is `value` and every other cell is
 the in-code default. A malformed file fails the write and is left unchanged.
 
+`POST /api/discriminator/:matrix/reset` writes that matrix's in-code defaults
+and leaves the other matrix as stored. An unknown matrix is `400`. A malformed
+file fails the reset and is left unchanged. The response is the same view as
+`GET`.
+
 `issue discriminator view` prints the same matrices. See
 [Global ops](#global-ops).
 

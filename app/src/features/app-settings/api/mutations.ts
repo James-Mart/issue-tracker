@@ -1,7 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { request } from "@/lib/api/client";
-import type { DiscriminatorCellWrite, DiscriminatorView } from "@server/discriminator";
+import type {
+  DiscriminatorCellWrite,
+  DiscriminatorMatrixReset,
+  DiscriminatorView,
+} from "@server/discriminator";
 import type { BackupPutBody } from "@server/schemas";
 import { backupKeys, discriminatorKeys } from "./keys";
 import type { BackupResponse } from "./queries";
@@ -29,6 +33,21 @@ export function useSetDiscriminatorCell() {
       request<DiscriminatorView>(
         `/api/discriminator/${encodeURIComponent(matrix)}/${encodeURIComponent(row)}/${encodeURIComponent(column)}`,
         { method: "PUT", body: { value } },
+      ),
+    onError: (err) => toast.error(messageOf(err)),
+    onSuccess: (data) => qc.setQueryData(discriminatorKeys.current(), data),
+  });
+}
+
+type ResetDiscriminatorMatrixInput = Omit<DiscriminatorMatrixReset, "filePath">;
+
+export function useResetDiscriminatorMatrix() {
+  const qc = useQueryClient();
+  return useMutation<DiscriminatorView, Error, ResetDiscriminatorMatrixInput>({
+    mutationFn: ({ matrix }) =>
+      request<DiscriminatorView>(
+        `/api/discriminator/${encodeURIComponent(matrix)}/reset`,
+        { method: "POST" },
       ),
     onError: (err) => toast.error(messageOf(err)),
     onSuccess: (data) => qc.setQueryData(discriminatorKeys.current(), data),

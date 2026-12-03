@@ -89,6 +89,11 @@ export type DiscriminatorCellWrite = {
   filePath?: string;
 };
 
+export type DiscriminatorMatrixReset = Pick<
+  DiscriminatorCellWrite,
+  "matrix" | "filePath"
+>;
+
 type CellLocation =
   | { matrix: "implement"; row: ImplementLevel; column: ImplementLevel }
   | { matrix: "plan"; row: PlanLevel; column: PlanLevel };
@@ -108,8 +113,25 @@ export function writeDiscriminatorCell(
   }
   const filePath = input.filePath ?? discriminatorPath;
   const matrices = withCell(readDiscriminator({ filePath }), location, input.value);
-  writeFileSync(filePath, `${JSON.stringify(matrices, null, 2)}\n`);
-  return readDiscriminatorView({ filePath });
+  return persistDiscriminatorMatrices(filePath, matrices);
+}
+
+/**
+ * Replace one matrix with in-code defaults and leave the other as stored. A
+ * missing file is created with the defaulted matrix and defaults for the other.
+ */
+export function resetDiscriminatorMatrix(
+  input: DiscriminatorMatrixReset,
+): DiscriminatorView {
+  assertStoreWritable();
+  const matrix = parseMatrixKind(input.matrix);
+  const filePath = input.filePath ?? discriminatorPath;
+  const defaults = defaultDiscriminatorMatrices();
+  const stored = readDiscriminator({ filePath });
+  return persistDiscriminatorMatrices(filePath, {
+    ...stored,
+    [matrix]: defaults[matrix],
+  });
 }
 
 /** Matrices with each cell flagged, plus the options a cell can take. */
@@ -140,19 +162,29 @@ function parseDiscriminatorFile(raw: string, filePath: string): DiscriminatorMat
   return result.matrices;
 }
 
+function parseMatrixKind(matrix: string): "implement" | "plan" {
+  if (matrix === "implement" || matrix === "plan") return matrix;
+  throw new IssueError("validation", `unknown matrix "${matrix}"`);
+}
+
 function parseCellLocation(matrix: string, row: string, column: string): CellLocation {
-  const levels =
-    matrix === "implement" ? implementLevels : matrix === "plan" ? planLevels : null;
-  if (!levels) {
-    throw new IssueError("validation", `unknown matrix "${matrix}"`);
-  }
-  if (!(levels as readonly string[]).includes(row)) {
+  const kind = parseMatrixKind(matrix);
+  const levels = kind === "implement" ? implementLevels : planLevels;
+  if (!levels.includes(row)) {
     throw new IssueError("validation", `unknown row "${row}"`);
   }
-  if (!(levels as readonly string[]).includes(column)) {
+  if (!levels.includes(column)) {
     throw new IssueError("validation", `unknown column "${column}"`);
   }
   return { matrix, row, column } as CellLocation;
+}
+
+function persistDiscriminatorMatrices(
+  filePath: string,
+  matrices: DiscriminatorMatrices,
+): DiscriminatorView {
+  writeFileSync(filePath, `${JSON.stringify(matrices, null, 2)}\n`);
+  return readDiscriminatorView({ filePath });
 }
 
 function withCell(

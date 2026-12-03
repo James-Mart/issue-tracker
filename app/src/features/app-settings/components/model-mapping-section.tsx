@@ -1,5 +1,5 @@
 import { AlertTriangle } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ShellInlineFault, ShellLoadingState } from "@/app/shell-state";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,8 +20,9 @@ import {
   type ImplementLevel,
   type PlanLevel,
 } from "@server/discriminator-levels";
-import { useSetDiscriminatorCell } from "../api/mutations";
+import { useResetDiscriminatorMatrix, useSetDiscriminatorCell } from "../api/mutations";
 import { useDiscriminatorQuery } from "../api/queries";
+import { ModelMappingResetDialog } from "./model-mapping-reset-dialog";
 
 function labeledAxes<T extends string>(
   ids: readonly T[],
@@ -59,6 +60,11 @@ function isPlanInDoubtCell(matrix: string, row: string, column: string): boolean
 export function ModelMappingSection() {
   const query = useDiscriminatorQuery();
   const setCell = useSetDiscriminatorCell();
+  const resetMatrix = useResetDiscriminatorMatrix();
+  const [confirmReset, setConfirmReset] = useState<{
+    matrix: "implement" | "plan";
+    title: string;
+  } | null>(null);
   const data = query.data;
 
   if (!data) {
@@ -85,6 +91,7 @@ export function ModelMappingSection() {
   }
 
   const pending = setCell.isPending ? setCell.variables : undefined;
+  const resetLocked = resetMatrix.isPending;
 
   return (
     <section
@@ -109,6 +116,10 @@ export function ModelMappingSection() {
         cellAt={(row, column) => data.implement[row][column]}
         options={data.options}
         pending={pending}
+        resetLocked={resetLocked}
+        cellWritePending={setCell.isPending}
+        resetPending={resetMatrix.isPending && resetMatrix.variables?.matrix === "implement"}
+        onReset={(title) => setConfirmReset({ matrix: "implement", title })}
         onPick={(row, column, value) =>
           setCell.mutate({ matrix: "implement", row, column, value })
         }
@@ -122,10 +133,31 @@ export function ModelMappingSection() {
         cellAt={(row, column) => data.plan[row][column]}
         options={data.options}
         pending={pending}
+        resetLocked={resetLocked}
+        cellWritePending={setCell.isPending}
+        resetPending={resetMatrix.isPending && resetMatrix.variables?.matrix === "plan"}
+        onReset={(title) => setConfirmReset({ matrix: "plan", title })}
         onPick={(row, column, value) =>
           setCell.mutate({ matrix: "plan", row, column, value })
         }
       />
+      {confirmReset ? (
+        <ModelMappingResetDialog
+          matrixTitle={confirmReset.title}
+          open
+          pending={resetMatrix.isPending}
+          onOpenChange={(open) => {
+            if (!open) setConfirmReset(null);
+          }}
+          onConfirm={() => {
+            const { matrix } = confirmReset;
+            resetMatrix.mutate(
+              { matrix },
+              { onSuccess: () => setConfirmReset(null) },
+            );
+          }}
+        />
+      ) : null}
     </section>
   );
 }
@@ -139,6 +171,10 @@ function MatrixCard<R extends string, C extends string>({
   cellAt,
   options,
   pending,
+  resetLocked,
+  cellWritePending,
+  resetPending,
+  onReset,
   onPick,
 }: {
   title: string;
@@ -149,10 +185,29 @@ function MatrixCard<R extends string, C extends string>({
   cellAt: (row: R, column: C) => DiscriminatorCell;
   options: DiscriminatorView["options"];
   pending: { matrix: string; row: string; column: string } | undefined;
+  resetLocked: boolean;
+  cellWritePending: boolean;
+  resetPending: boolean;
+  onReset: (title: string) => void;
   onPick: (row: R, column: C, value: string) => void;
 }) {
+  const controlsLocked = cellWritePending || resetLocked;
   return (
-    <SettingsCard title={title}>
+    <SettingsCard
+      title={title}
+      action={
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={controlsLocked}
+          data-testid={`model-mapping-reset-${matrix}`}
+          onClick={() => onReset(title)}
+        >
+          {resetPending ? "Resetting…" : "Reset to defaults"}
+        </Button>
+      }
+    >
       <p className="mb-3 text-sm text-muted-foreground">{description}</p>
       <MatrixGrid
         matrix={matrix}
@@ -161,6 +216,7 @@ function MatrixCard<R extends string, C extends string>({
         cellAt={cellAt}
         options={options}
         pending={pending}
+        resetLocked={resetLocked}
         onPick={onPick}
       />
     </SettingsCard>
@@ -174,6 +230,7 @@ function MatrixGrid<R extends string, C extends string>({
   cellAt,
   options,
   pending,
+  resetLocked,
   onPick,
 }: {
   matrix: "implement" | "plan";
@@ -182,6 +239,7 @@ function MatrixGrid<R extends string, C extends string>({
   cellAt: (row: R, column: C) => DiscriminatorCell;
   options: DiscriminatorView["options"];
   pending: { matrix: string; row: string; column: string } | undefined;
+  resetLocked: boolean;
   onPick: (row: R, column: C, value: string) => void;
 }) {
   return (
@@ -218,9 +276,10 @@ function MatrixGrid<R extends string, C extends string>({
                 options={options}
                 inDoubt={isPlanInDoubtCell(matrix, row.id, column.id)}
                 disabled={
-                  pending?.matrix === matrix &&
-                  pending.row === row.id &&
-                  pending.column === column.id
+                  resetLocked ||
+                  (pending?.matrix === matrix &&
+                    pending.row === row.id &&
+                    pending.column === column.id)
                 }
                 onValueChange={(value) => onPick(row.id, column.id, value)}
               />
