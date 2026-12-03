@@ -140,6 +140,7 @@ describe("trackReviewPullRequests", () => {
     git(bare, ["init", "--bare", "-b", "main"]);
     git(repo, ["remote", "add", "origin", bare]);
     git(repo, ["push", "-u", "origin", "main"]);
+    git(repo, ["update-ref", "refs/pull/7/head", head]);
     installFetchRecorder();
     writeIssue("rev", {
       kind: "review",
@@ -171,6 +172,7 @@ describe("trackReviewPullRequests", () => {
     git(repo, ["commit", "-m", "develop tip"]);
     git(repo, ["push", "origin", "develop"]);
     git(repo, ["checkout", "main"]);
+    git(repo, ["update-ref", "refs/pull/7/head", head]);
     installFetchRecorder();
     writeIssue("rev", {
       kind: "review",

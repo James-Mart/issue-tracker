@@ -10,12 +10,16 @@ import { IssueError } from "./errors.js";
 import { readAll } from "./issues.js";
 import type { PrSyncPassResult, PrSyncStepResult } from "./pr-sync-driver.js";
 import { requireProjectWorkspace } from "./project-workspace.js";
-import { fetchReviewPullRefs } from "./review-pr.js";
+import {
+  deleteReviewPullHead,
+  fetchReviewPullRefs,
+  hasReviewPullHead,
+} from "./review-pr.js";
 import { applyReviewWorktreeTransition } from "./review-worktree.js";
 import { syncReviewWorktree } from "./review-worktree-sync.js";
 import { readReviewView, updateStoredReview } from "./reviews.js";
 import { refusesStoreWrites } from "./store-read-only.js";
-import { subtreeIds } from "./subtree.js";
+import { ancestorChain, subtreeIds } from "./subtree.js";
 
 export type PullRequestObservation = {
   headSha: string;
@@ -124,10 +128,12 @@ async function followStoredReview(
 ): Promise<void> {
   const { headMoved } = reviewPrObservationDelta(review.pr, observation);
   try {
+    const fetchHead =
+      headMoved || !(await hasReviewPullHead(workspace, review.pr.number));
     await fetchReviewPullRefs(workspace, {
       number: review.pr.number,
       baseRef: observation.baseRef,
-      ...(headMoved ? { headSha: observation.headSha } : {}),
+      ...(fetchHead ? { headSha: observation.headSha } : {}),
     });
   } catch (err) {
     // Git keeps the prior remote-tracking ref on fetch failure; still record
@@ -151,15 +157,15 @@ async function followStoredReview(
 
 /**
  * Follow this review's pull request before the workbench reads it.
- * No pull request leaves the review unchanged. A read-only server cannot
- * record a new head, so it serves the stored review.
+ * No pull request or an archived review leaves the review unchanged. A
+ * read-only server cannot record a new head, so it serves the stored review.
  */
 export async function refreshReviewPullRequest(
   projectId: string,
   reviewId: string,
 ): Promise<void> {
   const view = readReviewView(projectId, reviewId);
-  if (!view.pr || refusesStoreWrites()) return;
+  if (!view.pr || view.archived || refusesStoreWrites()) return;
   const workspace = requireProjectWorkspace(projectId);
   const found = await readPullRequests([view.pr.url], workspace);
   const observation = observationFrom(found.get(view.pr.url));
@@ -174,9 +180,39 @@ export async function refreshReviewPullRequest(
   );
 }
 
+function projectOf(reviewId: string, issues: Issue[]): string {
+  return ancestorChain(reviewId, issues)[0]!.id;
+}
+
+/** Fetch a reopened review's pull request so its head ref and commits are local again. */
+export async function restoreReviewPullHead(reviewId: string): Promise<void> {
+  const { issues } = readAll();
+  const review = issues.find((issue) => issue.id === reviewId);
+  if (!review || !isReviewWithPr(review)) return;
+  await refreshReviewPullRequest(projectOf(reviewId, issues), reviewId);
+}
+
 /**
- * Sync-pass step. Follows each review pull request's head and archives a
- * PR-only review when that pull request becomes merged or closed.
+ * Drop an archived review's `refs/pull/<N>/head` unless another open review
+ * in its Project follows the same pull request.
+ */
+export async function releaseReviewPullHead(reviewId: string): Promise<void> {
+  const { issues } = readAll();
+  const review = issues.find((issue) => issue.id === reviewId);
+  if (!review || !isReviewWithPr(review)) return;
+  const projectId = projectOf(reviewId, issues);
+  const stillFollowed = reviewsWithPullRequests(projectId).some(
+    (other) =>
+      other.id !== reviewId && !other.archived && other.pr.number === review.pr.number,
+  );
+  if (stillFollowed) return;
+  await deleteReviewPullHead(requireProjectWorkspace(projectId), review.pr.number);
+}
+
+/**
+ * Sync-pass step. Follows each open review pull request's head and archives a
+ * PR-only review when that pull request becomes merged or closed. Archived
+ * reviews are not followed.
  * A pull request GitHub no longer returns is not merged or closed; the
  * review stays, and the pass continues so later steps still run.
  */
@@ -184,7 +220,7 @@ export async function trackReviewPullRequests(
   projectId: string,
   previous: PrSyncStepResult,
 ): Promise<PrSyncPassResult> {
-  const reviews = reviewsWithPullRequests(projectId);
+  const reviews = reviewsWithPullRequests(projectId).filter((review) => !review.archived);
   if (reviews.length === 0) return previous;
 
   let workspace: string;

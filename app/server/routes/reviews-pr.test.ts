@@ -315,7 +315,7 @@ describe("pull request Effort against a fetched remote base", () => {
     expect(git(["rev-parse", "origin/main"], repo)).toBe(upstreamSha);
     expect(fetches).toEqual([
       ["fetch", "origin", "main"],
-      ["fetch", "origin", "refs/pull/7/head:refs/pull/7/head"],
+      ["fetch", "origin", "+refs/pull/7/head:refs/pull/7/head"],
     ]);
     expect(
       ["external-change-2", "second"].map((id) => readItem(id)),

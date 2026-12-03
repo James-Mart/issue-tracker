@@ -166,13 +166,32 @@ export async function attemptReviewWorktreeRemoval(
   return { outcome: "removed", path };
 }
 
+/**
+ * Archived reviews lose their checkout and pull request head ref; reopened
+ * reviews fetch their pull request before their checkout is recreated. A
+ * pull request ref failure is logged so the archive or reopen still lands.
+ */
 export async function applyReviewWorktreeTransition(
   transition: ReviewWorktreeTransition,
 ): Promise<void> {
+  const { releaseReviewPullHead, restoreReviewPullHead } = await import(
+    "./review-pr-tracking.js"
+  );
   for (const id of transition.remove) {
     await attemptReviewWorktreeRemoval(id);
+    if (guestRefusesOutwardEffect()) continue;
+    try {
+      await releaseReviewPullHead(id);
+    } catch (err) {
+      console.error(`review ${id} pull ref removal failed:`, err);
+    }
   }
   for (const id of transition.ensure) {
+    try {
+      await restoreReviewPullHead(id);
+    } catch (err) {
+      console.error(`review ${id} pull ref fetch failed:`, err);
+    }
     if (!reviewKeepsOwnWorktree(id)) continue;
     await ensureReviewWorktree(id);
   }

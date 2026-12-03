@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { ReviewPrSource } from "../schemas/review-state.js";
 import { parseGitHubOrigin, parsePrUrl, runGh } from "./delivery.js";
 import { IssueError } from "./errors.js";
-import { getOriginRemoteUrl, runGit } from "./git-read.js";
+import { getOriginRemoteUrl, refExists, runGit } from "./git-read.js";
 import { runGitWrite } from "./git-write.js";
 import { requireProjectWorkspace } from "./project-workspace.js";
 
@@ -85,14 +85,21 @@ function isMissingPullRequest(message: string): boolean {
   );
 }
 
-/** Fetch `refs/pull/<N>/head` and require the fetched commit to be `headSha`. */
+function reviewPullHeadRef(number: number): string {
+  return `refs/pull/${number}/head`;
+}
+
+/**
+ * Fetch `refs/pull/<N>/head` and require the fetched commit to be `headSha`.
+ * A force-pushed pull request replaces the local ref.
+ */
 export async function fetchReviewPullHead(
   workspace: string,
   number: number,
   headSha: string,
 ): Promise<void> {
-  const ref = `refs/pull/${number}/head`;
-  await runGitWrite(["fetch", "origin", `${ref}:${ref}`], workspace);
+  const ref = reviewPullHeadRef(number);
+  await runGitWrite(["fetch", "origin", `+${ref}:${ref}`], workspace);
   const fetched = (await runGit(["rev-parse", ref], workspace)).trim();
   if (fetched !== headSha) {
     throw new IssueError(
@@ -100,6 +107,22 @@ export async function fetchReviewPullHead(
       `fetched ${ref} ${fetched} does not match GitHub head ${headSha}`,
     );
   }
+}
+
+export async function hasReviewPullHead(
+  workspace: string,
+  number: number,
+): Promise<boolean> {
+  return refExists(workspace, reviewPullHeadRef(number));
+}
+
+/** Delete `refs/pull/<N>/head`; an absent ref is left as it is. */
+export async function deleteReviewPullHead(
+  workspace: string,
+  number: number,
+): Promise<void> {
+  if (!(await hasReviewPullHead(workspace, number))) return;
+  await runGitWrite(["update-ref", "-d", reviewPullHeadRef(number)], workspace);
 }
 
 /** Fetch `origin/<baseRef>`. */

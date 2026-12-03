@@ -14,6 +14,7 @@ const WRITE_GIT_SUBCOMMANDS = new Set([
   "show",
   "worktree",
   "checkout",
+  "update-ref",
 ]);
 
 /** @internal Test seam for stubbing git spawn. */
