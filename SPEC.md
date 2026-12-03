@@ -1663,8 +1663,9 @@ including a comment the editability rule below would refuse.
 A comment GitHub no longer returns stays on the tracker. A delete does not
 remove the tracker copy or append a record.
 
-The sync pass writes these comments on each review that stores that pull
-request. It does not write them on a Story. A review with no pull request is
+The sync pass writes these comments on each review with that pull request:
+its stored `pr`, or else its Story's `prUrl`. It does not write them on a
+Story. A review with no pull request is
 left alone. One review's failure does not stop the others. A reply, a
 question and its researcher, resolve, and dismiss are stored on the review
 and are not posted to GitHub, except a comment the human publishes (below).

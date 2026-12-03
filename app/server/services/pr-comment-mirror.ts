@@ -11,10 +11,11 @@ import { appendComment, appendCommentLogRecords, readComments } from "./comment-
 import { isFullCommitSha } from "./commit-sha.js";
 import { parseGhGraphqlRepository, parsePrUrl, runGh } from "./delivery.js";
 import { IssueError } from "./errors.js";
-import { requireKindCapability, serialize } from "./issues.js";
+import { readAll, requireKindCapability, serialize } from "./issues.js";
 import { requireProjectWorkspace } from "./project-workspace.js";
 import type { PrSyncStepResult } from "./pr-sync-driver.js";
-import { reviewsWithPullRequests } from "./review-pr-tracking.js";
+import { reviewPullRequestUrl } from "./reviews.js";
+import { subtreeIds } from "./subtree.js";
 
 const PAGE_SIZE = 100;
 
@@ -845,6 +846,20 @@ async function applyMirroredEdits(
   });
 }
 
+/** Reviews in the Project with a pull request: stored, or else the Story's `prUrl`. */
+function reviewsToMirror(projectId: string): { id: string; prUrl: string }[] {
+  const { issues } = readAll();
+  const inProject = subtreeIds(issues, projectId);
+  const byId = new Map(issues.map((issue) => [issue.id, issue]));
+  return issues
+    .flatMap((issue) => {
+      if (issue.kind !== "review" || !inProject.has(issue.id)) return [];
+      const prUrl = reviewPullRequestUrl(issue, byId);
+      return prUrl ? [{ id: issue.id, prUrl }] : [];
+    })
+    .sort((a, b) => a.id.localeCompare(b.id));
+}
+
 async function mirrorReviewComments(
   reviewId: string,
   prUrl: string,
@@ -898,7 +913,7 @@ export async function mirrorPrComments(
   projectId: string,
   previous: PrSyncStepResult,
 ): Promise<PrSyncStepResult> {
-  const reviews = reviewsWithPullRequests(projectId);
+  const reviews = reviewsToMirror(projectId);
   if (reviews.length === 0) return previous;
   let workspace: string;
   try {
@@ -911,7 +926,7 @@ export async function mirrorPrComments(
   for (const review of reviews) {
     try {
       await withReviewCommentExchange(review.id, () =>
-        mirrorReviewComments(review.id, review.pr.url, workspace),
+        mirrorReviewComments(review.id, review.prUrl, workspace),
       );
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
