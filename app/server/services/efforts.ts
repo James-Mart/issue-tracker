@@ -138,6 +138,15 @@ export function createEffort(input: CreateEffortInput): Promise<{ id: string }> 
 
 type EffortStoredPatch = Omit<EffortPatchBody, "archived" | "ideaText">;
 
+function applyNullableField(
+  next: Record<string, unknown>,
+  key: string,
+  value: unknown,
+): void {
+  if (value === null) delete next[key];
+  else next[key] = value;
+}
+
 function applyEffortStoredPatch(effort: Effort, patch: EffortStoredPatch): Record<string, unknown> {
   const next: Record<string, unknown> = { ...effort };
   if (patch.decompositionGate !== undefined) next.decompositionGate = patch.decompositionGate;
@@ -145,18 +154,15 @@ function applyEffortStoredPatch(effort: Effort, patch: EffortStoredPatch): Recor
   if (patch.outOfBand !== undefined) next.outOfBand = patch.outOfBand;
   if (patch.codeApprovalRequired === true) next.codeApprovalRequired = true;
   if (patch.codeApprovalRequired === false) delete next.codeApprovalRequired;
-  if (patch.mergeBase === null) delete next.mergeBase;
-  else if (patch.mergeBase !== undefined) next.mergeBase = patch.mergeBase;
-  if (patch.mergePolicy === null) delete next.mergePolicy;
-  else if (patch.mergePolicy !== undefined) next.mergePolicy = patch.mergePolicy;
+  if (patch.mergeBase !== undefined) applyNullableField(next, "mergeBase", patch.mergeBase);
+  if (patch.mergePolicy !== undefined) applyNullableField(next, "mergePolicy", patch.mergePolicy);
   if (patch.labels !== undefined) {
     if (patch.labels.length === 0) delete next.labels;
     else next.labels = patch.labels;
   }
-  if (patch.stakeholder !== undefined) {
-    if (patch.stakeholder === null) delete next.stakeholder;
-    else next.stakeholder = patch.stakeholder;
-  }
+  if (patch.stakeholder !== undefined) applyNullableField(next, "stakeholder", patch.stakeholder);
+  if (patch.novelty !== undefined) applyNullableField(next, "novelty", patch.novelty);
+  if (patch.blastRadius !== undefined) applyNullableField(next, "blastRadius", patch.blastRadius);
   if (patch.needsAttention !== undefined) {
     next.needsAttention = patch.needsAttention;
     if (!patch.needsAttention) {

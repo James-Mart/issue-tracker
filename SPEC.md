@@ -40,7 +40,9 @@ Every issue has a `kind`, one of:
   Stored as `effort.json` (see [On-disk layout](#on-disk-layout)): `title`,
   `partOf` (its Project, required), `archived`, optional `labels` from the
   Project catalog (see [Project labels](#project-labels)), optional
-  `stakeholder` model slug, `needsAttention`, and the plan settings —
+  `stakeholder` model slug, optional `novelty` and `blastRadius` (each `low`
+  or `high`; the Effort's scores on the `plan` matrix; no UI renders them),
+  `needsAttention`, and the plan settings —
   `decompositionGate`, `executionGate`, `codeApprovalRequired`, `outOfBand`,
   `mergeBase`, and `mergePolicy` — plus the system-written `planQueuedAt`,
   `concludedAt`, and `placementChain`. Its idea text and idea files are what
@@ -586,11 +588,13 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
 - **`effort view` / `get` / `set`** — `issue effort view <id>` prints the
   Effort's metadata and idea text. `get` reads any `effort.json` field, and
   the derived `lifecycle` (see [Effort lifecycle](#effort-lifecycle)). `set`
-  writes `title`, `archived`, `labels`, `stakeholder`, `needsAttention`, and
-  the plan settings (`decompositionGate`, `executionGate`,
-  `codeApprovalRequired`, `outOfBand`, `mergeBase`, `mergePolicy`); `--clear`
-  applies to `mergeBase`, `mergePolicy`, `labels`, `stakeholder`, and
-  `needsAttention`.
+  writes `title`, `archived`, `labels`, `stakeholder`, `novelty`,
+  `blastRadius`, `needsAttention`, and the plan settings
+  (`decompositionGate`, `executionGate`, `codeApprovalRequired`, `outOfBand`,
+  `mergeBase`, `mergePolicy`); `--clear` applies to `mergeBase`,
+  `mergePolicy`, `labels`, `stakeholder`, `novelty`, `blastRadius`, and
+  `needsAttention`. A `novelty` or `blastRadius` value other than `low` or
+  `high` is refused.
 - **`effort delete`** — `issue effort delete <id>` deletes the Effort, the
   work roots and items it contains, and references to them.
 - **`effort idea`** — `view <effortId>`, `set <effortId> --file <path|->`,
@@ -772,7 +776,8 @@ and refuses a sha already present on that Task. Whole-series replace uses
   `--rename`):
   - **Clearable scalars** (`branchName`, `stackedOn`,
     `prUrl`, `workspace`, `setupCommand`, `review`, `retro`, `mergeBase`,
-    Task `judgment`, `verificationDifficulty`, `model`): blanks the field (absent / `null`).
+    Task `judgment`, `verificationDifficulty`, `model`, Effort `novelty`,
+    `blastRadius`): blanks the field (absent / `null`).
   - **`reviewedTasks`** / assignment **`labels`**: sets `[]` (empty array, not null).
   - **Project `labels`**: sets `[]` (empty catalog).
   - **Project `supportingDocs`**: blanks the field (absent / `null`); with

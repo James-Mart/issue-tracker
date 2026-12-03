@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { planLevels } from "../discriminator-levels.js";
 import { MERGE_POLICIES } from "../issue-constants.js";
 import { executionGateSchema, formatZodError } from "./issue.js";
 import { placementChainSchema } from "./placement-chain.js";
@@ -14,6 +15,8 @@ export const effortSchema = z
     archived: z.boolean().default(false),
     labels: z.array(nonEmpty).optional(),
     stakeholder: nonEmpty.optional(),
+    novelty: z.enum(planLevels).optional(),
+    blastRadius: z.enum(planLevels).optional(),
     needsAttention: z.boolean().default(false),
     attentionReason: z.string().nullable().default(null),
     decompositionGate: z.boolean().default(false),
@@ -77,6 +80,8 @@ export const effortPatchBodySchema = effortPlanPatchSchema
     archived: z.boolean().optional(),
     labels: z.array(nonEmpty).optional(),
     stakeholder: nonEmpty.nullable().optional(),
+    novelty: z.enum(planLevels).nullable().optional(),
+    blastRadius: z.enum(planLevels).nullable().optional(),
     needsAttention: z.boolean().optional(),
     attentionReason: z.string().nullable().optional(),
     ideaText: z.string().optional(),
