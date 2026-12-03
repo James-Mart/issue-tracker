@@ -35,6 +35,9 @@ vi.mock("@/features/issues/api/queries", async (importOriginal) => {
       problems: [],
       loaded: true,
     }),
+    useIssueDetailQuery: () => ({ data: undefined }),
+    useIssuesQuery: () => ({ data: undefined }),
+    useProjectEffortsQuery: () => ({ data: undefined }),
   };
 });
 
