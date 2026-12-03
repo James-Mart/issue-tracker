@@ -27,6 +27,7 @@ import {
 import { ISSUE_LINK_PREFIX, parseIssueLink } from "../lib/links";
 import { remarkDetailsSummary } from "../lib/remark-details-summary";
 import { remarkImageGallery } from "../lib/remark-image-gallery";
+import { remarkInlineHtml } from "../lib/remark-inline-html";
 import { MermaidDiagram } from "@/features/agents/components/mermaid-diagram";
 import { IssueLink } from "./issue-link";
 
@@ -370,7 +371,7 @@ export function Markdown({
   return (
     <div className={cn("prose-issue min-w-0 max-w-full", READING_MEASURE_CLASS)}>
       <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkDetailsSummary, remarkImageGallery]}
+        remarkPlugins={[remarkGfm, remarkDetailsSummary, remarkInlineHtml, remarkImageGallery]}
         urlTransform={urlTransform}
         components={components}
       >
