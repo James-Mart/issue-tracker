@@ -41,6 +41,7 @@ import {
   isGitRepository,
   resetStoreBackupSnapshotDriverForTests,
   SNAPSHOT_DEBOUNCE_MS,
+  syncDiscriminatorToMirror,
   syncIssuesToMirror,
 } from "./store-backup-snapshot.js";
 
@@ -188,6 +189,7 @@ describe("store backup restore round trip", () => {
 
     const root = tempDir("store-backup-round-trip-");
     const issuesDir = join(root, "issues");
+    const discriminatorPath = join(root, "discriminator.json");
     const backupMirrorDir = join(root, "backup-mirror");
     const bareRemote = join(root, "remote.git");
     const cloneDir = join(root, "clone");
@@ -203,12 +205,14 @@ describe("store backup restore round trip", () => {
         backup: { remote: bareRemote, enabled: true },
       }),
       issuesDir,
+      discriminatorPath,
       backupMirrorDir,
       debounceMs: SNAPSHOT_DEBOUNCE_MS,
       setDebounceTimer: setTimeout,
       clearDebounceTimer: clearTimeout,
-      createWatcher: () => ({ close: () => {} }),
+      createWatcher: (_onActivity, _watchRoots) => ({ close: () => {} }),
       syncIssuesToMirror,
+      syncDiscriminatorToMirror,
       isGitRepository,
       initRepository: initMirrorRepository,
       stageAllChanges,
