@@ -55,6 +55,8 @@ import {
   validateWorkRootPatch,
 } from "./patch.js";
 import { validateCommitsPatch } from "./commit-sha.js";
+import { toIssueRecord, validateTaskModelPatch } from "./task-model-source.js";
+import { readDiscriminator } from "../discriminator.js";
 import { validateMergePolicyPatch } from "./merge-policy.js";
 import {
   guardRootMergeSettingsPatch,
@@ -131,10 +133,6 @@ function requireIssueLocated(id: string): void {
   }
 }
 
-function toRecord(issue: Issue): IssueRecord {
-  return issue;
-}
-
 // Fresh arrays so callers keep owning what they sort or push; the issues inside
 // are the snapshot's shared, frozen objects.
 export function readAll(): {
@@ -174,8 +172,9 @@ export function list(): IssuesResponse {
     if (!existsSync(legacyChatPathOf(issue.id))) return [];
     return [{ id: issue.id, message: "chat.jsonl" }];
   });
+  const { implement } = readDiscriminator();
   return {
-    issues: issues.map(toRecord),
+    issues: issues.map((issue) => toIssueRecord(issue, implement)),
     problems: [...problems, ...commentProblems, ...legacyChatProblems, ...derived.problems],
     derived: derived.byId,
   };
@@ -360,7 +359,7 @@ export function create(input: CreateInput): Promise<IssueRecord> {
     assertWritable(parsed.issue, issues);
     const description = input.description ?? `# ${title}\n`;
     commitIssueBatch([{ issue: parsed.issue, description }], []);
-    return toRecord(parsed.issue);
+    return parsed.issue;
   });
 }
 
@@ -502,6 +501,7 @@ export function update(
     validateInspirationAppsPatch(existing, jsonPatch);
     validatePersonasPatch(existing, jsonPatch);
     validateCommitsPatch(jsonPatch);
+    validateTaskModelPatch(jsonPatch);
     validateNonClearablePatch(existing, jsonPatch);
     validateMergePolicyPatch(existing, jsonPatch, issues);
     validateWorkRootPatch(existing, jsonPatch);

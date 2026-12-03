@@ -99,6 +99,9 @@ export const TASK_FORM_FIELD_KEYS = ["status", "commits"] as const;
 export const TASK_IMPERATIVE_ONLY_KEYS = [
   "noDiff",
   "coversOutlineVersion",
+  "judgment",
+  "verificationDifficulty",
+  "model",
 ] as const;
 
 export const TASK_RUNTIME_OPTIONAL_KEYS = [
@@ -106,6 +109,9 @@ export const TASK_RUNTIME_OPTIONAL_KEYS = [
   "noDiff",
   "coversOutlineVersion",
   "appended",
+  "judgment",
+  "verificationDifficulty",
+  "model",
 ] as const;
 
 export const TASK_FIELD_KEYS = [
@@ -135,6 +141,9 @@ export const CLEARABLE_KEYS = [
   "workQueuedAt",
   "workParkedAt",
   "workResumeNote",
+  "judgment",
+  "verificationDifficulty",
+  "model",
 ] as const;
 
 export type ClearableKey = (typeof CLEARABLE_KEYS)[number];
@@ -193,6 +202,9 @@ export const FIELD_LABELS = {
   retro: "Retro",
   commitSha: "Commit",
   noDiff: "No diff",
+  judgment: "Judgment",
+  verificationDifficulty: "Verification difficulty",
+  model: "Model",
   labels: "Labels",
   supportingDocs: "Supporting docs",
   runtime: "Runtime",

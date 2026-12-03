@@ -52,6 +52,7 @@ import { registerReviewOutlineCheckCommands } from "./cli-review-outline-check.j
 import { registerReviewStandardsCommands } from "./cli-review-standards.js";
 import { taskHeadCommit } from "./server/services/commit-sha.js";
 import { recordTaskCommit } from "./server/services/task-commit-record.js";
+import { resolveTaskModel } from "./server/services/task-model.js";
 import { refreshAgentModelSlugCatalog } from "./server/agent-model-slugs-sync.js";
 import { refreshStorePathsFromEnv } from "./server/config.js";
 import { DELETED_FIELD_VERBS } from "./deleted-field-verbs.js";
@@ -364,6 +365,18 @@ function createIssueProgram(run: Run): Command {
             const detail = assertKind("task", taskId);
             const commits = await recordTaskCommit(detail, sha, readAll().issues);
             await update(taskId, { commits });
+          }),
+        );
+      kindCmd
+        .command("model")
+        .argument("<taskId>", "task id")
+        .description(
+          "print the task's resolved model: its model pin, otherwise the implement cell at its judgment and verificationDifficulty",
+        )
+        .action((taskId: string) =>
+          run(() => {
+            assertKind("task", taskId);
+            console.log(resolveTaskModel(taskId));
           }),
         );
     }

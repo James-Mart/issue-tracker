@@ -494,6 +494,15 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
 - **`merge`** — asserting alias for `issue merge <storyId> …`.
 - **`attach` / `attachments` / `detach`** — asserting aliases; see
   [Attachments](#attachments).
+- **`model`** (task only) — `issue task model <taskId>` prints the Task's
+  resolved model key: its `model` pin when set, otherwise the `implement`
+  cell of [`discriminator.json`](#discriminator-store) at (`judgment`,
+  `verificationDifficulty`). It reads the Task and the store on every call.
+  It exits non-zero and prints the refusal when the Task has no pin and is
+  missing either score (the message names the Task and each missing score),
+  or when the resolved key is neither an app pin name nor a current
+  agent-model catalog id (the message names the pin, or the cell and its
+  stored value).
 - **`append`** (story only) — `issue story append <storyId> <file>`; upserts
   Tasks from a story-form apply doc onto an existing Story without pruning
   omitted Tasks. The Story must belong to a work root in an Effort; any other
@@ -722,7 +731,7 @@ Prefer `issue <kind> get <id> <field>` for scalar reads — do not parse
 | --- | --- |
 | project | `title`, `workspace`, `setupCommand`, `trunk`, `mergePolicy`, `maxImplementingRuns`, `autonomous`, `labels`, `supportingDocs`, `runtime`, `secrets`, `description` |
 | story | `title`, `needsAttention`, `archived`, `partOf`, `branchName`, `stackedOn`, `coversOutlineVersion`, `locked`, `prUrl`, `merged`, `needsRebase`, `review`, `reviewedTasks`, `retro`, `labels`, `description` |
-| task | `title`, `assignee`, `needsAttention`, `archived`, `partOf`, `status`, `commits`, `noDiff`, `coversOutlineVersion`, `description` |
+| task | `title`, `assignee`, `needsAttention`, `archived`, `partOf`, `status`, `commits`, `noDiff`, `coversOutlineVersion`, `judgment`, `verificationDifficulty`, `model`, `description` |
 | root | `needsAttention`, `archived`, `mergeBase`, `mergePolicy` |
 
 `issue root get <id>` reads `mergeBase` (the stored override), `mergePolicy`
@@ -761,7 +770,8 @@ and refuses a sha already present on that Task. Whole-series replace uses
 - `--clear` (mutually exclusive with a positional value / `--add` / `--remove` /
   `--rename`):
   - **Clearable scalars** (`assignee`, `branchName`, `stackedOn`,
-    `prUrl`, `workspace`, `setupCommand`, `review`, `retro`, `mergeBase`): blanks the field (absent / `null`).
+    `prUrl`, `workspace`, `setupCommand`, `review`, `retro`, `mergeBase`,
+    Task `judgment`, `verificationDifficulty`, `model`): blanks the field (absent / `null`).
   - **`reviewedTasks`** / assignment **`labels`**: sets `[]` (empty array, not null).
   - **Project `labels`**: sets `[]` (empty catalog).
   - **Project `supportingDocs`**: blanks the field (absent / `null`); with
@@ -1504,6 +1514,17 @@ Task — the work root / Story / Task needs-attention common fields plus:
 | `noDiff` | boolean? | absent until set; signals no source-controlled implementor changes |
 | `coversOutlineVersion` | positive integer? | optional; the Effort outline version this Task covers (see [Relationships](#relationships)) |
 | `appended` | boolean? | readable via kind [`get`](#kind-scoped-get--set); not settable — `issue story append` and `issue story update-from-merge-base` set it on created Tasks |
+| `judgment` | `"low"` \| `"mid"` \| `"high"`? | absent until set; the `implement` matrix row for this Task; any other value is refused; clear with `--clear` |
+| `verificationDifficulty` | `"low"` \| `"mid"` \| `"high"`? | absent until set; the `implement` matrix column for this Task; any other value is refused; clear with `--clear` |
+| `model` | string? | absent until set; a model key pinned over the matrix. A write must name an app pin or a current agent-model catalog id; an unavailable key is refused and the message names it. Clear with `--clear` |
+
+List and detail responses (`GET /api/issues`, `GET /api/issues/:id`, and
+the detail every write returns) carry a derived, never-stored
+`resolvedModel` on each Task: `model` when set, otherwise the `implement`
+cell at (`judgment`, `verificationDifficulty`). It skips the availability
+check, so an unavailable key appears as stored. It is absent when the Task
+has no `model` and is missing either score. `issue task model` is the
+checked form (see [Kind-scoped ops](#kind-scoped-ops)).
 
 Deliberately excluded: `rank`/priority (sibling order is stored as `order`, not
 authored as a separate priority field), freeform per-issue labels outside the
@@ -2518,6 +2539,7 @@ writes a Project or an Effort.
 | `partOf`, `stackedOn` | inferred from nesting (a story-form doc has no nesting, so it preserves the on-disk `stackedOn`); runtime `partOf`/`stackedOn` edits use kind [`set`](#kind-scoped-get--set) |
 | `id`, `createdAt` | set on create; `apply` preserves them, never rewrites |
 | `status`, `commits`, `noDiff` (Task) | imperative only (kind [`set`](#kind-scoped-get--set) / `issue task add-commit` for `commits`); `apply` preserves |
+| `judgment`, `verificationDifficulty`, `model` (Task) | imperative only (kind [`set`](#kind-scoped-get--set)); read via kind [`get`](#kind-scoped-get--set); `apply` and `issue story append` preserve |
 | `appended` (Task) | append path only (`issue story append`, `issue story update-from-merge-base`); readable via kind [`get`](#kind-scoped-get--set); not settable; `apply` preserves |
 | `branchName`, `worktreePath`, `worktreeBlockedReason`, `worktreeSetupFailed`, `prUrl`, `merged`, `mergedAt`, `review`, `reviewedTasks`, `retro` (Story) | imperative only (kind [`set`](#kind-scoped-get--set)); `mergedAt` is system-written on the `merged` false→true flip (optional caller timestamp); `apply` preserves |
 | `coversOutlineVersion` (Story / Task) | effort-form `apply` and `issue story append` stamp it on Stories and Tasks they create, at the Effort's latest outline version; otherwise imperative only (kind [`set`](#kind-scoped-get--set)); both preserve it; neither reads it from YAML |
