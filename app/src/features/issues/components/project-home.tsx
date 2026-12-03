@@ -16,9 +16,8 @@ import { ProjectSettingsOverview } from "./project-settings-overview";
 import { SupportingDocsHome } from "./supporting-docs-home";
 
 /**
- * Project-issue home: Structure, Overview, Supporting docs, and
- * Code review. Structure is the address with no `tab`. Code review leaves
- * for `/projects/:id/review`.
+ * Project-issue home: Structure, Overview, and Supporting docs. Structure is
+ * the address with no `tab`.
  */
 export function ProjectHome({
   issue,

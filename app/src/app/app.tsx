@@ -48,11 +48,6 @@ const StoryReviewPage = lazy(() =>
     default: m.StoryReviewPage,
   })),
 );
-const ReviewHomePage = lazy(() =>
-  import("@/features/reviews/components/review-home-page").then((m) => ({
-    default: m.ReviewHomePage,
-  })),
-);
 const AppSettingsPage = lazy(() =>
   import("@/features/app-settings/components/app-settings-page").then((m) => ({
     default: m.AppSettingsPage,
@@ -118,7 +113,7 @@ export function App() {
             />
             <Route
               path="/projects/:projectId/review"
-              element={<ReviewHomePage />}
+              element={<LegacyProjectHomeRedirect />}
             />
             <Route
               path="/projects/:projectId/review/issues/:id"

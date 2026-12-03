@@ -11,7 +11,6 @@ export const STAGE_LABELS: Record<StageId, string> = {
   idea: "Idea",
   outline: "Outline",
   workRoot: "Work root",
-  codeReview: "Code review",
 };
 
 /** Retry and Resume continue the run's own conversation with this turn. */

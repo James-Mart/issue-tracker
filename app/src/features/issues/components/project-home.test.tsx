@@ -101,9 +101,7 @@ describe("ProjectHome supporting docs", () => {
     expect(text(view, "hash")).toBe("#section");
     expect(text(view, "doc-preview")).toBe("vision");
     expect(currentHomePeer(view)).toBe("Supporting docs");
-    expect(homeNav(view).textContent).toBe(
-      "StructureOverviewSupporting docsCode review",
-    );
+    expect(homeNav(view).textContent).toBe("StructureOverviewSupporting docs");
   });
 
   it("drops a doc that is not previewable and shows the first doc", () => {

@@ -8,8 +8,11 @@ import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Rail, RailNode } from "@/components/ui/rail";
 import { shortSha } from "@/lib/utils/short-sha";
-import { useIssuesQuery } from "../api/queries";
+import type { StoryReviewActions } from "@/features/reviews/hooks/use-open-or-create-story-review";
+import { useIssuesQuery, useProjectPullRequestsQuery } from "../api/queries";
+import { usePollUnknownMergeable } from "../hooks/use-poll-unknown-mergeable";
 import { issuesById, storiesOnRoot } from "../lib/build-tree";
+import { isUnknownMergeable } from "../lib/pr-facts";
 import { waitedStoryId } from "../lib/waited-story";
 import type {
   EffortLifecycle,
@@ -24,6 +27,7 @@ import { buildTreeRowIndexes, type TreeRowIndexes } from "../lib/tree-row-indexe
 import { ArchiveToggleButton } from "./archive-issue-button";
 import { StoryAxisChips } from "./axis-chips";
 import { StageBody, type StageBodyProps } from "./effort-later-stage-panels";
+import { StoryLandingActions } from "./effort-story-landing";
 import { workSettingsTitle, type WorkDialog } from "./effort-work-dialog";
 import { IssueLink } from "./issue-link";
 
@@ -94,13 +98,24 @@ function StoryRail({
   derived,
   indexes,
   neededOn,
+  projectId,
+  reviews,
+  onMergeStory,
 }: {
   stories: StoryRecord[];
   derived: Record<string, DerivedState>;
   indexes: TreeRowIndexes;
   /** The Story the human is needed on, which carries the amber dot. */
   neededOn: string | undefined;
+  projectId: string;
+  reviews: StoryReviewActions;
+  onMergeStory: (storyId: string) => void;
 }) {
+  const prs = useProjectPullRequestsQuery(projectId);
+  usePollUnknownMergeable(
+    projectId,
+    stories.some((story) => isUnknownMergeable(prs.data?.prs[story.id])),
+  );
   if (stories.length === 0) return null;
   return (
     <Rail className="mt-1" data-testid="effort-story-rail">
@@ -119,7 +134,19 @@ function StoryRail({
             <IssueIdentity
               id={story.id}
               title={story.title}
-              chips={<StoryAxisChips storyStatus={state?.storyStatus} />}
+              chips={
+                <>
+                  <StoryAxisChips storyStatus={state?.storyStatus} />
+                  <StoryLandingActions
+                    story={story}
+                    projectId={projectId}
+                    derived={state}
+                    prs={prs}
+                    reviews={reviews}
+                    onMerge={onMergeStory}
+                  />
+                </>
+              }
             />
           </RailNode>
         );
@@ -238,12 +265,16 @@ export function EffortWorkRootPanel({
   actions,
   rootActions,
   wait,
+  reviews,
+  onMergeStory,
   onSettings,
 }: StageBodyProps & {
   effort: EffortDetail;
   /** The root's buttons the strip does not already carry. */
   rootActions: ReactNode[];
   wait: LifecycleWait | undefined;
+  reviews: StoryReviewActions;
+  onMergeStory: (storyId: string) => void;
   onSettings: (dialog: WorkDialog) => void;
 }) {
   const { root, history } = effort.lifecycle;
@@ -300,6 +331,9 @@ export function EffortWorkRootPanel({
               derived={list.data.derived}
               indexes={indexes}
               neededOn={waitedStoryId(wait, byId)}
+              projectId={effort.partOf}
+              reviews={reviews}
+              onMergeStory={onMergeStory}
             />
           ) : (
             <p role="status" className="font-mono text-[11px] text-muted-foreground">

@@ -1,7 +1,7 @@
 import type { EffortActivity, EffortAsk, EffortPulse } from "./effort-asks";
 
 /** The Effort page's stages, in tab order. */
-export const STAGE_IDS = ["idea", "outline", "workRoot", "codeReview"] as const;
+export const STAGE_IDS = ["idea", "outline", "workRoot"] as const;
 export type StageId = (typeof STAGE_IDS)[number];
 
 /** Stage states. When a stage matches several, the earliest here wins. */
