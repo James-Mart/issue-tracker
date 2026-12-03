@@ -7,7 +7,6 @@ import {
   type CommentSource,
   type CommentsResponse,
 } from "../schemas.js";
-import type { ReviewPrSource } from "../schemas/review-state.js";
 import { appendCommentLogRecords, readComments } from "./comment-append.js";
 import {
   assertCommentCapability,
@@ -19,6 +18,7 @@ import { IssueError } from "./errors.js";
 import { readAll, serialize } from "./issues.js";
 import { withReviewCommentExchange } from "./pr-comment-mirror.js";
 import { requireProjectWorkspace } from "./project-workspace.js";
+import { reviewPullRequestUrl } from "./reviews.js";
 import { assertStoreWritable } from "./store-read-only.js";
 import { ancestorChain } from "./subtree.js";
 
@@ -58,8 +58,11 @@ function publishRefusal(
   return null;
 }
 
-function reviewPullRequest(host: CommentHost): ReviewPrSource | undefined {
-  return host.kind === "review" ? host.pr : undefined;
+/** The review's stored pull request, or else its Story's `prUrl`. */
+function reviewPullRequestUrlFor(host: CommentHost): string | undefined {
+  if (host.kind !== "review") return undefined;
+  const { issues } = readAll();
+  return reviewPullRequestUrl(host, new Map(issues.map((issue) => [issue.id, issue])));
 }
 
 /** Set `publishable` on every message of a review that has a pull request. */
@@ -67,7 +70,7 @@ export function withPublishableFlag(
   host: CommentHost,
   response: CommentsResponse,
 ): CommentsResponse {
-  if (!reviewPullRequest(host)) return response;
+  if (!reviewPullRequestUrlFor(host)) return response;
   const byId = new Map(response.messages.map((message) => [message.id, message]));
   return {
     ...response,
@@ -170,15 +173,14 @@ export async function publishReviewComment(
   reviewId: string,
   commentId: string,
 ): Promise<CommentMessage> {
-  const host = commentHostFor(reviewId);
-  const prSource = reviewPullRequest(host);
-  if (!prSource) {
+  const prUrl = reviewPullRequestUrlFor(commentHostFor(reviewId));
+  if (!prUrl) {
     throw new IssueError(
       "validation",
       "only comments on a review with a pull request can be published",
     );
   }
-  const pr = parsePrUrl(prSource.url);
+  const pr = parsePrUrl(prUrl);
   const projectId = ancestorChain(reviewId, readAll().issues)[0]!.id;
   const workspace = requireProjectWorkspace(projectId);
 

@@ -1750,8 +1750,9 @@ publication whose `commentId` is not a comment in the log is skipped into
 
 Publishing is a UI-only human action. There is no CLI verb or agent tool for
 it, because the post speaks as the human's `gh` login.
-`POST /api/issues/:id/comments/:commentId/publish` posts one comment on a
-review that stores a pull request and appends the publication. It refuses
+`POST /api/issues/:id/comments/:commentId/publish` posts one comment to the
+review's pull request (its stored `pr`, or else its Story's `prUrl`) and
+appends the publication. It refuses
 with `403` unless the request carries `Sec-Fetch-Site: same-origin`, which
 a browser stamps and a shell client does not send by default. That check
 guards against an accidental non-UI call; it is not authentication. A review
@@ -1764,7 +1765,7 @@ becomes a reply in GitHub's thread and needs a root that already has
 body, or is a reply that misses that rule is refused with `409`. The post
 and the sync pass for that review do not interleave. `GET
 /api/issues/:id/comments` sets `publishable: boolean` on every message of a
-review that stores a pull request; the CLI read omits it.
+review with a pull request; the CLI read omits it.
 
 `GET /api/issues/:id/comments` returns `messages` plus derived `threads`:
 `{ rootId, kind: "review" | "question", state: "open" | "resolved" | "dismissed", linkedTaskId?, researcherConversationId?, readyToTask, included, researcherRun?, converted? }`.
