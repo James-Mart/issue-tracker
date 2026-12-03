@@ -18,8 +18,8 @@ and git to plugin subagents (`agents/*.md`).
 The coordinator does no real reasoning — it reads tracker state, runs a thin set
 of CLI commands, and spawns subagents in a fixed order — so it should itself run
 on the cheap model, **Composer 2.5**, not a premium model (see **Models and
-subagent roles**). The model discriminator assigns an implementor model onto
-each Task; the implementor writes code, runs its own code review, records the
+subagent roles**). The model discriminator records `judgment` and
+`verificationDifficulty` when the per-Task cycle delegates it; the implementor writes code, runs its own code review, records the
 commit, resolves each unresolved review thread linked to that Task with a reply
 naming the fix, and sets Task `status done`. The git subagent owns branch
 create and Story finish.
@@ -46,11 +46,8 @@ every coordinator step below is a CLI invocation or a fixed linear action —
 this skill is meant to be replaced by a deterministic script. Never set status
 on a Story or work root — both derive automatically (see SPEC.md).
 Task `status` / `commits` writes are subagent-owned — see **Field
-ownership**. Git and git-fact recording are delegated — see Rules. Task
-`assignee` holds the implementor **family key** (or a legacy model slug).
-Before each implementor spawn, **Resolve implementor family** (below) and
-delegate `issue-tracker-implementor-<family>`; the pin comes from the role —
-see **## Delegation**.
+ownership**. Git and git-fact recording are delegated — see Rules.
+Implementor spawn is **Per-Task cycle**.
 
 **Nomenclature:** **Task** / **Story** are issue-tracker kinds. **Work root**
 means the work root id this skill was invoked with — the top-level unit
@@ -136,36 +133,6 @@ Run these commands in order (use `<rootId>` throughout):
    resolves it from its own `issue summary` (SPEC § Project workspace). Do not
    gather descriptions, read diffs, or ingest reports into your own context.
 
-### Resolve implementor family
-
-Given a Task id: run `issue task get <taskId> assignee`. Trim stdout.
-
-- Empty → raise
-  `issue task set <taskId> needsAttention true --reason "no implementor model assigned"`
-  and stop — do not spawn the implementor.
-- `composer`, `grok`, or `opus` → that value is the family.
-- Legacy model slug → map to family:
-  - `composer-2.5` → `composer`
-  - `cursor-grok-4.5` → `grok`
-  - `claude-opus-5-thinking-high` → `opus`
-  - `claude-opus-4-8-thinking-high` → `opus`
-- Anything else → raise
-  `issue task set <taskId> needsAttention true --reason "unrecognized implementor assignee: <value>"`
-  (substitute the unrecognized value) and stop. Never fall back to a default
-  family.
-
-Family → role:
-
-| family | `role` |
-|--------|--------|
-| `composer` | `issue-tracker-implementor-composer` |
-| `grok` | `issue-tracker-implementor-grok` |
-| `opus` | `issue-tracker-implementor-opus` |
-
-Delegate that family's role; the pin comes from the role frontmatter — see
-**## Delegation**. Never pass a model slug from `assignee`. Never `view|head`,
-never infer from discriminator chat or prior Tasks.
-
 Because `issue tree` lists each Story after the Story it is stacked on,
 walking the tree top-to-bottom always reaches a stacked Story only after its
 parent's git branch and `done` tasks already exist: a stacked child's
@@ -175,14 +142,15 @@ dependency is satisfied — and it may proceed — once its parent's Tasks are a
 ## Models and subagent roles
 
 Model pins come from each role's frontmatter (applied per **## Delegation**),
-not from a spawn-time argument.
+not from a spawn-time argument. The implementor is the exception: **Per-Task
+cycle** resolves its model.
 
 | Role | `role` | When | Model (role pin) | Mode |
 |------|--------|------|------------------|------|
 | Coordinator (you) | — | Drive the whole run: thin CLI + spawn subagents | Composer 2.5 (`composer-2.5`) | spawn/CLI only |
 | Git | `issue-tracker-git` | Start a Story; finish a Story | `composer-2.5` | writes |
-| Model discriminator | `issue-tracker-model-discriminator` | Before implement — assigns implementor model onto Task `assignee` | `composer-2.5` | writes (`issue task set … assignee` only) |
-| Implementor | `issue-tracker-implementor-<family>` | Implement, review, and commit a Task | Role pin by family: `composer`→`composer-2.5`; `grok`→`cursor-grok-4.7`; `opus`→`claude-opus-5-5-thinking-high` | writes (see Field ownership) |
+| Model discriminator | `issue-tracker-model-discriminator` | `model` is unset and either `judgment` or `verificationDifficulty` is unset | `composer-2.5` | writes (`issue task set` of `judgment` and `verificationDifficulty` only) |
+| Implementor | `issue-tracker-implementor` | Implement, review, and commit a Task | Resolved Task model (see **Per-Task cycle**) | writes (see Field ownership) |
 | Story review | `issue-tracker-story-review` | Close-Story | `composer-2.5` | writes (`issue story set … review` / `reviewedTasks` / `needsAttention`; `issue story update-from-merge-base`; `issue story request-human`; `issue story report-runtime-failure`; `issue story report-reversal`; `issue story ask-review-question`; `issue story append`; `issue story comment`) |
 | Runtime validator | `issue-tracker-runtime-validator` | Spawned by Story review, not by you | `composer-2.5` | writes (`issue attach` on the Story) |
 
@@ -195,6 +163,9 @@ Coordinator never sets Task `status` or Task `commits`.
 | Task `status` `in-progress` | Implementor | on implement entry |
 | Task `status` `done` | Implementor | after its review, commit, summary comment, and resolving each unresolved review thread linked to the Task |
 | Task `commits` | Git | spawned by the implementor |
+| Task `judgment` | Model discriminator | when **Per-Task cycle** step 1 delegates it |
+| Task `verificationDifficulty` | Model discriminator | when **Per-Task cycle** step 1 delegates it |
+| Task `needsAttention` (model resolution refused) | Coordinator | when `issue task model` exits non-zero — the reason is that command's stderr |
 | Story `review` | Story review | on each review round `passed` / `failed`; `awaiting-human` when it pauses for a human; unset when the runtime check fails or a diff finding would reverse the human's change |
 | Story `needsAttention` (runtime check failed) | Story review | when the runtime check fails (`issue story report-runtime-failure`) |
 | Story `needsAttention` (would reverse your change) | Story review | when a diff finding would reverse a change the human directed (`issue story report-reversal`) |
@@ -257,18 +228,27 @@ lease in the Delegation include enforces this.
    - otherwise → step 1.
 
    **Cold-restart limit.** A Task whose implementor is still in flight reads
-   `in-progress`, so a skill re-run in that window falls through to step 1,
-   where the worktree lease refuses the second implementor.
+   `in-progress`, so a skill re-run in that window falls through to step 1
+   and reaches step 2, where the worktree lease refuses the second implementor.
 
-1. **Assign model.** Delegate `issue-tracker-model-discriminator` with the
-   model-discriminator spawn stub. Wait until it finishes (or raises
-   needsAttention). Do not read its result. Then step 2.
+1. **Score.** The Model discriminator row's When is the gate. Read `model`
+   with `issue task get <task> model`. Empty stdout means unset. When it is
+   unset, read `judgment` and `verificationDifficulty` the same way. When
+   that When applies, delegate `issue-tracker-model-discriminator` with the
+   model-discriminator spawn stub and wait until it finishes. Do not read
+   its result. Then step 2.
 
-2. **Implementor.** Resolve implementor family for `<task>`, then delegate
-   `issue-tracker-implementor-<family>` with the implement spawn stub. Wait
-   until it finishes. Do not read its diff or ingest a report. Then read
-   `issue task get <task> needsAttention`: `true` → stop (Escalation);
-   otherwise step 3.
+2. **Implementor.** Run `issue task model <task>`. When the exit status is
+   non-zero, run
+   `issue task set <task> needsAttention true --reason "<text>"`
+   with `<text>` that command's stderr, and stop (Escalation). When the exit
+   status is zero, stdout is the resolved slug. Delegate
+   `issue-tracker-implementor` with the implement spawn stub. On the app
+   channel, pass no model. On the IDE channel, pass that slug as the Cursor
+   Task `model` when the Task tool advertises it, and pass no model when it
+   does not. Wait until the implementor finishes. Do not read its diff or
+   ingest a report. Then read `issue task get <task> needsAttention`:
+   `true` → stop (Escalation); otherwise step 3.
 
 3. **Advance** to the next Task.
 
@@ -401,7 +381,7 @@ Git stubs (`start-branch`, `finish-branch`): coordinator passes
 
 > *(Issue context line.)*
 
-**Implement** — `role: issue-tracker-implementor-<family>`, `issueId: <id>`
+**Implement** — `role: issue-tracker-implementor`, `issueId: <id>`
 
 > *(Issue context line.)* Mode: implement.
 

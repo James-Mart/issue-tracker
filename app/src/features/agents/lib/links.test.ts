@@ -24,8 +24,8 @@ describe("agents catalog paths", () => {
     expect(agentsCatalogProfilePath("read-only")).toBe(
       "/agents/profiles/read-only",
     );
-    expect(agentsCatalogRolePath("issue-tracker-implementor-grok")).toBe(
-      "/agents/roles/issue-tracker-implementor-grok",
+    expect(agentsCatalogRolePath("issue-tracker-implementor")).toBe(
+      "/agents/roles/issue-tracker-implementor",
     );
     expect(
       agentsCatalogEntryPath({ kind: "profile", id: "read-only" }),

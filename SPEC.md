@@ -85,8 +85,7 @@ Every issue has a `kind`, one of:
 
   The only kind with a
   **stored** `status` (`todo` / `in-progress` / `done`), an optional
-  `assignee` (Task-only ownership; in the work loop, overloaded as the
-  implementor model family key — `composer`, `grok`, or `opus`), `commits` (ordered oldest-first full shas;
+  `assignee` (Task-only), `commits` (ordered oldest-first full shas;
   empty until a commit is recorded, and empty for a `noDiff` Task), and an optional `noDiff` flag (set via kind
   [`set`](#kind-scoped-get--set) when the implementor deliberately lands no
   source-controlled file changes).
@@ -281,8 +280,7 @@ These are computed by `derive()` and never written to disk (see
   orthogonal to status; an Effort, work root, Story, or Task can carry it
   (a Project cannot).
 - **assignee** — Task-only. Who currently owns the Task (e.g. `human` or an
-  agent id); in the work loop, overloaded as the implementor model family key
-  (`composer`, `grok`, or `opus`).
+  agent id).
 - **review** — a Story-only machine-readable gate (`passed` / `failed` /
   `awaiting-human`). `passed` and `failed` are spec-review verdicts, absent
   until set via kind [`set`](#kind-scoped-get--set). `awaiting-human` is set
@@ -1507,7 +1505,7 @@ Task — the work root / Story / Task needs-attention common fields plus:
 
 | field | type | notes |
 | --- | --- | --- |
-| `assignee` | string? | optional; in the work loop, overloaded as the implementor model family key (`composer`, `grok`, or `opus`) |
+| `assignee` | string? | optional; who currently owns the Task |
 | `partOf` | string | the Story id (required) |
 | `status` | `"todo"` \| `"in-progress"` \| `"done"` | defaults `todo`; the only stored status |
 | `commits` | string[] | ordered oldest first; each element a full 40- or 64-character hex object name; defaults `[]`; set via `issue task set <taskId> commits '<json array>'` or appended with `issue task add-commit <taskId> <sha>` (refuses a sha already on that Task); presentation surfaces show the head (last element) |

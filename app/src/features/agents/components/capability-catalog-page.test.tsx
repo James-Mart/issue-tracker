@@ -40,17 +40,17 @@ const state = vi.hoisted(() => ({
   ],
   roles: [
     {
-      id: "issue-tracker-implementor-grok",
+      id: "issue-tracker-implementor",
       kind: "role",
-      title: "implementor-grok",
-      roleId: "issue-tracker-implementor-grok",
+      title: "implementor",
+      roleId: "issue-tracker-implementor",
       profileTitle: "Shared default",
       description: "Implements one Task.",
       contract: {
         settingSources: [],
         inject: [
           { kind: "skill", path: "skills/issue-tracker/SKILL.md" },
-          { kind: "role", path: "agents/issue-tracker-implementor-grok.md" },
+          { kind: "role", path: "agents/issue-tracker-implementor.md" },
         ],
         customTools: ["delegate"],
         builtins: ["read"],
@@ -148,16 +148,16 @@ describe("CapabilityCatalogPage", () => {
     expect(resolved.textContent).not.toMatch(/worktree/i);
 
     const roleRow = container.querySelector(
-      '[data-testid="catalog-entry-role-issue-tracker-implementor-grok"]',
+      '[data-testid="catalog-entry-role-issue-tracker-implementor"]',
     );
-    expect(roleRow?.textContent).toContain("implementor-grok");
-    expect(roleRow?.textContent).not.toContain("issue-tracker-implementor-grok");
+    expect(roleRow?.textContent).toContain("implementor");
+    expect(roleRow?.textContent).not.toContain("issue-tracker-implementor");
   });
 
   it("shows a role's full id, profile, and one role-body inject row", () => {
-    const container = mount("/agents/roles/issue-tracker-implementor-grok");
+    const container = mount("/agents/roles/issue-tracker-implementor");
     const resolved = contract(container);
-    expect(resolved.textContent).toContain("issue-tracker-implementor-grok");
+    expect(resolved.textContent).toContain("issue-tracker-implementor");
     expect(resolved.textContent).toContain("Shared default");
     expect(resolved.textContent).toContain("ROLE BODY");
     expect(resolved.textContent?.match(/ROLE BODY/g)).toHaveLength(1);
@@ -166,7 +166,7 @@ describe("CapabilityCatalogPage", () => {
     expect(
       container
         .querySelector(
-          '[data-testid="catalog-entry-role-issue-tracker-implementor-grok"]',
+          '[data-testid="catalog-entry-role-issue-tracker-implementor"]',
         )
         ?.getAttribute("aria-current"),
     ).toBe("true");
@@ -189,14 +189,14 @@ describe("CapabilityCatalogPage", () => {
     expect(container.querySelector('[data-testid="catalog-back"]')).toBeNull();
 
     const role = container.querySelector(
-      '[data-testid="catalog-entry-role-issue-tracker-implementor-grok"]',
+      '[data-testid="catalog-entry-role-issue-tracker-implementor"]',
     );
     if (!role) throw new Error("missing role row");
     await click(role);
 
     expect(container.querySelector('[data-testid="capability-catalog-list"]')).toBeNull();
     expect(contract(container).textContent).toContain(
-      "issue-tracker-implementor-grok",
+      "issue-tracker-implementor",
     );
     const back = container.querySelector('[data-testid="catalog-back"]');
     if (!back) throw new Error("missing back button");

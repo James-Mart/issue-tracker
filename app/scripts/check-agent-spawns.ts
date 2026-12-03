@@ -7,9 +7,7 @@
 //
 // Cursor Task stubs (IDE channel): fail when a stub names a missing agent,
 // omits a model expression, or (for fixed-model stubs) disagrees with the
-// target agent's pin. Stubs parameterized by `<family>` expand to each
-// family wrapper and validate that every wrapper exists and carries a
-// frontmatter pin.
+// target agent's pin.
 //
 // Delegation stubs (app channel vocabulary): a `` `role: <name>` `` must
 // resolve to a spawnable `agents/*.md`, must not name a model, and any file
@@ -61,15 +59,10 @@ const FIXED_MODEL_LITERAL_RE = /`model:\s*([^`;\n]+?)`/g;
  * Backtick-delimited so prose like "Comment role:" / "same role: …" does not
  * match.
  */
-const ROLE_STUB_RE = /`role:\s*([\w-]+(?:<[\w-]+>)?)`/g;
+const ROLE_STUB_RE = /`role:\s*([\w-]+)`/g;
 
 /** Inputs bullet declaring a parameterized comment role (forbidden). */
 const COMMENT_ROLE_INPUT_RE = /^\s*-\s+\*\*Comment role\*\*/;
-
-/** Families a `<family>`-parameterized stub must resolve against. */
-const FAMILIES = ["composer", "grok", "opus"] as const;
-
-const FAMILY_PLACEHOLDER = "<family>";
 
 function walkMd(dir: string): string[] {
   const out: string[] = [];
@@ -163,17 +156,6 @@ function lineAt(src: string, index: number): number {
   return src.slice(0, index).split(/\r?\n/).length;
 }
 
-/** Expand `…-<family>` to one concrete type per family; otherwise identity. */
-function expandSubagentTypes(subagentType: string): string[] {
-  if (!subagentType.endsWith(FAMILY_PLACEHOLDER)) return [subagentType];
-  const prefix = subagentType.slice(0, -FAMILY_PLACEHOLDER.length);
-  return FAMILIES.map((f) => `${prefix}${f}`);
-}
-
-function isFamilyParameterized(subagentType: string): boolean {
-  return subagentType.endsWith(FAMILY_PLACEHOLDER);
-}
-
 /** `` `issueId: <id>` `` in a delegation stub window. */
 function hasIssueIdArg(region: string): boolean {
   return /`issueId:\s*[^`]+`/.test(region);
@@ -223,8 +205,7 @@ function stubWindow(src: string, start: number): string {
 function findStubs(file: string, src: string): Stub[] {
   const stubs: Stub[] = [];
   // Allow the name on the next line inside the same code span / stub block.
-  // Capture optional `<family>` (or other angle-bracket placeholder).
-  const typeRe = /subagent_type:\s*([\w-]+(?:<[\w-]+>)?)/g;
+  const typeRe = /subagent_type:\s*([\w-]+)/g;
   let m: RegExpExecArray | null;
   while ((m = typeRe.exec(src))) {
     const subagentType = m[1];
@@ -305,8 +286,7 @@ function hasIncludeRead(src: string, basename: string): boolean {
 
 /**
  * Collect declared spawn edges from Task stubs and delegation stubs under
- * `agents/` and `skills/`. Family-parameterized types expand to one edge per
- * concrete role, matching the lint walk.
+ * `agents/` and `skills/`.
  */
 export function collectSpawnEdges(rootDir: string): SpawnEdge[] {
   const agentsDir = resolve(rootDir, "agents");
@@ -321,25 +301,18 @@ export function collectSpawnEdges(rootDir: string): SpawnEdge[] {
     const stubs = findStubs(file, src);
     const delegations = findDelegations(file, src);
 
-    for (const stub of stubs) {
-      const spawnerFile = rel(stub.file);
-      const roles = isFamilyParameterized(stub.subagentType)
-        ? expandSubagentTypes(stub.subagentType)
-        : [stub.subagentType];
-      for (const spawnedRole of roles) {
-        edges.push({ spawnerFile, spawnedRole, line: stub.line });
-      }
-    }
-
-    for (const del of delegations) {
-      const spawnerFile = rel(del.file);
-      const roles = isFamilyParameterized(del.role)
-        ? expandSubagentTypes(del.role)
-        : [del.role];
-      for (const spawnedRole of roles) {
-        edges.push({ spawnerFile, spawnedRole, line: del.line });
-      }
-    }
+    edges.push(
+      ...stubs.map((stub) => ({
+        spawnerFile: rel(stub.file),
+        spawnedRole: stub.subagentType,
+        line: stub.line,
+      })),
+      ...delegations.map((del) => ({
+        spawnerFile: rel(del.file),
+        spawnedRole: del.role,
+        line: del.line,
+      })),
+    );
   }
 
   return edges;
@@ -404,29 +377,6 @@ export function collectSpawnViolations(rootDir: string): string[] {
         continue;
       }
 
-      if (isFamilyParameterized(stub.subagentType)) {
-        if (stub.fixed) {
-          violations.push(
-            `${loc}: family-parameterized '${stub.subagentType}' must not pin a single fixed spawn model '${stub.modelToken}' — use each family's wrapper pin`,
-          );
-        }
-        for (const name of expandSubagentTypes(stub.subagentType)) {
-          const agent = agents.get(name);
-          if (!agent) {
-            violations.push(
-              `${loc}: family-parameterized '${stub.subagentType}' expands to '${name}' which has no matching spawnable agents/*.md file`,
-            );
-            continue;
-          }
-          if (agent.model === undefined) {
-            violations.push(
-              `${loc}: family wrapper '${name}' has no frontmatter model pin`,
-            );
-          }
-        }
-        continue;
-      }
-
       const builtin = BUILTIN_SUBAGENTS.has(stub.subagentType);
       const agent = agents.get(stub.subagentType);
 
@@ -485,17 +435,6 @@ export function collectSpawnViolations(rootDir: string): string[] {
         continue;
       }
 
-      if (isFamilyParameterized(del.role)) {
-        for (const name of expandSubagentTypes(del.role)) {
-          if (!agents.get(name)) {
-            violations.push(
-              `${loc}: family-parameterized role '${del.role}' expands to '${name}' which has no matching spawnable agents/*.md file`,
-            );
-          }
-        }
-        continue;
-      }
-
       if (!agents.get(del.role)) {
         violations.push(
           `${loc}: role '${del.role}' has no matching spawnable agents/*.md file`,
@@ -521,14 +460,14 @@ function runCli(rootDir: string): void {
   const violations = collectSpawnViolations(rootDir);
   if (violations.length === 0) {
     console.log(
-      "agent-spawns: OK — every spawn stub names a model; fixed models agree with agent pins; types resolve; family-parameterized stubs expand to pinned wrappers; generalPurpose forbidden; spawn stubs and Inputs must not declare Comment role; delegations name spawnable roles and no model; work-loop delegations pass issueId; stub/model-literal/delegation files **Read** Delegation; every spawnable agents/*.md **Read**s Ikigai.",
+      "agent-spawns: OK — every spawn stub names a model; fixed models agree with agent pins; types resolve; generalPurpose forbidden; spawn stubs and Inputs must not declare Comment role; delegations name spawnable roles and no model; work-loop delegations pass issueId; stub/model-literal/delegation files **Read** Delegation; every spawnable agents/*.md **Read**s Ikigai.",
     );
     process.exit(0);
   }
 
   console.error(
     `agent-spawns: ${violations.length} spawn/pin agreement violation(s).\n` +
-      "Every spawn stub must name a Cursor Task model; fixed-model stubs must match the target agent's frontmatter pin; subagent_type must name a spawnable agents/*.md file (or an allowed Cursor builtin); family-parameterized stubs must expand to pinned family wrappers; generalPurpose is forbidden; spawn stubs and Inputs must not declare Comment role — hardcode the role in the agent body; `role:` delegations must name a spawnable agents/*.md role and must not name a model; work-loop delegations in skills/issue-tracker-work/SKILL.md must pass `issueId:`; files with spawn stubs, fixed `model: <slug>` literals, or `role:` delegations must **Read** agents/_issue-tracker-delegation.md; every spawnable agents/*.md must **Read** agents/_issue-tracker-ikigai.md.\n",
+      "Every spawn stub must name a Cursor Task model; fixed-model stubs must match the target agent's frontmatter pin; subagent_type must name a spawnable agents/*.md file (or an allowed Cursor builtin); generalPurpose is forbidden; spawn stubs and Inputs must not declare Comment role — hardcode the role in the agent body; `role:` delegations must name a spawnable agents/*.md role and must not name a model; work-loop delegations in skills/issue-tracker-work/SKILL.md must pass `issueId:`; files with spawn stubs, fixed `model: <slug>` literals, or `role:` delegations must **Read** agents/_issue-tracker-delegation.md; every spawnable agents/*.md must **Read** agents/_issue-tracker-ikigai.md.\n",
   );
   for (const v of violations) {
     console.error(`  ${v}`);
