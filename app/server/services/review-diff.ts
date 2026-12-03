@@ -614,7 +614,9 @@ export async function readReviewDiffFileHunks(
   path: string,
   side?: "old" | "new",
 ): Promise<ReviewDiffFileHunks | null> {
-  const span = reviewSpanFromLoaded(await loadSpan(projectId, reviewId, readAll().issues));
+  const span = reviewSpanFromLoaded(
+    await loadSpan(projectId, reviewId, readAll().issues, { fetch: false }),
+  );
   if (!span || !span.shas.includes(commitSha)) refuseForeignSha(commitSha, "review");
   const { base } = await resolveDiffEnds(span.workspace, span.allRange);
   const files = await readParsedRawForEnds(span.workspace, base, commitSha);

@@ -1702,7 +1702,8 @@ must be in the diff from the review's base to that commit (`path` names the
 side's end of a rename; a file anchor may name either). A line anchor's
 `startLine` (or `line`) and `line` must fall in one hunk of that file's
 diff on its `side`: the changed lines and the three lines of context `git
-diff` prints around them, not context the reader expands. Otherwise append
+diff` prints around them, not context the reader expands. The check reads
+local refs only and does not fetch. Otherwise append
 refuses with `400` (`validation`) naming the path and lines. The review
 diff UI hides its line comment control on expanded context and refuses a
 selection outside one hunk. Mirrored comments (with `source`) skip the check.
@@ -1786,7 +1787,7 @@ and included). From each it sends every comment with no `source` and a
 non-blank body, root first. A thread whose root has no anchor is left out,
 because GitHub threads replies only under an inline comment and a note has
 no inline place. Before anything posts, every new root is placed in the
-review's diff at its commit (the anchor rule below); one that does not
+review's diff at its commit (the review placement rule under **Anchor**); one that does not
 place refuses the whole post with `400` naming it, so it can be excluded.
 GitHub names a file by its post-image path on both sides, so an old-side
 anchor on a renamed file posts under the new name. New line-anchored roots

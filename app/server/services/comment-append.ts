@@ -122,6 +122,7 @@ async function assertReviewAnchorPlaceable(id: string, input: CommentInput): Pro
   if (!input.anchor || input.source) return;
   const host = commentHostFor(id);
   if (host.kind !== "review") return;
+  assertStoreWritable();
   validateFullCommitSha(input.anchor.commitSha);
   await placeAnchorInReviewDiff(host, input.anchor);
 }
