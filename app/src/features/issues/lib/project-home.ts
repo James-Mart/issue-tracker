@@ -10,8 +10,6 @@ export type ProjectHomePeer =
   | "overview"
   | "supportingDocs";
 
-export type ProjectHomeBarActive = ProjectHomePeer | "review";
-
 export const PROJECT_HOME_PEER_LABELS: Record<ProjectHomePeer, string> = {
   structure: "Structure",
   overview: "Overview",

@@ -2925,14 +2925,14 @@ Ready for implementation otherwise.
 
 ### Stages, waits, and asks
 
-The stages are `idea`, `outline`, `workRoot`, and `codeReview`. When a stage
+The stages are `idea`, `outline`, and `workRoot`. When a stage
 matches several states, the first of failed, waiting, running, paused, done,
 skipped, empty wins. A stage is failed when the owned conversation whose run
 started or ended last ended `failed`; its reason is that turn's first line.
 Outline owns the Effort's planning and mockups conversations and its
 describer and outline-check decomposition sessions. Work root owns the
 Effort's other decomposition sessions and the current root's implementing
-conversations. Idea and Code review own none. The current root is the open
+conversations. Idea owns none. The current root is the open
 root (unarchived, unmerged), or the latest merged unarchived root when none
 is open.
 
@@ -2941,7 +2941,14 @@ is open.
 `needsAttention` flag (`flag`). An agent waits when its conversation is
 unarchived and idle and its last turn ended on the agent's side. While a
 placement chain is stored, Work root reads running and its agents have no
-wait. A Story ready to land is a Code review step and raises no ask.
+wait. Work root's next steps are the decompose, update, and queue steps,
+then **Open review** for each unmerged Story whose review has a ready
+standards assessment, then **Merge**, **Enable auto-merge**, or **Open
+Story** for each Story on the current root that is ready to land and whose
+effective merge policy is `manual` or `pull-request`. A Story ready to land
+raises no ask. Work root reads done once every unarchived root is merged;
+with its root Finished and no wait, it reads empty with the reason Awaiting
+merge.
 
 `asks` holds one ask for every wait that applies, not only the one each
 stage shows, ordered `planner`, `gate`, `work`, `review`, `attention`.
@@ -2953,7 +2960,7 @@ lifecycle carries no actions and no settings.
 ### Effort page
 
 The Effort page renders `lifecycle` and decides none of it. Under the header
-and settings, four stage tabs show each stage's name and state; on a phone
+and settings, three stage tabs show each stage's name and state; on a phone
 they are one bar whose second line names the first other stage that is
 failed, else the first other that is waiting, in tab order, and whose menu
 lists every stage with its state. `?stage=` selects a tab. Without it the
@@ -3004,9 +3011,17 @@ the panel.
   the fields the settings list are disabled, so a root keeps the target
   branch and merge policy it was minted with. A root whose plan is not final
   reads Plan not final. The Story rail lists the root's Stories in stack
-  order, each with its rail dot, title link, id, and Story status chip; a
-  blocked Story has a dashed edge, and the Story a wait is about carries the
-  amber dot. A merged root shows what landed: its PR or merge commit and
+  order, each with its rail dot, title link, id, Story status chip, and
+  quiet actions: **Open review** when the Story has a review, else **Start
+  review** (not offered on a merged Story), which creates the review and
+  opens the workbench; **Merge** or **Enable auto-merge** where the Story
+  page would show that button, opening that page's confirmation, for a
+  Story whose effective merge policy is `manual` or `pull-request`; and a
+  plain `PR #n` link when the Story has a pull request. A `manual` Story
+  with no pull request, or a pull request GitHub will not merge yet, offers
+  **Open Story** instead of the merge button. A blocked Story has a dashed
+  edge, and the Story a wait is about carries the amber dot. A merged root
+  shows what landed: its PR or merge commit and
   date. **Earlier merged roots** is collapsed under it and shows the same
   for each merged root in `history`. With every root archived the stage
   reads All work roots archived and offers Show archived, where each
@@ -3014,19 +3029,13 @@ the panel.
   stay on the Cockpit. **Conversations (n)** sits under Work root as it does
   under Outline, over the Effort's decomposition-channel sessions and the
   shown root's coordinator sessions.
-- **Code review** shows the stage's reason and its Retry and Resume, and
-  lists the current root's Stories whose effective merge policy is `manual`
-  or `pull-request`, in stack order. Each row has its rail dot, title link,
-  id, and quiet actions: **Open review**, which creates the Story's review
-  when it has none and opens the workbench; **Merge** or **Enable
-  auto-merge** where the Story page would show that button, opening that
-  page's confirmation; and a plain `PR #n` link when the Story has a pull
-  request. A `manual` Story with no pull request, or a pull request GitHub
-  will not merge yet, offers **Open Story** instead of the merge button. The
-  Story a wait names carries the amber dot, a merged Story the merged
-  colour, and the rest a neutral dot. The stage reads done once every listed
-  Story is merged. Skipped, the panel says "Every Story on this root merges
-  automatically" or "Out of band".
+
+The Project Structure tab's **New** menu offers New effort, New story, and
+New code review. **New code review** opens a picker that loads a GitHub pull
+request (see [On-disk layout](#on-disk-layout) for a pull request no Story
+links) or picks one of the Project's Stories, then opens its review
+workbench. The workbench's back link returns to the containing Effort's
+Work root stage.
 
 ### How runs end
 

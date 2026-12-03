@@ -1,5 +1,5 @@
 import { KIND_LABEL } from "@server/kind";
-import { planDeletion } from "@server/services/deletion";
+import { planDeletion } from "@server/services/deletion-plan";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,

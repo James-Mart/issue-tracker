@@ -8,7 +8,6 @@ import { useOpenReview } from "../api/mutations";
 import { useReviewProgressQuery, useReviewsQuery } from "../api/queries";
 import { useGoToReviewIssue } from "../hooks/use-go-to-review-issue";
 import { reviewIssuePath } from "../lib/links";
-import { REVIEW_HOME_FILE_PROGRESS_SUFFIX } from "../lib/review-progress-copy";
 import {
   storyCodeReviewLink,
   storyHasTaskCommits,
@@ -42,7 +41,7 @@ function StoryCodeReviewLinkText({
     return (
       <>
         Archived · {count}
-        {REVIEW_HOME_FILE_PROGRESS_SUFFIX} · Open
+        {" reviewed · Open"}
       </>
     );
   }
@@ -50,7 +49,7 @@ function StoryCodeReviewLinkText({
     <>
       {count}
       <span className="whitespace-nowrap">
-        {REVIEW_HOME_FILE_PROGRESS_SUFFIX} · Open
+        {" reviewed · Open"}
       </span>
     </>
   );

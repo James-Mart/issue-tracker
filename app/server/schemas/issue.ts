@@ -10,6 +10,7 @@ import {
   PARENT_KINDS,
   type IssueKind,
 } from "../issue-constants.js";
+import { INCLUSION_THREAD_EVENTS, isInclusionThreadEvent } from "./thread-inclusion.js";
 import { SLUG_RE } from "../slug.js";
 import { implementLevels } from "../discriminator-levels.js";
 import {
@@ -239,13 +240,7 @@ export type CommentMessage = Comment & {
   editable?: boolean;
 };
 
-export const INCLUSION_THREAD_EVENTS = ["included", "excluded"] as const;
-
-export function isInclusionThreadEvent(
-  event: string,
-): event is (typeof INCLUSION_THREAD_EVENTS)[number] {
-  return INCLUSION_THREAD_EVENTS.some((name) => name === event);
-}
+export { INCLUSION_THREAD_EVENTS, isInclusionThreadEvent };
 
 /** Inclusion changes the thread's submission flag and does not post a reply. */
 export const INCLUSION_EVENT_TAKES_NO_BODY =

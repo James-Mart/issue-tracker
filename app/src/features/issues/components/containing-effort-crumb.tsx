@@ -11,6 +11,18 @@ import {
 import { issuePath } from "../lib/links";
 
 /**
+ * The Effort that `issueId` (a work root, Story, or Task) sits under, or null.
+ * Pass `includeArchived` when the issue is archived so its ancestors resolve.
+ */
+export function useContainingEffortId(issueId: string, includeArchived: boolean): string | null {
+  const { data: list } = useIssuesWithArchived(includeArchived);
+  return useMemo(
+    () => (issueId ? containingEffortId(issueId, issuesById(list?.issues ?? [])) : null),
+    [issueId, list?.issues],
+  );
+}
+
+/**
  * Eyebrow lead-in linking the Effort that `issueId` (a work root, Story, or
  * Task) sits under, followed by a chevron. Renders nothing when there is none.
  * Pass `includeArchived` when the issue is archived so its ancestors resolve,
@@ -27,13 +39,8 @@ export function ContainingEffortCrumb({
 }) {
   const { projectId = "" } = useParams();
   const location = useLocation();
-  const { data: list } = useIssuesWithArchived(includeArchived);
-  const effortId = useMemo(() => {
-    if (knownEffortId) return knownEffortId;
-    return issueId
-      ? containingEffortId(issueId, issuesById(list?.issues ?? []))
-      : null;
-  }, [knownEffortId, issueId, list?.issues]);
+  const walkedEffortId = useContainingEffortId(knownEffortId ? "" : issueId, includeArchived);
+  const effortId = knownEffortId ?? walkedEffortId;
   const { data } = useProjectEffortsQuery(projectId, true);
   if (!effortId || !projectId) return null;
   const title =

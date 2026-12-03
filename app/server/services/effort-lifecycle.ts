@@ -472,35 +472,6 @@ function workRootSettings(ctx: Context): LifecycleStage["settings"] {
   return { dialog: "decompose", disabled: ctx.openRoot ? ["Target branch", "Merge policy"] : [] };
 }
 
-function workRootStage(ctx: Context): StageFacts {
-  const { effort, currentRoot, rootState } = ctx;
-  const owned = ctx.sessions.filter(
-    (s) =>
-      ownerOf(s) === "workRoot" && (s.channel !== "implementing" || s.issueId === currentRoot?.id),
-  );
-  const ending = runEndingActions(lastRunOf(owned), (s) => s.outlineRole === "decomposer");
-  const allArchived = ctx.roots.length > 0 && ctx.unarchivedRoots.length === 0;
-  const settings = workRootSettings(ctx);
-  return {
-    owned,
-    candidates: [...workRootAgentWaits(ctx, owned), ...workRootSteps(ctx), ...workRootFlags(ctx)],
-    running:
-      owned.some((s) => s.live !== undefined) ||
-      effort.placementChain !== undefined ||
-      rootState === "queued",
-    paused: rootState === "paused" || rootState === "parked",
-    done:
-      ctx.unarchivedRoots.length > 0 &&
-      ctx.unarchivedRoots.every(
-        (root) => isMerged(ctx, root) || isWorkRootFinished(root, ctx.issues, ctx.derived),
-      ),
-    ...(effort.outOfBand ? { skipped: "Out of band" } : {}),
-    ...(allArchived ? { emptyReason: "All work roots archived" } : {}),
-    actions: [...ending.retry, ...ending.resume, ...(allArchived ? refine(ctx) : [])],
-    ...(settings ? { settings } : {}),
-  };
-}
-
 const REVIEWED_POLICIES: ReadonlySet<string | undefined> = new Set(["manual", "pull-request"]);
 
 /** The Story page's merge button when it would show one, else the Story itself. */
@@ -516,11 +487,11 @@ function landAction(ctx: Context, story: Story): LifecycleAction {
   };
 }
 
-function codeReviewStage(ctx: Context): StageFacts {
-  const rootStories = storiesOf(ctx, ctx.currentRoot);
-  const listed = rootStories.filter((story) =>
-    REVIEWED_POLICIES.has(ctx.derived[story.id]?.mergePolicy),
-  );
+/**
+ * Reviews whose standards assessment is ready, then the current root's
+ * Stories that need a human merge and are ready to land.
+ */
+function reviewAndLandSteps(ctx: Context): WaitCandidate[] {
   const unmerged = new Set(ctx.stories.filter((story) => !story.merged).map((story) => story.id));
   const candidates: WaitCandidate[] = [];
   for (const review of ctx.reviews) {
@@ -533,25 +504,47 @@ function codeReviewStage(ctx: Context): StageFacts {
       tone: "primary",
       destination: { kind: "review", issueId: review.story },
     };
-    candidates.push(nextStep("codeReview", review.id, open, effortAsk("review", review.id)));
+    candidates.push(nextStep("workRoot", review.id, open, effortAsk("review", review.id)));
   }
   // A Story ready to land is a next step, not an ask.
-  for (const story of listed) {
+  for (const story of storiesOf(ctx, ctx.currentRoot)) {
+    if (!REVIEWED_POLICIES.has(ctx.derived[story.id]?.mergePolicy)) continue;
     if (story.merged || !isReadyToLandStory(story, ctx.derived[story.id], ctx.issues)) continue;
-    candidates.push(nextStep("codeReview", story.id, landAction(ctx, story)));
+    candidates.push(nextStep("workRoot", story.id, landAction(ctx, story)));
   }
-  let skipped: string | undefined;
-  if (ctx.effort.outOfBand) skipped = "Out of band";
-  else if (rootStories.length > 0 && listed.length === 0) {
-    skipped = "Every Story on this root merges automatically";
-  }
+  return candidates;
+}
+
+function workRootStage(ctx: Context): StageFacts {
+  const { effort, currentRoot, rootState } = ctx;
+  const owned = ctx.sessions.filter(
+    (s) =>
+      ownerOf(s) === "workRoot" && (s.channel !== "implementing" || s.issueId === currentRoot?.id),
+  );
+  const ending = runEndingActions(lastRunOf(owned), (s) => s.outlineRole === "decomposer");
+  const allArchived = ctx.roots.length > 0 && ctx.unarchivedRoots.length === 0;
+  const settings = workRootSettings(ctx);
+  let emptyReason: string | undefined;
+  if (allArchived) emptyReason = "All work roots archived";
+  else if (rootState === "finished") emptyReason = "Awaiting merge";
   return {
-    owned: [],
-    candidates,
-    running: false,
-    done: listed.length > 0 && listed.every((story) => story.merged),
-    ...(skipped ? { skipped } : {}),
-    actions: [],
+    owned,
+    candidates: [
+      ...workRootAgentWaits(ctx, owned),
+      ...workRootSteps(ctx),
+      ...reviewAndLandSteps(ctx),
+      ...workRootFlags(ctx),
+    ],
+    running:
+      owned.some((s) => s.live !== undefined) ||
+      effort.placementChain !== undefined ||
+      rootState === "queued",
+    paused: rootState === "paused" || rootState === "parked",
+    done: ctx.unarchivedRoots.length > 0 && ctx.unarchivedRoots.every((root) => isMerged(ctx, root)),
+    ...(effort.outOfBand ? { skipped: "Out of band" } : {}),
+    ...(emptyReason ? { emptyReason } : {}),
+    actions: [...ending.retry, ...ending.resume, ...(allArchived ? refine(ctx) : [])],
+    ...(settings ? { settings } : {}),
   };
 }
 
@@ -669,7 +662,6 @@ export function deriveEffortLifecycle(facts: LifecycleFacts): EffortLifecycle {
     idea: ideaStage(ctx),
     outline: outlineStage(ctx),
     workRoot: workRootStage(ctx),
-    codeReview: codeReviewStage(ctx),
   };
   const stages = STAGE_IDS.map((stage) => stageOf(stage, parts[stage]));
   const candidates = Object.values(parts).flatMap((part) => part.candidates);

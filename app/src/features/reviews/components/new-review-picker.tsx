@@ -53,17 +53,19 @@ function prLoadFault(error: Error): { message: string; hint: string } {
   };
 }
 
+/** Opens a review of a GitHub pull request or of one of the Project's Stories. */
 export function NewReviewPicker({
   projectId,
-  projectTitle,
+  open,
+  onOpenChange: setOpen,
 }: {
   projectId: string;
-  projectTitle: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
   const goToReview = useGoToReviewIssue(projectId);
   const openReview = useOpenReview(projectId);
   const openPr = useOpenReviewFromPr(projectId);
-  const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [prInput, setPrInput] = useState("");
   const deferredQuery = useDeferredValue(query);
@@ -105,112 +107,100 @@ export function NewReviewPicker({
   };
 
   return (
-    <>
-      <Button
-        type="button"
-        size="sm"
-        variant="primary"
-        className="shrink-0"
-        data-testid="new-review-open"
-        onClick={() => setOpen(true)}
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        data-testid="new-review-picker"
+        className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto"
       >
-        New review
-      </Button>
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent
-          data-testid="new-review-picker"
-          className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto"
+        <DialogHeader>
+          <DialogTitle>New code review</DialogTitle>
+          <DialogDescription>
+            Load a GitHub pull request for this project, or pick one of its
+            Stories — including merged Stories for a post-mortem.
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            loadPr();
+          }}
         >
-          <DialogHeader>
-            <DialogTitle>New review</DialogTitle>
-            <DialogDescription>
-              Load a GitHub pull request for this project, or pick a Story in{" "}
-              {projectTitle} — including merged Stories for a post-mortem.
-            </DialogDescription>
-          </DialogHeader>
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              loadPr();
-            }}
-          >
-            <DialogField>
-              <Label htmlFor="new-review-pr">GitHub pull request</Label>
-              <div className="flex gap-2">
-                <Input
-                  id="new-review-pr"
-                  data-testid="new-review-pr"
-                  value={prInput}
-                  placeholder="Paste URL or number…"
-                  autoComplete="off"
-                  className="min-w-0 flex-1 touch:h-11"
-                  onChange={(event) => {
-                    setPrInput(event.target.value);
-                    if (openPr.isError) openPr.reset();
-                  }}
-                />
-                <Button
-                  type="submit"
-                  className="shrink-0"
-                  disabled={busy || prInput.trim() === ""}
-                  data-testid="new-review-load-pr"
-                >
-                  Load PR
-                </Button>
-              </div>
-            </DialogField>
-          </form>
-          {openPr.error ? (
-            <div data-testid="new-review-pr-error">
-              <ShellInlineFault {...prLoadFault(openPr.error)} />
-            </div>
-          ) : null}
           <DialogField>
-            <Label htmlFor="new-review-search">Or pick a Story</Label>
-            <Input
-              id="new-review-search"
-              data-testid="new-review-search"
-              value={query}
-              placeholder="Title"
-              autoComplete="off"
-              className="touch:h-11"
-              onChange={(event) => setQuery(event.target.value)}
-            />
+            <Label htmlFor="new-review-pr">GitHub pull request</Label>
+            <div className="flex gap-2">
+              <Input
+                id="new-review-pr"
+                data-testid="new-review-pr"
+                value={prInput}
+                placeholder="Paste URL or number…"
+                autoComplete="off"
+                className="min-w-0 flex-1 touch:h-11"
+                onChange={(event) => {
+                  setPrInput(event.target.value);
+                  if (openPr.isError) openPr.reset();
+                }}
+              />
+              <Button
+                type="submit"
+                className="shrink-0"
+                disabled={busy || prInput.trim() === ""}
+                data-testid="new-review-load-pr"
+              >
+                Load PR
+              </Button>
+            </div>
           </DialogField>
-          {candidates.isLoading ? (
-            <p className="text-sm text-muted-foreground">Loading stories…</p>
-          ) : candidates.error ? (
-            <ShellInlineFault
-              message={candidates.error.message}
-              hint="Change the search, or close and open the picker again."
-            />
-          ) : stories.length === 0 ? (
-            <p role="status" className="text-sm text-muted-foreground">
-              {deferredQuery === ""
-                ? "No Stories with commits yet."
-                : `No Stories with "${deferredQuery}" in the title.`}
-            </p>
-          ) : (
-            <ul className="flex flex-col gap-2" aria-label="Stories">
-              {stories.map((story) => (
-                <li key={story.storyId}>
-                  <button
-                    type="button"
-                    data-testid="new-review-candidate"
-                    data-story-id={story.storyId}
-                    disabled={busy}
-                    className="flex w-full min-w-0 flex-col items-start gap-1 rounded-lg border border-border bg-card px-3 py-2.5 text-left hover:border-[hsl(var(--rail-lit))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 touch:min-h-11"
-                    onClick={() => choose(story.storyId)}
-                  >
-                    <ReviewIdentity title={story.title} id={story.storyId} />
-                    <CandidateChips story={story} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </DialogContent>
-      </Dialog>
-    </>
+        </form>
+        {openPr.error ? (
+          <div data-testid="new-review-pr-error">
+            <ShellInlineFault {...prLoadFault(openPr.error)} />
+          </div>
+        ) : null}
+        <DialogField>
+          <Label htmlFor="new-review-search">Or pick a Story</Label>
+          <Input
+            id="new-review-search"
+            data-testid="new-review-search"
+            value={query}
+            placeholder="Title"
+            autoComplete="off"
+            className="touch:h-11"
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </DialogField>
+        {candidates.isLoading ? (
+          <p className="text-sm text-muted-foreground">Loading stories…</p>
+        ) : candidates.error ? (
+          <ShellInlineFault
+            message={candidates.error.message}
+            hint="Change the search, or close and open the picker again."
+          />
+        ) : stories.length === 0 ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            {deferredQuery === ""
+              ? "No Stories with commits yet."
+              : `No Stories with "${deferredQuery}" in the title.`}
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-2" aria-label="Stories">
+            {stories.map((story) => (
+              <li key={story.storyId}>
+                <button
+                  type="button"
+                  data-testid="new-review-candidate"
+                  data-story-id={story.storyId}
+                  disabled={busy}
+                  className="flex w-full min-w-0 flex-col items-start gap-1 rounded-lg border border-border bg-card px-3 py-2.5 text-left hover:border-[hsl(var(--rail-lit))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 touch:min-h-11"
+                  onClick={() => choose(story.storyId)}
+                >
+                  <ReviewIdentity title={story.title} id={story.storyId} />
+                  <CandidateChips story={story} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -19,7 +19,7 @@ import {
 } from "./effort-conversations";
 import { EffortHeaderLabelRow } from "./effort-header-labels";
 import { EffortIdeaPanel } from "./effort-idea-panel";
-import { EffortCodeReviewPanel, useStoryMergeConfirm } from "./effort-code-review-panel";
+import { useStoryMergeConfirm } from "./effort-story-landing";
 import {
   EffortHeaderOverflowMenu,
   EffortNeedsAttentionBanner,
@@ -106,7 +106,7 @@ function EffortHeader({
 type PlanDialogState = { open: boolean; reopened: boolean };
 type WorkDialogState = PlanDialogState & { dialog: WorkDialog };
 
-/** Effort detail: header, settings, the four stage tabs, and one stage panel. */
+/** Effort detail: header, settings, the three stage tabs, and one stage panel. */
 export function EffortPage({
   effort,
   catalog,
@@ -209,6 +209,8 @@ export function EffortPage({
             {...body}
             rootActions={offStrip(lifecycle.root?.actions ?? [])}
             wait={wait}
+            reviews={reviews}
+            onMergeStory={merge.requestMerge}
             onSettings={(dialog) => setWork({ dialog, open: true, reopened: true })}
           />
         ) : null}
@@ -224,15 +226,6 @@ export function EffortPage({
             />
             <EffortConversationsButton stage={stage} onOpen={openConversations} />
           </>
-        ) : null}
-        {selected === "codeReview" ? (
-          <EffortCodeReviewPanel
-            {...body}
-            effort={effort}
-            wait={wait}
-            reviews={reviews}
-            onMergeStory={merge.requestMerge}
-          />
         ) : null}
       </div>
       {conversations ? (

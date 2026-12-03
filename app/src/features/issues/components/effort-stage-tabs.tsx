@@ -155,7 +155,7 @@ function PhoneStageBar({
   );
 }
 
-/** The four stage tabs under the title; a phone shows them as one bar. */
+/** The three stage tabs under the title; a phone shows them as one bar. */
 export function EffortStageTabs(props: {
   stages: readonly LifecycleStage[];
   selected: StageId;
