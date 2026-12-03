@@ -1,8 +1,10 @@
 import { createHash } from "crypto";
 import { existsSync, readFileSync } from "fs";
 import { join } from "path";
-import type { Issue, IssueDetail, IssueRecord } from "../schemas.js";
+import { readDiscriminator } from "../discriminator.js";
+import type { Issue, IssueDetail } from "../schemas.js";
 import { issueDir, issueJsonPath } from "./issues-file.js";
+import { toIssueRecord } from "./task-model-source.js";
 
 export function descriptionPath(id: string): string {
   return join(issueDir(id), "description.md");
@@ -40,8 +42,10 @@ export function toIssueDetail(
   jsonText: string,
   description: string,
 ): IssueDetail {
+  const record =
+    issue.kind === "task" ? toIssueRecord(issue, readDiscriminator().implement) : issue;
   return {
-    ...(issue as IssueRecord),
+    ...record,
     description,
     version: versionOf(jsonText, description),
   };

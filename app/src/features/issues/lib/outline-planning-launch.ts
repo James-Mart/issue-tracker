@@ -2,10 +2,6 @@ import { agentBodyPath, skillPath } from "@/lib/plugin-paths";
 import type { OutlineSessionRole } from "@server/schemas";
 import { planningSessionTitle } from "./planning-launch";
 
-/**
- * Session root model. Matches the planner wrapper pins:
- * Opus when the Effort's stakeholder is an Opus model, otherwise Grok.
- */
 const OUTLINE_PLANNING_GROK_MODEL = "cursor-grok-4.7";
 const OUTLINE_PLANNING_OPUS_MODEL = "claude-opus-5-5-thinking-high";
 

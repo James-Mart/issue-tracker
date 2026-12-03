@@ -40,6 +40,7 @@ import {
 } from "./mockup-author-session.js";
 import { formatEffectiveModel } from "./model-selection.js";
 import { loadRoleModelPin } from "./role-bodies.js";
+import { resolveSpawnModel } from "./task-model.js";
 import {
   agentCapabilities,
   resolveRoleRuntime,
@@ -551,7 +552,7 @@ export function createDelegateCustomTools(
 
     customTools.delegate = {
       description:
-        "Delegate work to a named role. The app selects the role's pinned model. Returns ok: true with agentId and reply on success; ok: false with failureClass (auth | agent-failed | cancelled | host-process-died | stalled-before-first-token | transport-exhausted), isRetryable, message, and agentId on a runtime failure. Caller errors throw — including a `worktree: exclusive` role (implementor, git) delegated without a Task/Story issueId, or while an unrelated delegation holds that Story's worktree; the holder's own nested delegations may share it.",
+        "Delegate work to a named role. The app selects the role's pinned model, except that issue-tracker-implementor spawned for a Task runs on that Task's resolved model and issue-tracker-planner spawned for an Effort runs on that Effort's resolved model. Returns ok: true with agentId and reply on success; ok: false with failureClass (auth | agent-failed | cancelled | host-process-died | stalled-before-first-token | transport-exhausted), isRetryable, message, and agentId on a runtime failure. Caller errors throw — including a refused model resolution, a `worktree: exclusive` role (implementor, git) delegated without a Task/Story issueId, or while an unrelated delegation holds that Story's worktree; the holder's own nested delegations may share it.",
       annotations: DELEGATE_TOOL_ANNOTATIONS,
       outputSchema: toolOutputSchema(delegateResultSchema),
       inputSchema: {
@@ -596,7 +597,8 @@ export function createDelegateCustomTools(
 
         const agentsDir = options.agentsDir;
 
-        const model = loadRoleModelPin(role, agentsDir);
+        const model =
+          resolveSpawnModel(role, issueId) ?? loadRoleModelPin(role, agentsDir);
         const runtime = resolveRoleRuntime(
           role,
           {
@@ -684,7 +686,7 @@ export function createDelegateCustomTools(
                 nestedStoreDir,
                 {
                   cwd: options.cwd,
-                  // Re-entry re-applies the role's pin rather than trusting the
+                  // Re-entry re-selects the model rather than trusting the
                   // agent to carry it: the app names the model on every turn,
                   // and a resumed local agent has no selection of its own.
                   model,

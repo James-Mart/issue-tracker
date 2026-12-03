@@ -27,12 +27,12 @@ describe("mergeIssue", () => {
   });
 
   it("clears a clearable optional field when patched with null", () => {
-    const assigned = asCommit(
-      mergeIssue(commit, { assignee: "codex", commits: ["abc"] }),
+    const pinned = asCommit(
+      mergeIssue(commit, { model: "codex", commits: ["abc"] }),
     );
-    expect(assigned.assignee).toBe("codex");
-    const cleared = mergeIssue(assigned, { assignee: null, commits: [] });
-    expect("assignee" in cleared).toBe(false);
+    expect(pinned.model).toBe("codex");
+    const cleared = mergeIssue(pinned, { model: null, commits: [] });
+    expect("model" in cleared).toBe(false);
     expect(cleared.kind === "task" && cleared.commits).toEqual([]);
   });
 });

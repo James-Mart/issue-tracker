@@ -1,4 +1,4 @@
-import { kindHas, hasAssignee, hasAttention } from "@server/kind";
+import { kindHas, hasAttention } from "@server/kind";
 import type { IssueDetail } from "@server/schemas";
 import { isLabelAssignableIssue } from "./project-labels";
 
@@ -8,7 +8,7 @@ import { isLabelAssignableIssue } from "./project-labels";
  */
 export type OverviewPropertyRowId =
   | "partOf"
-  | "assignee"
+  | "model"
   | "labels"
   | "needsAttention"
   | "attentionReason"
@@ -39,8 +39,8 @@ export function overviewPropertyRows(
     editable.push("partOf");
   }
 
-  if (hasAssignee(issue)) {
-    editable.push("assignee");
+  if (issue.kind === "task") {
+    fixed.push("model");
   }
 
   if (isLabelAssignableIssue(issue)) {

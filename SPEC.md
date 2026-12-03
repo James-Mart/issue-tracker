@@ -29,7 +29,7 @@ Every issue has a `kind`, one of:
 
 - **Project** — the top-level container that groups related Efforts.
   Purely organizational: it carries **no status**
-  (derived or stored) and none of the assignee/needs-attention fields — a
+  (derived or stored) and none of the model or needs-attention fields — a
   `title`, a `description.md` overview, an optional `workspace` (the absolute
   path to the local git checkout this Project covers; repo-touching agents run
   there — see [workspace](#project-workspace)), a `trunk` git ref (default for
@@ -40,7 +40,9 @@ Every issue has a `kind`, one of:
   Stored as `effort.json` (see [On-disk layout](#on-disk-layout)): `title`,
   `partOf` (its Project, required), `archived`, optional `labels` from the
   Project catalog (see [Project labels](#project-labels)), optional
-  `stakeholder` model slug, `needsAttention`, and the plan settings —
+  `stakeholder` model slug, optional `novelty` and `blastRadius` (each `low`
+  or `high`; the Effort's scores on the `plan` matrix; no UI renders them),
+  `needsAttention`, and the plan settings —
   `decompositionGate`, `executionGate`, `codeApprovalRequired`, `outOfBand`,
   `mergeBase`, and `mergePolicy` — plus the system-written `planQueuedAt`,
   `concludedAt`, and `placementChain`. Its idea text and idea files are what
@@ -85,8 +87,7 @@ Every issue has a `kind`, one of:
 
   The only kind with a
   **stored** `status` (`todo` / `in-progress` / `done`), an optional
-  `assignee` (Task-only ownership; in the work loop, overloaded as the
-  implementor model family key — `composer`, `grok`, or `opus`), `commits` (ordered oldest-first full shas;
+  `model` pin, `commits` (ordered oldest-first full shas;
   empty until a commit is recorded, and empty for a `noDiff` Task), and an optional `noDiff` flag (set via kind
   [`set`](#kind-scoped-get--set) when the implementor deliberately lands no
   source-controlled file changes).
@@ -280,9 +281,11 @@ These are computed by `derive()` and never written to disk (see
 - **needs-attention** — an escalation flag (`needsAttention` + `attentionReason`),
   orthogonal to status; an Effort, work root, Story, or Task can carry it
   (a Project cannot).
-- **assignee** — Task-only. Who currently owns the Task (e.g. `human` or an
-  agent id); in the work loop, overloaded as the implementor model family key
-  (`composer`, `grok`, or `opus`).
+- **model** — Task-only. The optional pin `model`, and derived `resolvedModel`
+  (the pin when set, otherwise the `implement` cell; absent when the Task has
+  no pin and lacks a score). Task rows in the Project tree and the Task detail
+  header show `resolvedModel` in the model badge, omitted when absent. The
+  Task detail form shows it read-only.
 - **review** — a Story-only machine-readable gate (`passed` / `failed` /
   `awaiting-human`). `passed` and `failed` are spec-review verdicts, absent
   until set via kind [`set`](#kind-scoped-get--set). `awaiting-human` is set
@@ -485,7 +488,7 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
 
 - **`add`** — `issue project add <title>` (no `--part-of`); children take
   `--part-of`. Description: `--description` and/or
-  `--file` (use `-` for stdin). Also: `--assignee` on task; `--stacked-on`
+  `--file` (use `-` for stdin). Also: `--stacked-on`
   on story. Prints the new id on stdout.
 - **`view`** — asserting alias for `issue view <id>`.
 - **`delete`** — `issue <kind> delete <id>`; cascades per
@@ -494,6 +497,15 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
 - **`merge`** — asserting alias for `issue merge <storyId> …`.
 - **`attach` / `attachments` / `detach`** — asserting aliases; see
   [Attachments](#attachments).
+- **`model`** (task only) — `issue task model <taskId>` prints the Task's
+  resolved model key: its `model` pin when set, otherwise the `implement`
+  cell of [`discriminator.json`](#discriminator-store) at (`judgment`,
+  `verificationDifficulty`). It reads the Task and the store on every call.
+  It exits non-zero and prints the refusal when the Task has no pin and is
+  missing either score (the message names the Task and each missing score),
+  or when the resolved key is neither an app pin name nor a current
+  agent-model catalog id (the message names the pin, or the cell and its
+  stored value).
 - **`append`** (story only) — `issue story append <storyId> <file>`; upserts
   Tasks from a story-form apply doc onto an existing Story without pruning
   omitted Tasks. The Story must belong to a work root in an Effort; any other
@@ -576,11 +588,13 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
 - **`effort view` / `get` / `set`** — `issue effort view <id>` prints the
   Effort's metadata and idea text. `get` reads any `effort.json` field, and
   the derived `lifecycle` (see [Effort lifecycle](#effort-lifecycle)). `set`
-  writes `title`, `archived`, `labels`, `stakeholder`, `needsAttention`, and
-  the plan settings (`decompositionGate`, `executionGate`,
-  `codeApprovalRequired`, `outOfBand`, `mergeBase`, `mergePolicy`); `--clear`
-  applies to `mergeBase`, `mergePolicy`, `labels`, `stakeholder`, and
-  `needsAttention`.
+  writes `title`, `archived`, `labels`, `stakeholder`, `novelty`,
+  `blastRadius`, `needsAttention`, and the plan settings
+  (`decompositionGate`, `executionGate`, `codeApprovalRequired`, `outOfBand`,
+  `mergeBase`, `mergePolicy`); `--clear` applies to `mergeBase`,
+  `mergePolicy`, `labels`, `stakeholder`, `novelty`, `blastRadius`, and
+  `needsAttention`. A `novelty` or `blastRadius` value other than `low` or
+  `high` is refused.
 - **`effort delete`** — `issue effort delete <id>` deletes the Effort, the
   work roots and items it contains, and references to them.
 - **`effort idea`** — `view <effortId>`, `set <effortId> --file <path|->`,
@@ -722,7 +736,7 @@ Prefer `issue <kind> get <id> <field>` for scalar reads — do not parse
 | --- | --- |
 | project | `title`, `workspace`, `setupCommand`, `trunk`, `mergePolicy`, `maxImplementingRuns`, `autonomous`, `labels`, `supportingDocs`, `runtime`, `secrets`, `description` |
 | story | `title`, `needsAttention`, `archived`, `partOf`, `branchName`, `stackedOn`, `coversOutlineVersion`, `locked`, `prUrl`, `merged`, `needsRebase`, `review`, `reviewedTasks`, `retro`, `labels`, `description` |
-| task | `title`, `assignee`, `needsAttention`, `archived`, `partOf`, `status`, `commits`, `noDiff`, `coversOutlineVersion`, `description` |
+| task | `title`, `needsAttention`, `archived`, `partOf`, `status`, `commits`, `noDiff`, `coversOutlineVersion`, `judgment`, `verificationDifficulty`, `model`, `description` |
 | root | `needsAttention`, `archived`, `mergeBase`, `mergePolicy` |
 
 `issue root get <id>` reads `mergeBase` (the stored override), `mergePolicy`
@@ -760,8 +774,10 @@ and refuses a sha already present on that Task. Whole-series replace uses
   See [Project secrets](#project-secrets).
 - `--clear` (mutually exclusive with a positional value / `--add` / `--remove` /
   `--rename`):
-  - **Clearable scalars** (`assignee`, `branchName`, `stackedOn`,
-    `prUrl`, `workspace`, `setupCommand`, `review`, `retro`, `mergeBase`): blanks the field (absent / `null`).
+  - **Clearable scalars** (`branchName`, `stackedOn`,
+    `prUrl`, `workspace`, `setupCommand`, `review`, `retro`, `mergeBase`,
+    Task `judgment`, `verificationDifficulty`, `model`, Effort `novelty`,
+    `blastRadius`): blanks the field (absent / `null`).
   - **`reviewedTasks`** / assignment **`labels`**: sets `[]` (empty array, not null).
   - **Project `labels`**: sets `[]` (empty catalog).
   - **Project `supportingDocs`**: blanks the field (absent / `null`); with
@@ -895,7 +911,9 @@ file fails the reset and is left unchanged. The response is the same view as
 **Live updates.** The server watches `discriminator.json` on disk. A create,
 write, or delete — whether from the app or a hand edit — publishes
 `{ type: "change" }` on the `discriminator` live topic. Clients subscribe on
-the multiplexed `/api/ws` socket the same way as for `issues`.
+the multiplexed `/api/ws` socket the same way as for `issues`. Each frame
+invalidates the issue list and issue detail queries so Task `resolvedModel`
+badges refresh after a matrix edit.
 
 ## `issue.json` schema
 
@@ -935,7 +953,7 @@ Project — the common-to-every-kind fields plus:
 | `supportingDocs` | `{ vision?, codingStandards?, designSystem?, gateRubric?, verification? }`? | optional pointers to vision / coding standards / design system / gate rubric / verification docs (see [Project supporting docs](#project-supporting-docs)) |
 | `runtime` | `{ build?, start?, readiness?, seed?, redeploy?, baseUrl? }`? | optional imperative runtime phase scripts (see [Project runtime](#project-runtime)) |
 
-No `partOf`, no status, no assignee/needs-attention. Its `description.md` is a
+No `partOf`, no status, no model or needs-attention. Its `description.md` is a
 short overview of the Project.
 
 ### Project supporting docs
@@ -1453,7 +1471,7 @@ appends `labels=id1,id2` on Story rows when non-empty.
 `issue summary` omits labels. No CLI `--label` (or similar) filter.
 
 **`apply`.** Catalog and assignments are **imperative only**; `apply`
-preserves both (same class as `workspace` / `mergePolicy` / `assignee`).
+preserves both (same class as `workspace` / `mergePolicy` / `model`).
 
 Work root — the work root / Story / Task needs-attention common fields plus
 the fields below. It is stored as `<effortId>/roots/<rootId>/root.json`; the
@@ -1497,13 +1515,27 @@ Task — the work root / Story / Task needs-attention common fields plus:
 
 | field | type | notes |
 | --- | --- | --- |
-| `assignee` | string? | optional; in the work loop, overloaded as the implementor model family key (`composer`, `grok`, or `opus`) |
 | `partOf` | string | the Story id (required) |
 | `status` | `"todo"` \| `"in-progress"` \| `"done"` | defaults `todo`; the only stored status |
 | `commits` | string[] | ordered oldest first; each element a full 40- or 64-character hex object name; defaults `[]`; set via `issue task set <taskId> commits '<json array>'` or appended with `issue task add-commit <taskId> <sha>` (refuses a sha already on that Task); presentation surfaces show the head (last element) |
 | `noDiff` | boolean? | absent until set; signals no source-controlled implementor changes |
 | `coversOutlineVersion` | positive integer? | optional; the Effort outline version this Task covers (see [Relationships](#relationships)) |
 | `appended` | boolean? | readable via kind [`get`](#kind-scoped-get--set); not settable — `issue story append` and `issue story update-from-merge-base` set it on created Tasks |
+| `judgment` | `"low"` \| `"mid"` \| `"high"`? | absent until set; the `implement` matrix row for this Task; any other value is refused; clear with `--clear` |
+| `verificationDifficulty` | `"low"` \| `"mid"` \| `"high"`? | absent until set; the `implement` matrix column for this Task; any other value is refused; clear with `--clear` |
+| `model` | string? | absent until set; a model key pinned over the matrix. A write must name an app pin or a current agent-model catalog id; an unavailable key is refused and the message names it. Clear with `--clear` |
+
+List and detail responses (`GET /api/issues`, `GET /api/issues/:id`, and
+the detail every write returns) carry a derived, never-stored
+`resolvedModel` on each Task: `model` when set, otherwise the `implement`
+cell at (`judgment`, `verificationDifficulty`). It skips the availability
+check, so an unavailable key appears as stored. It is absent when the Task
+has no `model` and is missing either score. `issue tree` prints
+`model=<resolvedModel>` on a Task row when it is present and omits the chip
+when it is absent. The Task detail header and the Story's task rows show
+the same value in the model badge, omitted when absent. The Task detail
+form shows it read-only. `issue task model` is the
+checked form (see [Kind-scoped ops](#kind-scoped-ops)).
 
 Deliberately excluded: `rank`/priority (sibling order is stored as `order`, not
 authored as a separate priority field), freeform per-issue labels outside the
@@ -1979,11 +2011,11 @@ no consumer can persist a broken file.
   timestamps, links `partOf`, and writes the dir + `issue.json` +
   `description.md`.
 - `update(id, patch)` — **partial merge**, never a blind overwrite; bumps
-  `updatedAt`. The mergeable fields are `title`, `assignee` (Task only),
+  `updatedAt`. The mergeable fields are `title`,
   `needsAttention`/`attentionReason`, `archived` (work root / Story / Task;
   cascades to
   descendants — see [Archived visibility](#archived-visibility)), `partOf`, the
-  kind-specific fields (`status`/`commits`/`noDiff` for a Task;
+  kind-specific fields (`status`/`commits`/`noDiff`/`model` for a Task;
   `branchName`/`stackedOn`/`prUrl`/`merged`/`review` for a Story), `labels`
   (Project catalog; Story assignments — see [Project labels](#project-labels)), and `description`
   (written to `description.md`). Catalog remove/clear cascades strip matching
@@ -2518,12 +2550,12 @@ writes a Project or an Effort.
 | `partOf`, `stackedOn` | inferred from nesting (a story-form doc has no nesting, so it preserves the on-disk `stackedOn`); runtime `partOf`/`stackedOn` edits use kind [`set`](#kind-scoped-get--set) |
 | `id`, `createdAt` | set on create; `apply` preserves them, never rewrites |
 | `status`, `commits`, `noDiff` (Task) | imperative only (kind [`set`](#kind-scoped-get--set) / `issue task add-commit` for `commits`); `apply` preserves |
+| `judgment`, `verificationDifficulty`, `model` (Task) | imperative only (kind [`set`](#kind-scoped-get--set)); read via kind [`get`](#kind-scoped-get--set); `apply` and `issue story append` preserve |
 | `appended` (Task) | append path only (`issue story append`, `issue story update-from-merge-base`); readable via kind [`get`](#kind-scoped-get--set); not settable; `apply` preserves |
 | `branchName`, `worktreePath`, `worktreeBlockedReason`, `worktreeSetupFailed`, `prUrl`, `merged`, `mergedAt`, `review`, `reviewedTasks`, `retro` (Story) | imperative only (kind [`set`](#kind-scoped-get--set)); `mergedAt` is system-written on the `merged` false→true flip (optional caller timestamp); `apply` preserves |
 | `coversOutlineVersion` (Story / Task) | effort-form `apply` and `issue story append` stamp it on Stories and Tasks they create, at the Effort's latest outline version; otherwise imperative only (kind [`set`](#kind-scoped-get--set)); both preserve it; neither reads it from YAML |
 | `locked` (Story) | imperative only (kind [`set`](#kind-scoped-get--set), Story Overview toggle); `apply` preserves; `apply` and `issue story append` refuse new Tasks under a locked Story |
 | `mergeBase` (Story) | derived on get only — never stored; resolver layers the work root's `mergeBaseOverride` / `trunk` / stack topology (see [stacked-PR merge model](#the-stacked-pr-merge-model)) |
-| `assignee` (Task) | imperative write (kind [`set`](#kind-scoped-get--set)); read via kind [`get`](#kind-scoped-get--set); `apply` preserves |
 | `needsAttention`/`attentionReason` (work root / Story / Task) | imperative write (kind [`set`](#kind-scoped-get--set); `attentionReason` only via `needsAttention` + `--reason`); read via kind [`get`](#kind-scoped-get--set); `apply` preserves |
 | `comments.jsonl` | imperative only (`issue story|task comment`); `apply` never reads or writes it |
 | `attachments/` | imperative only (HTTP or `issue <kind> attach` / `detach`); `apply` never reads or writes attachment bytes |
@@ -2981,10 +3013,10 @@ this SPEC entry is where the invariant is durable.
 
 **Per-role craft line.** What the include cannot say is what a particular role
 is good at, so each role carries one line naming the craft it is trusted with,
-sitting with its role intro. A role that exists as several model-pinned
-wrappers carries the line once in its shared body
-(`_issue-tracker-implementor.md`, `_issue-tracker-planner.md`) and not in the
-wrappers. Like the include, the line never modulates scope, effort, or
+sitting with its role intro. A role whose spawnable files share one body
+carries the line once in that body
+(`_issue-tracker-implementor.md`, `_issue-tracker-planner.md`) and not in
+each spawnable file. Like the include, the line never modulates scope, effort, or
 thoroughness.
 
 ## Design rationale

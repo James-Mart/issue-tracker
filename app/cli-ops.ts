@@ -1,7 +1,6 @@
 import { readFileSync } from "fs";
 import { basename } from "path";
 import type { Command } from "commander";
-import { assigneeOf } from "./server/assignee.js";
 import {
   hasAttention,
   hasPartOf,
@@ -304,8 +303,6 @@ async function printIssueView(id: string, opts: ViewOptions = {}): Promise<void>
     if (detail.noDiff) lines.push(`noDiff: true`);
   }
   if (hasPartOf(detail)) {
-    const assignee = assigneeOf(detail);
-    if (assignee) lines.push(`assignee: ${assignee}`);
     if (hasAttention(detail) && detail.needsAttention) {
       lines.push(`attention: ${detail.attentionReason ?? "(no reason)"}`);
     }

@@ -3,7 +3,6 @@ export {
   KIND_CAPABILITIES,
   kindHas,
   hasAttention,
-  hasAssignee,
   hasArchived,
   hasPartOf,
 } from "@server/kind";

@@ -71,7 +71,6 @@ function buildTask(
   if (existing) {
     draft.needsAttention = existing.needsAttention;
     draft.attentionReason = existing.attentionReason;
-    if (existing.assignee !== undefined) draft.assignee = existing.assignee;
     draft.archived = existing.archived;
     draft.status = existing.status;
     for (const key of TASK_RUNTIME_OPTIONAL_KEYS) {

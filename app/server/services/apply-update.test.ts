@@ -34,7 +34,6 @@ describe("apply — update preserves imperative progress state", () => {
       status: "in-progress",
       commits: ["deadbeef00000000000000000000000000000000"],
       noDiff: true,
-      assignee: "bob",
       needsAttention: true,
       attentionReason: "verify locally",
     });
@@ -60,7 +59,6 @@ describe("apply — update preserves imperative progress state", () => {
     expect(b2.kind === "story" && typeof b2.mergedAt).toBe("string");
     expect(b2.review).toBe("failed");
     expect(b2.retro).toBe("in-progress");
-    expect("assignee" in b2).toBe(false);
     expect(b2.needsAttention).toBe(true);
     expect(b2.attentionReason).toBe("waiting on review");
 
@@ -69,7 +67,6 @@ describe("apply — update preserves imperative progress state", () => {
     expect(c1.status).toBe("in-progress");
     expect(c1.commits).toEqual(["deadbeef00000000000000000000000000000000"]);
     expect(c1.noDiff).toBe(true);
-    expect(c1.assignee).toBe("bob");
     expect(c1.needsAttention).toBe(true);
     expect(c1.attentionReason).toBe("verify locally");
 

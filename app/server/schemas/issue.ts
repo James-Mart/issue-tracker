@@ -11,6 +11,7 @@ import {
   type IssueKind,
 } from "../issue-constants.js";
 import { SLUG_RE } from "../slug.js";
+import { implementLevels } from "../discriminator-levels.js";
 import {
   reviewMarksSchema,
   reviewPrSourceSchema,
@@ -400,10 +401,6 @@ const mutableCommon = {
   ...archivableFields,
 };
 
-const taskMutable = {
-  ...mutableCommon,
-  assignee: z.string().optional(),
-};
 const timestamps = {
   createdAt: nonEmpty,
   updatedAt: nonEmpty,
@@ -496,8 +493,8 @@ export const personasSchema = z
 export type PersonaEntry = z.infer<typeof personaEntrySchema>;
 export type Personas = z.infer<typeof personasSchema>;
 
-// A Project is a minimal organizational container: no status, no assignee, and
-// no needs-attention. Deliberately does not spread `mutableCommon`.
+// A Project is a minimal organizational container: no status and no
+// needs-attention. Deliberately does not spread `mutableCommon`.
 export const projectSchema = z.object({
   id: nonEmpty,
   kind: z.literal("project"),
@@ -585,7 +582,11 @@ export const taskSchema = z.object({
   noDiff: z.boolean().optional(),
   coversOutlineVersion: coversOutlineVersionField,
   appended: z.boolean().optional(),
-  ...taskMutable,
+  // Scores locate the Task's `implement` matrix cell; `model` pins a model key over it.
+  judgment: z.enum(implementLevels).optional(),
+  verificationDifficulty: z.enum(implementLevels).optional(),
+  model: nonEmpty.optional(),
+  ...mutableCommon,
   ...orderField,
   ...timestamps,
 });
@@ -659,7 +660,6 @@ export type CreateInput = Pick<IssueFields, "title"> &
     Pick<
       IssueFields,
       | "partOf"
-      | "assignee"
       | "stackedOn"
       | "workspace"
       | "mergePolicy"
@@ -669,7 +669,16 @@ export type CreateInput = Pick<IssueFields, "title"> &
     description?: string;
   };
 
-export type IssueRecord = Issue;
+/**
+ * A Task as list and detail responses carry it. `resolvedModel` is the pin or
+ * the `implement` cell at the Task's scores, unavailable or not; absent when
+ * the Task has no pin and lacks a score. Never stored.
+ */
+export type TaskRecord = Extract<Issue, { kind: "task" }> & {
+  resolvedModel?: string;
+};
+
+export type IssueRecord = Exclude<Issue, { kind: "task" }> | TaskRecord;
 
 /** A pending outline draft owned by one review submission's outline check. */
 export const outlinePendingDraftSchema = z

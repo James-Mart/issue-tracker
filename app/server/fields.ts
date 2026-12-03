@@ -9,7 +9,6 @@ export const CHIP_UNSET = "(unset)";
 
 export const COMMON_MERGEABLE_KEYS = [
   "title",
-  "assignee",
   "needsAttention",
   "attentionReason",
   "archived",
@@ -99,6 +98,9 @@ export const TASK_FORM_FIELD_KEYS = ["status", "commits"] as const;
 export const TASK_IMPERATIVE_ONLY_KEYS = [
   "noDiff",
   "coversOutlineVersion",
+  "judgment",
+  "verificationDifficulty",
+  "model",
 ] as const;
 
 export const TASK_RUNTIME_OPTIONAL_KEYS = [
@@ -106,6 +108,9 @@ export const TASK_RUNTIME_OPTIONAL_KEYS = [
   "noDiff",
   "coversOutlineVersion",
   "appended",
+  "judgment",
+  "verificationDifficulty",
+  "model",
 ] as const;
 
 export const TASK_FIELD_KEYS = [
@@ -119,7 +124,6 @@ export type StoryFieldKey = (typeof STORY_FIELD_KEYS)[number];
 export type StoryRuntimeOptionalKey = (typeof STORY_RUNTIME_OPTIONAL_KEYS)[number];
 
 export const CLEARABLE_KEYS = [
-  "assignee",
   "branchName",
   "worktreePath",
   "worktreeBlockedReason",
@@ -135,6 +139,9 @@ export const CLEARABLE_KEYS = [
   "workQueuedAt",
   "workParkedAt",
   "workResumeNote",
+  "judgment",
+  "verificationDifficulty",
+  "model",
 ] as const;
 
 export type ClearableKey = (typeof CLEARABLE_KEYS)[number];
@@ -174,7 +181,6 @@ export const FIELD_LABELS = {
   trunk: "Trunk",
   mergePolicy: "Merge policy",
   title: "Title",
-  assignee: "Assignee",
   needsAttention: "Needs attention",
   attentionReason: "Attention reason",
   archived: "Archived",
@@ -193,6 +199,9 @@ export const FIELD_LABELS = {
   retro: "Retro",
   commitSha: "Commit",
   noDiff: "No diff",
+  judgment: "Judgment",
+  verificationDifficulty: "Verification difficulty",
+  model: "Model",
   labels: "Labels",
   supportingDocs: "Supporting docs",
   runtime: "Runtime",

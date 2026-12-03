@@ -1,4 +1,5 @@
 import { CLEARABLE_KEYS, NULL_CLEARABLE_OBJECT_KEYS } from "./fields.js";
+import { implementLevels } from "./discriminator-levels.js";
 import { MERGE_POLICIES } from "./issue-constants.js";
 import {
   TASK_STATUSES,
@@ -82,7 +83,6 @@ export const STORY_SET_FIELDS = {
 
 export const TASK_SET_FIELDS = {
   title: { type: "string" },
-  assignee: { type: "string" },
   needsAttention: { type: "needsAttention" },
   archived: { type: "boolean" },
   partOf: { type: "string" },
@@ -90,6 +90,9 @@ export const TASK_SET_FIELDS = {
   commits: { type: "commits" },
   noDiff: { type: "boolean" },
   coversOutlineVersion: { type: "intMin", min: 1 },
+  judgment: { type: "enum", values: implementLevels },
+  verificationDifficulty: { type: "enum", values: implementLevels },
+  model: { type: "string" },
   description: { type: "description" },
 } as const satisfies Record<string, SetFieldSpec>;
 
@@ -206,7 +209,6 @@ export const TASK_GET_FIELDS = {
   kind: STORED,
   title: STORED,
   partOf: STORED,
-  assignee: STORED,
   needsAttention: STORED,
   attentionReason: STORED,
   archived: STORED,
@@ -215,6 +217,9 @@ export const TASK_GET_FIELDS = {
   noDiff: STORED,
   coversOutlineVersion: STORED,
   appended: STORED,
+  judgment: STORED,
+  verificationDifficulty: STORED,
+  model: STORED,
   order: STORED,
   createdAt: STORED,
   updatedAt: STORED,

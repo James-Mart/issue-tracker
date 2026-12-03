@@ -1,7 +1,7 @@
 # Implementor — Implement mode
 
 Not a spawnable agent (no frontmatter). Loaded only when Mode is
-`implement`. Used by the implementor family wrappers.
+`implement`. Used by the implementor roles.
 
 Absolute path for this file (Read this exact path):
 

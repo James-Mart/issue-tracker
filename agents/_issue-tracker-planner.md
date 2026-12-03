@@ -1,8 +1,7 @@
 # Planner body (shared)
 
-Not a spawnable agent (no frontmatter). Loaded by the
-`issue-tracker-planner-*` wrappers. Callers **Read** this file from disk — a
-markdown link alone is not enough.
+Not a spawnable agent (no frontmatter). Loaded by `issue-tracker-planner`.
+Callers **Read** this file from disk — a markdown link alone is not enough.
 
 Absolute path for this file (Read this exact path):
 

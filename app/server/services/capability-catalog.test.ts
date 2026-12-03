@@ -28,7 +28,7 @@ describe("readCapabilityCatalog", () => {
     mkdirSync(join(root, "skills", "issue-tracker"), { recursive: true });
     writeFileSync(join(root, "skills", "issue-tracker", "SKILL.md"), "# skill\n");
     writeFileSync(join(agentsDir, "_issue-tracker-cli.md"), "# cli\n");
-    writeRole(agentsDir, "issue-tracker-implementor-grok", "Implements one Task.");
+    writeRole(agentsDir, "issue-tracker-implementor", "Implements one Task.");
     writeRole(agentsDir, "issue-tracker-research", "Answers one question.");
     writeRole(agentsDir, "custom-role", "A role outside the shared prefix.");
     writeFileSync(join(agentsDir, "_not-a-role.md"), "# skip\n");
@@ -86,20 +86,20 @@ describe("readCapabilityCatalog", () => {
     ]);
     expect(catalog.roles.map((role) => role.title)).toEqual([
       "custom-role",
-      "implementor-grok",
+      "implementor",
       "research",
     ]);
     expect(catalog.roles).toHaveLength(3);
 
     const implementor = catalog.roles.find(
-      (role) => role.roleId === "issue-tracker-implementor-grok",
+      (role) => role.roleId === "issue-tracker-implementor",
     );
     expect(implementor?.profileTitle).toBe("Shared default");
     expect(implementor?.profileId).toBeUndefined();
     expect(implementor?.description).toBe("Implements one Task.");
     expect(implementor?.contract.inject.at(-1)).toEqual({
       kind: "role",
-      path: "agents/issue-tracker-implementor-grok.md",
+      path: "agents/issue-tracker-implementor.md",
     });
     expect(implementor?.contract.inject.filter((row) => row.kind === "role")).toHaveLength(1);
     expect(implementor?.contract.customTools).toEqual([

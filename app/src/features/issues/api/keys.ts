@@ -16,6 +16,8 @@ export const issuesKeys = {
       projectId,
     ] as const,
   detail: (id: string) => [...issuesKeys.all, "detail", id] as const,
+  /** Every issue detail query. `resolvedModel` refreshes these together. */
+  details: () => [...issuesKeys.all, "detail"] as const,
   comments: (id: string) => [...issuesKeys.all, "comments", id] as const,
   agentRuns: (issueId: string) =>
     [...issuesKeys.all, "agentRuns", issueId] as const,

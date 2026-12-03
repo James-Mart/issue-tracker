@@ -84,7 +84,10 @@ describe("useIssueEvents", () => {
     act(() => {
       ws.emitOpen();
     });
-    expect(ws.sent).toEqual([{ type: "subscribe", topic: "issues" }]);
+    expect(ws.sent).toEqual([
+      { type: "subscribe", topic: "issues" },
+      { type: "subscribe", topic: "discriminator" },
+    ]);
 
     act(() => {
       ws.emitMessage({

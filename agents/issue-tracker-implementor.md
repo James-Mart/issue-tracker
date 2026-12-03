@@ -1,8 +1,8 @@
 ---
-name: issue-tracker-implementor-composer
-model: composer-2.5
+name: issue-tracker-implementor
+model: claude-opus-5-5-thinking-high
 description: >-
-  Implements one Task (uncommitted). Used by issue-tracker-work.
+  Implements one Task (uncommitted) on the Task's resolved model.
 readonly: false
 worktree: exclusive
 ---

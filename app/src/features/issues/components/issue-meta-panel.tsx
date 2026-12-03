@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useMemo } from "react";
 import { useParams } from "react-router-dom";
-import { FIELD_LABELS } from "@server/fields";
+import { CHIP_UNSET, FIELD_LABELS } from "@server/fields";
 import type { IssueDetail, IssuesResponse, ProjectLabel } from "@server/schemas";
 import { isArchived } from "@server/services/archived-visibility";
 import { type LabelAssignableIssue } from "../lib/project-labels";
@@ -17,7 +17,6 @@ import {
   IssueAttentionReasonField,
   IssueNeedsAttentionField,
 } from "./issue-attention-fields";
-import { IssueAssigneeField } from "./issue-assignee-field";
 import { IssueLockedField } from "./issue-locked-field";
 import { IssueAssignmentLabelsField } from "./issue-assignment-labels-field";
 import { IssuePartOfField } from "./issue-part-of-field";
@@ -73,15 +72,16 @@ function renderOverviewPropertyRow(
           }
         />
       );
-    case "assignee":
+    case "model":
+      if (issue.kind !== "task") return null;
       return (
         <MetaRow
-          key="assignee"
-          label={FIELD_LABELS.assignee}
+          key="model"
+          label={FIELD_LABELS.model}
           value={
-            <IssueAssigneeField
-              issue={issue as Extract<IssueDetail, { kind: "task" }>}
-            />
+            <span className="font-mono text-[13px]" data-testid="task-model">
+              {issue.resolvedModel ?? CHIP_UNSET}
+            </span>
           }
         />
       );
