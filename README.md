@@ -160,8 +160,8 @@ Three thin adapters sit over it:
   `POST /api/issues/:id/comments`,
   `POST /api/issues/:reviewId/threads/:threadId/events` — what the UI calls.
 - **WebSocket** (`/api/ws`) — one multiplexed connection per tab; the `issues`
-  topic carries chokidar watcher frames so the UI updates live, and
-  `conversation:<id>` carries conversation deltas.
+  and `discriminator` topics carry chokidar watcher frames so the UI updates
+  live, and `conversation:<id>` carries conversation deltas.
 
 The **UI** reads through TanStack Query and mutates through the HTTP API; the
 WebSocket patches the cache so on-disk changes (from the CLI or by hand) appear

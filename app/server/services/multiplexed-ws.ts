@@ -5,6 +5,10 @@ import {
   subscribeFrames,
   type ConversationFrame,
 } from "./conversation-stream.js";
+import {
+  DISCRIMINATOR_TOPIC,
+  startDiscriminatorEventsWatcher,
+} from "./discriminator-events.js";
 import { ISSUES_TOPIC, startIssueEventsWatcher } from "./issue-events.js";
 
 export type ClientToServerMessage =
@@ -22,6 +26,11 @@ type ConnectionState = {
 };
 
 const connections = new Set<ConnectionState>();
+
+const LAZY_WATCHERS: Record<string, () => void> = {
+  [ISSUES_TOPIC]: startIssueEventsWatcher,
+  [DISCRIMINATOR_TOPIC]: startDiscriminatorEventsWatcher,
+};
 
 /**
  * Map a protocol topic onto the in-process frame-seam key.
@@ -74,7 +83,7 @@ function subscribeTopic(
 ): void {
   const key = streamKeyForTopic(topic);
   if (key === null) return;
-  if (key === ISSUES_TOPIC) startIssueEventsWatcher();
+  LAZY_WATCHERS[key]?.();
 
   unsubscribeTopic(conn, topic);
 

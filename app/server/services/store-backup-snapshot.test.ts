@@ -1,12 +1,13 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
-import { join } from "path";
+import { basename, join } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createStoreBackupSnapshotDriver,
   formatSnapshotCommitMessage,
   resetStoreBackupSnapshotDriverForTests,
   SNAPSHOT_DEBOUNCE_MS,
+  syncDiscriminatorToMirror,
   syncIssuesToMirror,
   type StoreBackupSnapshotDeps,
 } from "./store-backup-snapshot.js";
@@ -24,6 +25,7 @@ afterEach(() => {
 
 function tempStoreLayout(): {
   issuesDir: string;
+  discriminatorPath: string;
   backupMirrorDir: string;
   appConfigPath: string;
 } {
@@ -32,8 +34,9 @@ function tempStoreLayout(): {
   const issuesDir = join(root, "issues");
   const backupMirrorDir = join(root, "backup-mirror");
   const appConfigPath = join(root, "app-config.json");
+  const discriminatorPath = join(root, "discriminator.json");
   mkdirSync(issuesDir, { recursive: true });
-  return { issuesDir, backupMirrorDir, appConfigPath };
+  return { issuesDir, discriminatorPath, backupMirrorDir, appConfigPath };
 }
 
 function activeBackupConfig() {
@@ -61,15 +64,17 @@ function createTestDriver(
   const deps: StoreBackupSnapshotDeps = {
     readAppConfig: () => activeBackupConfig(),
     issuesDir: layout.issuesDir,
+    discriminatorPath: layout.discriminatorPath,
     backupMirrorDir: layout.backupMirrorDir,
     debounceMs: SNAPSHOT_DEBOUNCE_MS,
     setDebounceTimer: setTimeout,
     clearDebounceTimer: clearTimeout,
-    createWatcher: (handler) => {
+    createWatcher: (handler, _watchRoots) => {
       onActivity = handler;
       return { close: vi.fn() };
     },
     syncIssuesToMirror,
+    syncDiscriminatorToMirror,
     isGitRepository: (workspace) => existsSync(join(workspace, ".git")),
     initRepository: async (workspace) => {
       gitCalls.push({ op: "init", workspace });
@@ -111,11 +116,17 @@ describe("createStoreBackupSnapshotDriver", () => {
     const { driver, gitCalls, triggerChange } = createTestDriver(layout);
 
     writeFileSync(join(layout.issuesDir, "touch.txt"), "touch");
+    writeFileSync(layout.discriminatorPath, '{"implement":{},"plan":{}}');
     driver.start();
     triggerChange();
     await vi.advanceTimersByTimeAsync(SNAPSHOT_DEBOUNCE_MS);
     await flushAsyncWork();
 
+    expect(
+      existsSync(
+        join(layout.backupMirrorDir, basename(layout.discriminatorPath)),
+      ),
+    ).toBe(true);
     expect(gitCalls.map((call) => call.op)).toEqual([
       "init",
       "stage",

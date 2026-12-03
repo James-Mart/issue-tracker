@@ -8,11 +8,12 @@ import {
   statSync,
   type Stats,
 } from "fs";
-import { dirname, join, relative } from "path";
+import { basename, dirname, join, relative } from "path";
 import { readAppConfig } from "../app-config.js";
 import {
   backupMirrorDir,
   backupStatusPath,
+  discriminatorPath,
   issuesDir,
 } from "../config.js";
 import type { AppConfig, BackupConfig } from "../schemas.js";
@@ -88,6 +89,17 @@ function mirrorFileNeedsCopy(srcStat: Stats, destStat: Stats): boolean {
   );
 }
 
+function copyMirrorFileIfNeeded(sourcePath: string, destPath: string): void {
+  const srcStat = statSync(sourcePath);
+  if (existsSync(destPath)) {
+    if (!mirrorFileNeedsCopy(srcStat, statSync(destPath))) {
+      return;
+    }
+  }
+  mkdirSync(dirname(destPath), { recursive: true });
+  cpSync(sourcePath, destPath, { preserveTimestamps: true });
+}
+
 /** Bring `mirrorIssuesDir` into agreement with the live store at `sourceDir`. */
 export function syncIssuesToMirror(
   sourceDir: string,
@@ -98,18 +110,25 @@ export function syncIssuesToMirror(
   for (const rel of listRelativeFiles(sourceDir)) {
     const src = join(sourceDir, rel);
     const dest = join(mirrorIssuesDir, rel);
-    const srcStat = statSync(src);
-    let needsCopy = true;
-    if (existsSync(dest)) {
-      needsCopy = mirrorFileNeedsCopy(srcStat, statSync(dest));
-    }
-    if (needsCopy) {
-      mkdirSync(dirname(dest), { recursive: true });
-      cpSync(src, dest, { preserveTimestamps: true });
-    }
+    copyMirrorFileIfNeeded(src, dest);
   }
 
   removeExtraneousMirrorPaths(sourceDir, mirrorIssuesDir);
+}
+
+/** Keep the mirror-root discriminator file in agreement with the live path. */
+export function syncDiscriminatorToMirror(
+  sourcePath: string,
+  mirrorDir: string,
+): void {
+  const destPath = join(mirrorDir, basename(sourcePath));
+  if (!existsSync(sourcePath)) {
+    if (existsSync(destPath)) {
+      rmSync(destPath, { force: true });
+    }
+    return;
+  }
+  copyMirrorFileIfNeeded(sourcePath, destPath);
 }
 
 export function isGitRepository(workspace: string): boolean {
@@ -123,6 +142,7 @@ export function formatSnapshotCommitMessage(): string {
 export type StoreBackupSnapshotDeps = {
   readAppConfig: () => AppConfig;
   issuesDir: string;
+  discriminatorPath: string;
   backupMirrorDir: string;
   debounceMs: number;
   setDebounceTimer: (
@@ -130,8 +150,12 @@ export type StoreBackupSnapshotDeps = {
     ms: number,
   ) => ReturnType<typeof setTimeout>;
   clearDebounceTimer: (id: ReturnType<typeof setTimeout>) => void;
-  createWatcher: (onActivity: () => void) => { close: () => void };
+  createWatcher: (
+    onActivity: () => void,
+    watchRoots: { issuesDir: string; discriminatorPath: string },
+  ) => { close: () => void };
   syncIssuesToMirror: (sourceDir: string, mirrorIssuesDir: string) => void;
+  syncDiscriminatorToMirror: (sourcePath: string, mirrorDir: string) => void;
   isGitRepository: (workspace: string) => boolean;
   initRepository: (workspace: string) => Promise<void>;
   stageAllChanges: (workspace: string) => Promise<void>;
@@ -174,6 +198,10 @@ export function createStoreBackupSnapshotDriver(
 
     const mirrorIssuesDir = join(deps.backupMirrorDir, "issues");
     deps.syncIssuesToMirror(deps.issuesDir, mirrorIssuesDir);
+    deps.syncDiscriminatorToMirror(
+      deps.discriminatorPath,
+      deps.backupMirrorDir,
+    );
 
     if (!deps.isGitRepository(deps.backupMirrorDir)) {
       await deps.initRepository(deps.backupMirrorDir);
@@ -219,7 +247,10 @@ export function createStoreBackupSnapshotDriver(
 
   function start(): void {
     if (!isBackupMirrorActive(deps.readAppConfig())) return;
-    watcher = deps.createWatcher(scheduleSnapshot);
+    watcher = deps.createWatcher(scheduleSnapshot, {
+      issuesDir: deps.issuesDir,
+      discriminatorPath: deps.discriminatorPath,
+    });
   }
 
   function stop(): void {
@@ -234,11 +265,17 @@ export function createStoreBackupSnapshotDriver(
   return { start, stop, scheduleSnapshot, takeSnapshot };
 }
 
-function defaultCreateWatcher(onActivity: () => void): FSWatcher {
-  const watcher = chokidar.watch(issuesDir, {
+function defaultCreateWatcher(
+  onActivity: () => void,
+  watchRoots: { issuesDir: string; discriminatorPath: string },
+): FSWatcher {
+  const watcher = chokidar.watch(
+    [watchRoots.issuesDir, watchRoots.discriminatorPath],
+    {
     ignoreInitial: true,
-    awaitWriteFinish: { stabilityThreshold: 80, pollInterval: 20 },
-  });
+      awaitWriteFinish: { stabilityThreshold: 80, pollInterval: 20 },
+    },
+  );
   watcher
     .on("add", () => onActivity())
     .on("change", () => onActivity())
@@ -251,12 +288,14 @@ function defaultCreateWatcher(onActivity: () => void): FSWatcher {
 const defaultDeps = (): StoreBackupSnapshotDeps => ({
   readAppConfig,
   issuesDir,
+  discriminatorPath,
   backupMirrorDir,
   debounceMs: SNAPSHOT_DEBOUNCE_MS,
   setDebounceTimer: setTimeout,
   clearDebounceTimer: clearTimeout,
   createWatcher: defaultCreateWatcher,
   syncIssuesToMirror,
+  syncDiscriminatorToMirror,
   isGitRepository,
   initRepository,
   stageAllChanges,
