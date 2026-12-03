@@ -880,6 +880,11 @@ error whose message is that parse failure.
 `issue discriminator view` prints the same matrices. See
 [Global ops](#global-ops).
 
+**Live updates.** The server watches `discriminator.json` on disk. A create,
+write, or delete — whether from the app or a hand edit — publishes
+`{ type: "change" }` on the `discriminator` live topic. Clients subscribe on
+the multiplexed `/api/ws` socket the same way as for `issues`.
+
 ## `issue.json` schema
 
 A single kind-discriminated zod schema (`app/server/schemas.ts`) is the one

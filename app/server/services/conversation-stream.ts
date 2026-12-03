@@ -3,9 +3,12 @@ import { maxSeqFromTranscriptTail } from "./conversation-transcript-seq.js";
 import {
   parseConversationFrame,
   type ConversationFrameInput,
+  type DiscriminatorEvent,
   type IssueEvent,
   type PipelineRunsEvent,
 } from "../schemas.js";
+import { DISCRIMINATOR_TOPIC } from "./discriminator-events.js";
+import { ISSUES_TOPIC } from "./issue-events.js";
 import { PIPELINE_RUNS_TOPIC } from "./pipeline-runs-events.js";
 import { PR_SYNC_TOPIC, type PrSyncEvent } from "./pr-sync-topic.js";
 import {
@@ -13,19 +16,18 @@ import {
   type CursorServiceEvent,
 } from "./cursor-service-topic.js";
 
-/** Non-conversation multiplex topic — frames are IssueEvent, not stream events. */
-const ISSUES_TOPIC = "issues";
-
 /**
  * One live frame on the in-process subscriber tap. Conversation topics carry
- * a normalized transcript step or live-only run signalling; the `issues`
- * topic carries filesystem watcher payloads. `persist` distinguishes
- * incremental deltas from finalized events that also land on disk.
+ * a normalized transcript step or live-only run signalling; the `issues` and
+ * `discriminator` topics carry filesystem watcher payloads. `persist`
+ * distinguishes incremental deltas from finalized events that also land on
+ * disk.
  */
 export type ConversationFrame = {
   event: (
     | ConversationFrameInput
     | IssueEvent
+    | DiscriminatorEvent
     | PipelineRunsEvent
     | PrSyncEvent
     | CursorServiceEvent
@@ -127,10 +129,11 @@ function frameSeq(frame: ConversationFrame): number {
   return seq;
 }
 
-/** Conversation streams persist a transcript. Issue, pipeline, pr-sync, and cursor-service topics do not. */
+/** Conversation streams persist a transcript. Filesystem and service multiplex topics do not. */
 function isConversationStream(streamKey: string): boolean {
   return (
     streamKey !== ISSUES_TOPIC &&
+    streamKey !== DISCRIMINATOR_TOPIC &&
     streamKey !== PIPELINE_RUNS_TOPIC &&
     streamKey !== PR_SYNC_TOPIC &&
     streamKey !== CURSOR_SERVICE_TOPIC

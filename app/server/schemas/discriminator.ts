@@ -49,6 +49,11 @@ export type DiscriminatorParseResult =
   | { ok: true; matrices: DiscriminatorMatrices }
   | { ok: false; message: string };
 
+/** Payload on the `discriminator` multiplex topic when `discriminator.json` changes. */
+export type DiscriminatorEvent = {
+  type: "change";
+};
+
 export function parseDiscriminator(raw: unknown): DiscriminatorParseResult {
   const result = discriminatorSchema.safeParse(raw);
   if (result.success) return { ok: true, matrices: result.data };
