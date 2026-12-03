@@ -3,7 +3,7 @@ import type { Comment } from "@server/schemas";
 type PostableComment = Pick<Comment, "body" | "source" | "anchor">;
 
 function isUnposted(comment: PostableComment): boolean {
-  return comment.source === undefined && comment.body.trim().length > 0;
+  return comment.source?.kind !== "github" && comment.body.trim().length > 0;
 }
 
 /**

@@ -1,14 +1,12 @@
-import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
+import { createContext, useContext, useMemo, type ReactNode } from "react";
 import type { ReviewAgentRun } from "@server/schemas";
 import { cn } from "@/lib/utils/cn";
-import { useReviewRunSearch } from "../hooks/use-review-run-search";
-import { useWideReviewWorkbench } from "../hooks/use-wide-review-workbench";
+import { useOpenReviewRunInWorkbench } from "../hooks/use-review-run-search";
 import {
   latestAssessorTranscriptRun,
   researcherTranscriptRun,
   taskerTranscriptRun,
 } from "../lib/review-agent-runs";
-import type { ReviewRunReturn } from "../lib/review-run-search";
 
 /** Shared look for a reverse link into a review run's transcript. */
 export const REVIEW_TRANSCRIPT_LINK_CLASS =
@@ -59,19 +57,7 @@ export function ReviewTranscriptLinkProvider({
   runs?: readonly ReviewAgentRun[];
   children: ReactNode;
 }) {
-  const wide = useWideReviewWorkbench();
-  const { openRun } = useReviewRunSearch();
-
-  const open = useCallback(
-    (conversationId: string, returnTo: ReviewRunReturn) => {
-      if (wide === true) {
-        openRun(conversationId, { tab: "agents" });
-        return;
-      }
-      openRun(conversationId, { returnTo });
-    },
-    [openRun, wide],
-  );
+  const open = useOpenReviewRunInWorkbench();
 
   const value = useMemo<ReviewTranscriptLinks>(
     () => ({

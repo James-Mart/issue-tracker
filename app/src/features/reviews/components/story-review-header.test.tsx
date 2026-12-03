@@ -71,6 +71,7 @@ vi.mock("@/features/issues/api/mutations", () => ({
 vi.mock("../api/mutations", () => ({
   useArchiveReview: () => ({ mutate: vi.fn(), isPending: false }),
   useReopenReview: () => ({ mutate: vi.fn(), isPending: false }),
+  useRunCodeReviewer: () => ({ mutate: vi.fn(), isPending: false }),
   useSubmitReview: () => ({ mutate: state.submit, isPending: false }),
   usePostGitHubReview: () => ({ mutate: vi.fn(), isPending: false }),
   useRetryOpenReviewSubmissions: () => ({ mutate: state.retry, isPending: false }),

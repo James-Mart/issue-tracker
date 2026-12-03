@@ -23,6 +23,7 @@ const CUSTOM_TOOL_NAMES = [
   "agent_stack_redeploy",
   "issue_read",
   "git_read",
+  "review_finding",
 ] as const;
 
 export type CustomToolName = (typeof CUSTOM_TOOL_NAMES)[number];

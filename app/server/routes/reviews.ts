@@ -16,6 +16,7 @@ import {
   withReviewProgress,
 } from "../services/review-marks.js";
 import type { AgentSessions } from "../services/agent-sessions.js";
+import { launchCodeReview } from "../services/code-review.js";
 import {
   launchRecordedSubmission,
   retryOpenReviewSubmissions,
@@ -35,7 +36,7 @@ import {
   reviewWorktreeHold,
   syncReviewWorktree,
 } from "../services/review-worktree-sync.js";
-import { listReviewAgentRuns } from "../services/review-agent-runs.js";
+import { latestCodeReview, listReviewAgentRuns } from "../services/review-agent-runs.js";
 import {
   archiveReview,
   listReviewViews,
@@ -90,7 +91,12 @@ async function sendReview(
 ): Promise<void> {
   const progressed = await withReviewProgress(projectId, view, issues);
   const worktreeSync = synced ? synced.worktreeSync : await reviewWorktreeHold(view.id);
-  res.status(status).json(worktreeSync ? { ...progressed, worktreeSync } : progressed);
+  const codeReview = latestCodeReview(view.id);
+  res.status(status).json({
+    ...progressed,
+    ...(worktreeSync ? { worktreeSync } : {}),
+    ...(codeReview ? { codeReview } : {}),
+  });
 }
 
 /**
@@ -272,6 +278,15 @@ export function createReviewsRouter(sessions: AgentSessions): Router {
         req.params.projectId,
         await reopenReview(req.params.projectId, req.params.reviewId),
       );
+    }),
+  );
+
+  reviewsRouter.post(
+    "/:reviewId/code-review",
+    asyncRoute(async (req, res) => {
+      const { projectId, reviewId } = req.params;
+      await launchCodeReview(projectId, reviewId, sessions);
+      await sendReview(res, projectId, readReviewView(projectId, reviewId), 201);
     }),
   );
 

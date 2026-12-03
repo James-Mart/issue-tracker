@@ -53,6 +53,7 @@ export function roleCatalogTitle(roleId: string): string {
 
 export function profileCatalogTitle(profileId: string): string {
   if (profileId === "read-only") return "Read-only profile";
+  if (profileId === "code-reviewer") return "Code reviewer profile";
   return profileId;
 }
 

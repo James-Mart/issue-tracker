@@ -5,7 +5,7 @@ import {
   type CommentAnchor,
   type CommentEdit,
   type CommentInput,
-  type CommentSource,
+  type GitHubCommentSource,
 } from "../schemas.js";
 import { appendComment, appendCommentLogRecords, readComments } from "./comment-append.js";
 import { isFullCommitSha } from "./commit-sha.js";
@@ -56,7 +56,7 @@ const REVIEW_COMMENT_FIELDS = `
  * onto the tracker comment as `at` — a review summary uses `submittedAt`.
  */
 export type MirroredComment = CommentInput & {
-  source: CommentSource;
+  source: GitHubCommentSource;
   replyToSourceId?: string;
   createdAt: string;
 };
@@ -813,7 +813,7 @@ async function applyMirroredEdits(
       { id: string; body: string; role: string; name?: string }
     >();
     for (const message of readComments(reviewId).messages) {
-      if (!message.source) continue;
+      if (message.source?.kind !== "github") continue;
       current.set(message.source.id, {
         id: message.id,
         body: message.body,
@@ -872,7 +872,7 @@ async function mirrorReviewComments(
   const seen = new Set<string>();
   const storedBySource = new Map<string, string>();
   for (const message of messages) {
-    if (!message.source) continue;
+    if (message.source?.kind !== "github") continue;
     seen.add(message.source.id);
     storedBySource.set(message.source.id, message.id);
   }

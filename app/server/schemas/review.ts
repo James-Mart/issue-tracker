@@ -60,9 +60,22 @@ export type ReviewWorktreeSyncHold = {
   ref: string;
 };
 
+/**
+ * The review's latest code reviewer run. `endedAt` is absent while it runs.
+ * `findingCount` counts the findings that run posted.
+ */
+export type ReviewCodeReview = {
+  conversationId: string;
+  status: "running" | "completed" | "failed";
+  startedAt: string;
+  endedAt?: string;
+  findingCount: number;
+};
+
 export type ReviewView = ReviewRecordView & {
   progress: ReviewProgress;
   worktreeSync?: ReviewWorktreeSyncHold;
+  codeReview?: ReviewCodeReview;
 };
 
 /** Lifecycle of one top-level review conversation on the Agents tab. */
@@ -78,6 +91,7 @@ export type ReviewAgentRunStatus = z.infer<typeof reviewAgentRunStatusSchema>;
 /**
  * One top-level review run. Nested delegates stay in that conversation's
  * transcript and are not records. `submittedEntry` is tasker-only.
+ * `findingCount` is code-reviewer-only.
  */
 export const reviewAgentRunSchema = z
   .object({
@@ -93,6 +107,7 @@ export const reviewAgentRunSchema = z
     submittedAt: nonEmpty.optional(),
     submissionId: nonEmpty.optional(),
     submittedEntry: z.boolean().optional(),
+    findingCount: z.number().int().nonnegative().optional(),
   })
   .strict();
 

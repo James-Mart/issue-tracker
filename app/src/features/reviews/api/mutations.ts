@@ -13,6 +13,7 @@ import {
   deleteReviewRuntime,
   patchStandardsProposal,
   postArchiveReview,
+  postCodeReview,
   postOpenReview,
   postGitHubReview,
   postOpenReviewFromPr,
@@ -63,6 +64,7 @@ function useReviewMutation<TVariables>(
       qc.invalidateQueries({ queryKey: reviewKeys.details() });
       if (review) {
         qc.invalidateQueries({ queryKey: reviewKeys.progress(projectId, review.id) });
+        qc.invalidateQueries({ queryKey: reviewKeys.agentRuns(projectId, review.id) });
       }
     },
   });
@@ -87,6 +89,12 @@ export function useOpenReviewFromPr(projectId: string) {
 export function useSyncReviewWorktree(projectId: string) {
   return useReviewMutation(projectId, (reviewId: string) =>
     postSyncReviewWorktree(projectId, reviewId),
+  );
+}
+
+export function useRunCodeReviewer(projectId: string) {
+  return useReviewMutation(projectId, (reviewId: string) =>
+    postCodeReview(projectId, reviewId),
   );
 }
 

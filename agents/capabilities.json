@@ -53,9 +53,27 @@
         "mcp_tool_call"
       ],
       "mcp": []
+    },
+    "code-reviewer": {
+      "settingSources": [],
+      "inject": [
+        { "kind": "rule", "path": "_issue-tracker-ikigai.md" },
+        { "kind": "rule", "path": "_issue-tracker-cli.md" }
+      ],
+      "customTools": ["issue_read", "git_read", "review_finding"],
+      "builtins": [
+        "read",
+        "grep",
+        "glob",
+        "ls",
+        "get_mcp_tools_tool_call",
+        "mcp_tool_call"
+      ],
+      "mcp": []
     }
   },
   "roles": {
+    "issue-tracker-code-reviewer": { "profile": "code-reviewer" },
     "issue-tracker-plan-authoring-conformance": { "profile": "read-only" },
     "issue-tracker-plan-copyedit": { "profile": "read-only" },
     "issue-tracker-plan-dependency-order": { "profile": "read-only" },

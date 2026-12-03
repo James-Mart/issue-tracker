@@ -120,7 +120,7 @@ export const commentAnchorSchema = z.union([
   fileCommentAnchorSchema,
 ]);
 
-export const commentSourceSchema = z
+export const githubCommentSourceSchema = z
   .object({
     kind: z.literal("github"),
     /** GitHub node id. Unique on one issue; append refuses a second copy. */
@@ -128,6 +128,22 @@ export const commentSourceSchema = z
     url: nonEmpty,
   })
   .strict();
+
+export type GitHubCommentSource = z.infer<typeof githubCommentSourceSchema>;
+
+const codeReviewerCommentSourceSchema = z
+  .object({
+    kind: z.literal("code-reviewer"),
+    /** Conversation id of the code reviewer run that posted the finding. */
+    runId: nonEmpty,
+  })
+  .strict();
+
+/** Where a comment came from when a human or agent did not write it on the tracker. */
+export const commentSourceSchema = z.discriminatedUnion("kind", [
+  githubCommentSourceSchema,
+  codeReviewerCommentSourceSchema,
+]);
 
 export type CommentSource = z.infer<typeof commentSourceSchema>;
 
@@ -209,7 +225,7 @@ export const commentPublishedSchema = z
   .object({
     type: z.literal("comment-published"),
     commentId: nonEmpty,
-    source: commentSourceSchema,
+    source: githubCommentSourceSchema,
     at: nonEmpty,
   })
   .strict();

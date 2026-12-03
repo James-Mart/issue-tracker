@@ -9,6 +9,7 @@ import {
   searchWithoutReviewRun,
   type ReviewRunReturn,
 } from "../lib/review-run-search";
+import { useWideReviewWorkbench } from "./use-wide-review-workbench";
 
 /** Open and close the review-run transcript in the workbench search params. */
 export function useReviewRunSearch() {
@@ -46,4 +47,23 @@ export function useReviewRunSearch() {
   }, [location.state, navigate, setSearchParams]);
 
   return { runId, openRun, closeRun };
+}
+
+/**
+ * Open a review run according to the workbench layout: Activity tab on desktop,
+ * or full-screen transcript keeping the return surface on phone.
+ */
+export function useOpenReviewRunInWorkbench() {
+  const wide = useWideReviewWorkbench();
+  const { openRun } = useReviewRunSearch();
+  return useCallback(
+    (conversationId: string, returnTo?: ReviewRunReturn) => {
+      if (wide === false) {
+        openRun(conversationId, returnTo ? { returnTo } : undefined);
+        return;
+      }
+      openRun(conversationId, { tab: "agents" });
+    },
+    [openRun, wide],
+  );
 }

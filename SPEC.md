@@ -1631,13 +1631,22 @@ Resolution is a thread event, not a flag on the comment.
 | `type` | `"human-request"` \| `"human-response"` \| `"runtime-failure"` \| `"review-question"` \| `"reversal"`? | absent on ordinary comments; `request-human` writes `human-request` on a thread root, `human-done` writes `human-response` on the reply, `report-runtime-failure` writes `runtime-failure`, `ask-review-question` writes `review-question` on a thread root, `report-reversal` writes `reversal` |
 | `anchor` | object? | optional line or file anchor on a root comment only (see below) |
 | `kind` | `"review"` \| `"question"`? | thread root only; absent means review. Refused on a reply and on a non-review issue |
-| `source` | object? | optional GitHub mirror provenance (see below) |
+| `source` | object? | optional origin: a GitHub mirror or a code reviewer run (see below) |
 
-**Source (`source`).** Set on a comment mirrored from a GitHub pull request,
+**Source (`source`).** Names where a comment came from when neither a human
+nor an agent wrote it on the tracker by hand. `kind` selects one of two
+shapes.
+
+A `github` source is set on a comment mirrored from a GitHub pull request,
 and on read on a local comment a `comment-published` record names. Members are `kind` `"github"`, `id` (the GitHub node id), and `url` (the
 comment's page on GitHub). Append refuses a second comment with the same
 `source.id` on the same issue. The server stamps that comment's `at` from
 the GitHub comment's created time. A review summary uses its submitted time.
+
+A `code-reviewer` source is set on a finding the [code reviewer](#code-reviewer)
+posts. Members are `kind` `"code-reviewer"` and `runId`, the id of the
+conversation that posted it. Mirror sync, the GitHub icon, and `id`
+uniqueness apply to a `github` source only.
 
 A GitHub `User` is `role` `human`. A GitHub `Bot` is `role` `github-bot`.
 `name` is the login. A deleted account, an organization, or any other actor
@@ -1695,9 +1704,9 @@ optional `startLine`). A file anchor sets `path` and `commitSha` only —
 | `startLine` | number? | line anchors only; when set, range start (1-based); must satisfy `startLine <= line` |
 | `commitSha` | string | full 40- or 64-character hex object name; validated on append; never inferred from the issue |
 
-On a review, a new anchored comment without `source` must place where a
-GitHub pull request review could take it, from every writer (UI, CLI, and
-agents). Its `commitSha` must be one of the review's commits, and its file
+On a review, a new anchored comment without a `github` source must place where a
+GitHub pull request review could take it, from every writer (UI, CLI,
+agents, and the code reviewer's findings). Its `commitSha` must be one of the review's commits, and its file
 must be in the diff from the review's base to that commit (`path` names the
 side's end of a rename; a file anchor may name either). A line anchor's
 `startLine` (or `line`) and `line` must fall in one hunk of that file's
@@ -1706,7 +1715,7 @@ diff` prints around them, not context the reader expands. The check reads
 local refs only and does not fetch. Otherwise append
 refuses with `400` (`validation`) naming the path and lines. The review
 diff UI hides its line comment control on expanded context and refuses a
-selection outside one hunk. Mirrored comments (with `source`) skip the check.
+selection outside one hunk. Mirrored comments (a `github` source) skip the check.
 
 **Thread event (`type: "thread-event"`).** Records a change to a thread's
 state. Thread events are recorded only on a review issue's log. Members:
@@ -1714,7 +1723,7 @@ state. Thread events are recorded only on a review issue's log. Members:
 | member | type | notes |
 | --- | --- | --- |
 | `threadId` | string | id of the thread **root** |
-| `event` | `"resolved"` \| `"unresolved"` \| `"linked"` \| `"dismissed"` \| `"reopened"` \| `"converted"` \| `"included"` \| `"excluded"` \| `"researcher-session"` | `linked` carries `taskId`. `researcher-session` carries `conversationId`, and `recovered: true` when that session replaced an archived or unreadable conversation. `dismissed`, `reopened`, and `researcher-session` apply only to a question thread. `converted` is human-only and applies only to an open question thread; it turns that thread into a review thread without removing its comments. `included` and `excluded` record whether an open, unlinked review thread goes out with the next submission; the latest one wins, and the event carries no reply. With neither event, a root whose `source.kind` is `github` is not included and every other root is. Question, task-linked, and non-open threads refuse the event |
+| `event` | `"resolved"` \| `"unresolved"` \| `"linked"` \| `"dismissed"` \| `"reopened"` \| `"converted"` \| `"included"` \| `"excluded"` \| `"researcher-session"` | `linked` carries `taskId`. `researcher-session` carries `conversationId`, and `recovered: true` when that session replaced an archived or unreadable conversation. `dismissed`, `reopened`, and `researcher-session` apply only to a question thread. `converted` is human-only and applies only to an open question thread; it turns that thread into a review thread without removing its comments. `included` and `excluded` record whether an open, unlinked review thread goes out with the next submission; the latest one wins, and the event carries no reply. With neither event, a root whose `source.kind` is `github` or `code-reviewer` is not included and every other root is. Question, task-linked, and non-open threads refuse the event |
 | `by` | `{ role, name? }` | who recorded the event |
 | `at` | ISO string | server-stamped on append |
 
@@ -1737,8 +1746,9 @@ A comment is editable when its thread is an anchored review thread (a line
 or file anchor, `kind` review, including a converted question) on a review,
 that thread is open with no linked Task, and the root id appears in no
 submission of that review. A researcher reply (`replyTo` set, `role`
-`agent`, `name` `Researcher`) is never editable. A comment with `source` is
-never editable. Unconverted questions and unanchored notes are never
+`agent`, `name` `Researcher`) is never editable. A comment with a `github`
+source is never editable. A code reviewer finding follows the rule for any
+anchored review thread. Unconverted questions and unanchored notes are never
 editable. A comment that is not on a review is not editable.
 
 `PATCH /api/issues/:id/comments/:commentId` with `{ body }` appends one
@@ -1783,7 +1793,7 @@ call; it is not authentication. A review with no pull request is refused
 with `400`.
 
 The post takes the threads a local Submit would take (submittable: eligible
-and included). From each it sends every comment with no `source` and a
+and included). From each it sends every comment with no `github` source and a
 non-blank body, root first. A thread whose root has no anchor is left out,
 because GitHub threads replies only under an inline comment and a note has
 no inline place. Before anything posts, every new root is placed in the
@@ -1816,7 +1826,7 @@ open), or `open` when there is none. `converted` does not change `state`.
 question thread is never ready to task; a converted thread is a review thread
 and follows that rule. `included` is the latest `included` or `excluded`
 event, or, when neither has been recorded, `false` for a root whose
-`source.kind` is `github` and `true` for every other root. It is meaningful
+`source.kind` is `github` or `code-reviewer` and `true` for every other root. It is meaningful
 on an open review thread with no linked Task. A resolved thread keeps that
 value and shows it again when reopened. A thread is submittable when it is
 ready to task, included, and no unfinished submission claims it. Both
@@ -1885,6 +1895,54 @@ exists is `failed` without a marker.
 researcher conversation for that question and returns `204`. It refuses with
 `conflict` unless `researcherRun` is `failed`. Each researcher conversation is
 listed among the review's agent runs with role `issue-tracker-review-question`.
+
+<a id="code-reviewer"></a>
+
+**Code reviewer.** `POST /api/projects/:projectId/reviews/:reviewId/code-review`
+with an empty body starts one code reviewer run over the review's whole diff
+and returns the review with `201`: a fresh conversation on the review's
+`review` channel with role
+[`issue-tracker-code-reviewer`](agents/issue-tracker-code-reviewer.md) at its
+model pin. Launch is refused when the review is archived (`400` `validation`),
+already has a code reviewer run in flight (`409` `conflict`), has no live
+checkout (`400` `validation`), or has an empty diff (`400` `validation`). The
+run's working directory is that checkout. Its prompt is the role body, then the
+review id, the whole-diff range the Diff tab shows, and the checkout. When
+the review names a Story, the prompt names that Story, whose description and
+Tasks state the intent. Otherwise it carries the pull request's URL, title,
+and description, read from GitHub at launch.
+
+The role's capability profile is the read-only profile plus one write, the
+`review_finding` tool. `review_finding({ path, line?, startLine?, side?, kind, severity, body })`
+posts one thread root on the review of the conversation that calls it and is
+refused in any other conversation. Omitting `line` anchors the finding to
+the file; `side` or `startLine` without `line` is refused. A `line` requires
+`side` (`old` or `new`), and `startLine` must satisfy `startLine <= line`.
+`kind` is `Correctness` or `Security`. `severity` is `Blocking`,
+`Should fix`, or `Consider`. Any other value is refused. The tool stamps the
+anchor's `commitSha` to the reviewed tip (the Story tip when the review
+names a Story, the pull request head otherwise), `role` `agent`, `name`
+`Code reviewer`, and `source` `{ kind: "code-reviewer", runId }`, where
+`runId` is that conversation's id. The stored body opens with the label,
+e.g. `**Security · Should fix**`, then a blank line and the explanation. The
+anchor takes the review placement rule under **Anchor**. A finding is an
+ordinary anchored review thread in every other way: replies, resolving, Task
+links, editing, and outdated handling. It stays out of the next submission
+until a human includes it.
+
+Every review response carries `codeReview` when the review has a code
+reviewer run:
+`{ conversationId, status: "running" | "completed" | "failed", startedAt, endedAt?, findingCount }`
+for the most recently started one. `status` is `running` from the launch
+until the run is no longer live, then `failed` when the run was stopped
+(`run_cancelled`), ended in an `error` event, or was cut off by a server
+restart (`host_crash_recovery` or an unscrubbed dead live marker), and
+`completed` otherwise. `endedAt` is absent while `running`. `findingCount`
+counts the stored comments whose `source.runId` is that conversation, so a
+finding later posted to GitHub still counts. Each code reviewer conversation
+is listed among the review's agent runs with role
+`issue-tracker-code-reviewer`, status `running` / `completed` / `error`, and
+its own `findingCount`.
 
 <a id="outline-check"></a>
 

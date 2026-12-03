@@ -48,6 +48,7 @@ import {
   type CustomToolName,
 } from "./role-runtime.js";
 import { createAgentReadTools } from "./agent-read-tools.js";
+import { createReviewFindingTools } from "./code-review-finding.js";
 import { createAgentStackTools } from "./agent-stack-tools.js";
 import { coalesceCustomTools } from "./custom-tool-coalesce.js";
 import { createSdkBugReportTools } from "./sdk-bug-report.js";
@@ -485,6 +486,7 @@ export function createDelegateCustomTools(
     const customTools: Record<string, SDKCustomTool> = {
       ...createSdkBugReportTools(),
       ...createAgentReadTools(),
+      ...createReviewFindingTools(options.conversationId),
     };
 
     // Verification stack tools are session-scoped to the app conversation;

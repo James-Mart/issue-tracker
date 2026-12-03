@@ -57,7 +57,7 @@ export function commentEditReason(
   root: Pick<Comment, "anchor"> | undefined,
   submittedRootIds: ReadonlySet<string>,
 ): CommentEditRefusal | null {
-  if (message.source) return "github";
+  if (message.source?.kind === "github") return "github";
   if (isResearcherReply(message)) return "researcher reply";
   if (thread?.kind === "question") return "question";
   if (
