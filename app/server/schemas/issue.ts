@@ -199,6 +199,22 @@ export const commentEditSchema = z
 
 export type CommentEdit = z.infer<typeof commentEditSchema>;
 
+/**
+ * Links a local review comment to the GitHub comment it was published as.
+ * Reads show the comment with that `source`, so the mirror treats it as
+ * already landed.
+ */
+export const commentPublishedSchema = z
+  .object({
+    type: z.literal("comment-published"),
+    commentId: nonEmpty,
+    source: commentSourceSchema,
+    at: nonEmpty,
+  })
+  .strict();
+
+export type CommentPublished = z.infer<typeof commentPublishedSchema>;
+
 export const commentEditAuthorSchema = commentEditSchema.pick({
   role: true,
   name: true,
@@ -221,6 +237,8 @@ export type CommentMessage = Comment & {
   outdated?: boolean;
   newSession?: boolean;
   editable?: boolean;
+  /** Set by the UI comments route only: the human may post this comment to the review's pull request. */
+  publishable?: boolean;
 };
 
 export const INCLUSION_THREAD_EVENTS = ["included", "excluded"] as const;

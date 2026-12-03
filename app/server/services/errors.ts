@@ -17,7 +17,8 @@ export type IssueErrorCode =
   | "not-github-pr-url"
   | "pr-not-found"
   | "pr-wrong-repository"
-  | "merge-settings-locked";
+  | "merge-settings-locked"
+  | "browser-only";
 
 const STATUS: Record<IssueErrorCode, number> = {
   not_found: 404,
@@ -39,6 +40,7 @@ const STATUS: Record<IssueErrorCode, number> = {
   "pr-not-found": 404,
   "pr-wrong-repository": 400,
   "merge-settings-locked": 409,
+  "browser-only": 403,
 };
 
 /** Resolution refused; the message names what to fix. */

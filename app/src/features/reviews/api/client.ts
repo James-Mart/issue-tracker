@@ -1,6 +1,7 @@
 import { request, requestConditional } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
 import type {
+  CommentMessage,
   ReviewAgentRun,
   ReviewCandidates,
   ReviewCommits,
@@ -271,4 +272,15 @@ export function postReviewRuntime(reviewId: string): Promise<ReviewRuntimeStatus
 
 export function deleteReviewRuntime(reviewId: string): Promise<ReviewRuntimeStatus> {
   return request<ReviewRuntimeStatus>(reviewRuntimeUrl(reviewId), { method: "DELETE" });
+}
+
+/** Post one review comment to the review's pull request as the human's GitHub login. */
+export function postPublishComment(
+  reviewId: string,
+  commentId: string,
+): Promise<CommentMessage> {
+  return request<CommentMessage>(
+    `/api/issues/${encodeURIComponent(reviewId)}/comments/${encodeURIComponent(commentId)}/publish`,
+    { method: "POST" },
+  );
 }

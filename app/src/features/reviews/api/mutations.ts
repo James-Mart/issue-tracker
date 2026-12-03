@@ -14,6 +14,7 @@ import {
   postArchiveReview,
   postOpenReview,
   postOpenReviewFromPr,
+  postPublishComment,
   postReopenReview,
   postRetryOpenReviewSubmissions,
   postRetryStandardsAssessment,
@@ -23,6 +24,7 @@ import {
   postSyncReviewWorktree,
   putReviewMark,
 } from "./client";
+import { issuesKeys } from "@/features/issues/api/keys";
 import { reviewKeys } from "./keys";
 
 function messageOf(err: unknown): string {
@@ -170,6 +172,18 @@ export function useStartReviewRuntime(projectId: string, reviewId: string) {
 
 export function useStopReviewRuntime(projectId: string, reviewId: string) {
   return useRuntimeMutation(projectId, reviewId, () => deleteReviewRuntime(reviewId));
+}
+
+export function usePublishComment(reviewId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (commentId: string) => postPublishComment(reviewId, commentId),
+    onSuccess: () => toast.success("Comment published to GitHub"),
+    onError: (err) => toast.error(messageOf(err)),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: issuesKeys.comments(reviewId) });
+    },
+  });
 }
 
 export function useSetReviewMark(projectId: string) {

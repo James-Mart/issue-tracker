@@ -83,6 +83,30 @@ export type PrCommentFetch = {
 
 const cursors = new Map<string, string>();
 
+const reviewTails = new Map<string, Promise<void>>();
+
+/**
+ * Run `job` while no other GitHub comment exchange for `reviewId` is in
+ * flight. A mirror pass snapshots which GitHub ids are already stored before
+ * it fetches, so a publish must not land between that snapshot and its writes.
+ */
+export function withReviewCommentExchange<T>(
+  reviewId: string,
+  job: () => Promise<T>,
+): Promise<T> {
+  const prev = reviewTails.get(reviewId) ?? Promise.resolve();
+  const run = prev.then(job, job);
+  const tail = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  reviewTails.set(reviewId, tail);
+  void tail.finally(() => {
+    if (reviewTails.get(reviewId) === tail) reviewTails.delete(reviewId);
+  });
+  return run;
+}
+
 /** @internal Drop per-review fetch cursors between tests. */
 export function resetPrCommentMirrorForTests(): void {
   cursors.clear();
@@ -886,7 +910,9 @@ export async function mirrorPrComments(
   const failures: string[] = [];
   for (const review of reviews) {
     try {
-      await mirrorReviewComments(review.id, review.pr.url, workspace);
+      await withReviewCommentExchange(review.id, () =>
+        mirrorReviewComments(review.id, review.pr.url, workspace),
+      );
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       failures.push(`${review.id}: ${message}`);

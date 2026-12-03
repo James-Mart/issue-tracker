@@ -1614,8 +1614,8 @@ header and tree-row hover expose Archive / Unarchive actions that PATCH
 ## `comments.jsonl` message shape
 
 Each line of `comments.jsonl` is one JSON object — a comment
-(`commentSchema` in `app/server/schemas/issue.ts`), a thread event, or a
-comment edit. The log stays **append-only** — lines are never edited or
+(`commentSchema` in `app/server/schemas/issue.ts`), a thread event, a
+comment edit, or a comment publication. The log stays **append-only** — lines are never edited or
 deleted in place. A comment's body on read is the latest `comment-edit`
 for that id, or the original body when it has none.
 Resolution is a thread event, not a flag on the comment.
@@ -1633,8 +1633,8 @@ Resolution is a thread event, not a flag on the comment.
 | `kind` | `"review"` \| `"question"`? | thread root only; absent means review. Refused on a reply and on a non-review issue |
 | `source` | object? | optional GitHub mirror provenance (see below) |
 
-**Source (`source`).** Set on a comment mirrored from a GitHub pull request.
-Members are `kind` `"github"`, `id` (the GitHub node id), and `url` (the
+**Source (`source`).** Set on a comment mirrored from a GitHub pull request,
+and on read on a local comment a `comment-published` record names. Members are `kind` `"github"`, `id` (the GitHub node id), and `url` (the
 comment's page on GitHub). Append refuses a second comment with the same
 `source.id` on the same issue. The server stamps that comment's `at` from
 the GitHub comment's created time. A review summary uses its submitted time.
@@ -1667,7 +1667,7 @@ The sync pass writes these comments on each review that stores that pull
 request. It does not write them on a Story. A review with no pull request is
 left alone. One review's failure does not stop the others. A reply, a
 question and its researcher, resolve, and dismiss are stored on the review
-and are not posted to GitHub.
+and are not posted to GitHub, except a comment the human publishes (below).
 
 Comments already mirrored onto a Story move once onto that Story's review,
 including their replies, edits, and thread events. The review is created when
@@ -1737,6 +1737,34 @@ with `cannot edit comment "<id>": <reason>`, where `<reason>` is
 `resolved` (the thread is no longer open), or `github`. The HTTP status is `409`. An
 unknown comment is `404`. The append changes `comments.jsonl`, so the
 issues watcher publishes a comments-scope event.
+
+**Comment publication (`type: "comment-published"`).** Links a local review
+comment to the GitHub comment it was posted as. Members are `commentId`,
+`source` (the same shape as a comment's `source`), and `at`. On read the
+named comment carries that `source`, so the sync pass treats its GitHub copy
+as already stored and lands no duplicate, and later GitHub edits fold in as
+for any mirrored comment. Thread inclusion still follows the root's stored
+`source`, so publishing a root does not change whether it is included. A
+publication whose `commentId` is not a comment in the log is skipped into
+`problems`.
+
+Publishing is a UI-only human action. There is no CLI verb or agent tool for
+it, because the post speaks as the human's `gh` login.
+`POST /api/issues/:id/comments/:commentId/publish` posts one comment on a
+review that stores a pull request and appends the publication. It refuses
+with `403` unless the request carries `Sec-Fetch-Site: same-origin`, which
+a browser stamps and a shell client does not send by default. That check
+guards against an accidental non-UI call; it is not authentication. A review
+with no pull request is refused with `400`. A root with no anchor
+becomes a pull request conversation comment. An anchored root becomes an
+inline review comment at the anchor's commit, path, side (`old` is `LEFT`,
+`new` is `RIGHT`), and lines, or a file comment for a file anchor. A reply
+becomes a reply in GitHub's thread and needs a root that already has
+`source` and an anchor. A comment that already has `source`, has a blank
+body, or is a reply that misses that rule is refused with `409`. The post
+and the sync pass for that review do not interleave. `GET
+/api/issues/:id/comments` sets `publishable: boolean` on every message of a
+review that stores a pull request; the CLI read omits it.
 
 `GET /api/issues/:id/comments` returns `messages` plus derived `threads`:
 `{ rootId, kind: "review" | "question", state: "open" | "resolved" | "dismissed", linkedTaskId?, researcherConversationId?, readyToTask, included, researcherRun?, converted? }`.

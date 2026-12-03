@@ -89,6 +89,11 @@ import {
   retryQuestionResearcher,
 } from "../services/question-researcher.js";
 import { editComment } from "../services/comment-edit.js";
+import { commentHostFor } from "../services/comment-host.js";
+import {
+  publishReviewComment,
+  withPublishableFlag,
+} from "../services/review-comment-publish.js";
 import { enrichCommentsForRead } from "../services/researcher-runs.js";
 import {
   clearWorkQueueFields,
@@ -327,7 +332,8 @@ export function createIssuesRouter(
   router.get(
     "/:id/comments",
     asyncRoute(async (req, res) => {
-      res.json(await enrichCommentsForRead(req.params.id));
+      const comments = await enrichCommentsForRead(req.params.id);
+      res.json(withPublishableFlag(commentHostFor(req.params.id), comments));
     }),
   );
 
@@ -631,6 +637,21 @@ export function createIssuesRouter(
         { role: "human" },
       );
       res.json(message);
+    }),
+  );
+
+  router.post(
+    "/:id/comments/:commentId/publish",
+    asyncRoute(async (req, res) => {
+      // Browsers stamp Sec-Fetch-Site and page scripts cannot forge it, so a
+      // shell client cannot post as the human by accident.
+      if (req.get("sec-fetch-site") !== "same-origin") {
+        throw new IssueError(
+          "browser-only",
+          "publishing a comment to GitHub is only available from the UI",
+        );
+      }
+      res.json(await publishReviewComment(req.params.id, req.params.commentId));
     }),
   );
 

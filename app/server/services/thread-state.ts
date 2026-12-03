@@ -2,12 +2,14 @@ import { readyToTaskFrom } from "../../src/features/issues/lib/ready-to-task.js"
 import { includedWhenUnset } from "../../src/features/issues/lib/thread-inclusion.js";
 import {
   commentEditSchema,
+  commentPublishedSchema,
   formatZodError,
   isInclusionThreadEvent,
   parseComment,
   threadEventSchema,
   type Comment,
   type CommentEdit,
+  type CommentPublished,
   type CommentsResponse,
   type Problem,
   type TaskStatus,
@@ -50,12 +52,21 @@ function isCommentEditRecord(raw: unknown): boolean {
   );
 }
 
+function isCommentPublishedRecord(raw: unknown): boolean {
+  return (
+    typeof raw === "object" &&
+    raw !== null &&
+    (raw as { type?: unknown }).type === "comment-published"
+  );
+}
+
 function parseLogRecord(
   raw: unknown,
 ):
   | { ok: true; kind: "comment"; message: Comment }
   | { ok: true; kind: "event"; event: ThreadEvent }
   | { ok: true; kind: "edit"; edit: CommentEdit }
+  | { ok: true; kind: "published"; publication: CommentPublished }
   | { ok: false; message: string } {
   if (isThreadEventRecord(raw)) {
     const result = threadEventSchema.safeParse(raw);
@@ -71,6 +82,16 @@ function parseLogRecord(
     return {
       ok: false,
       message: formatZodError(result.error, "invalid comment edit"),
+    };
+  }
+  if (isCommentPublishedRecord(raw)) {
+    const result = commentPublishedSchema.safeParse(raw);
+    if (result.success) {
+      return { ok: true, kind: "published", publication: result.data };
+    }
+    return {
+      ok: false,
+      message: formatZodError(result.error, "invalid comment publication"),
     };
   }
   const parsed = parseComment(raw);
@@ -192,8 +213,38 @@ export type CommentLog = {
   messages: Comment[];
   events: ThreadEvent[];
   edits: CommentEdit[];
+  publications: CommentPublished[];
   problems: Problem[];
 };
+
+/** Stamp each published comment with its GitHub `source`. Unknown targets become problems. */
+export function foldCommentPublications(
+  issueId: string,
+  messages: Comment[],
+  publications: CommentPublished[],
+): { messages: Comment[]; problems: Problem[] } {
+  const known = new Set(messages.map((message) => message.id));
+  const sources = new Map<string, Comment["source"]>();
+  const problems: Problem[] = [];
+  for (const publication of publications) {
+    if (!known.has(publication.commentId)) {
+      problems.push({
+        id: issueId,
+        message: `comment publication references unknown comment "${publication.commentId}"`,
+      });
+      continue;
+    }
+    sources.set(publication.commentId, publication.source);
+  }
+  if (sources.size === 0) return { messages, problems };
+  return {
+    problems,
+    messages: messages.map((message) => {
+      const source = sources.get(message.id);
+      return source === undefined ? message : { ...message, source };
+    }),
+  };
+}
 
 /** Latest edit body per comment. Unknown targets become problems. */
 export function foldCommentEdits(
@@ -224,11 +275,12 @@ export function foldCommentEdits(
   };
 }
 
-/** Split a `comments.jsonl` body into comments, thread events, edits, and parse problems. */
+/** Split a `comments.jsonl` body into comments, thread events, edits, publications, and parse problems. */
 export function splitCommentLog(issueId: string, text: string): CommentLog {
   const messages: Comment[] = [];
   const events: ThreadEvent[] = [];
   const edits: CommentEdit[] = [];
+  const publications: CommentPublished[] = [];
   const problems: Problem[] = [];
   text.split("\n").forEach((line, index) => {
     if (!line.trim()) return;
@@ -253,9 +305,10 @@ export function splitCommentLog(issueId: string, text: string): CommentLog {
     }
     if (parsed.kind === "comment") messages.push(parsed.message);
     else if (parsed.kind === "edit") edits.push(parsed.edit);
+    else if (parsed.kind === "published") publications.push(parsed.publication);
     else events.push(parsed.event);
   });
-  return { messages, events, edits, problems };
+  return { messages, events, edits, publications, problems };
 }
 
 /** Thread views and problems for an already-split comment log. */
@@ -265,16 +318,28 @@ export function commentsFromLog(
   taskStatusById: Map<string, TaskStatus> = new Map(),
 ): CommentsResponse {
   const folded = foldCommentEdits(issueId, log.messages, log.edits);
+  // Threads derive before publications fold in, so publishing a root does not
+  // flip its default inclusion to the mirrored-comment default.
   const derived = deriveThreadViews(
     issueId,
     folded.messages,
     log.events,
     taskStatusById,
   );
+  const published = foldCommentPublications(
+    issueId,
+    folded.messages,
+    log.publications,
+  );
   return {
-    messages: folded.messages,
+    messages: published.messages,
     threads: derived.threads,
-    problems: [...log.problems, ...folded.problems, ...derived.problems],
+    problems: [
+      ...log.problems,
+      ...folded.problems,
+      ...derived.problems,
+      ...published.problems,
+    ],
   };
 }
 
