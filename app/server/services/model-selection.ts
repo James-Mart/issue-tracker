@@ -49,10 +49,30 @@ const MODEL_PINS: Record<string, ModelSelection> = {
     id: "claude-opus-5-5",
     params: [{ id: "effort", value: "high" }],
   },
+  "claude-fable-5-2-thinking-high-fast": {
+    id: "claude-fable-5-2",
+    params: [
+      { id: "effort", value: "high" },
+      { id: "context", value: "300k" },
+      { id: "fast", value: "true" },
+    ],
+  },
+  "gemini-4-neon-high": {
+    id: "gemini-4-neon",
+    params: [
+      { id: "reasoning_effort", value: "high" },
+      { id: "context", value: "300k" },
+    ],
+  },
 };
 
 export function isModelPin(value: string): value is ModelKey {
   return Object.hasOwn(MODEL_PINS, value);
+}
+
+/** Pin names the app defines in {@link MODEL_PINS}. */
+export function modelPinKeys(): string[] {
+  return Object.keys(MODEL_PINS);
 }
 
 /** Check a model name from storage or a request. Throws when it is neither a pin nor a catalog id. */
