@@ -18,6 +18,15 @@ plans/
 # Delegation index runtime store (peer of conversations/)
 /delegation-index.json
 
+# Model discriminator table runtime store (peer of issues/)
+/discriminator.json
+
+# Outline mockup bundles and their Storybook installs (peer of issues/)
+/outline-mockups/
+
+# Dependencies
+node_modules/
+
 # Playwright MCP console logs and page snapshots
 app/.playwright-mcp/
 
