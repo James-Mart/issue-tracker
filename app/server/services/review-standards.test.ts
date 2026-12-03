@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { CommentAnchor } from "../schemas.js";
 import type { AgentSessions } from "./agent-sessions.js";
 import {
   AT,
@@ -13,6 +14,12 @@ import {
   writeReviewSubmissions,
   writeReviewTaskingIssue as writeIssue,
 } from "./review-tasking.test-fixtures.js";
+
+vi.mock("./review-anchor-diff.js", () => ({
+  placeAnchorInReviewDiff: async (_review: unknown, anchor: CommentAnchor) => ({
+    githubPath: anchor.path,
+  }),
+}));
 
 const gitEnv = {
   ...process.env,

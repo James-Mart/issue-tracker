@@ -1,4 +1,5 @@
 import { cachedPromise } from "@/lib/cached-promise";
+import type { DiffLineRange } from "@/features/reviews/lib/review-github-post";
 import type { Issue } from "../schemas.js";
 import type {
   ReviewCommitSummary,
@@ -582,6 +583,54 @@ export async function loadReviewChangeSpan(
   const span = reviewSpanFromLoaded(loaded);
   if (!span) return { state: "empty" };
   return readySpan(span.workspace, span.shas, span.allRange);
+}
+
+export type ReviewDiffFileHunks = {
+  /** Post-image path; GitHub names a file by it on both sides. */
+  path: string;
+  hunks: DiffLineRange[];
+};
+
+function hunkRanges(patch: string, side: "old" | "new"): DiffLineRange[] {
+  const ranges: DiffLineRange[] = [];
+  for (const match of patch.matchAll(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/gm)) {
+    const start = Number(side === "old" ? match[1] : match[3]);
+    const count = Number((side === "old" ? match[2] : match[4]) ?? "1");
+    if (count > 0) ranges.push({ start, end: start + count - 1 });
+  }
+  return ranges;
+}
+
+/**
+ * Hunks on `side` of one file in the diff from the review's base to
+ * `commitSha`, the diff GitHub places a review comment at that commit in.
+ * Null when that diff does not touch `path`. Without `side`, `path` may name
+ * either end of a rename.
+ */
+export async function readReviewDiffFileHunks(
+  projectId: string,
+  reviewId: string,
+  commitSha: string,
+  path: string,
+  side?: "old" | "new",
+): Promise<ReviewDiffFileHunks | null> {
+  const span = reviewSpanFromLoaded(await loadSpan(projectId, reviewId, readAll().issues));
+  if (!span || !span.shas.includes(commitSha)) refuseForeignSha(commitSha, "review");
+  const { base } = await resolveDiffEnds(span.workspace, span.allRange);
+  const files = await readParsedRawForEnds(span.workspace, base, commitSha);
+  const file = files.find((candidate) => {
+    const oldPath = candidate.oldPath ?? candidate.path;
+    if (side === "old") return oldPath === path;
+    if (side === "new") return candidate.path === path;
+    return candidate.path === path || oldPath === path;
+  });
+  if (!file) return null;
+  const paths = [...new Set([file.oldPath ?? file.path, file.path])];
+  const patch = await runGitOrCommitUnreachable(
+    ["diff", `${base}..${commitSha}`, "--", ...paths],
+    span.workspace,
+  );
+  return { path: file.path, hunks: hunkRanges(patch, side ?? "new") };
 }
 
 /** Unresolvable spans stay on this line so `view` still exits 0. Uses local refs only (`fetch: false`). */

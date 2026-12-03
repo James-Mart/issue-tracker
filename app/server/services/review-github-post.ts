@@ -25,6 +25,7 @@ import { IssueError } from "./errors.js";
 import { readAll, serialize } from "./issues.js";
 import { withReviewCommentExchange } from "./pr-comment-mirror.js";
 import { requireProjectWorkspace } from "./project-workspace.js";
+import { placeAnchorInReviewDiff } from "./review-anchor-diff.js";
 import { readReviewView, reviewPullRequestUrl } from "./reviews.js";
 import { assertStoreWritable } from "./store-read-only.js";
 import { setThreadInclusion } from "./thread-events.js";
@@ -70,7 +71,7 @@ type PostedComment = { source: CommentSource; restId: string };
 type PlannedThread = { root: Comment; toPost: Comment[] };
 
 /** A new root that goes in the review itself as a draft comment. */
-type DraftRoot = { comment: Comment; anchor: LineCommentAnchor };
+type DraftRoot = { comment: Comment; anchor: LineCommentAnchor; githubPath: string };
 
 function parseGhJson<T>(stdout: string, schema: z.ZodType<T>, what: string): T {
   let json: unknown;
@@ -179,11 +180,11 @@ function matchCreatedComments(
   const used = new Set<number>();
   const matched = new Map<string, PostedComment>();
   const unmatched: string[] = [];
-  for (const { comment: root, anchor } of drafts) {
+  for (const { comment: root, anchor, githubPath } of drafts) {
     const index = pool.findIndex(
       (comment, at) =>
         !used.has(at) &&
-        comment.path === anchor.path &&
+        comment.path === githubPath &&
         (comment.original_line == null || comment.original_line === anchor.line) &&
         normalizedBody(comment.body) === normalizedBody(root.body),
     );
@@ -207,8 +208,8 @@ async function createReview(
     drafts: readonly DraftRoot[];
   },
 ): Promise<z.infer<typeof createdReviewSchema>> {
-  const comments = input.drafts.map(({ comment, anchor }) => ({
-    path: anchor.path,
+  const comments = input.drafts.map(({ comment, anchor, githubPath }) => ({
+    path: githubPath,
     body: comment.body,
     ...linePlacement(anchor),
   }));
@@ -246,6 +247,7 @@ async function listReviewComments(
 async function postReviewComment(
   pr: PullRequest,
   root: Comment,
+  githubPath: string,
   workspace: string,
 ): Promise<PostedComment> {
   const anchor = root.anchor!;
@@ -254,7 +256,7 @@ async function postReviewComment(
     {
       body: root.body,
       commit_id: anchor.commitSha,
-      path: anchor.path,
+      path: githubPath,
       ...(isLineAnchor(anchor) ? linePlacement(anchor) : { subject_type: "file" }),
     },
     workspace,
@@ -296,6 +298,33 @@ async function reviewCommentRestId(nodeId: string, workspace: string): Promise<s
   return String(id);
 }
 
+/**
+ * GitHub path of each new root, checked before anything posts so a thread
+ * GitHub would refuse does not leave the rest half posted.
+ */
+async function placeOnPullRequest(
+  review: ReviewIssue,
+  roots: readonly Comment[],
+): Promise<Map<string, string>> {
+  const paths = new Map<string, string>();
+  const refused: string[] = [];
+  for (const root of roots) {
+    try {
+      paths.set(root.id, (await placeAnchorInReviewDiff(review, root.anchor!)).githubPath);
+    } catch (err) {
+      if (!(err instanceof IssueError) || err.code !== "validation") throw err;
+      refused.push(err.message);
+    }
+  }
+  if (refused.length > 0) {
+    throw new IssueError(
+      "validation",
+      `GitHub cannot take ${refused.length === 1 ? "an included thread" : `${refused.length} included threads`}: ${refused.join("; ")}. Exclude ${refused.length === 1 ? "it" : "them"} to post the rest.`,
+    );
+  }
+  return paths;
+}
+
 function requireReview(reviewId: string): ReviewIssue {
   const host = commentHostFor(reviewId);
   if (host.kind !== "review") {
@@ -308,7 +337,9 @@ function requireReview(reviewId: string): ReviewIssue {
  * Post every included thread's unposted comments to the review's pull request
  * as one GitHub review with `event`. Line comments on one commit go in the
  * review itself. File comments, comments on another commit, and replies outside
- * the review post first, so a failure there submits no review event. Each
+ * the review post first, so a failure there submits no review event. A
+ * `COMMENT` with no summary and no draft has no body GitHub would take, so
+ * its comments post without a review. Each
  * posted comment is linked to its GitHub copy so the mirror lands no duplicate,
  * then each posted thread is excluded from the next submission.
  */
@@ -323,8 +354,8 @@ export async function postReviewToGitHub(
   }
   const { event } = body.data;
   const summary = body.data.summary?.trim() || undefined;
-  if (event !== "APPROVE" && summary === undefined) {
-    throw new IssueError("validation", "GitHub requires a summary for this review");
+  if (event === "REQUEST_CHANGES" && summary === undefined) {
+    throw new IssueError("validation", "GitHub requires a summary to request changes");
   }
   const { issues } = readAll();
   const prUrl = reviewPullRequestUrl(
@@ -338,15 +369,23 @@ export async function postReviewToGitHub(
   const workspace = requireProjectWorkspace(projectId);
 
   return withReviewCommentExchange(reviewId, async () => {
-    const planned = plannedThreads(requireReview(reviewId));
+    const reviewIssue = requireReview(reviewId);
+    const planned = plannedThreads(reviewIssue);
     const newRoots = planned.filter((thread) => !thread.root.source).map((thread) => thread.root);
+    const githubPaths = await placeOnPullRequest(reviewIssue, newRoots);
     const lineRoots = newRoots.flatMap((comment): DraftRoot[] =>
-      comment.anchor && isLineAnchor(comment.anchor) ? [{ comment, anchor: comment.anchor }] : [],
+      comment.anchor && isLineAnchor(comment.anchor)
+        ? [{ comment, anchor: comment.anchor, githubPath: githubPaths.get(comment.id)! }]
+        : [],
     );
     // One review places every draft comment at one commit.
     const batchCommit = lineRoots[0]?.anchor.commitSha;
     const drafts = lineRoots.filter((draft) => draft.anchor.commitSha === batchCommit);
     const inReview = new Set(drafts.map((draft) => draft.comment.id));
+    const submitsReview = event !== "COMMENT" || summary !== undefined || drafts.length > 0;
+    if (!submitsReview && planned.length === 0) {
+      throw new IssueError("validation", "add a summary or include comments to post");
+    }
     // A post that cannot be linked afterwards would mirror back as a duplicate.
     assertStoreWritable();
 
@@ -370,18 +409,20 @@ export async function postReviewToGitHub(
     try {
       for (const root of newRoots) {
         if (inReview.has(root.id)) continue;
-        await link(root.id, await postReviewComment(pr, root, workspace));
+        await link(root.id, await postReviewComment(pr, root, githubPaths.get(root.id)!, workspace));
       }
       for (const thread of planned) {
         if (!inReview.has(thread.root.id)) await postReplies(thread);
       }
-      review = await createReview(pr, workspace, {
-        event,
-        summary,
-        commitId: batchCommit,
-        drafts,
-      });
-      if (drafts.length > 0) {
+      if (submitsReview) {
+        review = await createReview(pr, workspace, {
+          event,
+          summary,
+          commitId: batchCommit,
+          drafts,
+        });
+      }
+      if (review && drafts.length > 0) {
         const created = await listReviewComments(pr, review.id, workspace);
         const { matched, unmatched } = matchCreatedComments(drafts, created);
         for (const [commentId, comment] of matched) await link(commentId, comment);
@@ -409,6 +450,6 @@ export async function postReviewToGitHub(
         `${done}, but ${reason}. Comments already linked will not post again.`,
       );
     }
-    return { url: review.html_url, posted: count };
+    return { url: review?.html_url ?? prUrl, posted: count };
   });
 }

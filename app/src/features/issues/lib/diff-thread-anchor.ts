@@ -6,6 +6,10 @@ import {
   replyDraftKey,
   reviewDraftKey,
 } from "@/features/reviews/lib/review-draft-key";
+import {
+  linesInOneHunk,
+  type DiffLineRange,
+} from "@/features/reviews/lib/review-github-post";
 import { quoteCommentInput, type QuoteSource } from "./quote-comment";
 
 export type AnchorSide = "old" | "new";
@@ -133,6 +137,25 @@ export function newComposerForRange(
     return { kind: "new", path, side, line: end };
   }
   return { kind: "new", path, side, line: end, startLine: start };
+}
+
+/** The patch's own hunks on one side; context expanded around them is not in this list. */
+export function patchHunkRanges(
+  file: Pick<FileDiffMetadata, "hunks">,
+  side: AnchorSide,
+): DiffLineRange[] {
+  return file.hunks.flatMap((hunk) => {
+    const start = side === "old" ? hunk.deletionStart : hunk.additionStart;
+    const count = side === "old" ? hunk.deletionCount : hunk.additionCount;
+    return count > 0 ? [{ start, end: start + count - 1 }] : [];
+  });
+}
+
+export function lineComposerInPatchHunks(
+  open: NewLineComposer,
+  file: Pick<FileDiffMetadata, "hunks">,
+): boolean {
+  return linesInOneHunk(patchHunkRanges(file, open.side), open.startLine ?? open.line, open.line);
 }
 
 export function composerDraftKey(

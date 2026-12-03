@@ -46,6 +46,13 @@ import { ReviewPathScroll, reviewPathKey } from "./review-path-scroll";
 import { MarkedPathText } from "./review-search-marked-text";
 import { ReviewLineThreads, ReviewOutdatedThreads } from "./review-thread";
 
+/** Expanded context is outside the patch's hunks, where a pull request review cannot place a comment. */
+const OUTSIDE_HUNK_GUTTER_CSS = `
+[data-line-type="context-expanded"] [data-gutter-utility-slot] {
+  display: none;
+}
+`;
+
 export type ReviewFileDiffSource = {
   /** Issue whose change file endpoint serves this blob: the Story, or the review when it has no Story. */
   issueId: string;
@@ -155,7 +162,7 @@ function RenderedFileDiff({
     cache: source.contentsCache,
   });
   const { annotations, unlocated, openFromRange, onLineSelected } =
-    useFileThreadAnnotations(fileDiff, lineThreads);
+    useFileThreadAnnotations(fileDiff, lineThreads, { hunksOnly: true });
   const renderAnnotation = useCallback(
     (annotation: DiffLineAnnotation<CommentThread[]>) => (
       <AnnotationThreads
@@ -185,7 +192,7 @@ function RenderedFileDiff({
           loadDiffFiles,
           diffStyle: diffLayout,
           disableFileHeader: true,
-          unsafeCSS: REVIEW_SEARCH_MATCH_CSS,
+          unsafeCSS: `${REVIEW_SEARCH_MATCH_CSS}${OUTSIDE_HUNK_GUTTER_CSS}`,
           enableGutterUtility: true,
           enableLineSelection: true,
           onGutterUtilityClick: openFromRange,

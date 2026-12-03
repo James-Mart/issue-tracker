@@ -3,6 +3,13 @@ import type { Server } from "http";
 import { tmpdir } from "os";
 import { join } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CommentAnchor } from "../schemas.js";
+
+vi.mock("../services/review-anchor-diff.js", () => ({
+  placeAnchorInReviewDiff: async (_review: unknown, anchor: CommentAnchor) => ({
+    githubPath: anchor.path,
+  }),
+}));
 
 const AT = "2026-07-09T14:00:00.000Z";
 const COMMIT_SHA = "deadbeef00000000000000000000000000000000";

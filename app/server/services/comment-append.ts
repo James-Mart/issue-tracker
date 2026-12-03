@@ -19,6 +19,7 @@ import {
   commentsPathOf,
   serialize,
 } from "./issues.js";
+import { placeAnchorInReviewDiff } from "./review-anchor-diff.js";
 import { assertStoreWritable } from "./store-read-only.js";
 import { splitCommentLog } from "./thread-state.js";
 
@@ -116,11 +117,21 @@ function validateCommentAppend(
   }
 }
 
-export function appendComment(
+/** A new review thread must sit where GitHub could take it; mirrored comments already do. */
+async function assertReviewAnchorPlaceable(id: string, input: CommentInput): Promise<void> {
+  if (!input.anchor || input.source) return;
+  const host = commentHostFor(id);
+  if (host.kind !== "review") return;
+  validateFullCommitSha(input.anchor.commitSha);
+  await placeAnchorInReviewDiff(host, input.anchor);
+}
+
+export async function appendComment(
   id: string,
   input: CommentInput,
   options?: { at?: string; messages?: Comment[] },
 ): Promise<Comment> {
+  await assertReviewAnchorPlaceable(id, input);
   return serialize(() => {
     assertStoreWritable();
     assertCommentCapability(commentHostFor(id));

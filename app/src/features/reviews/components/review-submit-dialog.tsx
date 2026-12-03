@@ -231,7 +231,8 @@ export function SubmitReviewDialog({
     postable.push(thread);
     commentCount += comments;
   }
-  const summaryMissing = githubSummaryRequired(event) && summary.trim().length === 0;
+  const summaryMissing =
+    githubSummaryRequired(event, commentCount) && summary.trim().length === 0;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -260,6 +261,7 @@ export function SubmitReviewDialog({
             <GitHubReviewFields
               event={event}
               summary={summary}
+              commentCount={commentCount}
               onEventChange={setEvent}
               onSummaryChange={setSummary}
             />

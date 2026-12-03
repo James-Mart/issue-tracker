@@ -63,24 +63,27 @@ const EVENT_OPTIONS = (Object.keys(EVENT_LABELS) as GitHubReviewEvent[]).map((va
   label: EVENT_LABELS[value],
 }));
 
-/** GitHub requires a review body for every event except an approval. */
-export function githubSummaryRequired(event: GitHubReviewEvent): boolean {
-  return event !== "APPROVE";
+/** GitHub needs a body to request changes, and a comment review needs a body or comments. */
+export function githubSummaryRequired(event: GitHubReviewEvent, commentCount: number): boolean {
+  if (event === "REQUEST_CHANGES") return true;
+  return event === "COMMENT" && commentCount === 0;
 }
 
 /** Review type and summary for posting to the pull request. */
 export function GitHubReviewFields({
   event,
   summary,
+  commentCount,
   onEventChange,
   onSummaryChange,
 }: {
   event: GitHubReviewEvent;
   summary: string;
+  commentCount: number;
   onEventChange: (event: GitHubReviewEvent) => void;
   onSummaryChange: (summary: string) => void;
 }) {
-  const required = githubSummaryRequired(event);
+  const required = githubSummaryRequired(event, commentCount);
   return (
     <div className="flex flex-col gap-3">
       <SegmentedChoice

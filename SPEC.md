@@ -1695,6 +1695,18 @@ optional `startLine`). A file anchor sets `path` and `commitSha` only —
 | `startLine` | number? | line anchors only; when set, range start (1-based); must satisfy `startLine <= line` |
 | `commitSha` | string | full 40- or 64-character hex object name; validated on append; never inferred from the issue |
 
+On a review, a new anchored comment without `source` must place where a
+GitHub pull request review could take it, from every writer (UI, CLI, and
+agents). Its `commitSha` must be one of the review's commits, and its file
+must be in the diff from the review's base to that commit (`path` names the
+side's end of a rename; a file anchor may name either). A line anchor's
+`startLine` (or `line`) and `line` must fall in one hunk of that file's
+diff on its `side`: the changed lines and the three lines of context `git
+diff` prints around them, not context the reader expands. Otherwise append
+refuses with `400` (`validation`) naming the path and lines. The review
+diff UI hides its line comment control on expanded context and refuses a
+selection outside one hunk. Mirrored comments (with `source`) skip the check.
+
 **Thread event (`type: "thread-event"`).** Records a change to a thread's
 state. Thread events are recorded only on a review issue's log. Members:
 
@@ -1758,8 +1770,11 @@ no CLI verb or agent tool for it, because the post speaks as the human's
 with `{ event, summary? }` posts one GitHub review (REST API version
 2022-11-28) and returns `201` with `{ url, posted }`: the review's page and
 the number of comments posted. `event` is `COMMENT`, `APPROVE`, or
-`REQUEST_CHANGES`. `summary` is the review body; GitHub requires it for
-`COMMENT` and `REQUEST_CHANGES`, so those refuse with `400` without one.
+`REQUEST_CHANGES`. `summary` is the review body. GitHub requires it for
+`REQUEST_CHANGES`, which refuses with `400` without one. A `COMMENT` needs
+a summary or comments to post (`400` with neither); with no summary and no
+comment that fits in the review itself, its comments post without a review
+and `url` is the pull request's.
 The route refuses with `403` unless the request carries
 `Sec-Fetch-Site: same-origin`, which a browser stamps and a shell client
 does not send by default. That check guards against an accidental non-UI
@@ -1770,9 +1785,13 @@ The post takes the threads a local Submit would take (submittable: eligible
 and included). From each it sends every comment with no `source` and a
 non-blank body, root first. A thread whose root has no anchor is left out,
 because GitHub threads replies only under an inline comment and a note has
-no inline place. New line-anchored roots on the first such root's commit go
-in the review as draft comments at their path, side (`old` is `LEFT`, `new`
-is `RIGHT`), and lines. A new file-anchored root, or a line root on another
+no inline place. Before anything posts, every new root is placed in the
+review's diff at its commit (the anchor rule below); one that does not
+place refuses the whole post with `400` naming it, so it can be excluded.
+GitHub names a file by its post-image path on both sides, so an old-side
+anchor on a renamed file posts under the new name. New line-anchored roots
+on the first such root's commit go in the review as draft comments at their
+path, side (`old` is `LEFT`, `new` is `RIGHT`), and lines. A new file-anchored root, or a line root on another
 commit, posts as its own review comment at its own commit. A reply posts as
 a reply in GitHub's thread. Everything outside the review posts before the
 review is created, so a failure there submits no review event; only the
