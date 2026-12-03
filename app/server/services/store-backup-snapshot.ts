@@ -293,8 +293,7 @@ const defaultDeps = (): StoreBackupSnapshotDeps => ({
   debounceMs: SNAPSHOT_DEBOUNCE_MS,
   setDebounceTimer: setTimeout,
   clearDebounceTimer: clearTimeout,
-  createWatcher: (onActivity, watchRoots) =>
-    defaultCreateWatcher(onActivity, watchRoots),
+  createWatcher: defaultCreateWatcher,
   syncIssuesToMirror,
   syncDiscriminatorToMirror,
   isGitRepository,
