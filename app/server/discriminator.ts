@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "fs";
+import { existsSync, readFileSync, writeFileSync } from "fs";
 import { listedAgentModels } from "./agent-model-slugs.js";
 import { discriminatorPath } from "./config.js";
 import {
@@ -7,6 +7,8 @@ import {
   parseModelKey,
   toModelSelection,
 } from "./services/model-selection.js";
+import { IssueError } from "./services/errors.js";
+import { assertStoreWritable } from "./services/store-read-only.js";
 import {
   implementLevels,
   parseDiscriminator,
@@ -79,6 +81,59 @@ export function readDiscriminator(
   return parseDiscriminatorFile(readFileSync(filePath, "utf8"), filePath);
 }
 
+export type DiscriminatorCellWrite = {
+  matrix: string;
+  row: string;
+  column: string;
+  value: string;
+  filePath?: string;
+};
+
+export type DiscriminatorMatrixReset = Pick<
+  DiscriminatorCellWrite,
+  "matrix" | "filePath"
+>;
+
+type CellLocation =
+  | { matrix: "implement"; row: ImplementLevel; column: ImplementLevel }
+  | { matrix: "plan"; row: PlanLevel; column: PlanLevel };
+
+/**
+ * Persist one cell and return the view. A missing file is created from the
+ * in-code defaults with that cell set. Refuses an unknown matrix, row, or
+ * column, and an unavailable value (the error names the value).
+ */
+export function writeDiscriminatorCell(
+  input: DiscriminatorCellWrite,
+): DiscriminatorView {
+  assertStoreWritable();
+  const location = parseCellLocation(input.matrix, input.row, input.column);
+  if (!isAvailableModelKey(input.value)) {
+    throw new IssueError("validation", `unavailable value "${input.value}"`);
+  }
+  const filePath = input.filePath ?? discriminatorPath;
+  const matrices = withCell(readDiscriminator({ filePath }), location, input.value);
+  return persistDiscriminatorMatrices(filePath, matrices);
+}
+
+/**
+ * Replace one matrix with in-code defaults and leave the other as stored. A
+ * missing file is created with the defaulted matrix and defaults for the other.
+ */
+export function resetDiscriminatorMatrix(
+  input: DiscriminatorMatrixReset,
+): DiscriminatorView {
+  assertStoreWritable();
+  const matrix = parseMatrixKind(input.matrix);
+  const filePath = input.filePath ?? discriminatorPath;
+  const defaults = defaultDiscriminatorMatrices();
+  const stored = readDiscriminator({ filePath });
+  return persistDiscriminatorMatrices(filePath, {
+    ...stored,
+    [matrix]: defaults[matrix],
+  });
+}
+
 /** Matrices with each cell flagged, plus the options a cell can take. */
 export function readDiscriminatorView(
   options: ReadDiscriminatorOptions = {},
@@ -105,6 +160,56 @@ function parseDiscriminatorFile(raw: string, filePath: string): DiscriminatorMat
     throw new Error(`discriminator.json at ${filePath}: ${result.message}`);
   }
   return result.matrices;
+}
+
+function parseMatrixKind(matrix: string): "implement" | "plan" {
+  if (matrix === "implement" || matrix === "plan") return matrix;
+  throw new IssueError("validation", `unknown matrix "${matrix}"`);
+}
+
+function parseCellLocation(matrix: string, row: string, column: string): CellLocation {
+  const kind = parseMatrixKind(matrix);
+  const levels = kind === "implement" ? implementLevels : planLevels;
+  if (!levels.includes(row)) {
+    throw new IssueError("validation", `unknown row "${row}"`);
+  }
+  if (!levels.includes(column)) {
+    throw new IssueError("validation", `unknown column "${column}"`);
+  }
+  return { matrix, row, column } as CellLocation;
+}
+
+function persistDiscriminatorMatrices(
+  filePath: string,
+  matrices: DiscriminatorMatrices,
+): DiscriminatorView {
+  writeFileSync(filePath, `${JSON.stringify(matrices, null, 2)}\n`);
+  return readDiscriminatorView({ filePath });
+}
+
+function withCell(
+  matrices: DiscriminatorMatrices,
+  location: CellLocation,
+  value: string,
+): DiscriminatorMatrices {
+  if (location.matrix === "implement") {
+    const { row, column } = location;
+    return {
+      ...matrices,
+      implement: {
+        ...matrices.implement,
+        [row]: { ...matrices.implement[row], [column]: value },
+      },
+    };
+  }
+  const { row, column } = location;
+  return {
+    ...matrices,
+    plan: {
+      ...matrices.plan,
+      [row]: { ...matrices.plan[row], [column]: value },
+    },
+  };
 }
 
 function catalogIds(models: readonly { id: string }[]): Set<string> {

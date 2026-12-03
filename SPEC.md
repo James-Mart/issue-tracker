@@ -877,6 +877,18 @@ When the catalog does not list that base model, the display name is the pin
 name. A model a pin sends is offered only as that pin. A malformed file is a server
 error whose message is that parse failure.
 
+`PUT /api/discriminator/:matrix/:row/:column` with `{ value }` writes that
+cell and returns the same view. `value` must be a pin name or a current
+catalog id. An unavailable value is `400` and the message names the value.
+An unknown matrix, row, or column is `400`. When `discriminator.json` is
+missing, the write creates it: that cell is `value` and every other cell is
+the in-code default. A malformed file fails the write and is left unchanged.
+
+`POST /api/discriminator/:matrix/reset` writes that matrix's in-code defaults
+and leaves the other matrix as stored. An unknown matrix is `400`. A malformed
+file fails the reset and is left unchanged. The response is the same view as
+`GET`.
+
 `issue discriminator view` prints the same matrices. See
 [Global ops](#global-ops).
 

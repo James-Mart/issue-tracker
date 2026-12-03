@@ -1,12 +1,16 @@
 import { z } from "zod";
+import {
+  implementLevels,
+  planLevels,
+} from "../discriminator-levels.js";
 import { formatZodError } from "./issue.js";
 
-export const implementLevels = ["low", "mid", "high"] as const;
-export const planLevels = ["low", "high"] as const;
+export { implementLevels, planLevels };
+export type { ImplementLevel, PlanLevel } from "../discriminator-levels.js";
 
 const implementLevelSchema = z.enum(implementLevels);
 const planLevelSchema = z.enum(planLevels);
-const modelKeySchema = z.string().min(1);
+export const modelKeySchema = z.string().min(1);
 
 const implementRowSchema = z
   .object({
@@ -41,8 +45,13 @@ export const discriminatorSchema = z
   })
   .strict();
 
-export type ImplementLevel = (typeof implementLevels)[number];
-export type PlanLevel = (typeof planLevels)[number];
+/** Body of `PUT /api/discriminator/:matrix/:row/:column`. */
+export const discriminatorCellBodySchema = z
+  .object({
+    value: modelKeySchema,
+  })
+  .strict();
+
 export type DiscriminatorMatrices = z.infer<typeof discriminatorSchema>;
 
 export type DiscriminatorParseResult =

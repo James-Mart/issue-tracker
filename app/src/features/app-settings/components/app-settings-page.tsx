@@ -1,14 +1,11 @@
 import { PageShell, READING_MEASURE_CLASS } from "@/components/page-shell";
 import { useTabTitle } from "@/lib/tab-title/use-tab-title";
 import { Button } from "@/components/ui/button";
-import {
-  ShellFaultDetail,
-  ShellLoadingState,
-  ShellState,
-} from "@/app/shell-state";
+import { ShellInlineFault, ShellLoadingState } from "@/app/shell-state";
 import { cn } from "@/lib/utils/cn";
 import { useBackupQuery } from "../api/queries";
 import { BackupSettingsCard } from "./backup-settings-card";
+import { ModelMappingSection } from "./model-mapping-section";
 
 function SettingsHeader() {
   return (
@@ -27,53 +24,42 @@ function SettingsHeader() {
   );
 }
 
-export function AppSettingsPage() {
-  useTabTitle("Settings");
+function BackupSettings() {
   const { data, isLoading, error, isFetching, refetch } = useBackupQuery();
-
   if (error) {
     return (
-      <PageShell>
-        <ShellState
-          tone="blocked"
-          eyebrow="Fault"
-          title="Could not load settings"
-          detail={
-            <ShellFaultDetail
-              message={error.message}
-              hint="Check the server, then reload."
-            />
-          }
-          action={
-            <Button
-              variant="primary"
-              disabled={isFetching}
-              onClick={() => {
-                void refetch();
-              }}
-            >
-              Reload
-            </Button>
-          }
-        />
-      </PageShell>
+      <ShellInlineFault
+        message={error.message}
+        hint="Check the server, then reload."
+        action={
+          <Button
+            variant="primary"
+            disabled={isFetching}
+            onClick={() => {
+              void refetch();
+            }}
+          >
+            Reload
+          </Button>
+        }
+      />
     );
   }
-
   if (isLoading || !data) {
-    return (
-      <PageShell>
-        <ShellLoadingState label="Loading settings…" />
-      </PageShell>
-    );
+    return <ShellLoadingState label="Loading settings…" />;
   }
+  return <BackupSettingsCard backup={data} />;
+}
 
+export function AppSettingsPage() {
+  useTabTitle("Settings");
   return (
     <PageShell>
       <div className={cn("flex flex-col gap-4", READING_MEASURE_CLASS)}>
         <SettingsHeader />
-        <BackupSettingsCard backup={data} />
+        <BackupSettings />
       </div>
+      <ModelMappingSection />
     </PageShell>
   );
 }
