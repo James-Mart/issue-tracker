@@ -40,6 +40,7 @@ import {
   publishFrame,
   releaseConversationStream,
 } from "./conversation-stream.js";
+import { CODE_REVIEWER_ROLE } from "./code-review-runs.js";
 import { releaseCoalescedCustomTools } from "./custom-tool-coalesce.js";
 import { releasePreparedAppendPaths } from "./jsonl-append.js";
 import { ISSUES_TOPIC } from "./issue-events.js";
@@ -205,6 +206,13 @@ export function publishPlanningRunIssueFrame(issueId: string): void {
 
 export { isRunLive } from "./run-live.js";
 
+/** Roles that run in their review's live checkout, by the name a refusal gives them. */
+const REVIEW_CHECKOUT_ROLES = new Map([
+  [REVIEW_QUESTION_ROLE, "question researcher"],
+  [STANDARDS_ASSESSOR_ROLE, "standards assessor"],
+  [CODE_REVIEWER_ROLE, "code reviewer"],
+]);
+
 /**
  * Build a session manager. Tests inject a fake {@link AgentSdk}; production
  * uses the real boundary singleton.
@@ -214,16 +222,10 @@ export function conversationWorkingDirectory(meta: {
   issueId?: string;
   projectId: string;
 }): string {
-  if (meta.role !== REVIEW_QUESTION_ROLE && meta.role !== STANDARDS_ASSESSOR_ROLE) {
-    return requireProjectWorkspace(meta.projectId);
-  }
+  const reviewRole = meta.role && REVIEW_CHECKOUT_ROLES.get(meta.role);
+  if (!reviewRole) return requireProjectWorkspace(meta.projectId);
   if (!meta.issueId) {
-    throw new IssueError(
-      "validation",
-      meta.role === STANDARDS_ASSESSOR_ROLE
-        ? "standards assessor requires a review"
-        : "question researcher requires a review",
-    );
+    throw new IssueError("validation", `${reviewRole} requires a review`);
   }
   return requireLiveReviewWorktree(meta.issueId);
 }

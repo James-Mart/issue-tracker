@@ -13,6 +13,7 @@ import {
   deleteReviewRuntime,
   patchStandardsProposal,
   postArchiveReview,
+  postCodeReview,
   postOpenReview,
   postGitHubReview,
   postOpenReviewFromPr,
@@ -87,6 +88,12 @@ export function useOpenReviewFromPr(projectId: string) {
 export function useSyncReviewWorktree(projectId: string) {
   return useReviewMutation(projectId, (reviewId: string) =>
     postSyncReviewWorktree(projectId, reviewId),
+  );
+}
+
+export function useRunCodeReviewer(projectId: string) {
+  return useReviewMutation(projectId, (reviewId: string) =>
+    postCodeReview(projectId, reviewId),
   );
 }
 

@@ -42,6 +42,7 @@ const ROLE_FAMILY_TITLES: Record<string, string> = {
   "review-tasker": "Review tasker",
   "standards-assessor": "Standards assessor",
   "review-question": "Researcher",
+  "code-reviewer": "Code reviewer",
   "runtime-validator": "Runtime validator",
   "design-conformance": "Design conformance",
   "plan-authoring-conformance": "Authoring conformance",

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Loader2, RefreshCw } from "lucide-react";
+import { Loader2, RefreshCw, ScanSearch } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { ReviewView } from "@server/schemas";
 import { Badge } from "@/components/ui/badge";
@@ -11,6 +11,7 @@ import {
   usePostGitHubReview,
   useReopenReview,
   useRetryOpenReviewSubmissions,
+  useRunCodeReviewer,
   useSubmitReview,
 } from "../api/mutations";
 import type { ReviewSubmitHeader, ReviewTaskingStatus } from "../lib/review-submission-ui";
@@ -49,6 +50,30 @@ function ReviewStatusAction({
       onClick={() => archive.mutate(review.id)}
     >
       Archive
+    </Button>
+  );
+}
+
+/** Starts a code reviewer run over the whole diff. One run at a time. */
+function RunCodeReviewerAction({
+  projectId,
+  review,
+}: {
+  projectId: string;
+  review: ReviewView;
+}) {
+  const run = useRunCodeReviewer(projectId);
+  return (
+    <Button
+      type="button"
+      size="sm"
+      className="shrink-0"
+      disabled={run.isPending || review.codeReview?.status === "running"}
+      data-testid="run-code-reviewer"
+      onClick={() => run.mutate(review.id)}
+    >
+      <ScanSearch aria-hidden />
+      Run code reviewer
     </Button>
   );
 }
@@ -231,6 +256,9 @@ export function ReviewSubmitActions({
           onOpen={() => setDialogOpen(true)}
         />
         <ReviewStatusAction projectId={projectId} review={review} />
+        {review.status === "archived" ? null : (
+          <RunCodeReviewerAction projectId={projectId} review={review} />
+        )}
       </div>
       {header.submit && submissionThreads ? (
         <SubmitReviewDialog

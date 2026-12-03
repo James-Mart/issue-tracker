@@ -2,10 +2,16 @@ import type { ConversationMeta } from "../schemas.js";
 import type {
   ReviewAgentRun,
   ReviewAgentRunStatus,
+  ReviewCodeReview,
   ReviewSubmissionView,
   StandardsAssessment,
 } from "../schemas/review.js";
-import { readComments } from "./comment-append.js";
+import {
+  CODE_REVIEWER_ROLE,
+  codeReviewFindingCounts,
+  isCodeReviewStarting,
+} from "./code-review-runs.js";
+import { readCommentLog } from "./comment-log.js";
 import {
   conversationExists,
   listConversations,
@@ -23,6 +29,7 @@ import {
   standardsAgentRunStatus,
 } from "./review-standards.js";
 import { readReviewView } from "./reviews.js";
+import { commentsFromLog } from "./thread-state.js";
 
 /**
  * First line of the question, which is the excerpt the Agents card names.
@@ -41,12 +48,15 @@ function withEnd(
   return { status, endedAt: updatedAt };
 }
 
-function settledFromTranscript(
-  meta: ConversationMeta,
-): { status: ReviewAgentRunStatus; endedAt?: string } {
+type SettledLifecycle = {
+  status: Exclude<ReviewAgentRunStatus, "unknown">;
+  endedAt?: string;
+};
+
+function settledFromTranscript(meta: ConversationMeta): SettledLifecycle {
   if (isRunLive(meta.id)) return { status: "running" };
   const failed = latestTranscriptError(readConversation(meta.id).transcript) !== undefined;
-  return withEnd(failed ? "error" : "completed", meta.updatedAt);
+  return { status: failed ? "error" : "completed", endedAt: meta.updatedAt };
 }
 
 function baseRun(
@@ -60,6 +70,43 @@ function baseRun(
     model: meta.model,
     startedAt: meta.createdAt,
     ...lifecycle,
+  };
+}
+
+type RoleConversation = ConversationMeta & { role: string };
+
+/** Top-level conversations on the review's channel that carry a role. */
+function reviewRoleConversations(reviewId: string): RoleConversation[] {
+  return listConversations().filter(
+    (meta): meta is RoleConversation =>
+      meta.issueId === reviewId &&
+      meta.channel === "review" &&
+      Boolean(meta.role) &&
+      conversationExists(meta.id),
+  );
+}
+
+/** A code reviewer run reads as running from its launch, before its first turn is live. */
+function codeReviewLifecycle(meta: ConversationMeta): SettledLifecycle {
+  return isCodeReviewStarting(meta.id) ? { status: "running" } : settledFromTranscript(meta);
+}
+
+/** The review's most recently started code reviewer run, when it has one. */
+export function latestCodeReview(reviewId: string): ReviewCodeReview | undefined {
+  let latest: RoleConversation | undefined;
+  for (const meta of reviewRoleConversations(reviewId)) {
+    if (meta.role !== CODE_REVIEWER_ROLE) continue;
+    if (!latest || meta.createdAt > latest.createdAt) latest = meta;
+  }
+  if (!latest) return undefined;
+  const { status, endedAt } = codeReviewLifecycle(latest);
+  const findingCounts = codeReviewFindingCounts(readCommentLog(reviewId).messages);
+  return {
+    conversationId: latest.id,
+    status: status === "error" ? "failed" : status,
+    startedAt: latest.createdAt,
+    ...(endedAt ? { endedAt } : {}),
+    findingCount: findingCounts.get(latest.id) ?? 0,
   };
 }
 
@@ -105,15 +152,14 @@ export function listReviewAgentRuns(
       session.threadId,
     ]),
   );
+  const log = readCommentLog(reviewId);
   const commentBody = new Map(
-    readComments(reviewId).messages.map((message) => [message.id, message.body]),
+    commentsFromLog(reviewId, log).messages.map((message) => [message.id, message.body]),
   );
+  const findingCounts = codeReviewFindingCounts(log.messages);
 
   const runs: ReviewAgentRun[] = [];
-  for (const meta of listConversations()) {
-    if (meta.issueId !== reviewId || meta.channel !== "review" || !meta.role) continue;
-    if (!conversationExists(meta.id)) continue;
-
+  for (const meta of reviewRoleConversations(reviewId)) {
     if (meta.role === REVIEW_TASKER_ROLE) {
       const hit = taskerByConversation.get(meta.id);
       if (!hit) continue;
@@ -155,6 +201,14 @@ export function listReviewAgentRuns(
         ...baseRun(meta, meta.role, settledFromTranscript(meta)),
         threadId,
         ...(excerpt ? { questionExcerpt: excerpt } : {}),
+      });
+      continue;
+    }
+
+    if (meta.role === CODE_REVIEWER_ROLE) {
+      runs.push({
+        ...baseRun(meta, meta.role, codeReviewLifecycle(meta)),
+        findingCount: findingCounts.get(meta.id) ?? 0,
       });
       continue;
     }

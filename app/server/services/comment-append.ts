@@ -78,14 +78,19 @@ function validateCommentAppend(
     }
   }
 
+  const githubSource = input.source?.kind === "github" ? input.source : undefined;
   const known =
-    input.replyTo !== undefined || input.source !== undefined
+    input.replyTo !== undefined || githubSource !== undefined
       ? (messages ?? readComments(issueId).messages)
       : [];
 
-  if (input.source) {
-    const sourceId = input.source.id;
-    if (known.some((message) => message.source?.id === sourceId)) {
+  if (githubSource) {
+    const sourceId = githubSource.id;
+    if (
+      known.some(
+        (message) => message.source?.kind === "github" && message.source.id === sourceId,
+      )
+    ) {
       throw new IssueError(
         "validation",
         `comment source "${sourceId}" is already on this issue`,
@@ -119,7 +124,7 @@ function validateCommentAppend(
 
 /** A new review thread must sit where GitHub could take it; mirrored comments already do. */
 async function assertReviewAnchorPlaceable(id: string, input: CommentInput): Promise<void> {
-  if (!input.anchor || input.source) return;
+  if (!input.anchor || input.source?.kind === "github") return;
   const host = commentHostFor(id);
   if (host.kind !== "review") return;
   assertStoreWritable();

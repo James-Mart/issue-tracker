@@ -166,6 +166,15 @@ export function postSyncReviewWorktree(
   });
 }
 
+export function postCodeReview(
+  projectId: string,
+  reviewId: string,
+): Promise<ReviewView> {
+  return request<ReviewView>(`${reviewUrl(projectId, reviewId)}/code-review`, {
+    method: "POST",
+  });
+}
+
 export function postArchiveReview(
   projectId: string,
   reviewId: string,

@@ -3,10 +3,12 @@ import { CircleAlert, GitBranch } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { ReviewCommits, ReviewPrSource, ReviewView } from "@server/schemas";
 import type { CommentThread } from "@/features/issues/lib/comment-threads";
+import { Badge } from "@/components/ui/badge";
 import { CommentGitHubIcon } from "@/features/issues/components/comments/comment-github-icon";
 import { useReviewCommentThreads } from "../hooks/use-review-comments";
 import { issuePath } from "@/features/issues/lib/links";
 import { shortSha } from "@/lib/utils/short-sha";
+import { codeReviewChipLabel } from "../lib/code-review";
 import { partitionSubmissionCommentThreads } from "../lib/review-submittable";
 import {
   acknowledgedSubmissions,
@@ -147,6 +149,8 @@ export function ReviewHeaderBody({
       })
     : undefined;
 
+  const codeReviewChip = codeReviewChipLabel(review?.codeReview);
+
   return (
     <>
       <div className="mt-1 flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
@@ -169,7 +173,7 @@ export function ReviewHeaderBody({
           />
         ) : null}
       </div>
-      <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-xs tabular-nums text-muted-foreground">
+      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-xs tabular-nums text-muted-foreground">
         {review?.pr ? (
           <ReviewPullRequestLink url={review.pr.url} number={String(review.pr.number)} />
         ) : review?.prUrl ? (
@@ -185,7 +189,16 @@ export function ReviewHeaderBody({
           />
         ) : null}
         {!commits && storyId ? <ReviewStorySourceLink projectId={projectId} storyId={storyId} /> : null}
-      </p>
+        {codeReviewChip ? (
+          <Badge
+            variant="secondary"
+            className="font-normal text-muted-foreground"
+            data-testid="review-code-review-chip"
+          >
+            {codeReviewChip}
+          </Badge>
+        ) : null}
+      </div>
       {review ? <ReviewRuntimePanel projectId={projectId} reviewId={review.id} /> : null}
       {review?.worktreeSync ? (
         <ReviewTipSyncNotice

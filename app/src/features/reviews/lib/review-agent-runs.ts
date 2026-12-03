@@ -1,14 +1,26 @@
 import type { ReviewAgentRun } from "@server/schemas";
+import { findingCountLabel } from "./code-review";
 
 const TASKER_ROLE = "issue-tracker-review-tasker";
 const ASSESSOR_ROLE = "issue-tracker-standards-assessor";
 const RESEARCHER_ROLE = "issue-tracker-review-question";
+const CODE_REVIEWER_ROLE = "issue-tracker-code-reviewer";
 
 const ROLE_LABELS: Record<string, string> = {
   [TASKER_ROLE]: "Tasker",
   [ASSESSOR_ROLE]: "Standards assessor",
   [RESEARCHER_ROLE]: "Question researcher",
+  [CODE_REVIEWER_ROLE]: "Code reviewer",
 };
+
+const MODEL_LABELS: Record<string, string> = {
+  "gemini-4-neon-high": "Gemini 4 Neon",
+};
+
+/** Name for a model the card spells out. Any other model shows the stored string. */
+export function reviewAgentModelLabel(model: string): string {
+  return MODEL_LABELS[model] ?? model;
+}
 
 /** Short label for a review role. Any other role shows the stored string. */
 export function reviewAgentRoleLabel(role: string): string {
@@ -30,10 +42,16 @@ export type ReviewAgentRunName = {
   target: "thread" | "conversation" | "standards" | null;
 };
 
-/** The question or the round the card names. Null when the run has neither. */
+/**
+ * The question, the round, or the whole diff the card names. Null when the
+ * run has none of them.
+ */
 export function reviewAgentRunName(run: ReviewAgentRun): ReviewAgentRunName | null {
   if (run.questionExcerpt && run.threadId) {
     return { text: `"${run.questionExcerpt}"`, target: "thread" };
+  }
+  if (run.findingCount !== undefined) {
+    return { text: `Whole diff · ${findingCountLabel(run.findingCount)}`, target: null };
   }
   if (run.round === undefined || !run.submittedAt) return null;
   const text = reviewRoundLabel(run.round, run.submittedAt);

@@ -10,7 +10,7 @@ import {
   isLineAnchor,
   type Comment,
   type CommentPublished,
-  type CommentSource,
+  type GitHubCommentSource,
 } from "../schemas.js";
 import {
   githubReviewBodySchema,
@@ -66,7 +66,7 @@ const fullDatabaseIdSchema = z.object({
 type PullRequest = { owner: string; repo: string; number: number };
 
 /** A GitHub review comment as the tracker links it, with the REST id replies need. */
-type PostedComment = { source: CommentSource; restId: string };
+type PostedComment = { source: GitHubCommentSource; restId: string };
 
 type PlannedThread = { root: Comment; toPost: Comment[] };
 
@@ -92,6 +92,14 @@ function postedFrom(comment: ReviewComment): PostedComment {
     source: { kind: "github", id: comment.node_id, url: comment.html_url },
     restId: String(comment.id),
   };
+}
+
+/** Node id of a root GitHub already holds: every planned root this post did not create. */
+function githubNodeId(root: Comment): string {
+  if (root.source?.kind !== "github") {
+    throw new Error(`comment "${root.id}" is not on GitHub`);
+  }
+  return root.source.id;
 }
 
 function repoPath(pr: PullRequest): string {
@@ -371,7 +379,9 @@ export async function postReviewToGitHub(
   return withReviewCommentExchange(reviewId, async () => {
     const reviewIssue = requireReview(reviewId);
     const planned = plannedThreads(reviewIssue);
-    const newRoots = planned.filter((thread) => !thread.root.source).map((thread) => thread.root);
+    const newRoots = planned
+      .filter((thread) => thread.root.source?.kind !== "github")
+      .map((thread) => thread.root);
     const githubPaths = await placeOnPullRequest(reviewIssue, newRoots);
     const lineRoots = newRoots.flatMap((comment): DraftRoot[] =>
       comment.anchor && isLineAnchor(comment.anchor)
@@ -401,7 +411,7 @@ export async function postReviewToGitHub(
       const replies = toPost.filter((comment) => comment.replyTo !== undefined);
       if (replies.length === 0) return;
       const parent =
-        posted.get(root.id)?.restId ?? (await reviewCommentRestId(root.source!.id, workspace));
+        posted.get(root.id)?.restId ?? (await reviewCommentRestId(githubNodeId(root), workspace));
       for (const reply of replies) {
         await link(reply.id, await postReply(pr, parent, reply, workspace));
       }

@@ -17,6 +17,7 @@ import { useReviewRunSearch } from "../hooks/use-review-run-search";
 import { useWideReviewWorkbench } from "../hooks/use-wide-review-workbench";
 import {
   latchWideOpenedRun,
+  reviewAgentModelLabel,
   reviewAgentRoleLabel,
   reviewAgentRunName,
   reviewRunExpansion,
@@ -60,7 +61,7 @@ function RunMeta({
       <span className="shrink-0 text-xs font-medium text-foreground">
         {reviewAgentRoleLabel(run.role)}
       </span>
-      <span className="min-w-0 truncate text-[11px]">{run.model}</span>
+      <span className="min-w-0 truncate text-[11px]">{reviewAgentModelLabel(run.model)}</span>
       <span className="shrink-0 tabular-nums text-[hsl(var(--mut))]" data-started-at={run.startedAt}>
         {formatRunStartTime(run.startedAt)}
       </span>

@@ -6,13 +6,18 @@ import { fetchReview } from "../api/client";
 import { useReviewQuery } from "../api/queries";
 import { submissionPollInterval } from "../lib/review-submission-ui";
 
-/** How often to re-read a review while its worktree sync is held. */
-export const REVIEW_TIP_SYNC_POLL_MS = 3_000;
+/**
+ * How often to re-read a review while its worktree sync is held or its code
+ * reviewer run is in flight.
+ */
+export const REVIEW_IN_FLIGHT_POLL_MS = 3_000;
 
 function reviewRecordInterval(
   data: ReviewView | undefined,
 ): number | false {
-  if (data?.worktreeSync) return REVIEW_TIP_SYNC_POLL_MS;
+  if (data?.worktreeSync || data?.codeReview?.status === "running") {
+    return REVIEW_IN_FLIGHT_POLL_MS;
+  }
   return submissionPollInterval(data?.submissions);
 }
 
