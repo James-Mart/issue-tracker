@@ -641,7 +641,7 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
 ### Global ops
 
 ```
-issue apply|tree|summary|list
+issue apply|tree|summary|list|discriminator
 ```
 
 - **`apply`** — declarative upsert; see [`apply` doc format](#apply-doc-format).
@@ -665,6 +665,14 @@ issue apply|tree|summary|list
   `issues` / `derived` / `problems`, filtered to the same visible id set.
   `--show-archived` unchanged. Label chips / no CLI label filter: see
   [Project labels](#project-labels).
+- **`discriminator view`** — `issue discriminator view` prints both model
+  matrices from [`discriminator.json`](#discriminator-store). One line per
+  cell, `<matrix> <row> <column> <key>`. `implement low mid composer-2.5` is
+  Judgment `low` and Verification difficulty `mid`. `plan high low
+  cursor-grok-4.7` is Novelty `high` and Blast radius `low`. A stored key
+  that is neither an app pin name nor a current agent-model catalog id
+  appends ` unavailable`. A missing file prints the in-code defaults. A
+  malformed file exits nonzero and names the file and the bad entry.
 
 <a id="kind-scoped-get--set"></a>
 
@@ -846,6 +854,31 @@ Story's Review. A pull request with no commits is refused. The Story worktree
 is then created on `branchName`: an existing local branch of that name is
 attached, otherwise the branch is created at the pull request head. The
 Effort is merged when that Story merges.
+
+### Discriminator store
+
+`discriminator.json` is a peer of the `issues/` directory, beside
+`app-config.json`. It holds the two model matrices. `implement` is Judgment
+× Verification difficulty (`low`, `mid`, `high` on each axis). `plan` is
+Novelty × Blast radius (`low`, `high` on each axis). Each cell is one model
+key: an app pin name, or an agent-model catalog id.
+
+A missing file reads as the defaults kept in code. A file that is not JSON,
+or that does not match this shape, fails the read. The error names
+`discriminator.json` and, when a schema check fails, the bad entry. The next
+read sees a hand edit; nothing caches the file.
+
+`GET /api/discriminator` returns `{ implement, plan, options }`. Each cell
+is `{ key, unavailable }`. `unavailable` is true when the stored key is
+neither a pin name nor a current catalog id. `options` is `{ key,
+displayName }`: pin names first, then each catalog model whose id no pin
+sends. A pin's `displayName` is its base model's catalog display name.
+When the catalog does not list that base model, the display name is the pin
+name. A model a pin sends is offered only as that pin. A malformed file is a server
+error whose message is that parse failure.
+
+`issue discriminator view` prints the same matrices. See
+[Global ops](#global-ops).
 
 ## `issue.json` schema
 
