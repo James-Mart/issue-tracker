@@ -6,6 +6,7 @@ import {
   modelPinKeys,
   parseModelKey,
   toModelSelection,
+  type ModelKey,
 } from "./services/model-selection.js";
 import { IssueError } from "./services/errors.js";
 import { assertStoreWritable } from "./services/store-read-only.js";
@@ -68,7 +69,7 @@ function defaultDiscriminatorMatrices(): DiscriminatorMatrices {
  * A model key is available when it is an app pin name or an id in the current
  * agent-model catalog.
  */
-export function isAvailableModelKey(key: string): boolean {
+export function isAvailableModelKey(key: string): key is ModelKey {
   return keyIsAvailable(key, catalogIds(listedAgentModels()));
 }
 

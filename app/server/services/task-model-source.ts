@@ -3,7 +3,7 @@ import type { DiscriminatorMatrices, ImplementLevel } from "../schemas/discrimin
 import type { Issue, IssuePatch, IssueRecord } from "../schemas.js";
 import { IssueError } from "./errors.js";
 
-type TaskIssue = Extract<Issue, { kind: "task" }>;
+export type TaskIssue = Extract<Issue, { kind: "task" }>;
 type ImplementMatrix = DiscriminatorMatrices["implement"];
 type TaskScore = "judgment" | "verificationDifficulty";
 
