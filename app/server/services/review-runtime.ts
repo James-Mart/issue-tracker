@@ -47,14 +47,16 @@ export { reviewRuntimeBusy } from "./review-runtime-occupancy.js";
 /**
  * A runtime the review workbench starts for manual checks. The record is keyed
  * by the review id and the process boots in the checkout the review reads
- * (its own when that directory is live, otherwise the Story worktree).
- * Conversation agent stacks are a separate record and stay under the conversation.
+ * (its own when that directory is live, otherwise the Story worktree). Each boot
+ * runs the Project setup command first, since pull request worktrees are
+ * checked out without it. Conversation agent stacks are a separate record and stay under the conversation.
  */
 
 interface BootSpec {
   projectId: string;
   worktree: string;
   runtime: Runtime;
+  setupCommand?: string;
   startedAt: string;
 }
 
@@ -131,6 +133,7 @@ function requireBoot(reviewId: string): BootSpec {
     projectId: project.id,
     worktree,
     runtime: project.runtime,
+    setupCommand: project.setupCommand,
     startedAt: new Date().toISOString(),
   };
 }
@@ -173,6 +176,7 @@ async function runBoot(reviewId: string, spec: BootSpec, signal: AbortSignal): P
       resources,
       worktree: spec.worktree,
       runtime: spec.runtime,
+      setup: spec.setupCommand,
       secrets,
       label: "runtime",
       signal,

@@ -48,7 +48,7 @@ export type RuntimeProcessRole = RuntimeProcess["role"];
 
 /** The boot phase whose process group is active, from the moment its shell spawns. */
 export const runtimeBootPhaseReportSchema = z.object({
-  phase: z.enum(["build", "start", "seed", "readiness"]),
+  phase: z.enum(["setup", "build", "start", "seed", "readiness"]),
   startedAt: z.string().min(1),
   process: runtimeProcessSchema.pick({ pid: true, startTime: true }),
 });
@@ -208,7 +208,7 @@ function tailLog(path: string, maxLines = 20): string {
 export type RuntimeBootPhase = RuntimeBootPhaseReport["phase"];
 
 export function runtimeBootPhaseLogFilename(phase: RuntimeBootPhase): string {
-  if (phase === "build" || phase === "seed") return `${phase}.log`;
+  if (phase === "setup" || phase === "build" || phase === "seed") return `${phase}.log`;
   return "start.log";
 }
 
@@ -565,7 +565,7 @@ async function runPhaseShell(
 
 async function runPhaseOrThrow(
   control: BootControl,
-  phase: "build" | "seed",
+  phase: "setup" | "build" | "seed",
   command: string,
   cwd: string,
   env: NodeJS.ProcessEnv,
@@ -670,6 +670,8 @@ export interface RuntimeBootSpec {
   resources: RuntimeResources;
   worktree: string;
   runtime: Runtime;
+  /** Shell command run in the worktree before build; it must be safe to re-run. */
+  setup?: string;
   secrets: Record<string, string>;
   /** Error text names this owner. Agent stacks keep the historical "agent stack". */
   label?: string;
@@ -682,8 +684,8 @@ export interface RuntimeBootSpec {
 }
 
 /**
- * Run build, start, port wait, seed, and readiness in the worktree, each phase
- * shell in its own process group. Does not record ownership and does not clean
+ * Run setup (when given), build, start, port wait, seed, and readiness in the
+ * worktree, each phase shell in its own process group. Does not record ownership and does not clean
  * up after a thrown failure. When `signal` aborts, it terminates the active
  * phase's group and the start group, and rejects with `RuntimeBootCancelled`
  * once `waitpid` collects them.
@@ -701,6 +703,18 @@ export async function bootRuntime(
       throw new Error(`${label} runtime is missing start and baseUrl`);
     }
     const baseUrl = expandRuntimeBaseUrl(runtime.baseUrl, runtimeVarEnv(resources));
+    if (spec.setup) {
+      await runPhaseOrThrow(
+        control,
+        "setup",
+        spec.setup,
+        worktree,
+        phaseEnv(resources, undefined, secrets),
+        secrets,
+        label,
+        logDir,
+      );
+    }
     if (runtime.build) {
       await runPhaseOrThrow(
         control,

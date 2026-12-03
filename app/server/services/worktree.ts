@@ -21,6 +21,7 @@ import {
   projectIdOf,
   removeWorktreeCheckout,
   runWorktreeSetup,
+  type WorktreeCheckoutOptions,
 } from "./worktree-checkout.js";
 
 export { setupLogPathFor, worktreePathFor } from "../worktree-constants.js";
@@ -101,7 +102,10 @@ export async function createStoryWorktree(storyId: string): Promise<string> {
   );
 }
 
-export async function attachStoryWorktree(storyId: string): Promise<string> {
+export async function attachStoryWorktree(
+  storyId: string,
+  options: WorktreeCheckoutOptions = { runSetup: true },
+): Promise<string> {
   assertGuestAllowsOutwardEffect(GUEST_REFUSED_WORKTREE_ATTACH);
   const { issues } = list();
   const story = requireStory(storyId);
@@ -133,13 +137,16 @@ export async function attachStoryWorktree(storyId: string): Promise<string> {
     storyId,
     { mode: "existing-branch", branch: story.branchName },
     { worktreeBlockedReason: null },
+    options,
   );
 }
 
 /**
  * Worktree for a Story opened from a pull request, on its `branchName`. A local
  * branch of that name is attached as `attachStoryWorktree` attaches it;
- * otherwise the branch is created at `headSha`.
+ * otherwise the branch is created at `headSha`. The Project setup command is
+ * not run: the checkout is for reading, and a review runtime runs setup
+ * before it builds.
  */
 export async function createPullRequestStoryWorktree(
   storyId: string,
@@ -153,13 +160,15 @@ export async function createPullRequestStoryWorktree(
   if (!story.branchName) {
     throw new IssueError("validation", ATTACH_NO_BRANCH_ERROR(storyId));
   }
+  const options: WorktreeCheckoutOptions = { runSetup: false };
   if (await branchExists(workspace, story.branchName)) {
-    return attachStoryWorktree(storyId);
+    return attachStoryWorktree(storyId, options);
   }
   return addWorktreeCheckout(
     storyId,
     { mode: "new-branch", branch: story.branchName, startRef: headSha },
     { worktreeBlockedReason: null },
+    options,
   );
 }
 

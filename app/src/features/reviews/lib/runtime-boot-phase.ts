@@ -2,6 +2,11 @@ import type { RuntimeBootPhase } from "@server/schemas";
 import { formatRunDurationMs } from "@/features/issues/lib/run-time-format";
 
 const PHASE_BOOT_UI = {
+  setup: {
+    rowLabel: "Setting up worktree…",
+    modalTitle: "Setting up worktree",
+    failedTitle: "Setup failed",
+  },
   build: {
     rowLabel: "Building…",
     modalTitle: "Building",

@@ -281,14 +281,18 @@ async function applySetupCommand(
   await recordSetupFailure(issue, projectId, code, extra);
 }
 
+export type WorktreeCheckoutOptions = { runSetup: boolean };
+
 /**
- * Git-add a checkout, record `worktreePath`, and run the Project setup command.
+ * Git-add a checkout, record `worktreePath`, and run the Project setup command
+ * unless `runSetup` is false.
  * Callers own guest refusal. Story branch and merge-base rules stay on the Story entry points.
  */
 export async function addWorktreeCheckout(
   issueId: string,
   checkout: WorktreeCheckout,
   extra: IssuePatch = {},
+  options: WorktreeCheckoutOptions = { runSetup: true },
 ): Promise<string> {
   const { issues } = list();
   const issue = requireWorktreeIssue(issueId, issues);
@@ -301,7 +305,7 @@ export async function addWorktreeCheckout(
     issue,
     projectId,
     path,
-    projectOf(projectId, issues).setupCommand,
+    options.runSetup ? projectOf(projectId, issues).setupCommand : undefined,
     { ...extra, worktreePath: path },
   );
   return path;

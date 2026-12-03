@@ -111,7 +111,7 @@ export type ReviewCandidates = {
   stories: ReviewCandidate[];
 };
 
-export type RuntimeBootPhase = "build" | "start" | "seed" | "readiness";
+export type RuntimeBootPhase = "setup" | "build" | "start" | "seed" | "readiness";
 
 /** `GET/POST/DELETE /api/reviews/:id/runtime`. */
 export type ReviewRuntimeStatus = {
