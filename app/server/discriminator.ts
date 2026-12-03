@@ -170,7 +170,7 @@ function parseMatrixKind(matrix: string): "implement" | "plan" {
 
 function parseCellLocation(matrix: string, row: string, column: string): CellLocation {
   const kind = parseMatrixKind(matrix);
-  const levels = kind === "implement" ? implementLevels : planLevels;
+  const levels: readonly string[] = kind === "implement" ? implementLevels : planLevels;
   if (!levels.includes(row)) {
     throw new IssueError("validation", `unknown row "${row}"`);
   }
