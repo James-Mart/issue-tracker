@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Rail, RailNode } from "@/components/ui/rail";
 import { shortSha } from "@/lib/utils/short-sha";
 import type { StoryReviewActions } from "@/features/reviews/hooks/use-open-or-create-story-review";
+import { storyHasTaskCommits } from "@/features/reviews/lib/story-review-entry";
 import { useIssuesQuery, useProjectPullRequestsQuery } from "../api/queries";
 import { usePollUnknownMergeable } from "../hooks/use-poll-unknown-mergeable";
 import { issuesById, storiesOnRoot } from "../lib/build-tree";
@@ -95,6 +96,7 @@ function IssueIdentity({ id, title, chips }: { id: string; title: string; chips?
 
 function StoryRail({
   stories,
+  issues,
   derived,
   indexes,
   neededOn,
@@ -103,6 +105,7 @@ function StoryRail({
   onMergeStory,
 }: {
   stories: StoryRecord[];
+  issues: readonly IssueRecord[];
   derived: Record<string, DerivedState>;
   indexes: TreeRowIndexes;
   /** The Story the human is needed on, which carries the amber dot. */
@@ -142,6 +145,7 @@ function StoryRail({
                     projectId={projectId}
                     derived={state}
                     prs={prs}
+                    hasCommits={storyHasTaskCommits(story.id, issues)}
                     reviews={reviews}
                     onMerge={onMergeStory}
                   />
@@ -328,6 +332,7 @@ export function EffortWorkRootPanel({
           {list.data ? (
             <StoryRail
               stories={stories}
+              issues={list.data.issues}
               derived={list.data.derived}
               indexes={indexes}
               neededOn={waitedStoryId(wait, byId)}

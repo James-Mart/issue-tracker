@@ -3071,7 +3071,8 @@ the panel.
   reads Plan not final. The Story rail lists the root's Stories in stack
   order, each with its rail dot, title link, id, Story status chip, and
   quiet actions: **Open review** when the Story has a review, else **Start
-  review** (not offered on a merged Story), which creates the review and
+  review** (not offered on a merged Story or one with no Task commits),
+  which creates the review and
   opens the workbench; **Merge** or **Enable auto-merge** where the Story
   page would show that button, opening that page's confirmation, for a
   Story whose effective merge policy is `manual` or `pull-request`; and a
