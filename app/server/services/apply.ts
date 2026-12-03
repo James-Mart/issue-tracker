@@ -1,4 +1,4 @@
-import { hasAssignee, hasAttention, isWorkRootKind, kindHas } from "../kind.js";
+import { hasAttention, isWorkRootKind, kindHas } from "../kind.js";
 import { parseIssue, type Issue, type IssueKind } from "../schemas.js";
 import {
   STORY_RUNTIME_OPTIONAL_KEYS,
@@ -48,7 +48,7 @@ export interface ApplySummary {
 // Build the on-disk issue for a desired doc node. Doc-owned fields (title,
 // partOf, stackedOn) come from the doc. Imperative/progress fields (retro,
 // status, commits, noDiff, appended, branchName, worktreePath,
-// worktreeBlockedReason, worktreeSetupFailed, prUrl, merged, review, assignee,
+// worktreeBlockedReason, worktreeSetupFailed, prUrl, merged, review,
 // needsAttention, attentionReason, archived, labels) and `createdAt` are
 // preserved from a same-kind existing issue; for a brand-new issue they are left
 // off the draft entirely so `parseIssue` fills them from the schema `.default()`s — except
@@ -104,14 +104,6 @@ function buildIssue(
   if (kindHas(desired.kind, "attention") && prior && hasAttention(prior)) {
     draft.needsAttention = prior.needsAttention;
     draft.attentionReason = prior.attentionReason;
-  }
-  if (
-    kindHas(desired.kind, "assignee") &&
-    prior &&
-    hasAssignee(prior) &&
-    prior.assignee !== undefined
-  ) {
-    draft.assignee = prior.assignee;
   }
   if (prior) {
     draft.archived = prior.archived;

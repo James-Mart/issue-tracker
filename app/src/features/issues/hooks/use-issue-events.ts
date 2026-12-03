@@ -11,6 +11,7 @@ import { issuesKeys } from "../api/keys";
 // list refetches so a deep subtree does not slam the list query N times.
 const LIST_INVALIDATE_DEBOUNCE_MS = 50;
 const ISSUES_TOPIC = "issues";
+const DISCRIMINATOR_TOPIC = "discriminator";
 
 function parseEvent(data: unknown): IssueEvent | null {
   if (typeof data !== "object" || data === null) return null;
@@ -41,6 +42,13 @@ export function useIssueEvents(): void {
     let disposed = false;
 
     const resync = () => qc.invalidateQueries({ queryKey: issuesKeys.all });
+
+    // `resolvedModel` is derived from the matrix, which does not rewrite
+    // issue.json, so a discriminator frame has to refresh list and detail itself.
+    const refreshResolvedModels = () => {
+      qc.invalidateQueries({ queryKey: issuesKeys.list() });
+      qc.invalidateQueries({ queryKey: issuesKeys.details() });
+    };
 
     const scheduleListInvalidate = () => {
       if (listInvalidateTimer) clearTimeout(listInvalidateTimer);
@@ -96,11 +104,15 @@ export function useIssueEvents(): void {
     };
 
     const unsubscribe = subscribeTopic(ISSUES_TOPIC, onMessage);
+    const unsubscribeDiscriminator = subscribeTopic(DISCRIMINATOR_TOPIC, () => {
+      if (!disposed) refreshResolvedModels();
+    });
 
     return () => {
       disposed = true;
       if (listInvalidateTimer) clearTimeout(listInvalidateTimer);
       unsubscribe();
+      unsubscribeDiscriminator();
     };
   }, [qc]);
 }

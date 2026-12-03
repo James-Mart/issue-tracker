@@ -170,6 +170,7 @@ function storyChips(story: StoryRecord, derived: Record<string, DerivedState>): 
 function taskChips(task: TaskRecord, derived: Record<string, DerivedState>): string[] {
   const d = derived[task.id];
   const chips = [`status=${task.status}`];
+  if (task.resolvedModel) chips.push(`model=${task.resolvedModel}`);
   const head = taskHeadCommit(task);
   if (head) chips.push(`sha=${head.slice(0, 7)}`);
   if (d?.blocked) chips.push("blocked");

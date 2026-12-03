@@ -401,10 +401,6 @@ const mutableCommon = {
   ...archivableFields,
 };
 
-const taskMutable = {
-  ...mutableCommon,
-  assignee: z.string().optional(),
-};
 const timestamps = {
   createdAt: nonEmpty,
   updatedAt: nonEmpty,
@@ -497,8 +493,8 @@ export const personasSchema = z
 export type PersonaEntry = z.infer<typeof personaEntrySchema>;
 export type Personas = z.infer<typeof personasSchema>;
 
-// A Project is a minimal organizational container: no status, no assignee, and
-// no needs-attention. Deliberately does not spread `mutableCommon`.
+// A Project is a minimal organizational container: no status and no
+// needs-attention. Deliberately does not spread `mutableCommon`.
 export const projectSchema = z.object({
   id: nonEmpty,
   kind: z.literal("project"),
@@ -590,7 +586,7 @@ export const taskSchema = z.object({
   judgment: z.enum(implementLevels).optional(),
   verificationDifficulty: z.enum(implementLevels).optional(),
   model: nonEmpty.optional(),
-  ...taskMutable,
+  ...mutableCommon,
   ...orderField,
   ...timestamps,
 });
@@ -664,7 +660,6 @@ export type CreateInput = Pick<IssueFields, "title"> &
     Pick<
       IssueFields,
       | "partOf"
-      | "assignee"
       | "stackedOn"
       | "workspace"
       | "mergePolicy"

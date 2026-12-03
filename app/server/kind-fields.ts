@@ -83,7 +83,6 @@ export const STORY_SET_FIELDS = {
 
 export const TASK_SET_FIELDS = {
   title: { type: "string" },
-  assignee: { type: "string" },
   needsAttention: { type: "needsAttention" },
   archived: { type: "boolean" },
   partOf: { type: "string" },
@@ -210,7 +209,6 @@ export const TASK_GET_FIELDS = {
   kind: STORED,
   title: STORED,
   partOf: STORED,
-  assignee: STORED,
   needsAttention: STORED,
   attentionReason: STORED,
   archived: STORED,

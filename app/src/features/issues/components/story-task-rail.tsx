@@ -10,6 +10,7 @@ import {
 } from "../lib/issue-back";
 import { issuePath } from "../lib/links";
 import { SETTINGS_HEADING_CLASS } from "./detail-section";
+import { ModelBadge } from "./model-badge";
 import {
   firstAppendedTaskId,
   storyTasksForRail,
@@ -53,6 +54,7 @@ function TaskRailLabel({
         >
           {task.title}
         </Link>
+        {task.resolvedModel ? <ModelBadge model={task.resolvedModel} /> : null}
         {shortSha ? (
           <span className="font-mono text-[12px] tabular-nums text-muted-foreground">
             {shortSha}

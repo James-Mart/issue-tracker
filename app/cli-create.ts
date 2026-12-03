@@ -4,7 +4,6 @@ import {
   withCreateDescriptionOptions,
   type CreateDescriptionOpts,
 } from "./cli-io.js";
-import { KIND_CAPABILITIES } from "./server/kind.js";
 import { PARENT_KINDS } from "./server/issue-constants.js";
 import {
   type CreateInput,
@@ -17,7 +16,6 @@ type Run = (action: () => unknown) => Promise<void>;
 
 type CreateOpts = CreateDescriptionOpts & {
   partOf?: string;
-  assignee?: string;
   stackedOn?: string;
 };
 
@@ -30,9 +28,6 @@ function withCreateKindOptions(cmd: Command, kind: IssueKind): Command {
         ? `parent ${parentKinds[0]} id`
         : `parent ${parentKinds.join(" or ")} id`;
     cmd = cmd.requiredOption(`--part-of <${label}>`, help);
-  }
-  if (KIND_CAPABILITIES[kind].assignee) {
-    cmd = cmd.option("--assignee <who>", "assignee id");
   }
   if (kind === "story") {
     cmd = cmd.option("--stacked-on <story>", "fork-point story id");
@@ -50,7 +45,6 @@ function buildCreateInput(
     title,
     partOf: opts.partOf,
     stackedOn: opts.stackedOn,
-    assignee: opts.assignee,
     description: resolveDescription(opts),
   };
 }

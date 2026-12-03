@@ -22,7 +22,6 @@ export const KIND_CAPABILITIES = {
     /** Detail/edit UI shows the partOf field (distinct from storing partOf). */
     detailPartOf: false,
     archived: false,
-    assignee: false,
     attention: false,
     attachments: true,
     /** Detail UI offers the attachments panel and upload (distinct from storing attachments). */
@@ -39,7 +38,6 @@ export const KIND_CAPABILITIES = {
     partOf: true,
     detailPartOf: false,
     archived: true,
-    assignee: false,
     attention: true,
     attachments: false,
     detailAttachments: false,
@@ -52,7 +50,6 @@ export const KIND_CAPABILITIES = {
     partOf: true,
     detailPartOf: true,
     archived: true,
-    assignee: false,
     attention: true,
     attachments: true,
     detailAttachments: true,
@@ -65,7 +62,6 @@ export const KIND_CAPABILITIES = {
     partOf: true,
     detailPartOf: true,
     archived: true,
-    assignee: true,
     attention: true,
     attachments: true,
     detailAttachments: true,
@@ -78,7 +74,6 @@ export const KIND_CAPABILITIES = {
     partOf: true,
     detailPartOf: false,
     archived: true,
-    assignee: false,
     attention: false,
     attachments: false,
     detailAttachments: false,
@@ -93,7 +88,6 @@ export const KIND_CAPABILITIES = {
     partOf: boolean;
     detailPartOf: boolean;
     archived: boolean;
-    assignee: boolean;
     attention: boolean;
     attachments: boolean;
     detailAttachments: boolean;
@@ -116,7 +110,6 @@ export function offersReviewChannel(issue: Issue): boolean {
 
 export type AttentionIssue = Extract<Issue, { kind: "root" | "story" | "task" }>;
 export type ArchivableIssue = Extract<Issue, { kind: "root" | "story" | "task" | "review" }>;
-export type AssigneeIssue = Extract<Issue, { kind: "task" }>;
 
 export type KindCapability = keyof (typeof KIND_CAPABILITIES)[IssueKind];
 
@@ -163,10 +156,6 @@ export function kindCapabilityRefusal(
 
 export function hasAttention(issue: Issue): issue is AttentionIssue {
   return KIND_CAPABILITIES[issue.kind].attention;
-}
-
-export function hasAssignee(issue: Issue): issue is AssigneeIssue {
-  return KIND_CAPABILITIES[issue.kind].assignee;
 }
 
 export function hasArchived(issue: Issue): issue is ArchivableIssue {

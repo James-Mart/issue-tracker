@@ -325,9 +325,6 @@ export function create(input: CreateInput): Promise<IssueRecord> {
       draft.needsAttention = false;
       draft.attentionReason = null;
     }
-    if (kindHas(input.kind, "assignee") && input.assignee) {
-      draft.assignee = input.assignee;
-    }
     if (kindHas(input.kind, "archived")) {
       draft.archived = ancestorIsArchived(input.partOf, issues);
     }
