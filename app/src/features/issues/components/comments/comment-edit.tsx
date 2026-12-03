@@ -139,7 +139,9 @@ export function CommentEditBody() {
   }
   return (
     <>
-      <Markdown issueId={issueId}>{comment.body}</Markdown>
+      <Markdown issueId={issueId} renderMermaid>
+        {comment.body}
+      </Markdown>
       {bodyAccessory}
       <CommentSendFailure message={comment} />
       {error ? <CommentEditFailure error={error} /> : null}

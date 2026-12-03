@@ -38,7 +38,9 @@ export function DeliverableMessage({
       }
       footer={footer}
     >
-      <Markdown issueId={attachmentsIssueId}>{message.body}</Markdown>
+      <Markdown issueId={attachmentsIssueId} renderMermaid>
+        {message.body}
+      </Markdown>
       <CommentSendFailure message={message} />
     </Message>
   );

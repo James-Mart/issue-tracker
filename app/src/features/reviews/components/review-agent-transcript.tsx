@@ -59,6 +59,8 @@ function TranscriptRows({ events }: { events: readonly TranscriptEvent[] }) {
         <TranscriptMarkdownText
           key={indexedStreamKey(eventIndex, "assistant")}
           text={event.text}
+          renderMermaid
+          mermaidStreaming={isLiveThinking(visible, eventIndex)}
           data-event="assistant"
         />
       );
