@@ -36,6 +36,16 @@ async function renderMermaidDiagram(
   return svg;
 }
 
+function ancestorDetails(element: HTMLElement): HTMLDetailsElement[] {
+  const details: HTMLDetailsElement[] = [];
+  let current = element.parentElement;
+  while (current) {
+    if (current instanceof HTMLDetailsElement) details.push(current);
+    current = current.parentElement;
+  }
+  return details;
+}
+
 /** Scale to the message width and ignore clicks, including mermaid links. */
 function fitDiagramHost(host: HTMLElement) {
   const svg = host.querySelector("svg");
@@ -68,12 +78,49 @@ function FenceBody({ source }: { source: string }) {
 export function MermaidDiagram({ source }: { source: string }) {
   const domId = useId().replace(/[^A-Za-z0-9]/g, "");
   const attempt = useRef(0);
+  const rootRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const [svg, setSvg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sourceOpen, setSourceOpen] = useState(false);
+  const [readySource, setReadySource] = useState<string | null>(null);
+  const ready = readySource === source;
+
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const details = ancestorDetails(root);
+    const sync = () => {
+      if (!details.every((detail) => detail.open)) return;
+      setReadySource(source);
+      if (svg && hostRef.current) fitDiagramHost(hostRef.current);
+    };
+    sync();
+    for (const detail of details) {
+      detail.addEventListener("toggle", sync);
+    }
+    const host = svg ? hostRef.current : null;
+    const observer = host
+      ? new ResizeObserver((entries) => {
+          // Zero width means the host has no open layout yet (hidden/collapsed); wait until it opens.
+          if (entries.some((entry) => entry.contentRect.width > 0)) sync();
+        })
+      : null;
+    if (host && observer) observer.observe(host);
+    return () => {
+      for (const detail of details) {
+        detail.removeEventListener("toggle", sync);
+      }
+      observer?.disconnect();
+    };
+  }, [source, svg]);
 
   useEffect(() => {
+    if (!ready) {
+      setSvg(null);
+      setError(null);
+      return;
+    }
     let cancelled = false;
     const id = `mermaid-${domId}-${++attempt.current}`;
     void renderMermaidDiagram(id, source).then(
@@ -91,16 +138,11 @@ export function MermaidDiagram({ source }: { source: string }) {
     return () => {
       cancelled = true;
     };
-  }, [source, domId]);
-
-  useLayoutEffect(() => {
-    if (!svg || !hostRef.current) return;
-    fitDiagramHost(hostRef.current);
-  }, [svg]);
+  }, [ready, source, domId]);
 
   if (error) {
     return (
-      <div className="mermaid-diagram-error my-3 min-w-0 max-w-full">
+      <div ref={rootRef} className="mermaid-diagram-error my-3 min-w-0 max-w-full">
         <p
           role="alert"
           data-mermaid-error
@@ -113,32 +155,36 @@ export function MermaidDiagram({ source }: { source: string }) {
     );
   }
 
-  if (!svg) return null;
+  if (!svg) {
+    return <div ref={rootRef} className="min-w-0 max-w-full" />;
+  }
 
   return (
-    <figure data-mermaid-diagram className="mermaid-diagram my-3 min-w-0 max-w-full">
-      <div className="min-w-0 max-w-full rounded-md border border-border bg-card">
-        <div className="flex justify-end px-1.5 pt-1.5">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-7 gap-1 px-2 font-mono text-[11px] text-muted-foreground [&_svg]:size-3"
-            aria-expanded={sourceOpen}
-            onClick={() => setSourceOpen((open) => !open)}
-          >
-            {sourceOpen ? <EyeOff /> : <Code />}
-            {sourceOpen ? "Hide source" : "Show source"}
-          </Button>
+    <div ref={rootRef} className="min-w-0 max-w-full">
+      <figure data-mermaid-diagram className="mermaid-diagram my-3 min-w-0 max-w-full">
+        <div className="min-w-0 max-w-full rounded-md border border-border bg-card">
+          <div className="flex justify-end px-1.5 pt-1.5">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 gap-1 px-2 font-mono text-[11px] text-muted-foreground [&_svg]:size-3"
+              aria-expanded={sourceOpen}
+              onClick={() => setSourceOpen((open) => !open)}
+            >
+              {sourceOpen ? <EyeOff /> : <Code />}
+              {sourceOpen ? "Hide source" : "Show source"}
+            </Button>
+          </div>
+          <div
+            ref={hostRef}
+            data-mermaid-host
+            className="min-w-0 px-3 py-3"
+            dangerouslySetInnerHTML={{ __html: svg }}
+          />
         </div>
-        <div
-          ref={hostRef}
-          data-mermaid-host
-          className="min-w-0 px-3 py-3"
-          dangerouslySetInnerHTML={{ __html: svg }}
-        />
-      </div>
-      {sourceOpen ? <FenceBody source={source} /> : null}
-    </figure>
+        {sourceOpen ? <FenceBody source={source} /> : null}
+      </figure>
+    </div>
   );
 }
