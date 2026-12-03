@@ -77,6 +77,15 @@ export interface DerivedState {
    * error `setRootMergeSettings` throws in human mode.
    */
   mergeSettingsLock?: MergeSettingsLock;
+  /** Story only. True when unarchived and no ancestor in `stackedOn` is unmerged. */
+  top?: boolean;
+  /**
+   * Story only. True when unarchived, stacked, `not-started`, `startRequestedAt`
+   * is unset, and its parent is unmerged and ready to land.
+   */
+  awaitingStart?: boolean;
+  /** Story only. True when unarchived, `startRequestedAt` is set, and `not-started`. */
+  startRequested?: boolean;
 }
 
 export interface IssuesResponse {

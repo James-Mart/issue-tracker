@@ -590,6 +590,8 @@ export const storySchema = z.object({
   prUrl: z.string().optional(),
   merged: z.boolean().default(false),
   mergedAt: z.string().optional(),
+  // System-written by stacked Story kick-off and cleared on dequeue. Patches are refused.
+  startRequestedAt: nonEmpty.optional(),
   review: z.enum(REVIEW_STATUSES).optional(),
   reviewedTasks: z.array(z.string()).default([]),
   needsRebase: z.string().optional(),

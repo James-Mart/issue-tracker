@@ -8,11 +8,11 @@ import {
   type DerivedState,
 } from "@server/schemas";
 import { isIssueComplete } from "@server/services/issue-complete";
+import { isReadyToLandWithProgress } from "@server/services/ready-to-land";
 import type { BadgeProps } from "@/components/ui/badge";
 import {
   leafTaskProgressOf,
   progressOfTasks,
-  type LeafTaskProgress,
   type TreeRowIndexes,
 } from "./tree-row-indexes";
 
@@ -138,29 +138,6 @@ export function leafTasksOf(
     );
   }
   return [];
-}
-
-/**
- * Core predicate for {@link isReadyToLandStory}; `progress` is precomputed
- * leaf-task counts, omitted when none.
- */
-function isReadyToLandWithProgress(
-  issue: IssueRecord,
-  state: DerivedState | undefined,
-  progress: LeafTaskProgress | undefined,
-): boolean {
-  if (issue.kind !== "story") return false;
-  if (issue.merged || state?.storyStatus === "merged") return false;
-  if (state?.storyStatus === "pr-open") return true;
-  if (state?.mergePolicy !== "manual" || issue.prUrl) return false;
-  if (state?.reviewCurrent !== true || issue.review === "awaiting-human") {
-    return false;
-  }
-  return (
-    progress !== undefined &&
-    progress.total > 0 &&
-    progress.done === progress.total
-  );
 }
 
 /**

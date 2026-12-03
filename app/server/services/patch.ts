@@ -14,7 +14,10 @@ export function validateNonClearablePatch(
   }
 }
 
-/** Refuse values for fields only the server writes; clearing them stays allowed. */
+/**
+ * Refuse patches to system-written fields. Queue fields may still be cleared
+ * with `null`; `releasedAt` and `startRequestedAt` refuse all patches.
+ */
 export function validateSystemWrittenPatch(patch: IssuePatch): void {
   for (const field of [
     "workQueuedAt",
@@ -27,8 +30,10 @@ export function validateSystemWrittenPatch(patch: IssuePatch): void {
       throw new IssueError("validation", `${field} is system-written`);
     }
   }
-  if (patch.releasedAt !== undefined) {
-    throw new IssueError("validation", "releasedAt is system-written");
+  for (const field of ["releasedAt", "startRequestedAt"] as const) {
+    if (patch[field] !== undefined) {
+      throw new IssueError("validation", `${field} is system-written`);
+    }
   }
 }
 

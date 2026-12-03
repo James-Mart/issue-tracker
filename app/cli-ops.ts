@@ -280,6 +280,9 @@ async function printIssueView(id: string, opts: ViewOptions = {}): Promise<void>
     if (detail.branchName) lines.push(`branchName: ${detail.branchName}`);
     if (detail.prUrl) lines.push(`prUrl: ${detail.prUrl}`);
     lines.push(`merged: ${detail.merged}`);
+    if (detail.startRequestedAt) {
+      lines.push(`startRequestedAt: ${detail.startRequestedAt}`);
+    }
     if (detail.review) lines.push(`review: ${detail.review}`);
     if (detail.needsRebase) lines.push(`needsRebase: ${detail.needsRebase}`);
   }
