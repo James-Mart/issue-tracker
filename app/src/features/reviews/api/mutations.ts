@@ -64,6 +64,7 @@ function useReviewMutation<TVariables>(
       qc.invalidateQueries({ queryKey: reviewKeys.details() });
       if (review) {
         qc.invalidateQueries({ queryKey: reviewKeys.progress(projectId, review.id) });
+        qc.invalidateQueries({ queryKey: reviewKeys.agentRuns(projectId, review.id) });
       }
     },
   });

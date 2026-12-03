@@ -17,9 +17,9 @@ import {
   listConversations,
   readConversation,
 } from "./conversations.js";
-import { isRunLive } from "./run-live.js";
+import { lastTurnFromTranscript } from "./last-turn.js";
+import { isRunLive, runLiveMarkerExists } from "./run-live.js";
 import {
-  latestTranscriptError,
   researcherSessionsForReview,
   REVIEW_QUESTION_ROLE,
 } from "./researcher-runs.js";
@@ -55,7 +55,11 @@ type SettledLifecycle = {
 
 function settledFromTranscript(meta: ConversationMeta): SettledLifecycle {
   if (isRunLive(meta.id)) return { status: "running" };
-  const failed = latestTranscriptError(readConversation(meta.id).transcript) !== undefined;
+  if (runLiveMarkerExists(meta.id)) {
+    return { status: "error", endedAt: meta.updatedAt };
+  }
+  const last = lastTurnFromTranscript(readConversation(meta.id).transcript);
+  const failed = last?.end === "failed" || last?.end === "cancelled";
   return { status: failed ? "error" : "completed", endedAt: meta.updatedAt };
 }
 
@@ -91,22 +95,45 @@ function codeReviewLifecycle(meta: ConversationMeta): SettledLifecycle {
   return isCodeReviewStarting(meta.id) ? { status: "running" } : settledFromTranscript(meta);
 }
 
+/** True when `reviewId` has a code reviewer conversation that is starting or live. */
+export function hasRunningCodeReviewConversation(reviewId: string): boolean {
+  return reviewRoleConversations(reviewId).some(
+    (meta) =>
+      meta.role === CODE_REVIEWER_ROLE &&
+      (isCodeReviewStarting(meta.id) || isRunLive(meta.id)),
+  );
+}
+
+function compareLatestCodeReview(
+  a: { meta: RoleConversation; lifecycle: SettledLifecycle },
+  b: { meta: RoleConversation; lifecycle: SettledLifecycle },
+): number {
+  return (
+    Number(a.lifecycle.status === "running") -
+      Number(b.lifecycle.status === "running") ||
+    a.meta.createdAt.localeCompare(b.meta.createdAt) ||
+    a.meta.updatedAt.localeCompare(b.meta.updatedAt) ||
+    a.meta.id.localeCompare(b.meta.id)
+  );
+}
+
 /** The review's most recently started code reviewer run, when it has one. */
 export function latestCodeReview(reviewId: string): ReviewCodeReview | undefined {
-  let latest: RoleConversation | undefined;
+  let latest: { meta: RoleConversation; lifecycle: SettledLifecycle } | undefined;
   for (const meta of reviewRoleConversations(reviewId)) {
     if (meta.role !== CODE_REVIEWER_ROLE) continue;
-    if (!latest || meta.createdAt > latest.createdAt) latest = meta;
+    const candidate = { meta, lifecycle: codeReviewLifecycle(meta) };
+    if (!latest || compareLatestCodeReview(candidate, latest) > 0) latest = candidate;
   }
   if (!latest) return undefined;
-  const { status, endedAt } = codeReviewLifecycle(latest);
+  const { status, endedAt } = latest.lifecycle;
   const findingCounts = codeReviewFindingCounts(readCommentLog(reviewId).messages);
   return {
-    conversationId: latest.id,
+    conversationId: latest.meta.id,
     status: status === "error" ? "failed" : status,
-    startedAt: latest.createdAt,
+    startedAt: latest.meta.createdAt,
     ...(endedAt ? { endedAt } : {}),
-    findingCount: findingCounts.get(latest.id) ?? 0,
+    findingCount: findingCounts.get(latest.meta.id) ?? 0,
   };
 }
 

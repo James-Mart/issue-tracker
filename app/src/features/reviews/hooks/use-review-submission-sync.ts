@@ -1,8 +1,9 @@
 import { useEffect, useRef } from "react";
 import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import type { ReviewView } from "@server/schemas";
+import type { ReviewCodeReview, ReviewView } from "@server/schemas";
 import { issuesKeys } from "@/features/issues/api/keys";
 import { fetchReview } from "../api/client";
+import { reviewKeys } from "../api/keys";
 import { useReviewQuery } from "../api/queries";
 import { submissionPollInterval } from "../lib/review-submission-ui";
 
@@ -27,6 +28,23 @@ function submissionSignature(
   return submissions.map((submission) => `${submission.id}:${submission.status}`).join("\n");
 }
 
+function useOnSignatureChange(
+  signature: string | undefined,
+  onChange: () => void,
+): void {
+  const seen = useRef<string | undefined>(undefined);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+
+  useEffect(() => {
+    if (signature === undefined) return;
+    const prior = seen.current;
+    seen.current = signature;
+    if (prior === undefined || prior === signature) return;
+    onChangeRef.current();
+  }, [signature]);
+}
+
 /**
  * After a submission status change, refresh comments and the issue list so the
  * summary, linked Tasks, and new Tasks show up. The first observation is the
@@ -37,17 +55,35 @@ function useReviewSubmissionFollowUp(
   submissions: readonly { id: string; status: string }[] | undefined,
 ): void {
   const qc = useQueryClient();
-  const seen = useRef<string | undefined>(undefined);
   const signature = submissions ? submissionSignature(submissions) : undefined;
-
-  useEffect(() => {
-    if (signature === undefined) return;
-    const prior = seen.current;
-    seen.current = signature;
-    if (prior === undefined || prior === signature || reviewId === undefined) return;
+  useOnSignatureChange(signature, () => {
+    if (reviewId === undefined) return;
     void qc.invalidateQueries({ queryKey: issuesKeys.comments(reviewId) });
     void qc.invalidateQueries({ queryKey: issuesKeys.list() });
-  }, [qc, reviewId, signature]);
+  });
+}
+
+function codeReviewSignature(codeReview: ReviewCodeReview | undefined): string {
+  return codeReview ? `${codeReview.conversationId}:${codeReview.status}` : "";
+}
+
+/**
+ * After a code reviewer run starts or settles, refresh comments and Activity so
+ * new findings and the run's terminal status show up immediately.
+ */
+function useCodeReviewFollowUp(
+  projectId: string,
+  reviewId: string | undefined,
+  codeReview: ReviewCodeReview | undefined,
+  loaded: boolean,
+): void {
+  const qc = useQueryClient();
+  const signature = loaded ? codeReviewSignature(codeReview) : undefined;
+  useOnSignatureChange(signature, () => {
+    if (reviewId === undefined) return;
+    void qc.invalidateQueries({ queryKey: issuesKeys.comments(reviewId) });
+    void qc.invalidateQueries({ queryKey: reviewKeys.agentRuns(projectId, reviewId) });
+  });
 }
 
 export type ReviewRecordRead = {
@@ -84,5 +120,11 @@ export function useReviewRecord(projectId: string, reviewId: string): ReviewReco
     },
   });
   useReviewSubmissionFollowUp(reviewId, review.data?.submissions);
+  useCodeReviewFollowUp(
+    projectId,
+    reviewId,
+    review.data?.codeReview,
+    review.data !== undefined,
+  );
   return { review, headSynced: consumed.current === generation.current };
 }

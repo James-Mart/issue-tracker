@@ -3,22 +3,47 @@ import type { Comment } from "../schemas.js";
 export const CODE_REVIEWER_ROLE = "issue-tracker-code-reviewer";
 
 /**
+ * Reviews whose code reviewer launch is in progress (before the conversation
+ * exists and enters `startingRuns`). Process memory only.
+ */
+const launchingReviews = new Set<string>();
+
+/**
  * Runs whose conversation exists and whose first turn is not live yet.
  * Process memory only: a restart forgets a run that never went live.
  */
 const startingRuns = new Set<string>();
 
-/** Run `start`, with `conversationId` reading as starting until it settles. */
-export async function trackCodeReviewStart(
+async function trackWhileBusy(
+  busy: Set<string>,
+  id: string,
+  work: () => Promise<void>,
+): Promise<void> {
+  busy.add(id);
+  try {
+    await work();
+  } finally {
+    busy.delete(id);
+  }
+}
+
+export function trackCodeReviewLaunch(
+  reviewId: string,
+  launch: () => Promise<void>,
+): Promise<void> {
+  return trackWhileBusy(launchingReviews, reviewId, launch);
+}
+
+/** True while a launch for `reviewId` has passed validation and not settled yet. */
+export function isCodeReviewLaunching(reviewId: string): boolean {
+  return launchingReviews.has(reviewId);
+}
+
+export function trackCodeReviewStart(
   conversationId: string,
   start: () => Promise<void>,
 ): Promise<void> {
-  startingRuns.add(conversationId);
-  try {
-    await start();
-  } finally {
-    startingRuns.delete(conversationId);
-  }
+  return trackWhileBusy(startingRuns, conversationId, start);
 }
 
 /** True from a run's launch until its first turn is live or its start failed. */

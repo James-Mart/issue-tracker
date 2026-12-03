@@ -54,21 +54,68 @@ function ReviewStatusAction({
   );
 }
 
-/** Starts a code reviewer run over the whole diff. One run at a time. */
+const TASKING_STATUS_CLASS = "h-8 gap-1.5 px-3 touch:h-11";
+
+function InProgressStatusBadge({
+  label,
+  className,
+  testId,
+}: {
+  label: string;
+  className?: string;
+  testId?: string;
+}) {
+  return (
+    <Badge
+      variant="inProgress"
+      className={className ? `${TASKING_STATUS_CLASS} ${className}` : TASKING_STATUS_CLASS}
+      data-testid={testId}
+      role="status"
+      aria-live="polite"
+    >
+      <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" aria-hidden />
+      {label}
+    </Badge>
+  );
+}
+
+/**
+ * Starts a code reviewer run over the whole diff, or shows the in-flight badge
+ * in the same slot while a run is live.
+ */
 function RunCodeReviewerAction({
   projectId,
   review,
+  onOpenRun,
 }: {
   projectId: string;
   review: ReviewView;
+  onOpenRun: (conversationId: string) => void;
 }) {
   const run = useRunCodeReviewer(projectId);
+  if (review.codeReview?.status === "running") {
+    const { conversationId } = review.codeReview;
+    return (
+      <button
+        type="button"
+        className="shrink-0 cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        aria-label="Reviewing diff…: open code reviewer run in Activity"
+        data-testid="review-code-review-running"
+        onClick={() => onOpenRun(conversationId)}
+      >
+        <InProgressStatusBadge
+          label="Reviewing diff…"
+          className="hover:border-[hsl(var(--current)/0.45)]"
+        />
+      </button>
+    );
+  }
   return (
     <Button
       type="button"
       size="sm"
       className="shrink-0"
-      disabled={run.isPending || review.codeReview?.status === "running"}
+      disabled={run.isPending}
       data-testid="run-code-reviewer"
       onClick={() => run.mutate(review.id)}
     >
@@ -77,8 +124,6 @@ function RunCodeReviewerAction({
     </Button>
   );
 }
-
-const TASKING_STATUS_CLASS = "h-8 gap-1.5 px-3 touch:h-11";
 
 /** In-flight phases spin. The outline gate waits on the human, so it links there instead. */
 function TaskingStatus({
@@ -108,18 +153,7 @@ function TaskingStatus({
       </Link>
     );
   }
-  return (
-    <Badge
-      variant="inProgress"
-      className={TASKING_STATUS_CLASS}
-      data-testid="review-tasking-status"
-      role="status"
-      aria-live="polite"
-    >
-      <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" aria-hidden />
-      {status.label}
-    </Badge>
-  );
+  return <InProgressStatusBadge label={status.label} testId="review-tasking-status" />;
 }
 
 function RetryAction({
@@ -192,6 +226,7 @@ export function ReviewSubmitActions({
   onAcknowledgeEnd,
   onRetryStart,
   onRetryEnd,
+  onOpenCodeReviewRun,
 }: {
   projectId: string;
   review: ReviewView;
@@ -206,6 +241,7 @@ export function ReviewSubmitActions({
   onAcknowledgeEnd: () => void;
   onRetryStart: (submissionIds: readonly string[]) => void;
   onRetryEnd: () => void;
+  onOpenCodeReviewRun: (conversationId: string) => void;
 }) {
   const submit = useSubmitReview(projectId);
   const postToGitHub = usePostGitHubReview(projectId, review.id);
@@ -257,7 +293,11 @@ export function ReviewSubmitActions({
         />
         <ReviewStatusAction projectId={projectId} review={review} />
         {review.status === "archived" ? null : (
-          <RunCodeReviewerAction projectId={projectId} review={review} />
+          <RunCodeReviewerAction
+            projectId={projectId}
+            review={review}
+            onOpenRun={onOpenCodeReviewRun}
+          />
         )}
       </div>
       {header.submit && submissionThreads ? (

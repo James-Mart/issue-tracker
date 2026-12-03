@@ -1903,9 +1903,10 @@ with an empty body starts one code reviewer run over the review's whole diff
 and returns the review with `201`: a fresh conversation on the review's
 `review` channel with role
 [`issue-tracker-code-reviewer`](agents/issue-tracker-code-reviewer.md) at its
-model pin. The review must have a live checkout and a diff with at least one
-commit; otherwise the launch is refused with `400` (`validation`). The run's
-working directory is that checkout. Its prompt is the role body, then the
+model pin. Launch is refused when the review is archived (`400` `validation`),
+already has a code reviewer run in flight (`409` `conflict`), has no live
+checkout (`400` `validation`), or has an empty diff (`400` `validation`). The
+run's working directory is that checkout. Its prompt is the role body, then the
 review id, the whole-diff range the Diff tab shows, and the checkout. When
 the review names a Story, the prompt names that Story, whose description and
 Tasks state the intent. Otherwise it carries the pull request's URL, title,
@@ -1933,13 +1934,15 @@ Every review response carries `codeReview` when the review has a code
 reviewer run:
 `{ conversationId, status: "running" | "completed" | "failed", startedAt, endedAt?, findingCount }`
 for the most recently started one. `status` is `running` from the launch
-until the run is no longer live, then `failed` when the conversation's
-transcript holds an `error` event and `completed` otherwise. `endedAt` is absent
-while `running`. `findingCount` counts the stored comments whose
-`source.runId` is that conversation, so a finding later posted to GitHub
-still counts. Each code reviewer conversation is listed among the review's
-agent runs with role `issue-tracker-code-reviewer` and its own
-`findingCount`.
+until the run is no longer live, then `failed` when the run was stopped
+(`run_cancelled`), ended in an `error` event, or was cut off by a server
+restart (`host_crash_recovery` or an unscrubbed dead live marker), and
+`completed` otherwise. `endedAt` is absent while `running`. `findingCount`
+counts the stored comments whose `source.runId` is that conversation, so a
+finding later posted to GitHub still counts. Each code reviewer conversation
+is listed among the review's agent runs with role
+`issue-tracker-code-reviewer`, status `running` / `completed` / `error`, and
+its own `findingCount`.
 
 <a id="outline-check"></a>
 

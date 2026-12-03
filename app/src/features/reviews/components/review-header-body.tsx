@@ -2,11 +2,14 @@ import { useState, type ReactNode } from "react";
 import { CircleAlert, GitBranch } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { ReviewCommits, ReviewPrSource, ReviewView } from "@server/schemas";
+import { ShellInlineFault } from "@/app/shell-state";
 import type { CommentThread } from "@/features/issues/lib/comment-threads";
 import { Badge } from "@/components/ui/badge";
 import { CommentGitHubIcon } from "@/features/issues/components/comments/comment-github-icon";
 import { useReviewCommentThreads } from "../hooks/use-review-comments";
+import { useOpenReviewRunInWorkbench } from "../hooks/use-review-run-search";
 import { issuePath } from "@/features/issues/lib/links";
+import { cn } from "@/lib/utils/cn";
 import { shortSha } from "@/lib/utils/short-sha";
 import { codeReviewChipLabel } from "../lib/code-review";
 import { partitionSubmissionCommentThreads } from "../lib/review-submittable";
@@ -18,6 +21,7 @@ import { ReviewOpenThreads } from "./review-open-threads";
 import { ReviewRuntimePanel } from "./review-runtime-panel";
 import { ReviewSubmitActions } from "./review-submit-control";
 import { ReviewTipSyncNotice } from "./review-tip-sync-notice";
+import { REVIEW_TRANSCRIPT_LINK_CLASS } from "./review-transcript-link";
 
 const sourceLinkClass = "inline-flex items-center gap-1 hover:underline";
 
@@ -149,7 +153,9 @@ export function ReviewHeaderBody({
       })
     : undefined;
 
-  const codeReviewChip = codeReviewChipLabel(review?.codeReview);
+  const openCodeReviewRun = useOpenReviewRunInWorkbench();
+  const codeReview = review?.codeReview;
+  const codeReviewChip = codeReviewChipLabel(codeReview);
 
   return (
     <>
@@ -170,6 +176,7 @@ export function ReviewHeaderBody({
             onAcknowledgeEnd={() => setPendingThreadIds(undefined)}
             onRetryStart={setRetryingIds}
             onRetryEnd={() => setRetryingIds(undefined)}
+            onOpenCodeReviewRun={openCodeReviewRun}
           />
         ) : null}
       </div>
@@ -189,14 +196,21 @@ export function ReviewHeaderBody({
           />
         ) : null}
         {!commits && storyId ? <ReviewStorySourceLink projectId={projectId} storyId={storyId} /> : null}
-        {codeReviewChip ? (
-          <Badge
-            variant="secondary"
-            className="font-normal text-muted-foreground"
+        {codeReviewChip && codeReview ? (
+          <button
+            type="button"
+            className="inline-flex cursor-pointer items-center rounded-md touch:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label={`${codeReviewChip}: open code reviewer run in Activity`}
             data-testid="review-code-review-chip"
+            onClick={() => openCodeReviewRun(codeReview.conversationId)}
           >
-            {codeReviewChip}
-          </Badge>
+            <Badge
+              variant="secondary"
+              className="font-normal text-muted-foreground hover:border-[hsl(var(--rail-lit))] hover:text-foreground"
+            >
+              {codeReviewChip}
+            </Badge>
+          </button>
         ) : null}
       </div>
       {review ? <ReviewRuntimePanel projectId={projectId} reviewId={review.id} /> : null}
@@ -206,6 +220,31 @@ export function ReviewHeaderBody({
           reviewId={review.id}
           hold={review.worktreeSync}
         />
+      ) : null}
+      {codeReview?.status === "failed" ? (
+        <div className="mt-2" data-testid="review-code-review-fault">
+          <ShellInlineFault
+            message="Code reviewer failed."
+            hint={
+              review?.status === "archived"
+                ? "Open the run on Activity to see what stopped it."
+                : "Open the run on Activity to see what stopped it, or run code reviewer again."
+            }
+            action={
+              <button
+                type="button"
+                className={cn(
+                  "inline-flex cursor-pointer items-center font-mono text-xs touch:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  REVIEW_TRANSCRIPT_LINK_CLASS,
+                )}
+                data-testid="review-code-review-fault-link"
+                onClick={() => openCodeReviewRun(codeReview.conversationId)}
+              >
+                Open run
+              </button>
+            }
+          />
+        </div>
       ) : null}
       {header && header.failures.length > 0 ? (
         <div className="mt-2 flex flex-col gap-1">
