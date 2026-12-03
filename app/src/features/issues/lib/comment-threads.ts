@@ -5,8 +5,8 @@ import {
   type ResearcherRun,
   type ThreadEventRequest,
   type ThreadView,
-  isInclusionThreadEvent,
 } from "@server/schemas";
+import { isInclusionThreadEvent } from "@server/schemas/thread-inclusion";
 import { isLineAnchor } from "./comment-anchor";
 import type { ThreadMessage } from "./comment-outbox";
 import { includedWhenUnset } from "./thread-inclusion";

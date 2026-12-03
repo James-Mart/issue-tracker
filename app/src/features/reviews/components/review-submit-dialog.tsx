@@ -1,10 +1,7 @@
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
-import {
-  isInclusionThreadEvent,
-  type GitHubReviewBody,
-  type GitHubReviewEvent,
-} from "@server/schemas";
+import type { GitHubReviewBody, GitHubReviewEvent } from "@server/schemas";
+import { isInclusionThreadEvent } from "@server/schemas/thread-inclusion";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,

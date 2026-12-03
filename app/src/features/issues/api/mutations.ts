@@ -33,8 +33,8 @@ import {
   type OutlineSessionRole,
   type ThreadEventRequest,
   type ThreadView,
-  isInclusionThreadEvent,
 } from "@server/schemas";
+import { isInclusionThreadEvent } from "@server/schemas/thread-inclusion";
 import type { EffortDetail, EffortPatchBody } from "@server/services/efforts";
 import type { Attachment } from "@server/services/attachments";
 import type { DeletionResult } from "@server/services/deletion";
