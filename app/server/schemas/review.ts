@@ -146,6 +146,27 @@ export const submitReviewBodySchema = z
 
 export type SubmitReviewBody = z.infer<typeof submitReviewBodySchema>;
 
+export const GITHUB_REVIEW_EVENTS = ["COMMENT", "APPROVE", "REQUEST_CHANGES"] as const;
+
+export type GitHubReviewEvent = (typeof GITHUB_REVIEW_EVENTS)[number];
+
+/** Posting the review's included threads to its pull request as one GitHub review. */
+export const githubReviewBodySchema = z
+  .object({
+    event: z.enum(GITHUB_REVIEW_EVENTS),
+    summary: z.string().optional(),
+  })
+  .strict();
+
+export type GitHubReviewBody = z.infer<typeof githubReviewBodySchema>;
+
+export type GitHubReviewResult = {
+  /** The review's page on GitHub. */
+  url: string;
+  /** Comments posted, the review summary not counted. */
+  posted: number;
+};
+
 export type SubmitReviewBodyParseResult =
   | { ok: true; body: SubmitReviewBody }
   | { ok: false; message: string };

@@ -1,7 +1,8 @@
 import { request, requestConditional } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
 import type {
-  CommentMessage,
+  GitHubReviewBody,
+  GitHubReviewResult,
   ReviewAgentRun,
   ReviewCandidates,
   ReviewCommits,
@@ -274,13 +275,14 @@ export function deleteReviewRuntime(reviewId: string): Promise<ReviewRuntimeStat
   return request<ReviewRuntimeStatus>(reviewRuntimeUrl(reviewId), { method: "DELETE" });
 }
 
-/** Post one review comment to the review's pull request as the human's GitHub login. */
-export function postPublishComment(
+/** Post the included threads to the review's pull request as the human's GitHub login. */
+export function postGitHubReview(
+  projectId: string,
   reviewId: string,
-  commentId: string,
-): Promise<CommentMessage> {
-  return request<CommentMessage>(
-    `/api/issues/${encodeURIComponent(reviewId)}/comments/${encodeURIComponent(commentId)}/publish`,
-    { method: "POST" },
-  );
+  body: GitHubReviewBody,
+): Promise<GitHubReviewResult> {
+  return request<GitHubReviewResult>(`${reviewUrl(projectId, reviewId)}/github-review`, {
+    method: "POST",
+    body,
+  });
 }

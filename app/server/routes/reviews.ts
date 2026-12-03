@@ -29,6 +29,7 @@ import {
   submitStandardsGroup,
 } from "../services/review-standards.js";
 import { submitReview } from "../services/review-submit.js";
+import { postReviewToGitHub } from "../services/review-github-post.js";
 import { refreshReviewPullRequest } from "../services/review-pr-tracking.js";
 import {
   reviewWorktreeHold,
@@ -282,6 +283,23 @@ export function createReviewsRouter(sessions: AgentSessions): Router {
       const view = await submitReview(projectId, reviewId, req.body);
       await sendReviewThenLaunch(res, projectId, view, 201, () =>
         launchSubmitAgents(projectId, reviewId, view, sessions),
+      );
+    }),
+  );
+
+  reviewsRouter.post(
+    "/:reviewId/github-review",
+    asyncRoute(async (req, res) => {
+      // Browsers stamp Sec-Fetch-Site and page scripts cannot forge it, so a
+      // shell client cannot post as the human by accident.
+      if (req.get("sec-fetch-site") !== "same-origin") {
+        throw new IssueError(
+          "browser-only",
+          "posting a review to GitHub is only available from the UI",
+        );
+      }
+      res.status(201).json(
+        await postReviewToGitHub(req.params.projectId, req.params.reviewId, req.body),
       );
     }),
   );

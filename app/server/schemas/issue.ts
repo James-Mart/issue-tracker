@@ -237,8 +237,6 @@ export type CommentMessage = Comment & {
   outdated?: boolean;
   newSession?: boolean;
   editable?: boolean;
-  /** Set by the UI comments route only: the human may post this comment to the review's pull request. */
-  publishable?: boolean;
 };
 
 export const INCLUSION_THREAD_EVENTS = ["included", "excluded"] as const;

@@ -8,6 +8,7 @@ import type { CommentThread } from "@/features/issues/lib/comment-threads";
 import { effortStagePath } from "@/features/issues/lib/links";
 import {
   useArchiveReview,
+  usePostGitHubReview,
   useReopenReview,
   useRetryOpenReviewSubmissions,
   useSubmitReview,
@@ -123,24 +124,29 @@ function RetryAction({
 
 function SubmitAction({
   header,
+  hasPullRequest,
   submitPending,
   describedBy,
   onOpen,
 }: {
   header: ReviewSubmitHeader;
+  /** A GitHub review can approve with no threads, so zero ready threads still opens the dialog. */
+  hasPullRequest: boolean;
   submitPending: boolean;
   describedBy: string | undefined;
   onOpen: () => void;
 }) {
   const submit = header.submit;
   if (!submit) return null;
+  const githubOpen =
+    hasPullRequest && submit.reason === undefined && submit.readyCount !== undefined;
   return (
     <Button
       type="button"
       size="sm"
       variant="primary"
       className="shrink-0"
-      disabled={submit.disabled || submitPending}
+      disabled={(submit.disabled && !githubOpen) || submitPending}
       aria-describedby={describedBy}
       data-testid="submit-review"
       data-ready-count={submit.readyCount ?? ""}
@@ -177,8 +183,12 @@ export function ReviewSubmitActions({
   onRetryEnd: () => void;
 }) {
   const submit = useSubmitReview(projectId);
+  const postToGitHub = usePostGitHubReview(projectId, review.id);
   const retry = useRetryOpenReviewSubmissions(projectId);
   const [dialogOpen, setDialogOpen] = useState(false);
+  // Remounts the dialog after a GitHub post so its summary and choices start fresh.
+  const [dialogKey, setDialogKey] = useState(0);
+  const hasPullRequest = Boolean(review.pr?.url ?? review.prUrl);
 
   const reason = header.submit?.reason ?? header.retry?.reason;
   const describedBy = reason ? "review-submit-merged-reason" : undefined;
@@ -215,7 +225,8 @@ export function ReviewSubmitActions({
         ) : null}
         <SubmitAction
           header={header}
-          submitPending={submit.isPending}
+          hasPullRequest={hasPullRequest}
+          submitPending={submit.isPending || postToGitHub.isPending}
           describedBy={describedBy}
           onOpen={() => setDialogOpen(true)}
         />
@@ -223,11 +234,23 @@ export function ReviewSubmitActions({
       </div>
       {header.submit && submissionThreads ? (
         <SubmitReviewDialog
+          key={dialogKey}
           open={dialogOpen}
           reviewId={review.id}
           includedThreads={submissionThreads.included}
           notIncludedThreads={submissionThreads.notIncluded}
+          agentsAvailable={Boolean(review.story) && storyOpen}
+          hasPullRequest={hasPullRequest}
+          githubPending={postToGitHub.isPending}
           onOpenChange={setDialogOpen}
+          onPostToGitHub={(body) =>
+            postToGitHub.mutate(body, {
+              onSuccess: () => {
+                setDialogOpen(false);
+                setDialogKey((key) => key + 1);
+              },
+            })
+          }
           onSubmit={() => {
             setDialogOpen(false);
             onAcknowledge();

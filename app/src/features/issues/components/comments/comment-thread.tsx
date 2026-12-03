@@ -63,7 +63,6 @@ export function CommentThread({
   highlighted = false,
   onOpenResearcher,
   commentBodyAccessory,
-  commentHeaderAction,
 }: {
   thread: CommentThreadData;
   /** Absent on a flat note: no Reply control. */
@@ -104,8 +103,6 @@ export function CommentThread({
   onOpenResearcher?: () => void;
   /** Rendered under each displayed comment body. Hidden while that comment is edited. */
   commentBodyAccessory?: (comment: ThreadMessage) => ReactNode;
-  /** Rendered at the right end of each comment's author line. */
-  commentHeaderAction?: (comment: ThreadMessage) => ReactNode;
 }) {
   const [expanded, setExpanded] = useState(reveal);
   useEffect(() => {
@@ -195,7 +192,6 @@ export function CommentThread({
             onEdit={onEdit}
             onQuote={quote}
             bodyAccessory={commentBodyAccessory?.(thread.root)}
-            headerAction={commentHeaderAction?.(thread.root)}
             quoteSlot={quoteCommentId === thread.root.id ? quoteSlot : undefined}
             badges={
               statusBadgeHost === "root" ? (
@@ -215,7 +211,6 @@ export function CommentThread({
               onEdit={onEdit}
               onQuote={quote}
               bodyAccessory={commentBodyAccessory?.(comment)}
-              headerAction={commentHeaderAction?.(comment)}
               quoteSlot={quoteCommentId === comment.id ? quoteSlot : undefined}
             />
           ))}
@@ -563,7 +558,6 @@ function ThreadComment({
   onEdit,
   onQuote,
   bodyAccessory,
-  headerAction,
   quoteSlot,
   badges,
   inclusion,
@@ -573,7 +567,6 @@ function ThreadComment({
   onEdit?: (commentId: string, body: string) => Promise<void>;
   onQuote?: (comment: ThreadMessage) => void;
   bodyAccessory?: ReactNode;
-  headerAction?: ReactNode;
   quoteSlot?: ReactNode;
   badges?: ReactNode;
   /** Right end of this comment's meta line. The root of an inline thread. */
@@ -616,7 +609,6 @@ function ThreadComment({
           actions={
             <CommentAuthorActions
               onQuote={onQuote ? () => onQuote(comment) : undefined}
-              headerAction={headerAction}
               trailing={inclusion}
             />
           }
@@ -630,20 +622,17 @@ function ThreadComment({
 
 function CommentAuthorActions({
   onQuote,
-  headerAction,
   trailing,
 }: {
   onQuote?: () => void;
-  headerAction?: ReactNode;
   trailing?: ReactNode;
 }) {
   const showEdit = useCommentEditOffer();
-  if (!showEdit && !onQuote && !headerAction && !trailing) return null;
+  if (!showEdit && !onQuote && !trailing) return null;
   return (
     <AuthorActionRow>
       {showEdit ? <CommentEditAction /> : null}
       {onQuote ? <QuoteButton onClick={onQuote} /> : null}
-      {headerAction}
       {trailing}
     </AuthorActionRow>
   );

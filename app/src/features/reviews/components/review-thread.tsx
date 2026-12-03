@@ -30,7 +30,6 @@ import {
 } from "@/features/issues/lib/diff-thread-anchor";
 import { quoteSource } from "@/features/issues/lib/quote-comment";
 import { SETTINGS_HEADING_CLASS } from "@/features/issues/components/detail-section";
-import { PublishCommentButton } from "./publish-comment-button";
 import { useReviewTranscriptLinks } from "./review-transcript-link";
 
 /** Review thread on the review workbench: reply, quote, resolve, and unresolve. */
@@ -131,11 +130,6 @@ export function ReviewThread({
         )}
         onOpenResearcher={openResearcher}
         commentBodyAccessory={(comment) => <CopyCommentMarkdown body={comment.body} />}
-        commentHeaderAction={(comment) =>
-          comment.publishable ? (
-            <PublishCommentButton reviewId={reviewId} commentId={comment.id} />
-          ) : null
-        }
       />
       {localQuote ? (
         <QuoteThreadComposer

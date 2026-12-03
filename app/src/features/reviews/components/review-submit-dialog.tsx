@@ -1,6 +1,10 @@
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
-import { isInclusionThreadEvent } from "@server/schemas";
+import {
+  isInclusionThreadEvent,
+  type GitHubReviewBody,
+  type GitHubReviewEvent,
+} from "@server/schemas";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -14,12 +18,21 @@ import { usePostThreadEvent } from "@/features/issues/api/mutations";
 import { ThreadInclusionToggle } from "@/features/issues/components/comments/thread-inclusion-toggle";
 import type { CommentThread } from "@/features/issues/lib/comment-threads";
 import { cn } from "@/lib/utils/cn";
+import { commentsToPostToGitHub } from "../lib/review-github-post";
 import {
+  commentsToPostLabel,
+  NO_COMMENTS_TO_POST,
   NO_THREADS_INCLUDED,
   notIncludedLabel,
   threadsToSubmitLabel,
 } from "../lib/review-submission-ui";
 import { reviewThreadExcerpt, reviewThreadLocation } from "../lib/review-thread-label";
+import {
+  GitHubReviewFields,
+  githubSummaryRequired,
+  SegmentedChoice,
+  type SubmitDestination,
+} from "./review-submit-github-fields";
 
 type InclusionEvents = Pick<
   ReturnType<typeof usePostThreadEvent>,
@@ -139,23 +152,27 @@ function ThreadsToSubmit({
   included,
   notIncluded,
   reviewId,
+  heading,
+  emptyText,
 }: {
   included: readonly CommentThread[];
   notIncluded: readonly CommentThread[];
   reviewId: string;
+  heading: string;
+  emptyText: string;
 }) {
   const events = usePostThreadEvent(reviewId);
   return (
     <div className="flex flex-col gap-2">
       <p id="submit-review-threads-label" className="text-sm font-medium leading-none text-foreground">
-        {threadsToSubmitLabel(included.length)}
+        {heading}
       </p>
       {included.length === 0 ? (
         <p
           data-testid="submit-review-threads-empty"
           className="rounded-md border border-dashed border-border px-3 py-2 text-sm text-muted-foreground"
         >
-          {NO_THREADS_INCLUDED}
+          {emptyText}
         </p>
       ) : (
         <SubmitThreadList
@@ -181,16 +198,41 @@ export function SubmitReviewDialog({
   reviewId,
   includedThreads,
   notIncludedThreads,
+  agentsAvailable,
+  hasPullRequest,
+  githubPending,
   onOpenChange,
   onSubmit,
+  onPostToGitHub,
 }: {
   open: boolean;
   reviewId: string;
   includedThreads: readonly CommentThread[];
   notIncludedThreads: readonly CommentThread[];
+  /** False when the review has no open Story for agents to task. */
+  agentsAvailable: boolean;
+  /** The review has a pull request, so its threads can post there instead. */
+  hasPullRequest: boolean;
+  githubPending: boolean;
   onOpenChange: (open: boolean) => void;
   onSubmit: () => void;
+  onPostToGitHub: (body: GitHubReviewBody) => void;
 }) {
+  const [destination, setDestination] = useState<SubmitDestination>("agents");
+  const [event, setEvent] = useState<GitHubReviewEvent>("COMMENT");
+  const [summary, setSummary] = useState("");
+  const chosenDestination = agentsAvailable ? destination : "github";
+  const toGitHub = hasPullRequest && chosenDestination === "github";
+  const postable: CommentThread[] = [];
+  let commentCount = 0;
+  for (const thread of includedThreads) {
+    const comments = commentsToPostToGitHub(thread.root, thread.replies).length;
+    if (comments === 0) continue;
+    postable.push(thread);
+    commentCount += comments;
+  }
+  const summaryMissing = githubSummaryRequired(event) && summary.trim().length === 0;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -202,25 +244,66 @@ export function SubmitReviewDialog({
           <DialogTitle>Submit review</DialogTitle>
         </DialogHeader>
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-y-contain">
+          {hasPullRequest ? (
+            <SegmentedChoice
+              label="Submit to"
+              options={[
+                { value: "agents", label: "Local agents", disabled: !agentsAvailable },
+                { value: "github", label: "GitHub" },
+              ]}
+              value={chosenDestination}
+              onChange={setDestination}
+              testId="submit-review-destination"
+            />
+          ) : null}
+          {toGitHub ? (
+            <GitHubReviewFields
+              event={event}
+              summary={summary}
+              onEventChange={setEvent}
+              onSummaryChange={setSummary}
+            />
+          ) : null}
           <ThreadsToSubmit
-            included={includedThreads}
+            included={toGitHub ? postable : includedThreads}
             notIncluded={notIncludedThreads}
             reviewId={reviewId}
+            heading={
+              toGitHub ? commentsToPostLabel(commentCount) : threadsToSubmitLabel(includedThreads.length)
+            }
+            emptyText={toGitHub ? NO_COMMENTS_TO_POST : NO_THREADS_INCLUDED}
           />
         </div>
         <DialogFooter className="shrink-0 border-t border-border pt-3">
           <Button type="button" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button
-            type="button"
-            variant="primary"
-            data-testid="submit-review-confirm"
-            disabled={includedThreads.length === 0}
-            onClick={onSubmit}
-          >
-            Submit review
-          </Button>
+          {toGitHub ? (
+            <Button
+              type="button"
+              variant="primary"
+              data-testid="submit-review-github-confirm"
+              disabled={summaryMissing || githubPending}
+              onClick={() =>
+                onPostToGitHub({
+                  event,
+                  ...(summary.trim() ? { summary: summary.trim() } : {}),
+                })
+              }
+            >
+              Post to GitHub
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="primary"
+              data-testid="submit-review-confirm"
+              disabled={!agentsAvailable || includedThreads.length === 0}
+              onClick={onSubmit}
+            >
+              Submit review
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

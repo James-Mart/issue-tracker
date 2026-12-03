@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import type {
+  GitHubReviewBody,
   ReviewRecordView,
   ReviewRuntimeStatus,
   ReviewView,
@@ -13,8 +14,8 @@ import {
   patchStandardsProposal,
   postArchiveReview,
   postOpenReview,
+  postGitHubReview,
   postOpenReviewFromPr,
-  postPublishComment,
   postReopenReview,
   postRetryOpenReviewSubmissions,
   postRetryStandardsAssessment,
@@ -174,14 +175,19 @@ export function useStopReviewRuntime(projectId: string, reviewId: string) {
   return useRuntimeMutation(projectId, reviewId, () => deleteReviewRuntime(reviewId));
 }
 
-export function usePublishComment(reviewId: string) {
+export function usePostGitHubReview(projectId: string, reviewId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (commentId: string) => postPublishComment(reviewId, commentId),
-    onSuccess: () => toast.success("Comment published to GitHub"),
+    mutationFn: (body: GitHubReviewBody) => postGitHubReview(projectId, reviewId, body),
+    onSuccess: (result) =>
+      toast.success("Review posted to GitHub", {
+        action: { label: "Open", onClick: () => window.open(result.url, "_blank", "noreferrer") },
+      }),
     onError: (err) => toast.error(messageOf(err)),
+    // Posting links comments and excludes threads, so both comments and submit state refetch.
     onSettled: () => {
       qc.invalidateQueries({ queryKey: issuesKeys.comments(reviewId) });
+      qc.invalidateQueries({ queryKey: reviewKeys.detail(projectId, reviewId) });
     },
   });
 }

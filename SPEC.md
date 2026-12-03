@@ -1668,7 +1668,8 @@ its stored `pr`, or else its Story's `prUrl`. It does not write them on a
 Story. A review with no pull request is
 left alone. One review's failure does not stop the others. A reply, a
 question and its researcher, resolve, and dismiss are stored on the review
-and are not posted to GitHub, except a comment the human publishes (below).
+and are not posted to GitHub, except when the human posts the review to
+GitHub (below).
 
 Comments already mirrored onto a Story move once onto that Story's review,
 including their replies, edits, and thread events. The review is created when
@@ -1744,29 +1745,43 @@ comment to the GitHub comment it was posted as. Members are `commentId`,
 `source` (the same shape as a comment's `source`), and `at`. On read the
 named comment carries that `source`, so the sync pass treats its GitHub copy
 as already stored and lands no duplicate, and later GitHub edits fold in as
-for any mirrored comment. Thread inclusion still follows the root's stored
-`source`, so publishing a root does not change whether it is included. A
+for any mirrored comment. Thread inclusion's default still follows the
+root's stored `source`. A
 publication whose `commentId` is not a comment in the log is skipped into
 `problems`.
 
-Publishing is a UI-only human action. There is no CLI verb or agent tool for
-it, because the post speaks as the human's `gh` login.
-`POST /api/issues/:id/comments/:commentId/publish` posts one comment to the
-review's pull request (its stored `pr`, or else its Story's `prUrl`) and
-appends the publication. It refuses
-with `403` unless the request carries `Sec-Fetch-Site: same-origin`, which
-a browser stamps and a shell client does not send by default. That check
-guards against an accidental non-UI call; it is not authentication. A review
-with no pull request is refused with `400`. A root with no anchor
-becomes a pull request conversation comment. An anchored root becomes an
-inline review comment at the anchor's commit, path, side (`old` is `LEFT`,
-`new` is `RIGHT`), and lines, or a file comment for a file anchor. A reply
-becomes a reply in GitHub's thread and needs a root that already has
-`source` and an anchor. A comment that already has `source`, has a blank
-body, or is a reply that misses that rule is refused with `409`. The post
-and the sync pass for that review do not interleave. `GET
-/api/issues/:id/comments` sets `publishable: boolean` on every message of a
-review with a pull request; the CLI read omits it.
+**Posting a review to GitHub.** A UI-only human action, offered in the
+Submit dialog of a review with a pull request (its stored `pr`, or else its
+Story's `prUrl`) as the alternative to submitting to local agents. There is
+no CLI verb or agent tool for it, because the post speaks as the human's
+`gh` login. `POST /api/projects/:projectId/reviews/:reviewId/github-review`
+with `{ event, summary? }` posts one GitHub review (REST API version
+2022-11-28) and returns `201` with `{ url, posted }`: the review's page and
+the number of comments posted. `event` is `COMMENT`, `APPROVE`, or
+`REQUEST_CHANGES`. `summary` is the review body; GitHub requires it for
+`COMMENT` and `REQUEST_CHANGES`, so those refuse with `400` without one.
+The route refuses with `403` unless the request carries
+`Sec-Fetch-Site: same-origin`, which a browser stamps and a shell client
+does not send by default. That check guards against an accidental non-UI
+call; it is not authentication. A review with no pull request is refused
+with `400`.
+
+The post takes the threads a local Submit would take (submittable: eligible
+and included). From each it sends every comment with no `source` and a
+non-blank body, root first. A thread whose root has no anchor is left out,
+because GitHub threads replies only under an inline comment and a note has
+no inline place. New line-anchored roots on the first such root's commit go
+in the review as draft comments at their path, side (`old` is `LEFT`, `new`
+is `RIGHT`), and lines. A new file-anchored root, or a line root on another
+commit, posts as its own review comment at its own commit. A reply posts as
+a reply in GitHub's thread. Everything outside the review posts before the
+review is created, so a failure there submits no review event; only the
+replies to the review's own draft comments post after it. Each posted
+comment appends a publication as soon as GitHub returns it, and then each
+posted thread gets an `excluded` event, so the next Submit starts clean. A
+failure after anything posted says what posted (naming the review's URL once
+it exists); comments already linked do not post again. The post and the sync
+pass for that review do not interleave.
 
 `GET /api/issues/:id/comments` returns `messages` plus derived `threads`:
 `{ rootId, kind: "review" | "question", state: "open" | "resolved" | "dismissed", linkedTaskId?, researcherConversationId?, readyToTask, included, researcherRun?, converted? }`.

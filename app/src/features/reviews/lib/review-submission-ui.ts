@@ -107,6 +107,13 @@ export function notIncludedLabel(count: number): string {
 export const NO_THREADS_INCLUDED =
   "No threads included — turn on a send toggle below to submit feedback.";
 
+export function commentsToPostLabel(count: number): string {
+  return `Comments to post (${count})`;
+}
+
+export const NO_COMMENTS_TO_POST =
+  "No comments to post — the review posts its summary only.";
+
 /** The timeline line for a done submission, to Tasks or to a follow-up Idea. */
 export function reviewSubmittedLabel(
   submission: Pick<Extract<ReviewSubmission, { status: "done" }>, "threadIds" | "taskIds" | "ideaId">,
