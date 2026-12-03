@@ -83,7 +83,10 @@ describe("implementing work-queue launcher", () => {
   it("archives finished roots' sessions even when nothing is queued", async () => {
     seedProject();
     seedRoot("landing-root", 2);
-    seedStory("landing-story", "landing-root", 0);
+    seedStory("landing-story", "landing-root", 0, {
+      review: "passed",
+      reviewedTasks: ["landing-task"],
+    });
     seedTask("landing-task", "landing-story", "done");
     seedRoot("landed-root", 3);
     seedStory("landed-child", "landed-root", 0, { merged: true });

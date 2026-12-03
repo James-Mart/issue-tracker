@@ -141,9 +141,8 @@ export function leafTasksOf(
 }
 
 /**
- * True when a Story is implementation-complete and waiting on merge:
- * `pr-open`, or manual policy with no `prUrl` and every leaf task done.
- * `progress` is that story's precomputed leaf-task count; omit it when none.
+ * Core predicate for {@link isReadyToLandStory}; `progress` is precomputed
+ * leaf-task counts, omitted when none.
  */
 function isReadyToLandWithProgress(
   issue: IssueRecord,
@@ -153,8 +152,10 @@ function isReadyToLandWithProgress(
   if (issue.kind !== "story") return false;
   if (issue.merged || state?.storyStatus === "merged") return false;
   if (state?.storyStatus === "pr-open") return true;
-  const mergePolicy = state?.mergePolicy;
-  if (mergePolicy !== "manual" || issue.prUrl) return false;
+  if (state?.mergePolicy !== "manual" || issue.prUrl) return false;
+  if (state?.reviewCurrent !== true || issue.review === "awaiting-human") {
+    return false;
+  }
   return (
     progress !== undefined &&
     progress.total > 0 &&
@@ -164,7 +165,8 @@ function isReadyToLandWithProgress(
 
 /**
  * True when a Story is implementation-complete and waiting on merge:
- * `pr-open`, or manual policy with no `prUrl` and every leaf task done.
+ * `pr-open`, or manual policy with no `prUrl`, every leaf task done, a current
+ * story review (`reviewCurrent`), and `review` not `awaiting-human`.
  */
 export function isReadyToLandStory(
   issue: IssueRecord,
