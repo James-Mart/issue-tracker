@@ -225,15 +225,20 @@ specifics and stop; otherwise proceed to Flow.
 
    Delegate **Auto-plan discriminator** (Spawn stubs) with the source issue id
    followed by those three labelled statements. Its entire final message is the
-   planner family key (`grok` or `opus`) — capture it as `<plannerFamily>`.
+   model slug in the `plan` cell at the scores it recorded — capture it as
+   `<plannerModel>`.
    Unusable result or `ok: false` → escalate per **## Refusals & escalations**.
-2. **Vanilla planner.** Delegate the matching **Vanilla planner** stub for
-   `<plannerFamily>` (Spawn stubs). Do not over-instruct the grill mechanics —
-   the planner owns them via the agent body / skill.
+2. **Planner.** Delegate `issue-tracker-planner` with the **Planner** stub
+   and the Effort as `issueId`. On the app channel, pass no model. On the IDE
+   channel, pass `<plannerModel>` as the Cursor Task `model` when the Task
+   tool advertises it, and pass no model when it does not. Do not over-instruct
+   the grill mechanics — the planner owns them via the agent body / skill.
 3. **Relay loop.** The planner asks one grill question and ends its turn; re-enter
    it with `resumeId` from the delegation that started the planner (step 2),
    passing your answer derived from the stakeholder decision heuristics +
    vision + the source issue's theme + inspirationApps.
+   Every re-entry of this planner passes the Effort as `issueId` and follows
+   step 2's channel rule.
    Resolve any **polish escalation** the planner surfaces the same way, then
    re-enter it with that same `resumeId` to continue. Repeat until the planner
    returns its final message, then classify it:
@@ -296,13 +301,9 @@ workflow instructions here.
 
 > `<issueId>`. Includes: `<...>`. Excludes: `<...>`. Blast radius: `<...>`.
 
-**Vanilla planner (grok)** — `role: issue-tracker-planner-grok`
+**Planner** — `role: issue-tracker-planner`, `issueId: <issueId>`
 
-> Plan `<issue id>` in the issue tracker using the issue-tracker-plan skill.
-
-**Vanilla planner (opus)** — `role: issue-tracker-planner-opus`
-
-> Plan `<issue id>` in the issue tracker using the issue-tracker-plan skill.
+> Plan `<issueId>` in the issue tracker using the issue-tracker-plan skill.
 
 ## Finalize
 

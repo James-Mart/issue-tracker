@@ -41,6 +41,14 @@ const STATUS: Record<IssueErrorCode, number> = {
   "merge-settings-locked": 409,
 };
 
+/** Resolution refused; the message names what to fix. */
+export class ModelResolutionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ModelResolutionError";
+  }
+}
+
 export class IssueError extends Error {
   readonly code: IssueErrorCode;
   /** Extra JSON fields merged into the HTTP `{ error }` body (e.g. holder ids). */

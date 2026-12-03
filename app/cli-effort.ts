@@ -11,7 +11,8 @@ import {
 import { formatGetValue } from "./cli-kind.js";
 import { registerEffortOutlineCommands } from "./cli-effort-outline.js";
 import { readCliFileArg } from "./cli-io.js";
-import { MERGE_POLICIES, type MergePolicy } from "./server/issue-constants.js";
+import { planLevels } from "./server/discriminator-levels.js";
+import { MERGE_POLICIES } from "./server/issue-constants.js";
 import type { EffortPatchBody, EffortPlanPatch } from "./server/schemas/effort.js";
 import { effortArtifacts } from "./server/services/effort-artifacts.js";
 import { effortLifecycle, effortPulse } from "./server/services/effort-lifecycle-facts.js";
@@ -51,6 +52,8 @@ const STORED_FIELDS = new Set([
   "archived",
   "labels",
   "stakeholder",
+  "novelty",
+  "blastRadius",
   "needsAttention",
   "attentionReason",
   "decompositionGate",
@@ -109,6 +112,8 @@ export function printEffortView(id: string): void {
   if (detail.mergeBase) lines.push(`mergeBase: ${detail.mergeBase}`);
   if (detail.mergePolicy) lines.push(`mergePolicy: ${detail.mergePolicy}`);
   if (detail.stakeholder) lines.push(`stakeholder: ${detail.stakeholder}`);
+  if (detail.novelty) lines.push(`novelty: ${detail.novelty}`);
+  if (detail.blastRadius) lines.push(`blastRadius: ${detail.blastRadius}`);
   if (detail.labels && detail.labels.length > 0) {
     lines.push(`labels: ${detail.labels.join(", ")}`);
   }
@@ -123,6 +128,18 @@ function requireValue(field: string, value: string | undefined, clear: boolean):
   if (clear) throw new Error(`cannot clear ${field}`);
   if (value === undefined) throw new Error(`${field} requires a value`);
   return value;
+}
+
+function clearedEnum<T extends string>(
+  field: string,
+  value: string | undefined,
+  clear: boolean,
+  allowed: readonly T[],
+): T | null {
+  if (clear && value !== undefined) throw new Error("--clear does not take a value");
+  if (clear) return null;
+  if (value === undefined) throw new Error(`${field} requires a value`);
+  return coerceEnum(value, field, allowed) as T;
 }
 
 type EffortSetOptions = ArraySetOptions & { reason?: string };
@@ -159,11 +176,7 @@ function planPatch(field: string, value: string | undefined, clear: boolean): Ef
       if (value === undefined) throw new Error("mergeBase requires a value");
       return { mergeBase: value };
     case "mergePolicy":
-      if (clear) return { mergePolicy: null };
-      if (value === undefined) throw new Error("mergePolicy requires a value");
-      return {
-        mergePolicy: coerceEnum(value, field, MERGE_POLICIES) as MergePolicy,
-      };
+      return { mergePolicy: clearedEnum(field, value, clear, MERGE_POLICIES) };
     default:
       throw new Error(`unknown or unsettable field "${field}" for effort`);
   }
@@ -200,6 +213,10 @@ function effortSetPatch(
         assertAllowedAgentModelSlug(slug);
         return { stakeholder: slug };
       }
+    case "novelty":
+      return { novelty: clearedEnum("novelty", value, clear, planLevels) };
+    case "blastRadius":
+      return { blastRadius: clearedEnum("blastRadius", value, clear, planLevels) };
     case "needsAttention":
       return coerceNeedsAttentionSetPatch(value, clear, opts.reason);
     case "attentionReason":
@@ -278,7 +295,10 @@ export function registerEffortCommands(program: Command, run: Run): void {
     .argument("<id>", "effort id")
     .argument("<field>", "field name (camelCase)")
     .argument("[value]", "new value")
-    .option("--clear", "clear the field (mergeBase, mergePolicy, labels, stakeholder, or needsAttention)")
+    .option(
+      "--clear",
+      "clear the field (mergeBase, mergePolicy, labels, stakeholder, novelty, blastRadius, or needsAttention)",
+    )
     .option("--file <path>", "read value from a file (use - for stdin)")
     .option("--reason <text>", "required when setting needsAttention true")
     .option("--add [ids...]", "union ids into labels")

@@ -552,7 +552,7 @@ export function createDelegateCustomTools(
 
     customTools.delegate = {
       description:
-        "Delegate work to a named role. The app selects the role's pinned model, except that issue-tracker-implementor spawned for a Task runs on that Task's resolved model. Returns ok: true with agentId and reply on success; ok: false with failureClass (auth | agent-failed | cancelled | host-process-died | stalled-before-first-token | transport-exhausted), isRetryable, message, and agentId on a runtime failure. Caller errors throw — including a refused Task model resolution, a `worktree: exclusive` role (implementor, git) delegated without a Task/Story issueId, or while an unrelated delegation holds that Story's worktree; the holder's own nested delegations may share it.",
+        "Delegate work to a named role. The app selects the role's pinned model, except that issue-tracker-implementor spawned for a Task runs on that Task's resolved model and issue-tracker-planner spawned for an Effort runs on that Effort's resolved model. Returns ok: true with agentId and reply on success; ok: false with failureClass (auth | agent-failed | cancelled | host-process-died | stalled-before-first-token | transport-exhausted), isRetryable, message, and agentId on a runtime failure. Caller errors throw — including a refused model resolution, a `worktree: exclusive` role (implementor, git) delegated without a Task/Story issueId, or while an unrelated delegation holds that Story's worktree; the holder's own nested delegations may share it.",
       annotations: DELEGATE_TOOL_ANNOTATIONS,
       outputSchema: toolOutputSchema(delegateResultSchema),
       inputSchema: {

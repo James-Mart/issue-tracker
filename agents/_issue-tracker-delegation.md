@@ -25,7 +25,9 @@ Use `CallMcpTool` against server `custom-user-tools`:
   (existing nested agent id to re-enter), and optional `issueId` (tracker
   issue this run is being spawned for). The app selects the model from the
   role's frontmatter pin, except that `issue-tracker-implementor` spawned for
-  a Task runs on that Task's resolved model; do not pass a model. Returns
+  a Task runs on that Task's resolved model and `issue-tracker-planner`
+  spawned for an Effort runs on that Effort's resolved model; do not pass a
+  model. Returns
   `ok: true` with `agentId` and `reply` on success; `ok: false` with
   `failureClass`, `isRetryable`, `message`, and `agentId` on a runtime
   failure. Caller errors still throw. On `failureClass`: `auth` — retryable; re-issue the
