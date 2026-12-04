@@ -14,6 +14,22 @@ export function segmentEventIndices(
   return [events.indexOf(segment.event)];
 }
 
+/**
+ * Index of the last rendered event at or before the fork cut, or -1. The cut
+ * event itself may be absent from `events` when tool use is hidden.
+ */
+export function forkPointEventIndex(
+  events: readonly TranscriptEvent[],
+  forkedAtSeq: number | undefined,
+): number {
+  if (forkedAtSeq === undefined) return -1;
+  for (let i = events.length - 1; i >= 0; i--) {
+    const seq = events[i]!.seq;
+    if (seq !== undefined && seq <= forkedAtSeq) return i;
+  }
+  return -1;
+}
+
 export function forkPointMarkerDueBeforeSegment(
   forkAtEventIndex: number,
   segmentMinIndex: number,

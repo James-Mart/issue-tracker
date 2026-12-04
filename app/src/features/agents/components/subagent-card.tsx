@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { CopyAgentIdButton } from "@/features/issues/components/copy-text-button";
 import { cn } from "@/lib/utils/cn";
 import type { SubAgent } from "../lib/subagent";
+import { useShownNestedSteps } from "../hooks/use-shown-transcript";
 import { groupOrdinaryNestedToolCalls } from "../lib/transcript-rows";
 import {
   CollapsibleDetails,
@@ -158,14 +159,12 @@ function SubagentThread({ agent }: { agent: SubAgent }) {
     agent.steps.length > 0 ||
     unplacedRuns.length > 0 ||
     Boolean(agent.resumeAgentId);
+  const steps = useShownNestedSteps(agent.steps, nestedRunsByCallId);
 
   if (!hasBody) return null;
 
   const running = agent.status === "running";
-  const segments = groupOrdinaryNestedToolCalls(
-    agent.steps,
-    nestedRunsByCallId,
-  );
+  const segments = groupOrdinaryNestedToolCalls(steps, nestedRunsByCallId);
 
   return (
     <div
@@ -212,12 +211,12 @@ function SubagentThread({ agent }: { agent: SubAgent }) {
                     thinkingOpen={
                       running &&
                       step.kind === "thinking" &&
-                      isLiveNestedThinking(agent.steps, index)
+                      isLiveNestedThinking(steps, index)
                     }
                     mermaidStreaming={
                       running &&
                       step.kind === "text" &&
-                      isLiveNestedThinking(agent.steps, index)
+                      isLiveNestedThinking(steps, index)
                     }
                   />
                 )}

@@ -34,6 +34,7 @@ import {
 import { useForkConversation } from "../api/mutations";
 import { useConversationEvents } from "../hooks/use-conversation-events";
 import { useConversationRunActive } from "../hooks/use-conversation-run-active";
+import { useShownTranscript } from "../hooks/use-shown-transcript";
 import type { OlderEventsStatus } from "../lib/conversation-events-state";
 import { chatConversationPath } from "../lib/links";
 import {
@@ -60,6 +61,7 @@ import {
   forkPointMarkerDueAfterSegment,
   forkPointMarkerDueAfterTranscript,
   forkPointMarkerDueBeforeSegment,
+  forkPointEventIndex,
   segmentEventIndices,
 } from "./fork-point-inline-marker";
 import { OlderEventsRow } from "./older-events-row";
@@ -538,6 +540,7 @@ function ThreadBody({
     }
     return cuts;
   }, [events, runActive]);
+  const shown = useShownTranscript(events, prependedRows);
 
   if (historyFailed) {
     return (
@@ -580,17 +583,14 @@ function ThreadBody({
   const subAgentsByCallId = new Map(
     deriveSubAgents(events).map((agent) => [agent.callId, agent]),
   );
-  const segments = groupOrdinaryToolCalls(events);
-  const forkAtEventIndex =
-    forkedAtSeq !== undefined
-      ? events.findIndex((event) => event.seq === forkedAtSeq)
-      : -1;
+  const segments = groupOrdinaryToolCalls(shown.events);
+  const forkAtEventIndex = forkPointEventIndex(shown.events, forkedAtSeq);
   let forkMarkerInserted = false;
   let maxRenderedEventIndex = -1;
   const transcriptRows: ReactNode[] = [];
 
   for (const segment of segments) {
-    const segmentIndices = segmentEventIndices(events, segment);
+    const segmentIndices = segmentEventIndices(shown.events, segment);
     const segmentMinIndex = Math.min(...segmentIndices);
     const segmentMaxIndex = Math.max(...segmentIndices);
 
@@ -613,7 +613,7 @@ function ThreadBody({
         />,
       );
     } else {
-      const index = events.indexOf(segment.event);
+      const index = shown.events.indexOf(segment.event);
       const forkSeq =
         segment.event.type === "assistant" &&
         segment.event.seq !== undefined
@@ -621,7 +621,7 @@ function ThreadBody({
           : undefined;
       transcriptRows.push(
         <div
-          key={eventKey(segment.event, index - prependedRows)}
+          key={eventKey(segment.event, index - shown.prependedRows)}
           className="min-w-0"
         >
           <TranscriptEventRow
@@ -629,12 +629,12 @@ function ThreadBody({
             subAgentsByCallId={subAgentsByCallId}
             thinkingOpen={
               segment.event.type === "thinking" &&
-              isLiveThinking(events, index)
+              isLiveThinking(shown.events, index)
             }
             mermaidStreaming={
               segment.event.type === "assistant" &&
               runActive &&
-              isLiveThinking(events, index)
+              isLiveThinking(shown.events, index)
             }
             conversationId={conversationId}
             attachmentByName={attachmentByName}

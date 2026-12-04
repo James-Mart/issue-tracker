@@ -1,5 +1,10 @@
 import type { NestedStep, TranscriptEvent } from "@server/schemas";
 import { isSubAgentToolCall } from "./subagent";
+import {
+  findOpenThinkingIndex,
+  isNestedThinkingInterrupt,
+  isTopLevelThinkingInterrupt,
+} from "./thinking-coalesce";
 
 /** Info-line payload when an event renders as a labeled row in the thread body. */
 export type TranscriptInfoLine = {
@@ -158,6 +163,72 @@ export function groupOrdinaryNestedToolCalls(
   }
   flushGroup();
   return segments;
+}
+
+function joinThinkingText(earlier: string, later: string): string {
+  return `${earlier}\n\n${later}`;
+}
+
+/**
+ * The transcript as shown with tool use hidden: ordinary tool calls are
+ * dropped (delegations stay), and thinking that only hidden calls or
+ * invisible noise separated merges into one block, so a live block stays
+ * open until a visible row follows it.
+ */
+export function withoutOrdinaryToolCalls(
+  events: readonly TranscriptEvent[],
+): TranscriptEvent[] {
+  const shown: TranscriptEvent[] = [];
+  for (const event of events) {
+    if (isOrdinaryToolCall(event)) continue;
+    if (event.type === "thinking") {
+      const openIndex = findOpenThinkingIndex(
+        shown,
+        (item) => item.type === "thinking",
+        isTopLevelThinkingInterrupt,
+      );
+      const open = shown[openIndex];
+      if (open?.type === "thinking") {
+        shown[openIndex] = {
+          ...open,
+          text: joinThinkingText(open.text, event.text),
+          at: event.at,
+          ...(event.seq !== undefined ? { seq: event.seq } : {}),
+        };
+        continue;
+      }
+    }
+    shown.push(event);
+  }
+  return shown;
+}
+
+/** Nested-step counterpart of {@link withoutOrdinaryToolCalls}. */
+export function withoutOrdinaryNestedToolCalls(
+  steps: readonly NestedStep[],
+  nestedRunCallIds: { has(callId: string): boolean },
+): NestedStep[] {
+  const shown: NestedStep[] = [];
+  for (const step of steps) {
+    if (isOrdinaryNestedToolCall(step, nestedRunCallIds)) continue;
+    if (step.kind === "thinking") {
+      const openIndex = findOpenThinkingIndex(
+        shown,
+        (item) => item.kind === "thinking",
+        isNestedThinkingInterrupt,
+      );
+      const open = shown[openIndex];
+      if (open?.kind === "thinking") {
+        shown[openIndex] = {
+          ...open,
+          text: joinThinkingText(open.text, step.text),
+        };
+        continue;
+      }
+    }
+    shown.push(step);
+  }
+  return shown;
 }
 
 /**

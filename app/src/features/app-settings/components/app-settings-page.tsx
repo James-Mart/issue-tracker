@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils/cn";
 import { useBackupQuery } from "../api/queries";
 import { BackupSettingsCard } from "./backup-settings-card";
 import { ModelMappingSection } from "./model-mapping-section";
+import { TranscriptSettingsCard } from "./transcript-settings-card";
 
 function SettingsHeader() {
   return (
@@ -58,6 +59,7 @@ export function AppSettingsPage() {
       <div className={cn("flex flex-col gap-4", READING_MEASURE_CLASS)}>
         <SettingsHeader />
         <BackupSettings />
+        <TranscriptSettingsCard />
       </div>
       <ModelMappingSection />
     </PageShell>

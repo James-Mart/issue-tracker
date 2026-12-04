@@ -13,6 +13,7 @@ import {
   ShellState,
 } from "@/app/shell-state";
 import { mergeTranscriptDeltas } from "@/features/agents/lib/conversation-events-state";
+import { useShownNestedSteps } from "@/features/agents/hooks/use-shown-transcript";
 import { applyNestedStep } from "@/features/agents/lib/subagent";
 import { groupOrdinaryNestedToolCalls } from "@/features/agents/lib/transcript-rows";
 import {
@@ -123,11 +124,13 @@ function AgentRunStepRow({
 const EMPTY_LIVE_EVENTS: SubagentUpdateEvent[] = [];
 const EMPTY_TRANSCRIPT: TranscriptEvent[] = [];
 
+const NO_NESTED_RUNS: ReadonlySet<string> = new Set();
+
 function AgentRunTranscript({
   isLoading,
   error,
   eventCount,
-  steps,
+  steps: allSteps,
   running,
 }: {
   isLoading: boolean;
@@ -136,6 +139,8 @@ function AgentRunTranscript({
   steps: NestedStep[];
   running: boolean;
 }) {
+  const steps = useShownNestedSteps(allSteps, NO_NESTED_RUNS);
+
   if (isLoading && eventCount === 0) {
     return (
       <div
@@ -166,7 +171,7 @@ function AgentRunTranscript({
     );
   }
 
-  const segments = groupOrdinaryNestedToolCalls(steps, new Set());
+  const segments = groupOrdinaryNestedToolCalls(steps, NO_NESTED_RUNS);
 
   return (
     <div

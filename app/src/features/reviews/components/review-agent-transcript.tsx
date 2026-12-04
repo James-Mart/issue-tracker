@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MessageScroller } from "@/components/ui/message-scroller";
 import { useConversationEvents } from "@/features/agents/hooks/use-conversation-events";
+import { useShownTranscript } from "@/features/agents/hooks/use-shown-transcript";
 import { deriveSubAgents, isSubAgentToolCall } from "@/features/agents/lib/subagent";
 import { transcriptScrollerBottomKey } from "@/features/agents/lib/transcript-scroller";
 import {
@@ -37,7 +38,8 @@ function TranscriptRows({ events }: { events: readonly TranscriptEvent[] }) {
     const agents = deriveSubAgents(visible);
     return new Map(agents.map((agent) => [agent.callId, agent]));
   }, [visible]);
-  const segments = useMemo(() => groupOrdinaryToolCalls(visible), [visible]);
+  const { events: shown } = useShownTranscript(visible);
+  const segments = useMemo(() => groupOrdinaryToolCalls(shown), [shown]);
 
   return segments.map((segment, index) => {
     if (segment.kind === "tool_use_group") {
@@ -52,7 +54,7 @@ function TranscriptRows({ events }: { events: readonly TranscriptEvent[] }) {
     }
 
     const event = segment.event;
-    const eventIndex = visible.indexOf(event);
+    const eventIndex = shown.indexOf(event);
     if (event.type === "assistant") {
       if (event.text.length === 0) return null;
       return (
@@ -60,7 +62,7 @@ function TranscriptRows({ events }: { events: readonly TranscriptEvent[] }) {
           key={indexedStreamKey(eventIndex, "assistant")}
           text={event.text}
           renderMermaid
-          mermaidStreaming={isLiveThinking(visible, eventIndex)}
+          mermaidStreaming={isLiveThinking(shown, eventIndex)}
           data-event="assistant"
         />
       );
@@ -71,7 +73,7 @@ function TranscriptRows({ events }: { events: readonly TranscriptEvent[] }) {
           key={indexedStreamKey(eventIndex, "thinking")}
           text={event.text}
           density="compact"
-          open={isLiveThinking(visible, eventIndex)}
+          open={isLiveThinking(shown, eventIndex)}
           data-event="thinking"
         />
       );
