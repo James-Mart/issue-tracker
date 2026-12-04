@@ -292,8 +292,20 @@ export function dropOutlineDirection(outlineId: string, directionId: string): Pr
   });
 }
 
-/** Record the mockup author's run: `running` while it edits, `failed` when it stops without a pack, `clean` after one. */
+/**
+ * Record the mockup author's run: `running` while it edits, `failed` when it
+ * stops without a pack, `clean` after one. Refuses `running` while the outline
+ * has no replay bundles, since the author then writes the planning scratch and
+ * never packs to clear it.
+ */
 export function noteAuthorRun(outlineId: string, state: AuthorRunState): Promise<void> {
   requireEffortDirectory(outlineId);
-  return withOutlineMockupsLock(outlineId, async () => writeAuthorRunState(outlineId, state));
+  return withOutlineMockupsLock(outlineId, async () => {
+    if (state === "running" && liveReplayDirectionIds(outlineId).length === 0) {
+      throw new Error(
+        `outline ${JSON.stringify(outlineId)} has no replay bundles, so the mockup author writes the planning scratch and records no run`,
+      );
+    }
+    writeAuthorRunState(outlineId, state);
+  });
 }
