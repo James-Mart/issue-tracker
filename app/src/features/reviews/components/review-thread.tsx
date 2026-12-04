@@ -1,4 +1,6 @@
 import { Fragment, type ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
+import { readDiffThreadSearchParam } from "@/features/issues/lib/issue-detail-tabs";
 import type { CommentThread as CommentThreadData } from "@/features/issues/lib/comment-threads";
 import {
   useEditComment,
@@ -184,6 +186,8 @@ export function ReviewOutdatedThreads({
 }) {
   const diff = useOptionalDiffComposer();
   const open = diff?.open ?? null;
+  const [searchParams] = useSearchParams();
+  const focusThreadId = readDiffThreadSearchParam(searchParams);
   if (threads.length === 0) return null;
   return (
     <section
@@ -202,6 +206,7 @@ export function ReviewOutdatedThreads({
               inline
               showAnchorContext
               collapse="outdated"
+              highlighted={thread.root.id === focusThreadId}
             />
             {quote ? <DiffThreadComposer target={quote} /> : null}
           </Fragment>
