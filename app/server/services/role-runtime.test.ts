@@ -5,7 +5,7 @@ import { splitFrontmatter } from "./agent-definitions.js";
 import { defaultAgentsDir } from "./role-bodies.js";
 
 describe("capability manifest", () => {
-  it("names a read-only profile for exactly the roles whose file is read-only", () => {
+  it("names a no-write profile for exactly the roles whose file is read-only", () => {
     const agentsDir = defaultAgentsDir();
     const manifest = JSON.parse(
       readFileSync(join(agentsDir, "capabilities.json"), "utf8"),
@@ -23,12 +23,15 @@ describe("capability manifest", () => {
       .map((entry) => entry.slice(0, -".md".length));
     expect(readOnlyRoles.length).toBeGreaterThan(0);
 
-    const codeReviewer = "issue-tracker-code-reviewer";
+    const readOnlyProfileExceptions: Record<string, string> = {
+      "issue-tracker-code-reviewer": "code-reviewer",
+      "issue-tracker-review-lead": "liaison",
+    };
     expect(manifest.roles).toEqual(
       Object.fromEntries(
         readOnlyRoles.map((role) => [
           role,
-          { profile: role === codeReviewer ? "code-reviewer" : "read-only" },
+          { profile: readOnlyProfileExceptions[role] ?? "read-only" },
         ]),
       ),
     );
@@ -36,6 +39,13 @@ describe("capability manifest", () => {
     expect(manifest.profiles["code-reviewer"]).toEqual({
       ...readOnly,
       customTools: [...readOnly.customTools, "review_finding"],
+    });
+    expect(manifest.profiles.liaison).toEqual({
+      settingSources: [],
+      inject: [{ kind: "rule", path: "_issue-tracker-ikigai.md" }],
+      customTools: ["delegate"],
+      builtins: ["read", "get_mcp_tools_tool_call", "mcp_tool_call"],
+      mcp: [],
     });
   });
 });

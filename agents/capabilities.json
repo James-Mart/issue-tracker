@@ -70,6 +70,13 @@
         "mcp_tool_call"
       ],
       "mcp": []
+    },
+    "liaison": {
+      "settingSources": [],
+      "inject": [{ "kind": "rule", "path": "_issue-tracker-ikigai.md" }],
+      "customTools": ["delegate"],
+      "builtins": ["read", "get_mcp_tools_tool_call", "mcp_tool_call"],
+      "mcp": []
     }
   },
   "roles": {
@@ -85,6 +92,7 @@
     "issue-tracker-review-design-system": { "profile": "read-only" },
     "issue-tracker-review-duplication": { "profile": "read-only" },
     "issue-tracker-review-idiom": { "profile": "read-only" },
+    "issue-tracker-review-lead": { "profile": "liaison" },
     "issue-tracker-review-structure": { "profile": "read-only" }
   }
 }
