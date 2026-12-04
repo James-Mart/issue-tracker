@@ -27,3 +27,32 @@ export function isReadyToLandWithProgress(
     progress.done === progress.total
   );
 }
+
+/** True when a Story is `in-progress` and not ready to land. */
+export function isActivelyImplementingWithProgress(
+  issue: IssueRecord,
+  state: DerivedState | undefined,
+  progress: TaskProgressCounts | undefined,
+): boolean {
+  return (
+    state?.storyStatus === "in-progress" &&
+    !isReadyToLandWithProgress(issue, state, progress)
+  );
+}
+
+/**
+ * True when an unarchived Story is actively implementing, or is `not-started`
+ * and top or start-requested.
+ */
+export function isRunnableStoryWithProgress(
+  issue: IssueRecord,
+  state: DerivedState | undefined,
+  progress: TaskProgressCounts | undefined,
+): boolean {
+  if (issue.kind !== "story" || issue.archived) return false;
+  if (isActivelyImplementingWithProgress(issue, state, progress)) return true;
+  return (
+    state?.storyStatus === "not-started" &&
+    Boolean(state.top || state.startRequested)
+  );
+}

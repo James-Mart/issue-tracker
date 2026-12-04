@@ -11,7 +11,10 @@ import { resolveMergeBase } from "../resolve-merge-base.js";
 import { checkIntegrity } from "./integrity.js";
 import { effectiveMergePolicy, isMergePolicyNode } from "./merge-policy.js";
 import { mergeSettingsLockFor } from "./merge-settings-lock.js";
-import { isReadyToLandWithProgress } from "./ready-to-land.js";
+import {
+  isReadyToLandWithProgress,
+  isRunnableStoryWithProgress,
+} from "./ready-to-land.js";
 import { projectTrunk } from "./subtree.js";
 import {
   coversOlderOutline,
@@ -196,6 +199,13 @@ export function derive(issues: Issue[]): DeriveResult {
       rootStatus,
       merged: rootStatus === "done",
       behind: rootIsBehind(stories, latestOutlineOf(root.effort)),
+      hasRunnableStory: stories.some((story) =>
+        isRunnableStoryWithProgress(
+          story,
+          state[story.id],
+          taskProgressOf(story.id),
+        ),
+      ),
       ...(mergeSettingsLock ? { mergeSettingsLock } : {}),
     };
   }

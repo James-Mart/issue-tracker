@@ -158,6 +158,7 @@ export const ROOT_GET_FIELDS = {
   mergeSettingsLock: DERIVED,
   merged: DERIVED,
   behind: DERIVED,
+  hasRunnableStory: DERIVED,
   releasedAt: STORED,
   workQueuedAt: STORED,
   workQueuePosition: STORED,

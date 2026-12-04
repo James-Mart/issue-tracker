@@ -8,7 +8,10 @@ import {
   type DerivedState,
 } from "@server/schemas";
 import { isIssueComplete } from "@server/services/issue-complete";
-import { isReadyToLandWithProgress } from "@server/services/ready-to-land";
+import {
+  isActivelyImplementingWithProgress,
+  isReadyToLandWithProgress,
+} from "@server/services/ready-to-land";
 import type { BadgeProps } from "@/components/ui/badge";
 import {
   leafTaskProgressOf,
@@ -231,9 +234,10 @@ export function storyIsActivelyImplementing(
   state: DerivedState | undefined,
   issues: IssueRecord[],
 ): boolean {
-  return (
-    state?.storyStatus === "in-progress" &&
-    !isReadyToLandStory(issue, state, issues)
+  return isActivelyImplementingWithProgress(
+    issue,
+    state,
+    progressOfTasks(leafTasksOf(issue, issues), (task) => task.status),
   );
 }
 
