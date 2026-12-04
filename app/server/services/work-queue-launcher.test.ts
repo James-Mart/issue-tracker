@@ -58,7 +58,9 @@ describe("implementing work-queue launcher", () => {
   it("starts the oldest queued root and holds the next when the cap is 1", async () => {
     seedProject();
     seedRoot("older", 1, { workQueuedAt: "2026-07-01T00:00:00.000Z", workQueuePosition: 1 });
+    seedStory("older-story", "older", 0);
     seedRoot("newer", 2, { workQueuedAt: "2026-07-02T00:00:00.000Z", workQueuePosition: 2 });
+    seedStory("newer-story", "newer", 0);
     const { sessions, started } = fakeLauncherSessions();
     const { drainWorkQueue } = await loadLauncher();
     const { listConversations } = await loadConversations();
@@ -114,10 +116,12 @@ describe("implementing work-queue launcher", () => {
       workQueuedAt: "2026-07-01T00:00:00.000Z",
       workQueuePosition: 1,
     });
+    seedStory("older-story", "older", 0);
     seedRoot("newer", 2, {
       workQueuedAt: "2026-07-02T00:00:00.000Z",
       workQueuePosition: 2,
     });
+    seedStory("newer-story", "newer", 0);
     const { sessions, started } = fakeLauncherSessions();
     let sends = 0;
     const send = sessions.sendPrompt.bind(sessions);

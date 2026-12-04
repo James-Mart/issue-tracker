@@ -22,8 +22,9 @@ import {
   queueDeparturePatch,
 } from "./work-queue.js";
 import {
-  finishedRootSessionIds,
   hasOpenImplementingSession,
+  releasableRootSessions,
+  rootCanHoldImplementingSlot,
   slotHoldingRootIds,
   type SlotSnapshot,
   type WorkRoot,
@@ -40,14 +41,17 @@ function hasQueuedWorkRoot(issues: Issue[]): boolean {
   );
 }
 
-/** A busy session is skipped; the pass after its run settles archives it. */
-async function releaseFinishedSlots(
+/**
+ * Archive idle implementing sessions on finished roots and roots with nothing
+ * runnable; a busy session is skipped and archived after its run settles.
+ */
+async function releaseSlots(
   snapshot: SlotSnapshot,
   sessions: BusyLookup,
 ): Promise<void> {
-  for (const conversationId of finishedRootSessionIds(snapshot)) {
+  for (const meta of releasableRootSessions(snapshot)) {
     try {
-      await archiveConversation(conversationId, sessions);
+      await archiveConversation(meta.id, sessions);
     } catch (err) {
       if (err instanceof IssueError && err.code === "conflict") continue;
       throw err;
@@ -72,7 +76,8 @@ function canStart(root: WorkRoot, snapshot: LauncherSnapshot): boolean {
     return false;
   }
   const state = snapshot.derived[root.id];
-  return state !== undefined && !state.blocked;
+  if (state === undefined || state.blocked) return false;
+  return rootCanHoldImplementingSlot(root, snapshot.issues, snapshot.derived);
 }
 
 function startableQueuedRoots(
@@ -211,10 +216,10 @@ async function drainProject(
 }
 
 /**
- * One launcher pass: archive the sessions of finished work roots, then drain
- * queued work roots while each Project has a free slot.
- * `list()` is synchronous and scans the whole store, so a pass bails on a raw
- * read when nothing is queued and no implementing session is open, and
+ * One launcher pass: archive idle sessions on finished roots and roots with no
+ * runnable Story, then drain queued work roots while each Project has a free
+ * slot. `list()` is synchronous and scans the whole store, so a pass bails on a
+ * raw read when nothing is queued and no implementing session is open, and
  * otherwise derives at most once.
  */
 async function runLauncherPass(
@@ -236,7 +241,7 @@ async function runLauncherPass(
     byId: new Map(issues.map((issue) => [issue.id, issue])),
     attempted: new Set(),
   };
-  await releaseFinishedSlots(snapshot, sessions);
+  await releaseSlots(snapshot, sessions);
   const projects = issues.filter(
     (issue): issue is Extract<Issue, { kind: "project" }> =>
       issue.kind === "project",

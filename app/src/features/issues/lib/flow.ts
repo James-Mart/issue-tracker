@@ -6,6 +6,7 @@ import {
   isReadyToLandStory,
   rootEveryUnmergedStoryReadyToLand,
   rootHasActivelyImplementingStory,
+  rootHasRunnableStory,
   rootStories,
   workRootPlanIsFinal,
 } from "./derived";
@@ -71,7 +72,7 @@ function isSlotlessActivelyImplementingRoot(
   derived: Record<string, DerivedState>,
 ): boolean {
   if (issue.kind !== "root") return false;
-  if (holdsImplementingSlot(issue, state)) return false;
+  if (holdsImplementingSlot(issue, state, issues, derived)) return false;
   return rootHasActivelyImplementingStory(issue.id, issues, derived);
 }
 
@@ -90,11 +91,6 @@ export function isAwaitingStartStoryFlowItem(
   item: FlowItem,
 ): item is FlowItem & { issue: StoryRecord } {
   return isAwaitingStartStory(item) && !flowItemNeedsAttention(item);
-}
-
-/** Only explicit `false` excludes a root; absent derived state stays runnable. */
-function rootHasRunnableStory(state: DerivedState | undefined): boolean {
-  return state?.hasRunnableStory ?? true;
 }
 
 /**
