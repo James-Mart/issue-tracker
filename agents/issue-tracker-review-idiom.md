@@ -3,7 +3,7 @@ name: issue-tracker-review-idiom
 model: composer-2.5
 description: >-
   Read-only review for outdated, unclear, or inefficient patterns. Used
-  by issue-tracker-implementor.
+  by issue-tracker-review-lead.
 readonly: true
 ---
 

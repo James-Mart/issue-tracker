@@ -3,7 +3,7 @@ name: issue-tracker-review-structure
 model: composer-2.5
 description: >-
   Read-only review for abstraction, control flow, and simpler
-  same-behavior structure. Used by issue-tracker-implementor.
+  same-behavior structure. Used by issue-tracker-review-lead.
 readonly: true
 ---
 

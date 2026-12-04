@@ -39,6 +39,7 @@ const ROLE_FAMILY_TITLES: Record<string, string> = {
   "review-duplication": "Duplication review",
   "review-structure": "Structure review",
   "review-idiom": "Idiom review",
+  "review-lead": "Review lead",
   "review-tasker": "Review tasker",
   "standards-assessor": "Standards assessor",
   "review-question": "Researcher",

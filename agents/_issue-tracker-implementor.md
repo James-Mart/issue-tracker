@@ -71,21 +71,16 @@ bootstrap.
 
 > Mode: record-commit. Issue: `<id>`. Story branch: `<branchName>`.
 
-**Review** — `issueId: <id>`, one delegation per reviewer role:
-
-- `role: issue-tracker-review-coding-standards`
-- `role: issue-tracker-review-duplication`
-- `role: issue-tracker-review-structure`
-- `role: issue-tracker-review-idiom`
-- `role: issue-tracker-review-design-system`
+**Review** — `role: issue-tracker-review-lead`, `issueId: <id>`
 
 > Issue: `<id>` (`<title>`).
 
 When implement step 1 read a `mergeBaseRef`, append
-`` Merge base: `<mergeBaseRef>`. `` to this stub and to the recheck stub.
+`` Merge base: `<mergeBaseRef>`. ``. When the bootstrap `designSystem`
+judgment found the Task UI-related, append `` UI-related: `yes`. ``.
 
-**Review (recheck)** — same `role` and `issueId` as that reviewer's Review
-delegation; `resumeId` is the agent id it returned. `<findingIds>` are the
-ids from that reviewer's findings you fixed, comma-separated.
+**Review (recheck)** — `role: issue-tracker-review-lead`, `issueId: <id>`;
+`resumeId` is the agent id the Review delegation returned. `<mergedIds>` are
+the merged finding ids you fixed, comma-separated.
 
-> Issue: `<id>` (`<title>`). Mode: recheck. Fixed: `<findingIds>`.
+> Issue: `<id>` (`<title>`). Mode: recheck. Fixed: `<mergedIds>`.

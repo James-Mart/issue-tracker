@@ -19,7 +19,8 @@ The coordinator does no real reasoning — it reads tracker state, runs a thin s
 of CLI commands, and spawns subagents in a fixed order — so it should itself run
 on the cheap model, **Composer 2.5**, not a premium model (see **Models and
 subagent roles**). The model discriminator records `judgment` and
-`verificationDifficulty` when the per-Task cycle delegates it; the implementor writes code, runs its own code review, records the
+`verificationDifficulty` when the per-Task cycle delegates it; the implementor
+writes code, runs per-Task code review through the review lead, records the
 commit, resolves each unresolved review thread linked to that Task with a reply
 naming the fix, and sets Task `status done`. The git subagent owns branch
 create and Story finish.
@@ -174,8 +175,9 @@ Coordinator never sets Task `status` or Task `commits`.
 | Story `reviewedTasks` | Story review | all `done` Tasks inspected in that round |
 | Story `needsAttention` (review three-strike) | Coordinator | on the 3rd counted story-review resume in one session — see **Close a Story** |
 
-The implementor spawns its own code reviewers; per-Task review never reaches
-you. Story review is the Story gate recorder: it sets `review` and
+The implementor delegates per-Task code review to the review lead, which
+spawns the code reviewers; per-Task review never reaches you. Story review
+is the Story gate recorder: it sets `review` and
 `reviewedTasks` and may append remediation Tasks for diff findings or the
 update-from-merge-base Task, or stop for a human (tracker writes only; never
 workspace source), and

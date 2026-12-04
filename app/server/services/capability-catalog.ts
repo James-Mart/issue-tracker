@@ -51,10 +51,14 @@ export function roleCatalogTitle(roleId: string): string {
     : roleId;
 }
 
+const PROFILE_CATALOG_TITLES: Record<string, string> = {
+  "read-only": "Read-only profile",
+  "code-reviewer": "Code reviewer profile",
+  liaison: "Liaison profile",
+};
+
 export function profileCatalogTitle(profileId: string): string {
-  if (profileId === "read-only") return "Read-only profile";
-  if (profileId === "code-reviewer") return "Code reviewer profile";
-  return profileId;
+  return PROFILE_CATALOG_TITLES[profileId] ?? profileId;
 }
 
 function displayPath(agentsDir: string, absolutePath: string): string {
