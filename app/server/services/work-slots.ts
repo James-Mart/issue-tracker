@@ -1,4 +1,4 @@
-import { isWorkRootFinished } from "../../src/features/issues/lib/derived.js";
+import { rootReleasesImplementingSlot } from "../../src/features/issues/lib/derived.js";
 import type { ConversationMeta, Issue, IssuesResponse } from "../schemas.js";
 import { listIndexedConversationMetas } from "./conversation-meta-index.js";
 import { IssueError } from "./errors.js";
@@ -12,7 +12,7 @@ export type SlotSnapshot = Pick<IssuesResponse, "issues" | "derived"> & {
   byId: Map<string, Issue>;
 };
 
-type OpenSession = { conversationId: string; root: WorkRoot };
+type OpenSession = { meta: ConversationMeta; root: WorkRoot };
 
 function isOpenImplementingMeta(meta: ConversationMeta): boolean {
   return !meta.archived && meta.channel === "implementing";
@@ -29,9 +29,18 @@ function openSessions(byId: Map<string, Issue>): OpenSession[] {
     if (!isOpenImplementingMeta(meta) || !meta.issueId) continue;
     const root = byId.get(meta.issueId);
     if (!isWorkRootKind(root)) continue;
-    open.push({ conversationId: meta.id, root });
+    open.push({ meta, root });
   }
   return open;
+}
+
+/** True when `root` is neither finished nor lacking a runnable Story. */
+export function rootCanHoldImplementingSlot(
+  root: WorkRoot,
+  issues: Issue[],
+  derived: SlotSnapshot["derived"],
+): boolean {
+  return !rootReleasesImplementingSlot(root, issues, derived);
 }
 
 function countsAsOpenSlot(
@@ -42,15 +51,16 @@ function countsAsOpenSlot(
   byId: Map<string, Issue>,
 ): boolean {
   if (root.archived || projectContaining(root, byId) !== projectId) return false;
-  return !isWorkRootFinished(root, issues, derived);
+  return rootCanHoldImplementingSlot(root, issues, derived);
 }
 
 /**
  * Ids of the Project's work roots holding a slot.
- * A non-archived `implementing` session on a root that is neither archived
- * nor finished, and is not parked, holds one. So does a still-queued root
- * with `needsAttention`: a failed start stays among the active slots until
- * that flag is cleared. `workParkedAt` frees the slot while the session stays.
+ * A non-archived `implementing` session on a root that is not archived, not
+ * parked, not finished, and has a runnable Story holds one. So does a
+ * still-queued root with `needsAttention` under the same conditions: a failed
+ * start stays among the active slots until that flag is cleared. `workParkedAt`
+ * frees the slot while the session stays.
  */
 export function slotHoldingRootIds(
   projectId: string,
@@ -84,15 +94,22 @@ export function implementingTurnIsLive(
   );
 }
 
-/** Ids of non-archived `implementing` sessions on finished work roots. */
-export function finishedRootSessionIds({
-  issues,
-  derived,
-  byId,
-}: SlotSnapshot): string[] {
+/**
+ * Non-archived `implementing` sessions on work roots that release their slot
+ * (finished or `hasRunnableStory` is false). When `rootId` is given, limits
+ * the result to that root.
+ */
+export function releasableRootSessions(
+  { issues, derived, byId }: SlotSnapshot,
+  rootId?: string,
+): ConversationMeta[] {
   return openSessions(byId)
-    .filter(({ root }) => isWorkRootFinished(root, issues, derived))
-    .map(({ conversationId }) => conversationId);
+    .filter(
+      ({ root }) =>
+        (rootId === undefined || root.id === rootId) &&
+        rootReleasesImplementingSlot(root, issues, derived),
+    )
+    .map(({ meta }) => meta);
 }
 
 /**

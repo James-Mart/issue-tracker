@@ -215,6 +215,11 @@ export function workRootPlanIsFinal(root: { releasedAt?: string }): boolean {
   return root.releasedAt !== undefined;
 }
 
+/** Only explicit `false` excludes a root; absent derived state stays runnable. */
+export function rootHasRunnableStory(state: DerivedState | undefined): boolean {
+  return state?.hasRunnableStory ?? true;
+}
+
 /**
  * True when a work root's loop is finished: done, or every unmerged Story in
  * it is Ready to land.
@@ -226,6 +231,21 @@ export function isWorkRootFinished(
 ): boolean {
   if (isIssueComplete(root, derived[root.id])) return true;
   return rootEveryUnmergedStoryReadyToLand(root.id, issues, derived);
+}
+
+/**
+ * True when a work root holds no implementing slot: finished, or
+ * `hasRunnableStory` is false.
+ */
+export function rootReleasesImplementingSlot(
+  root: IssueRecord & { kind: "root" },
+  issues: IssueRecord[],
+  derived: Record<string, DerivedState>,
+): boolean {
+  return (
+    isWorkRootFinished(root, issues, derived) ||
+    !rootHasRunnableStory(derived[root.id])
+  );
 }
 
 /** True when a Story is in progress and not Ready to land. */

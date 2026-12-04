@@ -1,5 +1,5 @@
 import type { DerivedState, IssueRecord } from "@server/schemas";
-import { isWorkRootFinished } from "./derived";
+import { isWorkRootFinished, rootReleasesImplementingSlot } from "./derived";
 import { formatElapsedCompact } from "./format-relative-updated-at";
 
 export type QueueStage = "parked" | "running" | "paused" | "waiting";
@@ -25,7 +25,10 @@ function isRunning(state: DerivedState | undefined): boolean {
 export function holdsImplementingSlot(
   issue: IssueRecord & { kind: "root" },
   state: DerivedState | undefined,
+  issues: IssueRecord[],
+  derived: Record<string, DerivedState>,
 ): boolean {
+  if (rootReleasesImplementingSlot(issue, issues, derived)) return false;
   if (state?.implementingLive || state?.liveRun || state?.implementingOpen) {
     return true;
   }
@@ -35,7 +38,9 @@ export function holdsImplementingSlot(
 /**
  * Where a work root sits in its Project queue.
  * Parked is above the head and holds no slot. Running and paused hold a
- * slot. Waiting is queued and does not. Null when the root is not in the queue.
+ * slot while the root has a runnable Story; a root with nothing runnable holds
+ * no slot. Waiting is queued and does not. Null when the root is not in the
+ * queue.
  */
 export function queueStage(
   issue: IssueRecord,
@@ -48,13 +53,11 @@ export function queueStage(
   if (issue.workParkedAt) return "parked";
 
   const running = isRunning(state);
-  const waiting =
-    Boolean(issue.workQueuedAt) &&
-    !running &&
-    !holdsImplementingSlot(issue, state);
+  const holdsSlot = holdsImplementingSlot(issue, state, issues, derived);
+  const waiting = Boolean(issue.workQueuedAt) && !running && !holdsSlot;
   if (running) return "running";
   if (waiting) return "waiting";
-  if (holdsImplementingSlot(issue, state)) return "paused";
+  if (holdsSlot) return "paused";
   return null;
 }
 

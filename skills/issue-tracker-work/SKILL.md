@@ -103,6 +103,12 @@ Run these commands in order (use `<rootId>` throughout):
      Story id, not a guess from the title.
    - `released` on the root line — the root's plan is final; without it, stop
      per CLI checks step 5 rather than working Tasks.
+   - `top`, `startRequested`, `awaitingStart` — print only on
+     `status=not-started` Story lines. `top`: no Story it stacks on, directly
+     or through its parents, is unmerged. `startRequested`: a human kicked
+     the Story off. `awaitingStart`: its parent is ready to land and it waits
+     for a human kick-off. `top` or `startRequested` lets the Story start (see
+     **The loop**).
    - `pr=`, `merged`, `blocked` — progress signals only; ignore for spawn
      *inputs*.
 2. `issue summary <rootId>` — read `Project:` and `Workspace:`.
@@ -132,12 +138,6 @@ Run these commands in order (use `<rootId>` throughout):
    `resumeId` when resuming). Never pass the workspace — each repo subagent
    resolves it from its own `issue summary` (SPEC § Project workspace). Do not
    gather descriptions, read diffs, or ingest reports into your own context.
-
-Because `issue tree` lists each Story after the Story it is stacked on,
-walking the tree top-to-bottom always reaches a stacked Story only after its
-parent's git branch and `done` tasks already exist: a stacked child's
-dependency is satisfied — and it may proceed — once its parent's Tasks are all
-`done` (it forks the parent's tip, so there is no merge gate).
 
 ## Models and subagent roles
 
@@ -186,12 +186,21 @@ comments / machine-readable fields.
 ## The loop
 
 Walk the Stories in the order `issue tree` printed them (top-to-bottom). For
-each Story: start it if needed, work its not-`done` Tasks in the sequence
-`issue tree` lists them, then **Close a Story** (review gate +
-finish-branch) before moving to Stories nested under it. A Story waiting on
-a human is parked instead (see **Park a Story**).
+each Story, first match wins:
 
-**Re-read `issue tree <id>` every time control returns to you** — after
+- Its line carries `status=not-started` with neither `top` nor
+  `startRequested` → **Wait for kick-off**.
+- Otherwise → start it if needed, work its not-`done` Tasks in the sequence
+  `issue tree` lists them, then **Close a Story** (review gate +
+  finish-branch) before moving to Stories nested under it. Close a Story
+  parks the Story when its `review` is `awaiting-human` (see **Park a
+  Story**).
+
+The walk ends when no runnable Story remains: every Story is finished,
+parked, escalated, waiting, or nested under a parked or waiting Story. Then
+go to **## Completion**.
+
+**Re-read `issue tree <rootId>` every time control returns to you** — after
 every subagent finishes and before you choose the next action — and re-sync your
 todo list to it. The tree is the live plan, not a one-time snapshot: Stories or
 Tasks can be injected into the in-progress work root mid-run (for example when
@@ -320,22 +329,34 @@ Repeat until finish-branch or park:
 5. **Finish and advance.** All Tasks are `done` and `reviewCurrent` is
    `true` — do **not** run story-review again. Spawn `issue-tracker-git`
    with the finish-branch stub. Git applies the Story's effective merge
-   policy — see SPEC § Project merge policy. Advance to the next Story.
+   policy — see SPEC § Project merge policy. Then **Between Stories**.
 
 ### Park a Story
 
 Close a Story parks a Story whose `review` is `awaiting-human`: Story review
 has asked a human for something, and the human's Done clears `review`.
+Then **Between Stories**.
 
-1. Add the Story to this session's parked list. Continue the walk at the
-   next Story in `issue tree` order, skipping every Story nested under a
-   parked Story.
-2. Each time a Story finishes or parks, before starting the next Story,
-   read `issue story get <storyId> review` for each parked Story. Remove
-   each one whose `review` is no longer `awaiting-human` from the list and
-   run Close a Story for it from step 1 before the next Story.
-3. When every Story left to work is parked or nested under a parked Story,
-   go to **## Completion**.
+### Wait for kick-off
+
+A `not-started` Story whose line carries neither `top` nor `startRequested`
+waits: a Story it stacks on is unmerged and no human has kicked it off.
+Then **Between Stories**.
+
+### Between Stories
+
+The walk keeps three session lists: finished, parked, and waiting. Each time
+a Story finishes, parks, or waits, add it to that list, then:
+
+1. Re-read `issue tree <rootId>` and re-sync your todo list.
+2. For each parked Story, read `issue story get <storyId> review`. Remove
+   each one whose `review` is no longer `awaiting-human` from the parked
+   list and run Close a Story for it from step 1.
+3. Remove from the waiting list each Story whose line now carries `top` or
+   `startRequested`.
+4. Continue the walk at the first Story in `issue tree` order that is on
+   none of the three lists and is not nested under a parked or waiting
+   Story.
 
 ### Escalation
 

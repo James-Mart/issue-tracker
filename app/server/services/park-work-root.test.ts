@@ -10,7 +10,7 @@ import {
 let rootDir: string;
 let issuesDir: string;
 const disk = bindWorkQueueDisk();
-const { seedProject, seedRoot, readRaw } = disk;
+const { seedProject, seedRoot, seedStory, readRaw } = disk;
 
 const idle = { getActiveRun: () => undefined };
 
@@ -45,10 +45,12 @@ describe("parkWorkRoot", () => {
   it("frees the slot and lets the next waiting root start", async () => {
     seedProject();
     seedRoot("paused", 1);
+    seedStory("paused-story", "paused", 0);
     seedRoot("waiting", 2, {
       workQueuedAt: "2026-07-01T00:00:00.000Z",
       workQueuePosition: 1,
     });
+    seedStory("waiting-story", "waiting", 0);
     const sessionId = await openIdleSession("paused");
     const { parkWorkRoot } = await import("./park-work-root.js");
     const { drainWorkQueue } = await import("./work-queue-launcher.js");

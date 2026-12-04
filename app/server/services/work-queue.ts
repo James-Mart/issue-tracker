@@ -1,9 +1,10 @@
 import { existsSync, mkdirSync, writeFileSync } from "fs";
 import { join } from "path";
 import { issuesDir } from "../config.js";
-import type { Issue, IssuePatch } from "../schemas.js";
+import type { DerivedState, Issue, IssuePatch } from "../schemas.js";
 import {
   isWorkRootFinished,
+  rootHasRunnableStory,
   workRootPlanIsFinal,
 } from "../../src/features/issues/lib/derived.js";
 import { derive } from "./derive.js";
@@ -75,12 +76,12 @@ export function queueRefusal(
   root: WorkRoot,
   issues: Issue[],
   byId: Map<string, Issue>,
+  derivedById: Record<string, DerivedState> = derive(issues).byId,
 ): QueueRefusal | undefined {
   if (root.archived) {
     return { reason: "archived", message: `work root "${root.title}" is archived` };
   }
-  const derived = derive(issues);
-  if (isWorkRootFinished(root, issues, derived.byId)) {
+  if (isWorkRootFinished(root, issues, derivedById)) {
     return { reason: "finished", message: `work root "${root.title}" is finished` };
   }
   if (!workRootPlanIsFinal(root)) {
@@ -101,7 +102,7 @@ export function queueRefusal(
   }
   const slotHolders = slotHoldingRootIds(projectId, {
     issues,
-    derived: derived.byId,
+    derived: derivedById,
     byId,
   });
   if (slotHolders.has(root.id)) {
@@ -110,7 +111,7 @@ export function queueRefusal(
       message: `work root "${root.title}" already holds an implementing slot`,
     };
   }
-  if (!derived.byId[root.id].hasRunnableStory) {
+  if (!rootHasRunnableStory(derivedById[root.id])) {
     return {
       reason: ENQUEUE_NO_RUNNABLE_STORY,
       message: `work root "${root.title}" has no runnable story`,
@@ -158,8 +159,9 @@ export function stampWorkRootForQueue(
   issues: Issue[],
   byId: Map<string, Issue>,
   now: string,
+  derivedById?: Record<string, DerivedState>,
 ): WorkRoot {
-  const refusal = queueRefusal(root, issues, byId);
+  const refusal = queueRefusal(root, issues, byId, derivedById);
   if (refusal) refuseWorkQueueConflict(refusal.reason, refusal.message);
   return withQueueStamp(root, issues, byId, now);
 }

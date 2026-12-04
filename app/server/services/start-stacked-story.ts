@@ -1,6 +1,11 @@
 import { isWorkRootKind } from "../kind.js";
 import type { DerivedState, Issue, IssueDetail } from "../schemas.js";
+import { workRootPlanIsFinal } from "../../src/features/issues/lib/derived.js";
 import type { ConversationMessageSessions } from "./conversation-message.js";
+import {
+  archiveIdleConversation,
+  type BusyLookup,
+} from "./conversations.js";
 import { derive } from "./derive.js";
 import { assertEmptyRequestBody } from "./empty-request-body.js";
 import { IssueError, refuseConflict } from "./errors.js";
@@ -21,6 +26,7 @@ import {
   stampWorkRootForQueue,
 } from "./work-queue.js";
 import { drainWorkQueue } from "./work-queue-launcher.js";
+import { releasableRootSessions, type WorkRoot } from "./work-slots.js";
 
 type Story = Extract<Issue, { kind: "story" }>;
 type StoryDetail = Extract<IssueDetail, { kind: "story" }>;
@@ -94,11 +100,15 @@ interface StartPlan {
   queued: boolean;
 }
 
-function planStartStackedStoryWrites(
-  storyId: string,
-  issues: Issue[],
-  now: string,
-): StartPlan {
+interface StartTarget {
+  story: Story;
+  root: WorkRoot;
+  projectId: string;
+  byId: Map<string, Issue>;
+  derivedById: Record<string, DerivedState>;
+}
+
+function resolveStartTarget(storyId: string, issues: Issue[]): StartTarget {
   const byId = new Map(issues.map((issue) => [issue.id, issue]));
   const current = byId.get(storyId);
   if (current?.kind !== "story") {
@@ -125,8 +135,40 @@ function planStartStackedStoryWrites(
     throw new IssueError("validation", `work root "${root.id}" has no project`);
   }
 
+  return { story: current, root, projectId, byId, derivedById: derived.byId };
+}
+
+/**
+ * Archive idle implementing sessions on a root that would release its slot
+ * before queueing it for a kicked-off Story. Skips queued, parked, or
+ * non-final roots (so refused starts do not mutate sessions) and busy sessions.
+ */
+function releaseIdleImplementingSessions(
+  target: StartTarget,
+  issues: Issue[],
+  sessions: BusyLookup,
+): void {
+  const { root, byId, derivedById } = target;
+  if (root.workQueuedAt || root.workParkedAt || !workRootPlanIsFinal(root)) {
+    return;
+  }
+  for (const meta of releasableRootSessions(
+    { issues, derived: derivedById, byId },
+    root.id,
+  )) {
+    if (!sessions.isBusy(meta.id)) {
+      archiveIdleConversation(meta, sessions);
+    }
+  }
+}
+
+function planStartStackedStoryWrites(
+  target: StartTarget,
+  now: string,
+): StartPlan {
+  const { story, root, projectId, byId } = target;
   const stampedStory: Story = {
-    ...current,
+    ...story,
     startRequestedAt: now,
     updatedAt: now,
   };
@@ -135,12 +177,21 @@ function planStartStackedStoryWrites(
   prospective.set(stampedStory.id, stampedStory);
   let queued = false;
 
-  if (isWorkRootIdle(root, projectId, { issues, derived: derived.byId, byId })) {
+  const prospectiveIssues = [...prospective.values()];
+  const prospectiveDerived = derive(prospectiveIssues);
+  if (
+    isWorkRootIdle(root, projectId, {
+      issues: prospectiveIssues,
+      derived: prospectiveDerived.byId,
+      byId: prospective,
+    })
+  ) {
     const stampedRoot = stampWorkRootForQueue(
       root,
-      [...prospective.values()],
+      prospectiveIssues,
       prospective,
       now,
+      prospectiveDerived.byId,
     );
     writes.push({ issue: stampedRoot });
     prospective.set(stampedRoot.id, stampedRoot);
@@ -201,11 +252,13 @@ export async function startStackedStory(
   const { rootId, queued } = await serialize(() => {
     ensureMigrations();
     readIssueOrThrow(storyId);
-    const plan = planStartStackedStoryWrites(
-      storyId,
-      readAll().issues,
-      new Date().toISOString(),
-    );
+    const issues = readAll().issues;
+    const target = resolveStartTarget(storyId, issues);
+    // Only HTTP supplies `sessions`; CLI skips both archival and queue drain.
+    if (sessions) {
+      releaseIdleImplementingSessions(target, issues, sessions);
+    }
+    const plan = planStartStackedStoryWrites(target, new Date().toISOString());
     commitIssueBatch(plan.writes, []);
     return { rootId: plan.rootId, queued: plan.queued };
   });
