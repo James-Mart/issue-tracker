@@ -59,7 +59,7 @@ beforeEach(async () => {
     executionGate: "auto",
     codeApprovalRequired: false,
     mergeBase: "main",
-    mergePolicy: "pull-request",
+    mergePolicy: "manual",
   });
   mkdirSync(join(issuesRoot, "spec", "outline"), { recursive: true });
   writeFileSync(join(issuesRoot, "spec", "outline", "3.md"), "saved\n");
@@ -150,7 +150,7 @@ describe("Effort planning and decomposition channels", () => {
         `Read ${skillPath("issue-tracker-plan")} and follow it. ` +
         "Effort: `spec`. Version: `3`. Decomposition gate: `false`. " +
         "Execution gate: `auto`. Code approval required: `false`. " +
-        "Merge base: `main`. Merge policy: `pull-request`. Out of band: `false`.\n" +
+        "Merge base: `main`. Merge policy: `manual`. Out of band: `false`.\n" +
         "Brief:\nTighten the lock copy",
     );
   });

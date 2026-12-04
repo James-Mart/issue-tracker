@@ -10,6 +10,7 @@ import {
   type LocatedRecord,
   type ParsedIssue,
 } from "./issues-file.js";
+import { ensurePullRequestMergePolicyRewritten } from "./merge-policy-pull-request.js";
 import { splitCommentLog } from "./thread-state.js";
 
 // A parsed view of every issue record (top-level issue.json, and the root.json
@@ -188,6 +189,7 @@ function build(
  * comments.jsonl problem results are revalidated the same way.
  */
 export function readSnapshot(): IssueSnapshot {
+  ensurePullRequestMergePolicyRewritten();
   // Captured before any stat so a write racing this scan reads as recent.
   const nowMs = Date.now();
   const prior = cache?.dir === issuesDir ? cache : undefined;

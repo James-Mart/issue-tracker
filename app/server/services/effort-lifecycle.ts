@@ -22,6 +22,7 @@ import {
 } from "../../src/features/issues/lib/effort-lifecycle.js";
 import { effortChannelDecompose } from "../../src/features/issues/lib/effort-work.js";
 import type { PullRequestMerge } from "../../src/features/issues/lib/pull-request-summary.js";
+import { isHumanLandMergePolicy } from "../fields.js";
 import type {
   ConversationChannel,
   DerivedState,
@@ -480,8 +481,6 @@ function workRootSettings(ctx: Context): LifecycleStage["settings"] {
   return { dialog: "decompose", disabled: ctx.openRoot ? ["Target branch", "Merge policy"] : [] };
 }
 
-const REVIEWED_POLICIES: ReadonlySet<string | undefined> = new Set(["manual", "pull-request"]);
-
 /** The Story page's merge button when it would show one, else the Story itself. */
 function landAction(ctx: Context, story: Story): LifecycleAction {
   const merge = ctx.storyMerge(story);
@@ -516,7 +515,7 @@ function reviewAndLandSteps(ctx: Context): WaitCandidate[] {
   }
   // A Story ready to land is a next step, not an ask.
   for (const story of storiesOf(ctx, ctx.currentRoot)) {
-    if (!REVIEWED_POLICIES.has(ctx.derived[story.id]?.mergePolicy)) continue;
+    if (!isHumanLandMergePolicy(ctx.derived[story.id]?.mergePolicy)) continue;
     if (story.merged || !isReadyToLandStory(story, ctx.derived[story.id], ctx.issues)) continue;
     candidates.push(nextStep("workRoot", story.id, landAction(ctx, story)));
   }

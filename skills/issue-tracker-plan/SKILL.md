@@ -155,8 +155,8 @@ Keep asking one question at a time — do **not** show the outline mid-grill.
   non-trunk) through to **## Conclude**.
   - **Non-trunk branch** — ask **one** merge-policy question for the
     Effort's work roots next. Recommend
-    **`pull-request`** via `(recommended)` in the answer list. Valid values:
-    `pull-request`, `merge`, `manual`, `fast-forward`
+    **`manual`** via `(recommended)` in the answer list. Valid values:
+    `manual`, `merge`, `fast-forward`
     ([SPEC.md § Project merge policy](../../SPEC.md#project-merge-policy)).
   - **Non-trunk branch** — for every **Focused codebase research** spawn
     during the rest of the grill, pass the merge-base answer as `Ref` so
@@ -291,7 +291,7 @@ When the grill is ready (no extra pre-outline confirm):
    is not trunk and **## Grill session** step 3 did not print a branch, run
    `issue effort set <effortId> mergeBase <branch>`. When it is not trunk,
    run `issue effort set <effortId> mergePolicy <policy>` with the policy the
-   grill settled (`pull-request`, `merge`, `manual`, or `fast-forward`).
+   grill settled (`manual`, `merge`, or `fast-forward`).
 5. **Conclude.**
    `issue effort conclude <effortId> --code-gate-verdict <gated|start>`.
    A zero exit prints `concludedAt`. When a decomposer started, the next

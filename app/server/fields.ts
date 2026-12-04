@@ -232,18 +232,21 @@ export const MANUAL_STAKEHOLDER_LABEL = "The human drives";
 
 export const MERGE_POLICY_LABELS = {
   merge: "Merge",
-  "pull-request": "Pull request",
   manual: "Manual",
   "fast-forward": "Fast-forward",
 } as const satisfies Record<MergePolicy, string>;
 
-/** Danger order: manual(0) < pull-request(1) < merge(2) < fast-forward(3). */
+/** Danger order: manual(0) < merge(1) < fast-forward(2). */
 export const MERGE_POLICY_RANK = {
   manual: 0,
-  "pull-request": 1,
-  merge: 2,
-  "fast-forward": 3,
+  merge: 1,
+  "fast-forward": 2,
 } as const satisfies Record<MergePolicy, number>;
+
+/** Stories under this policy wait for a human to land them. */
+export function isHumanLandMergePolicy(policy: MergePolicy | undefined): boolean {
+  return policy === "manual";
+}
 
 export const MERGE_POLICY_OPTIONS = MERGE_POLICIES.map((value) => ({
   value,

@@ -36,7 +36,7 @@ function project(): Extract<IssueDetail, { kind: "project" }> {
     title: "Platform",
     workspace: "/tmp/repo",
     trunk: "main",
-    mergePolicy: "pull-request",
+    mergePolicy: "manual",
     maxImplementingRuns: 1,
     order: 0,
     createdAt: t0,

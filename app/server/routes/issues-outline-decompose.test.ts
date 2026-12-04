@@ -97,12 +97,12 @@ afterEach(async () => {
 
 describe("POST /api/issues/:id/outline/decompose", () => {
   it("reads the stored execution gate and merge policy and refuses them in the body", async () => {
-    writeSpec({ executionGate: true, codeApprovalRequired: false, mergePolicy: "pull-request" });
+    writeSpec({ executionGate: true, codeApprovalRequired: false, mergePolicy: "manual" });
 
     const refused = await postDecompose("spec", { executionGate: "off" });
     expect(refused.status).toBe(400);
     const refusedPolicy = await postDecompose("spec", {
-      mergePolicy: "pull-request",
+      mergePolicy: "manual",
     });
     expect(refusedPolicy.status).toBe(400);
 
@@ -132,7 +132,7 @@ describe("POST /api/issues/:id/outline/decompose", () => {
       effortId: "spec",
       version: 3,
       executionGate: "on",
-      mergePolicy: "pull-request",
+      mergePolicy: "manual",
     });
   });
 

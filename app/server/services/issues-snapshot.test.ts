@@ -39,6 +39,8 @@ function issueJsonReads(): number {
 
 beforeEach(() => {
   dir = fs.mkdtempSync(join(tmpdir(), "issue-tracker-snapshot-"));
+  // Completed migration, so snapshot reads are not mixed with the one-time scan.
+  fs.writeFileSync(join(dir, ".merge-policy-pull-request-rewritten"), "");
   vi.resetModules();
   vi.stubEnv("ISSUES_DIR", dir);
   vi.doMock("fs", async (importOriginal) => {
