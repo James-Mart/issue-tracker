@@ -117,17 +117,23 @@ function assertPackedHarnessPaths(
   }
 }
 
+/** The direction `glob` names when its root is an existing folder directly under the tree root. */
+function treeDirectionId(treeRoot: string, glob: string): string | undefined {
+  const dir = storiesGlobRoot(glob);
+  const directionId = basename(dir);
+  if (!isSlugSafe(directionId) || dir !== join(treeRoot, directionId)) return undefined;
+  if (!existsSync(dir) || !statSync(dir).isDirectory()) return undefined;
+  return directionId;
+}
+
 /** Direction folders the tree's harness lists that exist directly under the tree root. */
 export function directionIdsInReplayTree(treeRoot: string): string[] {
   const harnessPath = join(treeRoot, HARNESS_FILE);
   if (!existsSync(harnessPath)) return [];
   const ids = new Set<string>();
   for (const glob of readHarness(harnessPath).storiesGlobs) {
-    const dir = storiesGlobRoot(glob);
-    const directionId = basename(dir);
-    if (!isSlugSafe(directionId) || dir !== join(treeRoot, directionId)) continue;
-    if (!existsSync(dir) || !statSync(dir).isDirectory()) continue;
-    ids.add(directionId);
+    const directionId = treeDirectionId(treeRoot, glob);
+    if (directionId !== undefined) ids.add(directionId);
   }
   return [...ids].sort();
 }
@@ -241,7 +247,8 @@ function writeJson(path: string, value: unknown): void {
  * Unpack bundles into `treeRoot`. Each bundle's direction folder is replaced.
  * The shared harness and manifest are rewritten with paths under each
  * bundle's source tree moved under `treeRoot`; the stories globs keep every
- * direction folder present in the tree, and dependencies are the union.
+ * direction folder present in the tree and drop globs rooted anywhere else,
+ * and dependencies are the union.
  * Other folders and installed packages stay. Every bundle is read before
  * the tree changes, so a bad bundle leaves the tree as it was.
  */
@@ -284,7 +291,7 @@ export function unpackReplayBundles(
     }
     writeJson(treeHarnessPath, {
       ...harness!,
-      storiesGlobs: [...globs].filter((glob) => existsSync(storiesGlobRoot(glob))),
+      storiesGlobs: [...globs].filter((glob) => treeDirectionId(treeRoot, glob) !== undefined),
     });
     writeJson(join(treeRoot, MANIFEST_FILE), { ...manifest, dependencies });
   } finally {
