@@ -38,6 +38,7 @@ import { isInclusionThreadEvent } from "@server/schemas/thread-inclusion";
 import type { EffortDetail, EffortPatchBody } from "@server/services/efforts";
 import type { Attachment } from "@server/services/attachments";
 import type { DeletionResult } from "@server/services/deletion";
+import type { StartStackedStoryResult } from "@server/services/start-stacked-story";
 import { subtreeIds } from "@server/services/subtree";
 import { attachmentsApiPath, ideaFilesApiPath } from "../lib/attachments";
 import type { OutboxComment } from "../lib/comment-outbox";
@@ -618,6 +619,33 @@ export function useDequeueWorkRoot(issueId: string) {
   });
 }
 
+/** Kick off an awaiting stacked Story, queueing its idle work root when needed. */
+export function useStartStackedStory() {
+  const qc = useQueryClient();
+  return useMutation<StartStackedStoryResult, Error, string>({
+    mutationFn: (storyId) =>
+      request<StartStackedStoryResult>(
+        `/api/issues/${encodeURIComponent(storyId)}/start`,
+        { method: "POST" },
+      ),
+    onError: (err) => toast.error(messageOf(err)),
+    onSuccess: (data) => {
+      qc.setQueryData(issuesKeys.detail(data.story.id), data.story);
+      qc.setQueryData(issuesKeys.detail(data.root.id), data.root);
+    },
+    onSettled: (data, _error, storyId) => {
+      qc.invalidateQueries({ queryKey: issuesKeys.list() });
+      qc.invalidateQueries({ queryKey: issuesKeys.detail(storyId) });
+      if (data) {
+        qc.invalidateQueries({ queryKey: issuesKeys.detail(data.root.id) });
+        qc.invalidateQueries({ queryKey: issuesKeys.detail(data.root.effort) });
+        qc.invalidateQueries({
+          queryKey: issuesKeys.channelSessions(data.root.id, "implementing"),
+        });
+      }
+    },
+  });
+}
 
 function invalidateStartedChannelSession(
   qc: QueryClient,

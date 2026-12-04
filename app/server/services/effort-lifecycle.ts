@@ -250,11 +250,19 @@ function isMerged(ctx: LifecycleFacts, root: Root): boolean {
   return ctx.derived[root.id]?.merged === true;
 }
 
+function isWaitingOnKickOff(ctx: LifecycleFacts, root: Root): boolean {
+  return (
+    ctx.derived[root.id]?.hasRunnableStory === false &&
+    storiesOf(ctx, root).some((story) => ctx.derived[story.id]?.storyStatus === "not-started")
+  );
+}
+
 function rootStateOf(ctx: LifecycleFacts, root: Root, coordinator?: LifecycleSession): RootState {
   if (isMerged(ctx, root)) return "merged";
   if (isWorkRootFinished(root, ctx.issues, ctx.derived)) return "finished";
   if (root.releasedAt === undefined) return "plan-not-final";
   if (root.workParkedAt !== undefined) return "parked";
+  if (isWaitingOnKickOff(ctx, root)) return "waiting";
   if (coordinator) return endedAs(coordinator, "cancelled") ? "paused" : "implementing";
   return root.workQueuedAt !== undefined ? "queued" : "ready";
 }
@@ -515,6 +523,21 @@ function reviewAndLandSteps(ctx: Context): WaitCandidate[] {
   return candidates;
 }
 
+function startStorySteps(ctx: Context): WaitCandidate[] {
+  // A Story awaiting start is a next step, not an ask.
+  const candidates: WaitCandidate[] = [];
+  for (const story of storiesOf(ctx, ctx.currentRoot)) {
+    if (!ctx.derived[story.id]?.awaitingStart) continue;
+    const start: LifecycleAction = {
+      label: "Start",
+      tone: "primary",
+      destination: { kind: "immediate", effect: "start-story", issueId: story.id },
+    };
+    candidates.push(nextStep("workRoot", story.id, start));
+  }
+  return candidates;
+}
+
 function workRootStage(ctx: Context): StageFacts {
   const { effort, currentRoot, rootState } = ctx;
   const owned = ctx.sessions.filter(
@@ -533,6 +556,7 @@ function workRootStage(ctx: Context): StageFacts {
       ...workRootAgentWaits(ctx, owned),
       ...workRootSteps(ctx),
       ...reviewAndLandSteps(ctx),
+      ...startStorySteps(ctx),
       ...workRootFlags(ctx),
     ],
     running:

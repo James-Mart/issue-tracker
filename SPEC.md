@@ -2937,6 +2937,7 @@ state.
 stateDiagram-v2
   state "Plan not final" as Drafting
   state "Ready for implementation" as Ready
+  state "Waiting on kick-off" as Waiting
   [*] --> Drafting: decomposer mints the root
   [*] --> Finished: created from a PR link (its Story is ready to land)
   Drafting --> Ready: plan final, execution gate on
@@ -2944,6 +2945,9 @@ stateDiagram-v2
   Ready --> Queued: Queue
   Queued --> Ready: Dequeue (Cockpit)
   Queued --> Implementing: launcher takes a slot [auto]
+  Implementing --> Waiting: no runnable Story remains [auto]
+  Waiting --> Queued: a stacked Story is started
+  Waiting --> Ready: a parent merges and a stacked Story becomes top [auto]
   Implementing --> Paused: Pause (cancels the coordinator's turn)
   Paused --> Implementing: Resume
   Paused --> Parked: Park (Cockpit)
@@ -2964,6 +2968,9 @@ stateDiagram-v2
 | Ready | Queued | Queue | `queue` |
 | Queued | Ready | Dequeue (Cockpit) |  |
 | Queued | Implementing | launcher takes a slot [auto] |  |
+| Implementing | Waiting | no runnable Story remains [auto] |  |
+| Waiting | Queued | a stacked Story is started |  |
+| Waiting | Ready | a parent merges and a stacked Story becomes top [auto] |  |
 | Implementing | Paused | Pause (cancels the coordinator's turn) | `pause` |
 | Paused | Implementing | Resume | `resume` |
 | Paused | Parked | Park (Cockpit) |  |
@@ -2975,11 +2982,13 @@ stateDiagram-v2
 | Merged | `[*]` |  |  |
 
 A root is Merged when derived `merged` holds, Finished when
-`isWorkRootFinished`, Plan not final until `releasedAt`, and Parked while
-`workParkedAt` is set. A root with an unarchived implementing conversation
-is Paused when that conversation's last run was cancelled and Implementing
-otherwise; a root without one is Queued while `workQueuedAt` is set and
-Ready for implementation otherwise.
+`isWorkRootFinished`, Plan not final until `releasedAt`, Parked while
+`workParkedAt` is set, and Waiting on kick-off when it has an unarchived
+`not-started` Story and derived `hasRunnableStory` is false. Otherwise, a
+root with an unarchived implementing conversation is Paused when that
+conversation's last run was cancelled and Implementing otherwise; a root
+without one is Queued while `workQueuedAt` is set and Ready for
+implementation otherwise.
 
 ### Stages, waits, and asks
 
@@ -3003,10 +3012,11 @@ wait. Work root's next steps are the decompose, update, and queue steps,
 then **Open review** for each unmerged Story whose review has a ready
 standards assessment, then **Merge**, **Enable auto-merge**, or **Open
 Story** for each Story on the current root that is ready to land and whose
-effective merge policy is `manual` or `pull-request`. A Story ready to land
-raises no ask. Work root reads done once every unarchived root is merged;
-with its root Finished and no wait, it reads empty with the reason Awaiting
-merge.
+effective merge policy is `manual` or `pull-request`, then **Start** for
+each Story on the current root that is `awaitingStart`. Neither a Story
+ready to land nor a Story awaiting start raises an ask. Work root reads
+done once every unarchived root is merged; with its root Finished and no
+wait, it reads empty with the reason Awaiting merge.
 
 `asks` holds one ask for every wait that applies, not only the one each
 stage shows, ordered `planner`, `gate`, `work`, `review`, `attention`.
@@ -3070,7 +3080,8 @@ the panel.
   branch and merge policy it was minted with. A root whose plan is not final
   reads Plan not final. The Story rail lists the root's Stories in stack
   order, each with its rail dot, title link, id, Story status chip, and
-  quiet actions: **Open review** when the Story has a review, else **Start
+  quiet actions: **Start** while `awaitingStart` (or **Queued** while
+  `startRequested`), **Open review** when the Story has a review, else **Start
   review** (not offered on a merged Story or one with no Task commits),
   which creates the review and
   opens the workbench; **Merge** or **Enable auto-merge** where the Story

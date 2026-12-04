@@ -116,6 +116,7 @@ export const ROOT_STATE_IDS: Record<RootState, string> = {
   ready: "Ready",
   queued: "Queued",
   implementing: "Implementing",
+  waiting: "Waiting",
   paused: "Paused",
   parked: "Parked",
   finished: "Finished",
@@ -134,6 +135,14 @@ export const ROOT_TRANSITIONS: readonly Transition<RootState>[] = [
   { from: "ready", to: "queued", on: "Queue", actions: ["queue"] },
   { from: "queued", to: "ready", on: "Dequeue (Cockpit)" },
   { from: "queued", to: "implementing", on: "launcher takes a slot", auto: true },
+  { from: "implementing", to: "waiting", on: "no runnable Story remains", auto: true },
+  { from: "waiting", to: "queued", on: "a stacked Story is started" },
+  {
+    from: "waiting",
+    to: "ready",
+    on: "a parent merges and a stacked Story becomes top",
+    auto: true,
+  },
   {
     from: "implementing",
     to: "paused",

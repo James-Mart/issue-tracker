@@ -21,6 +21,7 @@ export type RootState =
   | "ready"
   | "queued"
   | "implementing"
+  | "waiting"
   | "paused"
   | "parked"
   | "finished"
@@ -39,9 +40,12 @@ export type LifecycleAction = {
     | { kind: "review"; issueId: string }
     /** Acts at once. A Retry or Resume continues the run `sessionId` names. */
     | { kind: "immediate"; effect: "continue-run"; sessionId: string }
-    /** Opens the Story page's merge confirmation for this Story. */
-    | { kind: "immediate"; effect: "merge-story"; issueId: string }
-    | { kind: "immediate"; effect: Exclude<LifecycleImmediateEffect, "merge-story"> };
+    /** Opens the Story page's merge confirmation or kicks off an awaiting stacked Story. */
+    | { kind: "immediate"; effect: "merge-story" | "start-story"; issueId: string }
+    | {
+        kind: "immediate";
+        effect: Exclude<LifecycleImmediateEffect, "merge-story" | "start-story">;
+      };
 };
 
 export type LifecycleImmediateEffect =
@@ -49,7 +53,8 @@ export type LifecycleImmediateEffect =
   | "queue-root"
   | "pause-root"
   | "resume-root"
-  | "merge-story";
+  | "merge-story"
+  | "start-story";
 
 /**
  * One thing only the human can move on a stage. `answer` is an agent waiting
