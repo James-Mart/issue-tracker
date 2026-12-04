@@ -430,7 +430,7 @@ issue view|get|comment|attach|attachments|detach|merge <id> …
 - **`comment`** — `issue comment <id> --role <role> --body <text>`
   (optional `--name`; optional anchor flags `--path`, `--side`, `--line`,
   optional `--start-line`, `--commit`; optional `--reply-to <commentId>`;
-  optional `--resolve`; optional `--include on|off`; optional `--kind question`;
+  optional `--include on|off`; optional `--kind question`;
   optional `--edit <commentId>`).
   Appends one message to `comments.jsonl` (the CLI verb is `comment`; the
   on-disk log is `comments.jsonl`); prints the server-stamped `id` on stdout;
@@ -439,15 +439,13 @@ issue view|get|comment|attach|attachments|detach|merge <id> …
   `--path` and `--commit` with `--side`, `--line`, and `--start-line` all
   absent. Either shape accepts `--kind question` on a new review thread root.
   `--reply-to` is mutually exclusive with
-  anchor flags. `--resolve` replies and resolves that review thread in the
-  same write; it requires `--reply-to` and `--body`, and there is no CLI
-  unresolve. `--include on|off` records `included` or `excluded` on that
+  anchor flags. There is no CLI resolve or unresolve. `--include on|off` records `included` or `excluded` on that
   thread without posting a body and prints nothing; it requires `--reply-to`
-  and is mutually exclusive with `--body`, `--resolve`, `--link-task`, and
+  and is mutually exclusive with `--body`, `--link-task`, and
   anchor flags. `--kind question` starts a question thread on a new review thread
   root (a root with no `kind` is a review thread) and applies only to that
   new root, not a reply. `--edit` appends a `comment-edit` for that comment
-  and is exclusive with anchor flags, `--reply-to`, `--kind`, `--resolve`,
+  and is exclusive with anchor flags, `--reply-to`, `--kind`,
   `--link-task`, and `--include`. See [`comments.jsonl` message shape](#commentsjsonl-message-shape)
   and [Service layer](#service-layer).
 - **`merge`** — `issue merge <storyId> [--auto] [--match-head-commit <sha>]`;
@@ -1772,7 +1770,7 @@ comment-edit, stamps `role` `human`, and returns the updated message.
 `issue comment <id> --edit <commentId> --body <text>` appends the same
 record using `--role` and optional `--name`, and prints the comment id.
 `--edit` is exclusive with anchor flags, `--reply-to`, and `--kind`, and
-also with `--resolve`, `--link-task`, and `--include`. A non-editable comment is refused
+also with `--link-task` and `--include`. A non-editable comment is refused
 with `cannot edit comment "<id>": <reason>`, where `<reason>` is
 `submitted`, `linked`, `question`, `researcher reply`, `note`,
 `resolved` (the thread is no longer open), or `github`. The HTTP status is `409`. An
@@ -2112,10 +2110,20 @@ system event credited to the converting human
 (`{name} converted this question to a review comment`, using `by.name` or
 `by.role`), not as a researcher reply. `issue view --comments` prints that
 sentence indented under the thread's replies. After conversion the thread
-offers Resolve and Unresolve, shows a Task chip when linked, and counts
+offers Resolve and Unresolve (unless GitHub owns it, below), shows a Task chip when linked, and counts
 toward Submit when ready. The researcher is not resumed for that thread
-again. Agents record `resolved` only through `issue comment --resolve`,
-which requires a reply body. There is no CLI unresolve.
+again. Only humans resolve or unresolve, and there is no CLI for either. An
+agent that addresses a thread links its Task or replies; the reviewer
+resolves.
+
+**GitHub-owned threads.** An anchored root whose `source.kind` is `github` —
+mirrored from a pull request review thread, or published there — is resolved
+and unresolved only on GitHub. The route refuses `resolved` and `unresolved`
+on it, and the UI offers no Resolve or Unresolve. Each PR comment mirror pass
+reads every review thread's `isResolved` and, where the tracker state
+differs, appends `resolved` or `unresolved` with `by.role` `github`. An
+unanchored GitHub root (a conversation comment or review summary) has no
+GitHub resolution and stays resolvable by a human in the tracker.
 
 **Outdated (`outdated`).** Read-time only — never stored in `comments.jsonl`.
 Present on a line anchor when the anchored line or range at
@@ -2180,8 +2188,8 @@ no consumer can persist a broken file.
   values.
 -   `appendThreadEvent(reviewId, threadId, input)` — appends a thread event, and
   a reply when `body` is set, in one write on a review. Refuses a non-review, a
-  `threadId` that is not a thread root, an agent `unresolved`, an agent
-  `resolved` without `body`, dismiss, reopen, or convert from a non-human,
+  `threadId` that is not a thread root, `resolved` or `unresolved` from a
+  non-human or on a GitHub-owned thread, dismiss, reopen, or convert from a non-human,
   dismiss or reopen on a review thread (including one already converted),
   convert unless the thread is an open question, resolve or unresolve on a
   question thread, and `researcher-session` without `conversationId` or on a

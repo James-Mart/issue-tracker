@@ -21,8 +21,8 @@ on the cheap model, **Composer 2.5**, not a premium model (see **Models and
 subagent roles**). The model discriminator records `judgment` and
 `verificationDifficulty` when the per-Task cycle delegates it; the implementor
 writes code, runs per-Task code review through the review lead, records the
-commit, resolves each unresolved review thread linked to that Task with a reply
-naming the fix, and sets Task `status done`. The git subagent owns branch
+commit, and sets Task `status done`, leaving review threads linked to that Task
+open for the reviewer to resolve. The git subagent owns branch
 create and Story finish.
 
 The story-review agent records the Story gate (`review`, `reviewedTasks`,
@@ -162,7 +162,7 @@ Coordinator never sets Task `status` or Task `commits`.
 | Field | Owner | When |
 |-------|-------|------|
 | Task `status` `in-progress` | Implementor | on implement entry |
-| Task `status` `done` | Implementor | after its review, commit, summary comment, and resolving each unresolved review thread linked to the Task |
+| Task `status` `done` | Implementor | after its review, commit, and summary comment |
 | Task `commits` | Git | spawned by the implementor |
 | Task `judgment` | Model discriminator | when **Per-Task cycle** step 1 delegates it |
 | Task `verificationDifficulty` | Model discriminator | when **Per-Task cycle** step 1 delegates it |

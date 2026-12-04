@@ -417,7 +417,6 @@ type CommentCliOptions = {
   startLine?: string;
   commit?: string;
   replyTo?: string;
-  resolve?: boolean;
   linkTask?: string;
   include?: string;
   kind?: string;
@@ -523,16 +522,12 @@ function applyCommentOptions(cmd: Command): Command {
       "post as a reply to that thread root (mutually exclusive with anchor flags)",
     )
     .option(
-      "--resolve",
-      "reply and resolve that review thread; requires --reply-to and --body",
-    )
-    .option(
       "--link-task <taskId>",
       "record that a Task addresses that review thread; requires --reply-to",
     )
     .option(
       "--include <on|off>",
-      "set whether that open review thread goes out with the next submission; requires --reply-to and posts no body; exclusive with --body, --resolve, --link-task, and anchor flags",
+      "set whether that open review thread goes out with the next submission; requires --reply-to and posts no body; exclusive with --body, --link-task, and anchor flags",
     )
     .option(
       "--kind <question>",
@@ -540,7 +535,7 @@ function applyCommentOptions(cmd: Command): Command {
     )
     .option(
       "--edit <commentId>",
-      "replace that comment's body (exclusive with anchor, --reply-to, --kind, --resolve, --link-task, and --include)",
+      "replace that comment's body (exclusive with anchor, --reply-to, --kind, --link-task, and --include)",
     );
 }
 
@@ -563,7 +558,7 @@ function assertQuestionKind(opts: CommentCliOptions): void {
   if (opts.kind !== "question") {
     throw new Error("--kind must be question");
   }
-  if (opts.replyTo || opts.resolve || opts.linkTask || opts.include !== undefined) {
+  if (opts.replyTo || opts.linkTask || opts.include !== undefined) {
     throw new Error("--kind question applies only to a new thread root");
   }
 }
@@ -576,13 +571,12 @@ function editCommentFromCli(
   if (
     opts.replyTo !== undefined ||
     opts.kind !== undefined ||
-    opts.resolve ||
     opts.linkTask !== undefined ||
     opts.include !== undefined ||
     anchorFlagsPresent(opts)
   ) {
     throw new Error(
-      "--edit cannot be combined with anchor, --reply-to, --kind, --resolve, --link-task, or --include",
+      "--edit cannot be combined with anchor, --reply-to, --kind, --link-task, or --include",
     );
   }
   if (!opts.body) throw new Error("--body is required");
@@ -598,9 +592,6 @@ async function printComment(
   if (opts.include !== undefined) {
     if (opts.body !== undefined) {
       throw new Error("--include cannot be combined with --body");
-    }
-    if (opts.resolve) {
-      throw new Error("--include cannot be combined with --resolve");
     }
     if (opts.linkTask !== undefined) {
       throw new Error("--include cannot be combined with --link-task");
@@ -625,18 +616,6 @@ async function printComment(
       ...(opts.body !== undefined ? { body: opts.body } : {}),
     });
     return result.reply;
-  }
-  if (opts.resolve) {
-    assertNoAnchorForThreadAction(opts, "--resolve");
-    if (!opts.replyTo || !opts.body) {
-      throw new Error("--resolve requires --reply-to and --body");
-    }
-    const { reply } = await appendThreadEvent(id, opts.replyTo, {
-      event: "resolved",
-      by: cliAuthor(opts),
-      body: opts.body,
-    });
-    return reply;
   }
   return appendComment(id, commentInputFromCliOpts(opts));
 }
