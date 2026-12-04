@@ -11,10 +11,10 @@ let workspace: string;
 let clock = 0;
 let ghCalls: { args: string[]; cwd: string }[] = [];
 
-type CliOpsModule = typeof import("./cli-ops.js");
+type MergeStoryModule = typeof import("./server/services/merge-story.js");
 type DeliveryModule = typeof import("./server/services/delivery.js");
 
-let mergeStory: CliOpsModule["mergeStory"];
+let mergeStory: MergeStoryModule["mergeStory"];
 let setGhSpawnerForTests: DeliveryModule["setGhSpawnerForTests"];
 
 function nextAt(): string {
@@ -77,9 +77,9 @@ function stubGh(
 async function loadModules(): Promise<void> {
   vi.resetModules();
   process.env.ISSUES_DIR = dir;
-  const cliOps = await import("./cli-ops.js");
+  const merge = await import("./server/services/merge-story.js");
   const delivery = await import("./server/services/delivery.js");
-  mergeStory = cliOps.mergeStory;
+  mergeStory = merge.mergeStory;
   setGhSpawnerForTests = delivery.setGhSpawnerForTests;
 }
 

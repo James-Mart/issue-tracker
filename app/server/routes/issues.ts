@@ -1,6 +1,6 @@
 import { Router, type RequestHandler } from "express";
 import { basename } from "path";
-import { mergeStory } from "../../cli-ops.js";
+import { mergeStory } from "../services/merge-story.js";
 import {
   CONVERSATION_CHANNELS,
   type CommentInput,

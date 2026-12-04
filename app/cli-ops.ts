@@ -37,7 +37,6 @@ import {
   update,
 } from "./server/services/issues.js";
 import { printDeletionResult } from "./cli-deletion-result.js";
-import { refreshRecordedPrFacts } from "./server/services/pr-facts-read.js";
 import { releaseWorkRoot } from "./server/services/release-work-root.js";
 import { formatReviewDiffRange } from "./server/services/review-diff.js";
 import { reviewStatus } from "./server/services/review-lifecycle.js";
@@ -61,13 +60,7 @@ import { coerceEnum, coercePositiveInt } from "./cli-coerce.js";
 import { printEffortField, printEffortView } from "./cli-effort.js";
 import { assertKind, kindGetValue, resolveIssueKind } from "./cli-kind.js";
 import { isEffortDirectory } from "./server/services/effort-store.js";
-import { parsePrUrl, runGh } from "./server/services/delivery.js";
-import {
-  assertGuestAllowsOutwardEffect,
-  GUEST_REFUSED_MERGE,
-} from "./server/services/guest-outward-effects.js";
-import { requireProjectWorkspace } from "./server/services/project-workspace.js";
-import { ancestorChain } from "./server/services/subtree.js";
+import { mergeStory } from "./server/services/merge-story.js";
 import { taskHeadCommit } from "./server/services/commit-sha.js";
 import {
   pushStory,
@@ -75,48 +68,6 @@ import {
 } from "./server/services/push-story.js";
 
 type Run = (action: () => unknown) => Promise<void>;
-
-export type MergeStoryOptions = {
-  auto?: boolean;
-  matchHeadCommit?: string;
-};
-
-/** Merge a Story's GitHub PR via `gh pr merge --merge`. */
-export async function mergeStory(
-  id: string,
-  opts: MergeStoryOptions = {},
-): Promise<void> {
-  assertGuestAllowsOutwardEffect(GUEST_REFUSED_MERGE);
-  const detail = read(id);
-  if (detail.kind !== "story") {
-    throw new Error(storyVerbKindRefusal("merge", detail.kind, id));
-  }
-  if (!detail.prUrl) {
-    throw new Error(`story "${id}" has no prUrl`);
-  }
-
-  const { owner, repo, number } = parsePrUrl(detail.prUrl);
-  const { issues } = readAll();
-  const projectId = ancestorChain(id, issues)[0]!.id;
-  const workspace = requireProjectWorkspace(projectId);
-
-  const args = [
-    "pr",
-    "merge",
-    String(number),
-    "--merge",
-    "-R",
-    `${owner}/${repo}`,
-  ];
-  if (opts.auto) args.push("--auto");
-  if (opts.matchHeadCommit) {
-    args.push("--match-head-commit", opts.matchHeadCommit);
-  }
-
-  await runGh(args, workspace);
-  await update(id, { merged: true });
-  await refreshRecordedPrFacts(projectId);
-}
 
 type ViewOptions = {
   comments?: boolean;

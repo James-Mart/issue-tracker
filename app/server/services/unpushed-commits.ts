@@ -272,6 +272,11 @@ async function findPushBlocker(
   return blockerIndex === -1 ? undefined : ancestorsBottomUp[blockerIndex]?.id;
 }
 
+/** `unpushed-commits` refusal copy. Singular when `count` is 1. */
+export function unpushedCommitsRefusalMessage(count: number): string {
+  return count === 1 ? "1 unpushed commit" : `${count} unpushed commits`;
+}
+
 /**
  * Derive one Story's unpushed commit count and ancestor push blocker in its
  * Project workspace from local git refs only (never runs `git fetch`).

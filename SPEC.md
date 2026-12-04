@@ -465,9 +465,12 @@ issue view|get|comment|attach|attachments|detach|push|merge <id> …
 - **`merge`** — `issue merge <storyId> [--auto] [--match-head-commit <sha>]`;
   shells out to `gh pr merge --merge` with owner/repo/number from the Story's
   stored `prUrl` and cwd = the Project `workspace`; refuses other kinds and
-  Stories with no `prUrl`; `--auto` maps to `gh pr merge --auto`;
-  `--match-head-commit` maps to the flag of the same name; surfaces `gh`
-  stderr on failure. After the PR lands, the tracker sets `merged` via the
+  Stories with no `prUrl`; refuses with `unpushed-commits` before any `gh`
+  call when the Story's `unpushedCommitCount` is above 0, with no override
+  flag (see [Project merge policy](#project-merge-policy)); `--auto` maps to
+  `gh pr merge --auto`; `--match-head-commit` maps to the flag of the same
+  name; surfaces `gh` stderr on failure. After the PR lands, the tracker sets
+  `merged` via the
   validated service layer (same path as `issue story set <storyId> merged
   true`); that write carries the stale-sibling cascade and attempts safe
   worktree removal (no `--discard`). An unsafe refusal leaves the checkout
@@ -1417,6 +1420,13 @@ human pushes them.
   impossible, escalate (`needsAttention`) rather than force-merging — see
   **Failure and recovery**. Ranks highest on the merge-policy danger order.
 
+**Unpushed merge guard.** `issue merge` refuses before any `gh` call when
+the Story's `unpushedCommitCount` is above `0`. The refusal is `409 conflict`
+(`reason: "unpushed-commits"`, `unpushedCommitCount`, message `1 unpushed
+commit` or `<count> unpushed commits`). `issue story merge` and
+`POST /api/issues/:id/merge` share that refusal, including auto-merge. There
+is no override flag. The refusal does not set `needsAttention`.
+
 **Flag stale children.** A successful `merge`, `fast-forward`, or **`issue
 merge`** advances the finishing Story's base branch `Bp` (`Bp` is the
 finisher's derived `mergeBase` at land time). The stale-sibling cascade rides
@@ -2234,6 +2244,10 @@ no consumer can persist a broken file.
   (`502`) / `git-missing` (`503`). Refreshes recorded PR facts via
   `refreshRecordedPrFacts` on success when `prUrl` is set. Never sets
   `needsAttention`.
+- `mergeStory(id, opts?)` (`app/server/services/merge-story.ts`) — shared
+  Story pull-request merge behind `issue merge`, `issue story merge`, and
+  `POST /api/issues/:id/merge`. Refuses unpushed commits before any `gh` call
+  per [Project merge policy](#project-merge-policy).
 
 ### Cross-cutting guarantees
 
