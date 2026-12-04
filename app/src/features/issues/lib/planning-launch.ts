@@ -13,13 +13,13 @@ export function planningSessionMessage(
 ): string {
   if (stakeholder) {
     return (
-      `Plan ${planId} in the issue tracker using the issue-tracker-auto-plan skill. ` +
+      `Effort: \`${planId}\`. Plan it in the issue tracker using the issue-tracker-auto-plan skill. ` +
       `Read ${skillPath("issue-tracker-auto-plan")} and follow it. ` +
       `Stakeholder model: ${stakeholder}.`
     );
   }
   return (
-    `Plan ${planId} in the issue tracker using the issue-tracker-plan skill. ` +
+    `Effort: \`${planId}\`. Plan it in the issue tracker using the issue-tracker-plan skill. ` +
     `Read ${skillPath("issue-tracker-plan")} and follow it.`
   );
 }

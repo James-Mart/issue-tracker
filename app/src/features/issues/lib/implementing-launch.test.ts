@@ -5,7 +5,7 @@ import { implementingSessionMessage } from "@server/services/implementing-launch
 describe("implementingSessionMessage", () => {
   it("names the work-root id and issue-tracker-work skill", () => {
     expect(implementingSessionMessage("ship-it")).toBe(
-      `Work ship-it in the issue tracker using the issue-tracker-work skill. Read ${skillPath("issue-tracker-work")} and follow it.`,
+      `Work root: \`ship-it\`. Work it in the issue tracker using the issue-tracker-work skill. Read ${skillPath("issue-tracker-work")} and follow it.`,
     );
   });
 });

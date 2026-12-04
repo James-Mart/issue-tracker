@@ -33,7 +33,7 @@ export function implementingSessionMessage(
   resumeNote?: string,
 ): string {
   const message =
-    `Work ${issueId} in the issue tracker using the issue-tracker-work skill. ` +
+    `Work root: \`${issueId}\`. Work it in the issue tracker using the issue-tracker-work skill. ` +
     `Read ${skillPath("issue-tracker-work")} and follow it.`;
   return resumeNote ? `${message}\n\nMessage from the human:\n${resumeNote}` : message;
 }
