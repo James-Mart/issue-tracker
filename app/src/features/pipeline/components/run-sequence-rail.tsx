@@ -324,7 +324,7 @@ export function RunSequenceRail({
                         isFailed={metricsRow.isFailed}
                         beatIndex={row.beatIndex}
                         rowKind="collapsed"
-                        tokenWidth="content"
+                        layout="inline"
                       />
                     </div>
                   </div>
@@ -396,7 +396,7 @@ export function RunSequenceRail({
                       isFailed={metricsRow.isFailed}
                       beatIndex={row.beatIndex}
                       rowKind={row.kind}
-                      tokenWidth="content"
+                      layout="inline"
                     />
                   </div>
                 </div>

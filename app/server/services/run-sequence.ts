@@ -60,6 +60,10 @@ export type SequenceBeat = {
   variant?: string;
   /** Parent tool call that spawned this beat — used to close it from a live frame. */
   parentCallId?: string;
+  /** Agents this spawn beat stands for; a later resume of one folds in instead of drawing. */
+  agentIds?: string[];
+  /** Other delegate calls this spawn beat answers for: resumes and collapsed sibling spawns. */
+  foldedCallIds?: string[];
   /** SDK replays coalesced onto this call. Not a second spawn. */
   absorbedReplays?: AbsorbedReplay[];
   /** No persisted end and no terminal transcript signal — end cannot be judged. */
@@ -250,6 +254,34 @@ function closedDuration(
   return { durationMs: durationMs(startedAt, endedAt) };
 }
 
+/**
+ * Extend an agent's spawn beat over a later resume of that agent: the beat
+ * spans to the resume's end (or reopens while it runs) and claims its call.
+ */
+function foldResume(
+  row: OrderedBeat,
+  resumeCallId: string | undefined,
+  outcome: { endedAt?: string; indeterminate: boolean; endedInError: boolean },
+): void {
+  const { beat } = row;
+  if (resumeCallId !== undefined) {
+    beat.foldedCallIds = [...(beat.foldedCallIds ?? []), resumeCallId];
+  }
+  const { durationMs: _priorDuration, indeterminate: _priorIndeterminate, ...rest } =
+    beat;
+  row.beat = {
+    ...rest,
+    ...(outcome.endedAt !== undefined
+      ? closedDuration(beat.startedAt, outcome.endedAt)
+      : {}),
+    ...(outcome.indeterminate ? { indeterminate: true } : {}),
+  };
+  row.open = outcome.endedAt === undefined && !outcome.indeterminate;
+  row.endedInError = outcome.endedInError;
+  if (outcome.endedAt !== undefined) row.endedAt = outcome.endedAt;
+  else delete row.endedAt;
+}
+
 function runOutcome(beats: OrderedBeat[]): {
   condition: RunCondition;
   recoveredErrors: number;
@@ -295,6 +327,25 @@ function groupParentCallId(group: OrderedBeat[]): string | undefined {
     if (id !== undefined) return id;
   }
   return undefined;
+}
+
+/** Agents and calls a collapsed group answers for, so later frames still find it. */
+function mergedCallOwnership(
+  group: OrderedBeat[],
+  parentCallId: string | undefined,
+): Pick<SequenceBeat, "agentIds" | "foldedCallIds"> {
+  const agentIds = new Set<string>();
+  const callIds = new Set<string>();
+  for (const { beat } of group) {
+    for (const id of beat.agentIds ?? []) agentIds.add(id);
+    if (beat.parentCallId !== undefined) callIds.add(beat.parentCallId);
+    for (const id of beat.foldedCallIds ?? []) callIds.add(id);
+  }
+  if (parentCallId !== undefined) callIds.delete(parentCallId);
+  return {
+    ...(agentIds.size > 0 ? { agentIds: [...agentIds] } : {}),
+    ...(callIds.size > 0 ? { foldedCallIds: [...callIds] } : {}),
+  };
 }
 
 function collapseGroup(group: OrderedBeat[]): OrderedBeat {
@@ -355,6 +406,7 @@ function collapseGroup(group: OrderedBeat[]): OrderedBeat {
       turns,
       ...(durationMs !== undefined ? { durationMs } : {}),
       ...(parentCallId !== undefined ? { parentCallId } : {}),
+      ...mergedCallOwnership(group, parentCallId),
       ...(indeterminate ? { indeterminate: true } : {}),
       ...(hasTokens ? { tokenTotal } : {}),
       ...(cumulativeMs !== undefined ? { cumulativeMs } : {}),
@@ -511,6 +563,7 @@ function orderedBeats(
   );
   const byId = new Map(delegations.map((row) => [row.delegationId, row]));
   const ordered: OrderedBeat[] = [];
+  const spawnByAgent = new Map<string, OrderedBeat>();
 
   for (const prompt of transcript) {
     if (prompt.type !== "prompt") continue;
@@ -551,27 +604,39 @@ function orderedBeats(
         ? end.status === "error"
         : (transcriptClose?.endedInError ?? false);
 
-    ordered.push({
-      beat: {
-        from,
-        to,
-        label: spawnLabel(caption),
-        startedAt: record.at,
-        kind: "spawn",
-        ...(variant !== undefined ? { variant } : {}),
-        ...(endedAt !== undefined ? closedDuration(record.at, endedAt) : {}),
-        ...(record.parentCallId !== undefined
-          ? { parentCallId: record.parentCallId }
-          : {}),
-        ...(indeterminate ? { indeterminate: true } : {}),
-      },
-      seq: startEvent?.seq,
-      at: startEvent?.at ?? record.at,
-      open: !closed && !indeterminate,
-      endedInError,
-      ...(record.issueId !== undefined ? { issueId: record.issueId } : {}),
-      ...(endedAt !== undefined ? { endedAt } : {}),
-    });
+    const spawned = spawnByAgent.get(record.agentId);
+    if (spawned !== undefined) {
+      foldResume(spawned, record.parentCallId, {
+        ...(endedAt !== undefined ? { endedAt } : {}),
+        indeterminate,
+        endedInError,
+      });
+    } else {
+      const row: OrderedBeat = {
+        beat: {
+          from,
+          to,
+          label: spawnLabel(caption),
+          startedAt: record.at,
+          kind: "spawn",
+          agentIds: [record.agentId],
+          ...(variant !== undefined ? { variant } : {}),
+          ...(endedAt !== undefined ? closedDuration(record.at, endedAt) : {}),
+          ...(record.parentCallId !== undefined
+            ? { parentCallId: record.parentCallId }
+            : {}),
+          ...(indeterminate ? { indeterminate: true } : {}),
+        },
+        seq: startEvent?.seq,
+        at: startEvent?.at ?? record.at,
+        open: !closed && !indeterminate,
+        endedInError,
+        ...(record.issueId !== undefined ? { issueId: record.issueId } : {}),
+        ...(endedAt !== undefined ? { endedAt } : {}),
+      };
+      ordered.push(row);
+      spawnByAgent.set(record.agentId, row);
+    }
 
     if (endedAt === undefined || !endedInError) continue;
 
@@ -623,10 +688,10 @@ function attachAbsorbedReplays(
     byCall.set(event.toolCallId, list);
   }
   for (const row of rows) {
-    const id = row.beat.parentCallId;
-    if (id === undefined) continue;
-    const replays = byCall.get(id);
-    if (replays === undefined || replays.length === 0) continue;
+    const { parentCallId, foldedCallIds = [] } = row.beat;
+    const ids = parentCallId !== undefined ? [parentCallId, ...foldedCallIds] : foldedCallIds;
+    const replays = ids.flatMap((id) => byCall.get(id) ?? []);
+    if (replays.length === 0) continue;
     row.beat.absorbedReplays = replays;
   }
 }

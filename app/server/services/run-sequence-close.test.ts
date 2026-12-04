@@ -54,6 +54,7 @@ describe("runSequence", () => {
         cumulativeMs: Date.parse(AT_END) - Date.parse(AT),
         kind: "spawn",
         parentCallId: "call-research",
+        agentIds: ["agent-research"],
       },
     ]);
   });

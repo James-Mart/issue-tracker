@@ -34,6 +34,10 @@ export type SequenceBeat = {
   turns?: SequenceBeatTurn[];
   /** Parent tool call that spawned this beat — used to close it from a live frame. */
   parentCallId?: string;
+  /** Agents this spawn beat stands for; a later resume of one folds in instead of drawing. */
+  agentIds?: string[];
+  /** Other delegate calls this spawn beat answers for: resumes and collapsed sibling spawns. */
+  foldedCallIds?: string[];
   /** SDK replays coalesced onto this call. Not a second spawn. */
   absorbedReplays?: AbsorbedReplay[];
   /** No persisted end and no terminal transcript signal — end cannot be judged. */

@@ -6,8 +6,21 @@ import type {
 type AttributableBeat = {
   kind: "spawn" | "return" | "human-turn";
   parentCallId?: string;
+  foldedCallIds?: string[];
   tokenTotal?: number;
 };
+
+/** True when `callId` started this spawn beat or one of the calls folded into it. */
+export function spawnBeatOwnsCall(
+  beat: AttributableBeat,
+  callId: string,
+): boolean {
+  if (beat.kind !== "spawn") return false;
+  return (
+    beat.parentCallId === callId ||
+    (beat.foldedCallIds?.includes(callId) ?? false)
+  );
+}
 
 type AttributableRow = {
   beat: AttributableBeat;
@@ -52,12 +65,9 @@ function targetRow(
   rows: AttributableRow[],
   event: { seq?: number; at: string; parentCallId?: string },
 ): AttributableRow | undefined {
-  if (event.parentCallId !== undefined) {
-    return rows.find(
-      (row) =>
-        row.beat.kind === "spawn" &&
-        row.beat.parentCallId === event.parentCallId,
-    );
+  const { parentCallId } = event;
+  if (parentCallId !== undefined) {
+    return rows.find((row) => spawnBeatOwnsCall(row.beat, parentCallId));
   }
   return enclosingHumanTurn(rows, event);
 }

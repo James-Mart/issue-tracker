@@ -327,10 +327,63 @@ export function displayBeatLabel(label: string): string {
 }
 
 export const SEQUENCE_METRIC_COLS = {
-  token: "8ch",
-  duration: "7.5ch",
-  cumulative: "7.5ch",
+  token: "7ch",
+  duration: "8ch",
+  cumulative: "8ch",
 } as const;
+
+type SequenceMetricKey = keyof typeof SEQUENCE_METRIC_COLS;
+
+const SEQUENCE_METRIC_COLUMNS: {
+  key: SequenceMetricKey;
+  testId: string;
+  label: string;
+  description: string;
+}[] = [
+  {
+    key: "token",
+    testId: "sequence-tokens",
+    label: "Tokens",
+    description: "Tokens this step used, including resumes of the same agent",
+  },
+  {
+    key: "duration",
+    testId: "sequence-duration",
+    label: "Duration",
+    description:
+      "Wall-clock time from this step's spawn to its end; a resumed agent spans to its last resume",
+  },
+  {
+    key: "cumulative",
+    testId: "sequence-cumulative",
+    label: "Elapsed",
+    description: "Time from the start of the run to the end of this step",
+  },
+];
+
+const METRIC_CAPTION_CLASS =
+  "font-display text-[9px] font-semibold uppercase tracking-[0.12em] text-muted-foreground";
+
+/** Column captions above the desktop metric gutter, aligned with `SequenceMetricCells`. */
+export function SequenceMetricHeader() {
+  return (
+    <span
+      data-testid="sequence-metrics-header"
+      className="inline-flex shrink-0 items-baseline gap-4 leading-none"
+    >
+      {SEQUENCE_METRIC_COLUMNS.map((column) => (
+        <span
+          key={column.key}
+          title={column.description}
+          className={cn(METRIC_CAPTION_CLASS, "shrink-0 text-right")}
+          style={{ width: SEQUENCE_METRIC_COLS[column.key] }}
+        >
+          {column.label}
+        </span>
+      ))}
+    </span>
+  );
+}
 
 export function SequenceMetricCells({
   tokenLabel,
@@ -340,7 +393,7 @@ export function SequenceMetricCells({
   isFailed,
   beatIndex,
   rowKind,
-  tokenWidth = "column",
+  layout = "column",
 }: {
   tokenLabel?: string;
   durationLabel?: string;
@@ -349,14 +402,23 @@ export function SequenceMetricCells({
   isFailed: boolean;
   beatIndex: number;
   rowKind: string;
-  /** Desktop gutter aligns a fixed column. Phone sizes the token text to itself. */
-  tokenWidth?: "column" | "content";
+  /** Desktop aligns fixed columns under a header. Phone captions each value inline. */
+  layout?: "column" | "inline";
 }) {
-  const color = isFailed
+  const values: Record<SequenceMetricKey, string | undefined> = {
+    token: tokenLabel,
+    duration: durationLabel,
+    cumulative: cumulativeLabel,
+  };
+  const accentColor = isFailed
     ? "text-[hsl(var(--blocked))]"
     : isLive
       ? "text-[hsl(var(--current))]"
-      : "text-[hsl(var(--mut))]";
+      : undefined;
+  const valueColor = (key: SequenceMetricKey): string => {
+    if (accentColor !== undefined) return accentColor;
+    return key === "token" ? "text-foreground/85" : "text-[hsl(var(--mut))]";
+  };
   return (
     <span
       data-testid="sequence-metrics"
@@ -364,42 +426,39 @@ export function SequenceMetricCells({
       data-row={rowKind}
       className={cn(
         "inline-flex shrink-0 items-baseline font-mono text-[11px] tabular-nums leading-none",
-        color,
+        layout === "column" ? "gap-4" : "flex-wrap justify-end gap-x-3 gap-y-1",
       )}
     >
-      <span
-        data-testid="sequence-tokens"
-        data-beat-index={beatIndex}
-        data-row={rowKind}
-        className="shrink-0 whitespace-nowrap text-right"
-        style={
-          tokenWidth === "column"
-            ? { width: SEQUENCE_METRIC_COLS.token }
-            : undefined
-        }
-      >
-        {tokenLabel ?? ""}
-      </span>
-      <span className="inline-flex shrink-0 items-baseline gap-1.5 pl-3">
-      <span
-        data-testid="sequence-duration"
-        data-beat-index={beatIndex}
-        data-row={rowKind}
-        className="shrink-0 whitespace-nowrap text-right"
-        style={{ width: SEQUENCE_METRIC_COLS.duration }}
-      >
-        {durationLabel ?? ""}
-      </span>
-      <span
-        data-testid="sequence-cumulative"
-        data-beat-index={beatIndex}
-        data-row={rowKind}
-        className="shrink-0 whitespace-nowrap text-right"
-        style={{ width: SEQUENCE_METRIC_COLS.cumulative }}
-      >
-        {cumulativeLabel ?? ""}
-      </span>
-      </span>
+      {SEQUENCE_METRIC_COLUMNS.map((column) => {
+        const value = values[column.key];
+        if (layout === "inline" && value === undefined) return null;
+        return (
+          <span
+            key={column.key}
+            data-testid={column.testId}
+            data-beat-index={beatIndex}
+            data-row={rowKind}
+            title={column.description}
+            className={cn(
+              "shrink-0 whitespace-nowrap",
+              layout === "column" && "text-right",
+              valueColor(column.key),
+            )}
+            style={
+              layout === "column"
+                ? { width: SEQUENCE_METRIC_COLS[column.key] }
+                : undefined
+            }
+          >
+            {layout === "inline" ? (
+              <span className={cn(METRIC_CAPTION_CLASS, "mr-1")}>
+                {column.label}
+              </span>
+            ) : null}
+            {value ?? ""}
+          </span>
+        );
+      })}
     </span>
   );
 }

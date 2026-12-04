@@ -31,6 +31,7 @@ import {
   IterationCountChip,
   SectionHeader,
   SequenceMetricCells,
+  SequenceMetricHeader,
   beatAccent,
   beatCaptionLabel,
   buildSequenceDisplay,
@@ -50,7 +51,8 @@ export const DESKTOP_SEQUENCE_METRICS = {
   sectionHeaderHeight: 36,
   lifelineGap: 116,
   labelW: 88,
-  durationCol: 420,
+  metricsGutter: 232,
+  metricsInset: 14,
   openTail: 40,
   failedCap: 20,
 } as const;
@@ -625,8 +627,18 @@ export function RunSequenceDiagram({
         <div
           data-testid="sequence-metrics-gutter"
           className="sticky right-0 z-20 relative shrink-0 border-l border-[hsl(var(--rail))] bg-[hsl(var(--panel)/0.92)]"
-          style={{ width: metrics.durationCol, height }}
+          style={{ width: metrics.metricsGutter, height }}
         >
+          <div
+            className="absolute inset-x-0 flex items-end justify-end border-b border-[hsl(var(--rail))] pb-2"
+            style={{
+              top: metrics.padTop,
+              height: metrics.lifelineHeader - 8,
+              paddingRight: metrics.metricsInset,
+            }}
+          >
+            <SequenceMetricHeader />
+          </div>
           {placedRows.map((item, rowIndex) => {
             const row = item.row;
             const y = item.y;
@@ -636,7 +648,7 @@ export function RunSequenceDiagram({
               <span
                 key={`${row.kind}-${row.beatIndex}-${rowIndex}`}
                 className="absolute z-10"
-                style={{ top: y - 6, right: 8 }}
+                style={{ top: y - 6, right: metrics.metricsInset }}
               >
                 <SequenceMetricCells
                   tokenLabel={metricsRow.token}

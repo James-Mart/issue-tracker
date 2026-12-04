@@ -4,6 +4,7 @@ import type {
 } from "@server/schemas";
 import {
   settledRunIds,
+  spawnBeatOwnsCall,
   usageTokenTotal,
 } from "@server/services/run-sequence-cost";
 import { roleFamilyCaption, roleFamilyTitle } from "./role-family";
@@ -152,7 +153,7 @@ function coverInsertedBeat(
 }
 
 function hasParentCallId(beat: SequenceBeat, callId: string): boolean {
-  return beat.parentCallId === callId;
+  return beat.parentCallId === callId || spawnBeatOwnsCall(beat, callId);
 }
 
 function isFailedReturn(beat: SequenceBeat): boolean {
@@ -238,9 +239,38 @@ function spawnBeat(run: AgentRun, from: string, seq: number): SequenceBeat {
     startedAt: run.startedAt,
     kind: "spawn",
     parentCallId: run.parentCallId,
+    agentIds: [run.agentId],
     seq,
     ...(variant !== undefined ? { variant } : {}),
   };
+}
+
+function agentSpawnIndex(beats: SequenceBeat[], agentId: string): number {
+  for (let i = beats.length - 1; i >= 0; i -= 1) {
+    const beat = beats[i]!;
+    if (beat.kind === "spawn" && beat.agentIds?.includes(agentId)) return i;
+  }
+  return -1;
+}
+
+/** Reopen the agent's existing spawn beat for a resume instead of drawing a new one. */
+function reopenForResume(
+  sequence: RunSequence,
+  index: number,
+  run: AgentRun,
+): RunSequence {
+  const {
+    durationMs: _closedDuration,
+    cumulativeMs: _closedCumulative,
+    liveElapsedMs: _closedElapsed,
+    ...rest
+  } = sequence.beats[index]!;
+  const beats = sequence.beats.slice();
+  beats[index] = {
+    ...rest,
+    foldedCallIds: [...(rest.foldedCallIds ?? []), run.parentCallId],
+  };
+  return withCondition(sequence, beats);
 }
 
 function beatEndMs(beat: SequenceBeat): number | undefined {
@@ -279,6 +309,10 @@ function applyDelegation(
   const { run } = event;
   if (sequence.beats.some((beat) => hasParentCallId(beat, run.parentCallId))) {
     return sequence;
+  }
+  if (run.isResume) {
+    const index = agentSpawnIndex(sequence.beats, run.agentId);
+    if (index >= 0) return reopenForResume(sequence, index, run);
   }
   const { family } = roleFamilyCaption(run.role);
   const withLifeline = ensureRoleLifeline(sequence, family);
@@ -371,11 +405,9 @@ function beatIndexForUsage(
   beats: SequenceBeat[],
   event: { at: string; parentCallId?: string },
 ): number {
-  if (event.parentCallId !== undefined) {
-    return beats.findIndex(
-      (beat) =>
-        beat.kind === "spawn" && beat.parentCallId === event.parentCallId,
-    );
+  const { parentCallId } = event;
+  if (parentCallId !== undefined) {
+    return beats.findIndex((beat) => spawnBeatOwnsCall(beat, parentCallId));
   }
   let best = -1;
   for (let i = 0; i < beats.length; i += 1) {
