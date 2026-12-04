@@ -145,6 +145,13 @@ export async function pushMainToOrigin(workspace: string): Promise<void> {
   await runGitWrite(["push", "origin", "main"], workspace);
 }
 
+export async function pushBranchToOrigin(
+  workspace: string,
+  branchName: string,
+): Promise<void> {
+  await runGitWrite(["push", "-u", "origin", branchName], workspace);
+}
+
 export async function hasStagedChanges(workspace: string): Promise<boolean> {
   const output = await runGitWrite(["status", "--porcelain"], workspace);
   return output

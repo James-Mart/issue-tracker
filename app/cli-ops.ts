@@ -7,6 +7,7 @@ import {
   isWorkRootKind,
   kindHas,
   KIND_LABEL,
+  storyVerbKindRefusal,
 } from "./server/kind.js";
 import { questionKindFields } from "./server/question-kind.js";
 import {
@@ -68,6 +69,10 @@ import {
 import { requireProjectWorkspace } from "./server/services/project-workspace.js";
 import { ancestorChain } from "./server/services/subtree.js";
 import { taskHeadCommit } from "./server/services/commit-sha.js";
+import {
+  pushStory,
+  type PushStoryResult,
+} from "./server/services/push-story.js";
 
 type Run = (action: () => unknown) => Promise<void>;
 
@@ -75,10 +80,6 @@ export type MergeStoryOptions = {
   auto?: boolean;
   matchHeadCommit?: string;
 };
-
-function mergeKindRefusal(kind: IssueKind, id: string): string {
-  return `"${id}" is a ${KIND_LABEL[kind]}; merge is only valid on a Story (issue merge <storyId>)`;
-}
 
 /** Merge a Story's GitHub PR via `gh pr merge --merge`. */
 export async function mergeStory(
@@ -88,7 +89,7 @@ export async function mergeStory(
   assertGuestAllowsOutwardEffect(GUEST_REFUSED_MERGE);
   const detail = read(id);
   if (detail.kind !== "story") {
-    throw new Error(mergeKindRefusal(detail.kind, id));
+    throw new Error(storyVerbKindRefusal("merge", detail.kind, id));
   }
   if (!detail.prUrl) {
     throw new Error(`story "${id}" has no prUrl`);
@@ -380,6 +381,29 @@ function printAttachments(id: string): void {
 async function printDetach(id: string, name: string): Promise<void> {
   await removeAttachment(id, name);
   console.log(`detached ${name} from ${id}`);
+}
+
+function printPushStoryResult(result: PushStoryResult): void {
+  console.log(`storyId: ${result.storyId}`);
+  console.log(`branchName: ${result.branchName}`);
+  console.log(`pushedCommitCount: ${result.pushedCommitCount}`);
+}
+
+function registerPushCommand(
+  parent: Command,
+  run: Run,
+  kind?: IssueKind,
+): void {
+  parent
+    .command("push")
+    .argument("<id>", "story id")
+    .description("push a Story's local branch to origin")
+    .action((id: string) =>
+      run(async () => {
+        if (kind) assertKind(kind, id);
+        printPushStoryResult(await pushStory(id));
+      }),
+    );
 }
 
 function registerMergeCommand(parent: Command, run: Run, kind: IssueKind): void {
@@ -741,6 +765,7 @@ export function registerKindOps(
     registerAttachCommands(kindCmd, run, kind);
   }
   if (kind === "story") {
+    registerPushCommand(kindCmd, run, kind);
     registerMergeCommand(kindCmd, run, kind);
   }
 }
@@ -853,6 +878,8 @@ export function registerBareIdOps(program: Command, run: Run): void {
       }),
     );
 
+  registerPushCommand(program, run);
+
   program
     .command("merge")
     .argument("<id>", "story id")
@@ -873,7 +900,7 @@ export function registerBareIdOps(program: Command, run: Run): void {
         run(async () => {
           const kind = resolveIssueKind(id);
           if (kind !== "story") {
-            throw new Error(mergeKindRefusal(kind, id));
+            throw new Error(storyVerbKindRefusal("merge", kind, id));
           }
           await mergeStory(id, opts);
         }),

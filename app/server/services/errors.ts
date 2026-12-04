@@ -73,8 +73,12 @@ export class IssueError extends Error {
 }
 
 /** Throw a `409 conflict` with a machine-readable `reason` in the error payload. */
-export function refuseConflict(reason: string, message: string): never {
-  throw new IssueError("conflict", message, { reason });
+export function refuseConflict(
+  reason: string,
+  message: string,
+  extra?: Record<string, unknown>,
+): never {
+  throw new IssueError("conflict", message, { ...extra, reason });
 }
 
 /** The write already committed. Say why the follow-up (a session start) failed. */

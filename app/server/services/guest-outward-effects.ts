@@ -19,6 +19,7 @@ export const GUEST_REFUSED_REVIEW_RUNTIME_STOP =
   "guest refused to stop a review runtime";
 export const GUEST_REFUSED_UPDATE_FROM_MERGE_BASE =
   "guest refused to update from merge base";
+export const GUEST_REFUSED_PUSH = "guest refused to push a Story branch";
 export const GUEST_REFUSED_MERGE = "guest refused to merge a pull request";
 export const GUEST_REFUSED_BACKUP_CONFIG =
   "guest refused to write backup config";

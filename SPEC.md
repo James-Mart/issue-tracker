@@ -383,25 +383,26 @@ per-command.
 
 ## CLI surface
 
-Six kind-uniform single-issue ops take a bare id and dispatch on the issue's
+Kind-uniform single-issue ops take a bare id and dispatch on the issue's
 stored `kind`: `view`, `get`, `comment`, `attach`, `attachments`, `detach`,
-`merge`. `set`, `add`, and `delete` stay kind-scoped — their flag surface
-genuinely differs by kind. Multi-kind / board ops stay global.
+`push`, `merge`. `set`, `add`, and `delete` stay kind-scoped — their flag
+surface genuinely differs by kind. Multi-kind / board ops stay global.
 
-The kind-scoped spellings `issue <kind> view|get|comment|attach|attachments|detach|merge`
+The kind-scoped spellings `issue <kind> view|get|comment|attach|attachments|detach|push|merge`
 remain available as asserting aliases: the CLI kind must equal the issue's
 stored `kind` (hard error otherwise).
 
 ### Bare-id ops (kind-uniform)
 
 ```
-issue view|get|comment|attach|attachments|detach|merge <id> …
+issue view|get|comment|attach|attachments|detach|push|merge <id> …
 ```
 
 | verb | notes |
 | --- | --- |
 | `view` / `get` / `attach` / `attachments` / `detach` | every kind |
 | `comment` | Effort / story / task / review (not project or work root) |
+| `push` | story only |
 | `merge` | story only |
 
 - **`view`** — `issue view <id>` (pass `--comments` for the comment log).
@@ -448,6 +449,19 @@ issue view|get|comment|attach|attachments|detach|merge <id> …
   and is exclusive with anchor flags, `--reply-to`, `--kind`,
   `--link-task`, and `--include`. See [`comments.jsonl` message shape](#commentsjsonl-message-shape)
   and [Service layer](#service-layer).
+- **`push`** — `issue push <storyId>`; calls the shared `pushStory` service
+  operation (same path as `POST /api/issues/:id/push`) to run plain
+  `git push -u origin <branchName>` in the Project workspace (never
+  force-pushes) and prints `storyId`, `branchName`, and `pushedCommitCount`.
+  Refuses in guest mode (`guest`), refuses non-Stories, merged Stories,
+  Stories without a local `branchName`, missing Project workspace, or missing
+  `origin` remote with a validation error naming what is missing, refuses
+  with `push-ancestor-unpushed` (`Push <ancestorStoryId> first`) when
+  `pushBlockedByStoryId` is set, and maps non-fast-forward rejections to
+  `push-diverged` (instructing local pull or rebase before pushing again);
+  other git failures surface as `git-failed`. On success, refreshes recorded
+  PR facts when the Story has a `prUrl`. Push failures never set
+  `needsAttention`.
 - **`merge`** — `issue merge <storyId> [--auto] [--match-head-commit <sha>]`;
   shells out to `gh pr merge --merge` with owner/repo/number from the Story's
   stored `prUrl` and cwd = the Project `workspace`; refuses other kinds and
@@ -470,7 +484,7 @@ issue view|get|comment|attach|attachments|detach|merge <id> …
 ### Kind-scoped ops
 
 ```
-issue <kind> add|get|set|view|delete|comment|attach|attachments|detach|merge
+issue <kind> add|get|set|view|delete|comment|attach|attachments|detach|push|merge
 ```
 
 `<kind>` is one of `project` | `root` | `story` | `task` | `review`. An
@@ -482,6 +496,7 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
 | `set` / `delete` | every kind |
 | `get` / `view` / `attach` / `attachments` / `detach` | every kind (asserting aliases) |
 | `comment` | story / task / review (asserting alias) |
+| `push` | story (asserting alias) |
 | `merge` | story (asserting alias) |
 
 - **`add`** — `issue project add <title>` (no `--part-of`); children take
@@ -492,6 +507,7 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
 - **`delete`** — `issue <kind> delete <id>`; cascades per
   [Deletion policy](#deletion-policy).
 - **`comment`** — asserting alias for `issue comment <id> …`.
+- **`push`** — asserting alias for `issue push <storyId>`.
 - **`merge`** — asserting alias for `issue merge <storyId> …`.
 - **`attach` / `attachments` / `detach`** — asserting aliases; see
   [Attachments](#attachments).
@@ -2201,6 +2217,23 @@ no consumer can persist a broken file.
 - Attachment bytes (`attachments.ts`): `listAttachments` / `getAttachment` /
   `putAttachment` (unique name on collision) / `removeAttachment` — see
   [Attachments](#attachments). Not part of `read(id)` payloads.
+- `pushStory(storyId)` (`app/server/services/push-story.ts`) — shared Story
+  branch push operation behind `issue push <storyId>`,
+  `issue story push <storyId>`, and `POST /api/issues/:id/push`; returns
+  `{ storyId, branchName, pushedCommitCount }`. Refuses in guest mode
+  (`403 guest`) before git or `gh`, refuses missing ids (`404 not_found`),
+  and refuses non-Stories, merged Stories, Stories without a `branchName`,
+  missing Project workspace, missing local `refs/heads/<branchName>`, or
+  missing `origin` remote (`400 validation` naming what is missing). Refuses
+  with `409 conflict` (`reason: "push-ancestor-unpushed"`,
+  `ancestorStoryId`, message `Push <ancestorStoryId> first`) when
+  `pushBlockedByStoryId` is set. Runs plain `git push -u origin <branchName>`
+  in the Project workspace (never force-pushes), maps non-fast-forward
+  rejections to `409 conflict` (`reason: "push-diverged"` with local
+  pull/rebase guidance), and surfaces other git failures as `git-failed`
+  (`502`) / `git-missing` (`503`). Refreshes recorded PR facts via
+  `refreshRecordedPrFacts` on success when `prUrl` is set. Never sets
+  `needsAttention`.
 
 ### Cross-cutting guarantees
 
