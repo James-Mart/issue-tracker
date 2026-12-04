@@ -7,6 +7,13 @@ import { QUIET_LINK } from "./effort-story-landing";
 type StoryIdentity = Pick<Extract<IssueRecord, { kind: "story" }>, "id">;
 type StartState = Pick<DerivedState, "awaitingStart" | "startRequested">;
 
+/** True when the shared stacked-story start control renders Start or Queued. */
+export function stackedStoryStartVisible(
+  state: StartState | undefined,
+): boolean {
+  return Boolean(state?.awaitingStart || state?.startRequested);
+}
+
 function StartStoryButton({
   storyId,
   quiet,
@@ -48,6 +55,10 @@ export function StackedStoryStartAction({
   testId?: string;
   queuedTestId?: string;
 }) {
+  if (!stackedStoryStartVisible(state)) {
+    return null;
+  }
+
   if (state?.awaitingStart) {
     return (
       <StartStoryButton
@@ -58,24 +69,20 @@ export function StackedStoryStartAction({
     );
   }
 
-  if (state?.startRequested) {
-    const queuedId = queuedTestId ?? `stacked-story-queued-${story.id}`;
-    if (quiet) {
-      return (
-        <span
-          className="text-sm text-muted-foreground"
-          data-testid={queuedId}
-        >
-          Queued
-        </span>
-      );
-    }
+  const queuedId = queuedTestId ?? `stacked-story-queued-${story.id}`;
+  if (quiet) {
     return (
-      <Badge variant="secondary" data-testid={queuedId}>
+      <span
+        className="text-sm text-muted-foreground"
+        data-testid={queuedId}
+      >
         Queued
-      </Badge>
+      </span>
     );
   }
-
-  return null;
+  return (
+    <Badge variant="secondary" data-testid={queuedId}>
+      Queued
+    </Badge>
+  );
 }

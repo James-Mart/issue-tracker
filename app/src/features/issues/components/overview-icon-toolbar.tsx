@@ -17,6 +17,10 @@ import { overviewQueueToolbarSkipped } from "../lib/overview-implementing-work-l
 import { MergeBaseConfirmDialog } from "./merge-base-confirm-dialog";
 import { ParkedResumeControl } from "./queue-park-control";
 import {
+  StackedStoryStartAction,
+  stackedStoryStartVisible,
+} from "./stacked-story-start-action";
+import {
   QueueWorkButton,
   ResumeWorkLoopIconButton,
   useImplementingOverviewWorkLoop,
@@ -122,10 +126,14 @@ function StoryOverviewIconToolbar({ issue }: { issue: StoryDetail }) {
       issue.id,
     ),
   });
-  const mergeBase = data?.derived[issue.id]?.mergeBase;
+  const storyState = data?.derived[issue.id];
+  const mergeBase = storyState?.mergeBase;
   const [confirmOpen, setConfirmOpen] = useState(false);
 
-  const showToolbar = append.addEffort || append.updateFromMergeBase;
+  const showToolbar =
+    stackedStoryStartVisible(storyState) ||
+    append.addEffort ||
+    append.updateFromMergeBase;
 
   const addEffort = () => {
     if (!append.addEffort || followUpPending || !projectId) return;
@@ -162,6 +170,12 @@ function StoryOverviewIconToolbar({ issue }: { issue: StoryDetail }) {
 
   return (
     <OverviewActionsToolbarShell>
+      <StackedStoryStartAction
+        story={issue}
+        state={storyState}
+        testId="overview-icon-toolbar-start"
+        queuedTestId="overview-icon-toolbar-start-queued"
+      />
       {append.addEffort ? (
         <Button
           type="button"
