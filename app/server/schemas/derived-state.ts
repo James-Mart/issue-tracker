@@ -16,6 +16,7 @@ export interface DerivedWorktree {
   exists: boolean;
   uncommittedCount: number;
   unpushedCommitCount: number;
+  pushBlockedByStoryId?: string;
   retained: boolean;
   locked: boolean;
   setupFailed?: boolean;

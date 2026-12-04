@@ -1,5 +1,10 @@
+import { cachedPromise } from "@/lib/cached-promise";
 import { existsSync } from "fs";
-import { indexIssues, resolveMergeBase } from "../resolve-merge-base.js";
+import {
+  indexIssues,
+  resolveMergeBase,
+  unmergedStackAncestors,
+} from "../resolve-merge-base.js";
 import type { Issue } from "../schemas.js";
 import { IssueError } from "./errors.js";
 import {
@@ -15,30 +20,32 @@ type Story = Extract<Issue, { kind: "story" }>;
 
 export interface UnpushedCommitsResult {
   unpushedCommitCount: number;
+  pushBlockedByStoryId?: string;
 }
 
 /** Per-request cache of read-only workspace checks shared across Stories in one Project. */
 export class UnpushedWorkspaceCache {
   private readonly originCache = new Map<string, Promise<boolean>>();
   private readonly refCache = new Map<string, Promise<boolean>>();
+  private readonly ownUnpushedCountCache = new Map<string, Promise<number>>();
 
   hasOrigin(workspace: string): Promise<boolean> {
-    let pending = this.originCache.get(workspace);
-    if (!pending) {
-      pending = getOriginRemoteUrl(workspace).then((url) => url !== null);
-      this.originCache.set(workspace, pending);
-    }
-    return pending;
+    return cachedPromise(this.originCache, workspace, () =>
+      getOriginRemoteUrl(workspace).then((url) => url !== null),
+    );
   }
 
   refExists(workspace: string, ref: string): Promise<boolean> {
-    const key = `${workspace}\0${ref}`;
-    let pending = this.refCache.get(key);
-    if (!pending) {
-      pending = refExists(workspace, ref);
-      this.refCache.set(key, pending);
-    }
-    return pending;
+    return cachedPromise(this.refCache, `${workspace}\0${ref}`, () =>
+      refExists(workspace, ref),
+    );
+  }
+
+  resolveOwnUnpushedCount(
+    storyId: string,
+    compute: () => Promise<number>,
+  ): Promise<number> {
+    return cachedPromise(this.ownUnpushedCountCache, storyId, compute);
   }
 }
 
@@ -48,11 +55,21 @@ export interface DeriveStoryUnpushedOptions {
   cache?: UnpushedWorkspaceCache;
 }
 
-async function resolvePushedRefs(
+interface UnpushedContext {
+  issues: Issue[];
+  byId: Map<string, Issue>;
+  storiesById: Map<string, Story>;
+  workspace: string;
+  trunk: string;
+  cache: UnpushedWorkspaceCache;
+}
+
+async function resolveExcludedRefs(
   workspace: string,
   opts: {
     branchName: string;
     mergeBase?: string;
+    unmergedParentBranch?: string;
     trunk: string;
   },
   cache: UnpushedWorkspaceCache,
@@ -64,6 +81,9 @@ async function resolvePushedRefs(
   if (opts.mergeBase) {
     candidates.add(`refs/remotes/origin/${opts.mergeBase}`);
   }
+  if (opts.unmergedParentBranch) {
+    candidates.add(`refs/heads/${opts.unmergedParentBranch}`);
+  }
 
   const candidateList = [...candidates];
   const [existsFlags, upstreamRef] = await Promise.all([
@@ -73,28 +93,96 @@ async function resolvePushedRefs(
     branchUpstreamRef(workspace, opts.branchName),
   ]);
 
-  const pushed = candidateList.filter((_, index) => existsFlags[index]);
-  if (upstreamRef && !pushed.includes(upstreamRef)) {
-    pushed.push(upstreamRef);
+  const excluded = candidateList.filter((_, index) => existsFlags[index]);
+  if (upstreamRef && !excluded.includes(upstreamRef)) {
+    excluded.push(upstreamRef);
   }
-  return pushed;
+  return excluded;
+}
+
+async function computeOwnUnpushedCount(
+  story: Story,
+  context: UnpushedContext,
+): Promise<number> {
+  if (story.merged || !story.branchName) {
+    return 0;
+  }
+
+  const branchRef = `refs/heads/${story.branchName}`;
+  if (!(await context.cache.refExists(context.workspace, branchRef))) {
+    return 0;
+  }
+
+  const unmergedParentBranch = unmergedStackAncestors(
+    story,
+    context.storiesById,
+  ).at(-1)?.branchName;
+  const mergeBase = resolveMergeBase(
+    story,
+    context.issues,
+    context.storiesById,
+    context.trunk,
+    context.byId,
+  );
+  const excludedRefs = await resolveExcludedRefs(
+    context.workspace,
+    {
+      branchName: story.branchName,
+      mergeBase,
+      unmergedParentBranch,
+      trunk: context.trunk,
+    },
+    context.cache,
+  );
+
+  const revs =
+    excludedRefs.length > 0
+      ? [branchRef, "--not", ...excludedRefs]
+      : [branchRef];
+  return revListCount(context.workspace, revs);
+}
+
+function cachedOwnUnpushedCount(
+  story: Story,
+  context: UnpushedContext,
+): Promise<number> {
+  return context.cache.resolveOwnUnpushedCount(story.id, () =>
+    computeOwnUnpushedCount(story, context),
+  );
+}
+
+async function findPushBlocker(
+  ancestorsBottomUp: Story[],
+  context: UnpushedContext,
+): Promise<string | undefined> {
+  const counts = await Promise.all(
+    ancestorsBottomUp.map((ancestor) =>
+      cachedOwnUnpushedCount(ancestor, context),
+    ),
+  );
+  const blockerIndex = counts.findIndex((count) => count > 0);
+  return blockerIndex === -1 ? undefined : ancestorsBottomUp[blockerIndex]?.id;
 }
 
 /**
- * Derive one Story's unpushed commit count in its Project workspace from local
- * git refs only (never runs `git fetch`).
+ * Derive one Story's unpushed commit count and ancestor push blocker in its
+ * Project workspace from local git refs only (never runs `git fetch`).
  */
 export async function deriveStoryUnpushedCommits(
   story: Story,
   issues: Issue[],
   options: DeriveStoryUnpushedOptions = {},
 ): Promise<UnpushedCommitsResult> {
-  if (story.merged || !story.branchName) {
+  if (story.merged) {
     return { unpushedCommitCount: 0 };
   }
 
-  const byId =
-    options.byId ?? new Map(issues.map((issue) => [issue.id, issue]));
+  let { byId, storiesById } = options;
+  if (!byId || !storiesById) {
+    const indexed = indexIssues(issues);
+    byId ??= indexed.byId;
+    storiesById ??= indexed.storiesById;
+  }
   const workspace = projectWorkspace(story, byId);
   // Derived worktree state treats an unset or missing workspace as 0 rather
   // than failing the Project's worktree read.
@@ -107,29 +195,26 @@ export async function deriveStoryUnpushedCommits(
     return { unpushedCommitCount: 0 };
   }
 
-  const branchRef = `refs/heads/${story.branchName}`;
-  if (!(await cache.refExists(workspace, branchRef))) {
-    return { unpushedCommitCount: 0 };
-  }
-
   const trunk = projectTrunk(story, byId);
-  const mergeBase = resolveMergeBase(
-    story,
+  const context: UnpushedContext = {
     issues,
-    options.storiesById,
-    trunk,
     byId,
-  );
-  const pushedRefs = await resolvePushedRefs(
+    storiesById,
     workspace,
-    { branchName: story.branchName, mergeBase, trunk },
+    trunk,
     cache,
-  );
+  };
 
-  const revs =
-    pushedRefs.length > 0 ? [branchRef, "--not", ...pushedRefs] : [branchRef];
-  const unpushedCommitCount = await revListCount(workspace, revs);
-  return { unpushedCommitCount };
+  const ancestors = unmergedStackAncestors(story, storiesById);
+  const [unpushedCommitCount, pushBlockedByStoryId] = await Promise.all([
+    cachedOwnUnpushedCount(story, context),
+    findPushBlocker(ancestors, context),
+  ]);
+
+  return {
+    unpushedCommitCount,
+    ...(pushBlockedByStoryId ? { pushBlockedByStoryId } : {}),
+  };
 }
 
 /** Shared seam for deriving one Story's unpushed commits by Story id. */

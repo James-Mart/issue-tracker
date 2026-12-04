@@ -144,7 +144,7 @@ async function deriveStoryWorktreeCached(
     ...(path !== undefined ? { path } : {}),
     exists,
     uncommittedCount: dirtyPaths.length,
-    unpushedCommitCount: unpushed.unpushedCommitCount,
+    ...unpushed,
     retained: exists && (story.merged || story.archived),
     locked,
     ...setup,

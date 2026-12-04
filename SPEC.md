@@ -2822,10 +2822,17 @@ so cannot drift:
   submodule paths expanded to their inner paths), `unpushedCommitCount`
   (commits on local `branchName` not reachable from any existing local ref
   among `origin/<branchName>`, `<branchName>@{upstream}`,
-  `origin/<mergeBase>`, and `origin/<trunk>`, computed in the Project
+  `origin/<mergeBase>`, `origin/<trunk>`, and — when the Story's derived
+  `mergeBase` is an unmerged parent Story's branch — that parent's local
+  `refs/heads/<mergeBase>` so stacked Stories count only their own commits and
+  a child branch with no commits of its own reads `0`, computed in the Project
   workspace over local refs only without `git fetch`; `0` when the Story is
   merged, lacks a local `branchName`, or the repository has no `origin`
-  remote), `upstream` (abbrev `branch@{upstream}` when
+  remote), `pushBlockedByStoryId` (when the Story is unmerged, the id of the
+  first ancestor Story walking its unmerged `stackedOn` chain from the bottom
+  of the stack upward whose `unpushedCommitCount` is above `0`; omitted when
+  no unmerged ancestor has unpushed commits or the Story is merged), `upstream`
+  (abbrev `branch@{upstream}` when
   configured), `ahead` / `behind` (commits on the branch not on that upstream,
   or trunk when none is configured, and the reverse), `retained` (`exists`
   while the Story is merged or archived), `locked` (`git worktree list
@@ -2840,11 +2847,12 @@ so cannot drift:
   Other removal failures still fail the caller. Checkout counts
   (`uncommittedCount`, `ahead`, `behind`) are read through
   `app/server/services/git-read.ts` with the worktree as cwd, using
-  non-blocking git; `unpushedCommitCount` is read in the Project workspace
-  through the shared unpushed-commit derivation. A Story with no
-  `worktreePath`, or whose recorded directory is gone, derives as absent
-  (`exists: false`, `uncommittedCount` 0) rather than erroring, while still
-  deriving `unpushedCommitCount` whenever its local `branchName` exists.
+  non-blocking git; `unpushedCommitCount` and `pushBlockedByStoryId` are read
+  in the Project workspace through the shared unpushed-commit derivation. A
+  Story with no `worktreePath`, or whose recorded directory is gone, derives as
+  absent (`exists: false`, `uncommittedCount` 0) rather than erroring, while
+  still deriving `unpushedCommitCount` and `pushBlockedByStoryId` from the
+  Project workspace.
   Served by `GET /api/projects/:projectId/worktrees` as
   `{ worktrees: { [storyId]: state } }` and by `issue story get <storyId>
   worktree`. Concurrent requests for one Project share one in-flight
