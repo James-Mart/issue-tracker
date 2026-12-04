@@ -62,13 +62,14 @@ export function nextQueuePosition(
 export const ENQUEUE_ALREADY_QUEUED = "already-queued";
 export const ENQUEUE_HOLDS_SLOT = "holds-slot";
 export const ENQUEUE_PLAN_NOT_FINAL = "plan-not-final";
+export const ENQUEUE_NO_RUNNABLE_STORY = "no-runnable-story";
 
 type QueueRefusal = { reason: string; message: string };
 
 /**
  * Why `root` cannot join its Project's queue now: archived, finished,
- * plan not final, already queued or parked, or holding a slot. Undefined
- * when it can join.
+ * plan not final, already queued or parked, holding a slot, or having no
+ * runnable Story. Undefined when it can join.
  */
 export function queueRefusal(
   root: WorkRoot,
@@ -107,6 +108,12 @@ export function queueRefusal(
     return {
       reason: ENQUEUE_HOLDS_SLOT,
       message: `work root "${root.title}" already holds an implementing slot`,
+    };
+  }
+  if (!derived.byId[root.id].hasRunnableStory) {
+    return {
+      reason: ENQUEUE_NO_RUNNABLE_STORY,
+      message: `work root "${root.title}" has no runnable story`,
     };
   }
   return undefined;

@@ -210,6 +210,13 @@ function checkClosedCatalogLabels(
   }
 }
 
+export function problemsForIds(
+  ids: ReadonlySet<string>,
+  issues: Issue[],
+): Problem[] {
+  return checkIntegrity(issues).filter((problem) => ids.has(problem.id));
+}
+
 export function problemsFor(id: string, issues: Issue[]): Problem[] {
   return checkIntegrity(issues).filter((problem) => problem.id === id);
 }
