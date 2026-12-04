@@ -145,6 +145,7 @@ function rootChips(root: RootRecord, derived: Record<string, DerivedState>): str
   if (d?.mergePolicy) chips.push(`mergePolicy=${d.mergePolicy}`);
   if (d?.merged) chips.push("merged");
   if (d?.behind) chips.push("behind");
+  if (d?.hasRunnableStory) chips.push("hasRunnableStory");
   if (root.releasedAt) chips.push("released");
   if (root.workQueuedAt) chips.push("queued");
   return chips;
@@ -164,6 +165,11 @@ function storyChips(story: StoryRecord, derived: Record<string, DerivedState>): 
   if (story.merged) chips.push("merged");
   if (d?.blocked) chips.push("blocked");
   if (d?.behind) chips.push("behind");
+  if (d?.storyStatus === "not-started") {
+    if (d.top) chips.push("top");
+    if (d.startRequested) chips.push("startRequested");
+    if (d.awaitingStart) chips.push("awaitingStart");
+  }
   return [...chips, ...labelsChip(story), ...attentionChip(story)];
 }
 
@@ -594,7 +600,7 @@ function createIssueProgram(run: Run): Command {
       `
 Output shape:
   issues    array of stored issue records (each carries kind)
-  derived   object keyed by issue id (not an array); values hold blocked, storyStatus, rootStatus, reviewCurrent, mergeBase, mergePolicy, behind
+  derived   object keyed by issue id (not an array); values hold blocked, storyStatus, rootStatus, reviewCurrent, mergeBase, mergePolicy, behind, top, awaitingStart, startRequested, hasRunnableStory
   problems  array of { id, message }
 `,
     )

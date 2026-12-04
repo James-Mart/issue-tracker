@@ -8,11 +8,14 @@ import {
   type DerivedState,
 } from "@server/schemas";
 import { isIssueComplete } from "@server/services/issue-complete";
+import {
+  isActivelyImplementingWithProgress,
+  isReadyToLandWithProgress,
+} from "@server/services/ready-to-land";
 import type { BadgeProps } from "@/components/ui/badge";
 import {
   leafTaskProgressOf,
   progressOfTasks,
-  type LeafTaskProgress,
   type TreeRowIndexes,
 } from "./tree-row-indexes";
 
@@ -142,29 +145,8 @@ export function leafTasksOf(
 
 /**
  * True when a Story is implementation-complete and waiting on merge:
- * `pr-open`, or manual policy with no `prUrl` and every leaf task done.
- * `progress` is that story's precomputed leaf-task count; omit it when none.
- */
-function isReadyToLandWithProgress(
-  issue: IssueRecord,
-  state: DerivedState | undefined,
-  progress: LeafTaskProgress | undefined,
-): boolean {
-  if (issue.kind !== "story") return false;
-  if (issue.merged || state?.storyStatus === "merged") return false;
-  if (state?.storyStatus === "pr-open") return true;
-  const mergePolicy = state?.mergePolicy;
-  if (mergePolicy !== "manual" || issue.prUrl) return false;
-  return (
-    progress !== undefined &&
-    progress.total > 0 &&
-    progress.done === progress.total
-  );
-}
-
-/**
- * True when a Story is implementation-complete and waiting on merge:
- * `pr-open`, or manual policy with no `prUrl` and every leaf task done.
+ * `pr-open`, or manual policy with no `prUrl`, every leaf task done, a current
+ * story review (`reviewCurrent`), and `review` not `awaiting-human`.
  */
 export function isReadyToLandStory(
   issue: IssueRecord,
@@ -252,9 +234,10 @@ export function storyIsActivelyImplementing(
   state: DerivedState | undefined,
   issues: IssueRecord[],
 ): boolean {
-  return (
-    state?.storyStatus === "in-progress" &&
-    !isReadyToLandStory(issue, state, issues)
+  return isActivelyImplementingWithProgress(
+    issue,
+    state,
+    progressOfTasks(leafTasksOf(issue, issues), (task) => task.status),
   );
 }
 

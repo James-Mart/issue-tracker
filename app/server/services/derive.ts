@@ -11,6 +11,10 @@ import { resolveMergeBase } from "../resolve-merge-base.js";
 import { checkIntegrity } from "./integrity.js";
 import { effectiveMergePolicy, isMergePolicyNode } from "./merge-policy.js";
 import { mergeSettingsLockFor } from "./merge-settings-lock.js";
+import {
+  isReadyToLandWithProgress,
+  isRunnableStoryWithProgress,
+} from "./ready-to-land.js";
 import { projectTrunk } from "./subtree.js";
 import {
   coversOlderOutline,
@@ -108,6 +112,20 @@ export function derive(issues: Issue[]): DeriveResult {
 
   const effectivePolicyCache = new Map<string, MergePolicy>();
 
+  const topOf = (story: Story): boolean => {
+    if (story.archived) return false;
+    const seen = new Set<string>([story.id]);
+    let cursor: Story = story;
+    while (cursor.stackedOn) {
+      if (seen.has(cursor.stackedOn)) return false;
+      const parent = storiesById.get(cursor.stackedOn);
+      if (!parent || !parent.merged) return false;
+      seen.add(parent.id);
+      cursor = parent;
+    }
+    return true;
+  };
+
   for (const story of storiesById.values()) {
     const storyStatus = storyStatusOf(story);
     const mergeBase = mergeBaseFor(story);
@@ -117,9 +135,37 @@ export function derive(issues: Issue[]): DeriveResult {
       storyStatus,
       reviewCurrent: reviewCurrentOf(story),
       behind: behindItsOutline(story) && !story.merged,
+      mergePolicy: effectiveMergePolicy(story.id, byId, effectivePolicyCache),
+      top: topOf(story),
+      startRequested:
+        !story.archived &&
+        story.startRequestedAt !== undefined &&
+        storyStatus === "not-started",
       ...(mergeBase !== undefined ? { mergeBase } : {}),
       ...(mergeSettingsLock ? { mergeSettingsLock } : {}),
     };
+  }
+
+  const taskProgressOf = (storyId: string) => {
+    const tasks = tasksOf.get(storyId);
+    if (!tasks || tasks.length === 0) return undefined;
+    let done = 0;
+    for (const task of tasks) {
+      if (task.status === "done") done += 1;
+    }
+    return { done, total: tasks.length };
+  };
+
+  // Second pass: awaitingStart reads each parent Story's completed DerivedState.
+  for (const story of storiesById.values()) {
+    const storyState = state[story.id];
+    const parent = story.stackedOn ? storiesById.get(story.stackedOn) : undefined;
+    storyState.awaitingStart =
+      !story.archived &&
+      storyState.storyStatus === "not-started" &&
+      story.startRequestedAt === undefined &&
+      parent !== undefined &&
+      isReadyToLandWithProgress(parent, state[parent.id], taskProgressOf(parent.id));
   }
 
   for (const task of issues.filter((i): i is Task => i.kind === "task")) {
@@ -153,12 +199,19 @@ export function derive(issues: Issue[]): DeriveResult {
       rootStatus,
       merged: rootStatus === "done",
       behind: rootIsBehind(stories, latestOutlineOf(root.effort)),
+      hasRunnableStory: stories.some((story) =>
+        isRunnableStoryWithProgress(
+          story,
+          state[story.id],
+          taskProgressOf(story.id),
+        ),
+      ),
       ...(mergeSettingsLock ? { mergeSettingsLock } : {}),
     };
   }
 
   for (const issue of issues) {
-    if (!(isMergePolicyNode(issue) || issue.kind === "story")) continue;
+    if (!isMergePolicyNode(issue)) continue;
     const mergePolicy = effectiveMergePolicy(issue.id, byId, effectivePolicyCache);
     const prior = state[issue.id];
     if (prior) {
