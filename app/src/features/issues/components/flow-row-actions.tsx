@@ -3,6 +3,7 @@ import type { DerivedState, IssueRecord } from "@server/schemas";
 import { Button } from "@/components/ui/button";
 import type { FlowItem } from "../lib/flow";
 import {
+  isAwaitingStartStoryFlowItem,
   isParkedQueueWorkFlowItem,
   isPausedQueueWorkFlowItem,
   isReadyWorkFlowItem,
@@ -17,6 +18,7 @@ import {
   QueueResumeControl,
 } from "./queue-pause-resume-control";
 import { QueueDragHandle } from "./queue-reorder";
+import { StackedStoryFlowRowStart } from "./stacked-story-start-action";
 
 /** Inline cockpit row actions scoped to what each flow bucket can perform. */
 export function FlowRowActions({
@@ -30,6 +32,9 @@ export function FlowRowActions({
 }) {
   const prUrl =
     item.issue.kind === "story" ? item.issue.prUrl : undefined;
+  const awaitingStory = isAwaitingStartStoryFlowItem(item)
+    ? item.issue
+    : undefined;
   const readyWork = isReadyWorkFlowItem(item, issues, derived)
     ? item.issue
     : undefined;
@@ -65,6 +70,7 @@ export function FlowRowActions({
           <QueueDequeueControl issue={waitingWork} />
         </>
       ) : null}
+      {awaitingStory ? <StackedStoryFlowRowStart story={awaitingStory} /> : null}
       {readyWork ? <ImplementingFlowRowLaunch issue={readyWork} /> : null}
       {prUrl ? (
         <Button asChild variant="default" size="icon-sm">

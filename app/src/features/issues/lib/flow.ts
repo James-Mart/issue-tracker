@@ -20,6 +20,7 @@ import type { RailNodeState } from "./rail-state";
 export type { RailNodeState };
 
 type RootRecord = Extract<IssueRecord, { kind: "root" }>;
+type StoryRecord = Extract<IssueRecord, { kind: "story" }>;
 
 export type FlowItem = {
   issue: IssueRecord;
@@ -74,9 +75,32 @@ function isSlotlessActivelyImplementingRoot(
   return rootHasActivelyImplementingStory(issue.id, issues, derived);
 }
 
+function isAwaitingStartStory(
+  item: FlowItem,
+): item is FlowItem & { issue: StoryRecord } {
+  return (
+    item.issue.kind === "story" &&
+    !item.issue.archived &&
+    item.state?.awaitingStart === true
+  );
+}
+
+/** Stacked Story awaiting kick-off in Ready for implementation. */
+export function isAwaitingStartStoryFlowItem(
+  item: FlowItem,
+): item is FlowItem & { issue: StoryRecord } {
+  return isAwaitingStartStory(item) && !flowItemNeedsAttention(item);
+}
+
+/** Only explicit `false` excludes a root; absent derived state stays runnable. */
+function rootHasRunnableStory(state: DerivedState | undefined): boolean {
+  return state?.hasRunnableStory ?? true;
+}
+
 /**
- * Ready work root the cockpit can queue: plan final, and a todo root, a
- * root with not-started work, or a slotless actively implementing root.
+ * Ready work root the cockpit can queue: plan final, has a runnable Story, and
+ * a todo root, a root with not-started work, or a slotless actively
+ * implementing root.
  */
 export function isReadyWorkFlowItem(
   item: FlowItem,
@@ -84,15 +108,22 @@ export function isReadyWorkFlowItem(
   derived: Record<string, DerivedState> = {},
 ): item is FlowItem & { issue: RootRecord } {
   if (item.issue.kind !== "root") return false;
-  if (!workRootPlanIsFinal(item.issue) || flowItemNeedsAttention(item)) return false;
+  if (
+    !workRootPlanIsFinal(item.issue) ||
+    flowItemNeedsAttention(item) ||
+    !rootHasRunnableStory(item.state)
+  ) {
+    return false;
+  }
   return readyToQueueOrSlotless(item.issue, item.state, issues, derived);
 }
 
 /**
- * Pre-partition ready bucket. Plan-final roots that are ready to queue or
- * implementing without a slot belong. A flagged root in that shape whose
- * plan is not final also belongs, so the cockpit can lift it into Needs
- * attention. The Ready for implementation group is what remains after that lift.
+ * Pre-partition ready bucket. Plan-final roots with a runnable Story that are
+ * ready to queue or implementing without a slot belong. A flagged root in that
+ * shape whose plan is not final or has no runnable Story also belongs, so the
+ * cockpit can lift it into Needs attention. The Ready for implementation group
+ * is what remains after that lift.
  */
 function readyForImplementation(
   item: FlowItem & { issue: RootRecord },
@@ -102,7 +133,11 @@ function readyForImplementation(
   if (!readyToQueueOrSlotless(item.issue, item.state, issues, derived)) {
     return false;
   }
-  return workRootPlanIsFinal(item.issue) || flowItemNeedsAttention(item);
+  if (flowItemNeedsAttention(item)) return true;
+  return (
+    workRootPlanIsFinal(item.issue) &&
+    rootHasRunnableStory(item.state)
+  );
 }
 
 function readyToQueueOrSlotless(
@@ -223,14 +258,15 @@ function recentlyMergedInstant(
 }
 
 /**
- * Bucket work roots into readyToLand / ready / queue / recentlyMerged.
- * Pure view-model — no I/O. `queue` is the Project work queue: parked,
- * running, paused, and waiting roots. Ready-to-land Stories go to
+ * Bucket work roots and Stories into readyToLand / ready / queue /
+ * recentlyMerged. Pure view-model — no I/O. `queue` is the Project work queue:
+ * parked, running, paused, and waiting roots. Ready-to-land Stories go to
  * `readyToLand`; a root whose every unmerged Story is Ready to land is left
  * out. `recentlyMerged` keeps done roots that have a merge instant, newest
  * first; equal instants tie-break on issue id, smaller id first. The ready
- * bucket is {@link readyForImplementation}: the Ready for implementation
- * group is that bucket after flagged rows are lifted out.
+ * bucket holds awaiting-start stacked Stories and {@link readyForImplementation}
+ * roots: the Ready for implementation group is that bucket after flagged rows
+ * are lifted out.
  */
 export function flowBuckets(
   issues: IssueRecord[],
@@ -253,6 +289,7 @@ export function flowBuckets(
     const item: FlowItem = { issue, state };
     if (issue.kind === "story") {
       if (isReadyToLandStory(issue, state, issues)) readyToLand.push(item);
+      else if (isAwaitingStartStory(item)) ready.push(item);
       continue;
     }
     if (issue.kind !== "root") continue;
