@@ -592,9 +592,11 @@ export function readConversationTranscriptPage(
   return readTranscriptPage(id, options);
 }
 
+/** `at` backdates the event, and the last turn it may set; it defaults to now. */
 export function appendEvent(
   id: string,
   event: TranscriptEventInput,
+  at?: string,
 ): Promise<TranscriptEvent> {
   return serialize(() => {
     const meta = readMetaRaw(id);
@@ -605,7 +607,7 @@ export function appendEvent(
     const seq = nextConversationSeq(id, preassigned);
     const stamped: TranscriptEvent = {
       ...parsed.input,
-      at: new Date().toISOString(),
+      at: at ?? new Date().toISOString(),
       seq,
     };
     appendFileSync(transcriptPathOf(id), `${JSON.stringify(stamped)}\n`);

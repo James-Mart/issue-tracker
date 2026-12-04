@@ -339,13 +339,16 @@ function runningToolCloses(
 
 /**
  * The host-crash note is the cut-off run's failed ending; nothing restarts the
- * run. A scrub retried after a partial one finds the note already last.
+ * run. It and the tool closes carry the run's last activity time, not the
+ * scrub's, so a run superseded before the scrub never reads as the latest.
+ * A scrub retried after a partial one finds the note already last.
  */
 async function scrubOrphan(conversationId: string): Promise<void> {
   const scrubbedAt = Date.now();
   const stores = readStores(conversationId);
   const { meta, transcript } = readConversation(conversationId);
   const closes = runningToolCloses(transcript);
+  const diedAt = transcript.at(-1)?.at;
   scrubStores(stores, scrubbedAt);
   try {
     writeStores(stores);
@@ -357,13 +360,14 @@ async function scrubOrphan(conversationId: string): Promise<void> {
   }
 
   for (const event of closes) {
-    await appendEvent(conversationId, event);
+    await appendEvent(conversationId, event, diedAt);
   }
   if (lastTurnBoundary(transcript)?.type !== "host_crash_recovery") {
-    await appendEvent(conversationId, {
-      type: "host_crash_recovery",
-      message: HOST_CRASH_RECOVERY_MESSAGE,
-    });
+    await appendEvent(
+      conversationId,
+      { type: "host_crash_recovery", message: HOST_CRASH_RECOVERY_MESSAGE },
+      diedAt,
+    );
   }
   if (isQuestionResearcherConversation(meta)) {
     recordResearcherRunEnd(conversationId);
