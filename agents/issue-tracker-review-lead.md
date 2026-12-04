@@ -3,7 +3,7 @@ name: issue-tracker-review-lead
 model: composer-2.5
 description: >-
   Fans per-Task code review out to the reviewers and returns one merged
-  findings list.
+  findings list. Used by issue-tracker-implementor.
 readonly: true
 ---
 

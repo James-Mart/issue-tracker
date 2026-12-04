@@ -250,6 +250,13 @@ const work: Pipeline = {
       source: "agents/_issue-tracker-ui-look.md",
     },
     {
+      id: "review-lead",
+      name: "Review lead",
+      kind: "step",
+      pipeline: "work",
+      source: "agents/issue-tracker-review-lead.md",
+    },
+    {
       id: "review-coding-standards",
       name: "Coding standards review",
       shortLabel: "Standards",
@@ -330,14 +337,15 @@ const work: Pipeline = {
   edges: [
     { from: "implement", to: "research", kind: "spawn" },
     { from: "implement", to: "record-commit", kind: "spawn" },
-    // Each reviewer returns its findings to the implementor, as
-    // `record-commit` does, so none has an edge of its own onward.
-    { from: "implement", to: "review-coding-standards", kind: "spawn" },
+    // The review lead returns merged findings to the implementor, as
+    // `record-commit` does, so neither it nor the reviewers have an onward edge.
+    { from: "implement", to: "review-lead", kind: "spawn" },
+    { from: "review-lead", to: "review-coding-standards", kind: "spawn" },
     // Spawned only for a UI-related Task.
-    { from: "implement", to: "review-design-system", kind: "spawn" },
-    { from: "implement", to: "review-duplication", kind: "spawn" },
-    { from: "implement", to: "review-structure", kind: "spawn" },
-    { from: "implement", to: "review-idiom", kind: "spawn" },
+    { from: "review-lead", to: "review-design-system", kind: "spawn" },
+    { from: "review-lead", to: "review-duplication", kind: "spawn" },
+    { from: "review-lead", to: "review-structure", kind: "spawn" },
+    { from: "review-lead", to: "review-idiom", kind: "spawn" },
     // The look runs inside the implementor's self-check on a UI-related
     // Task; other Tasks go straight to Story review.
     { from: "implement", to: "ui-look", kind: "flow" },

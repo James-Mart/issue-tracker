@@ -3,7 +3,7 @@ name: issue-tracker-review-coding-standards
 model: composer-2.5
 description: >-
   Read-only review of the change against the global and Project coding
-  standards. Used by issue-tracker-implementor.
+  standards. Used by issue-tracker-review-lead.
 readonly: true
 ---
 

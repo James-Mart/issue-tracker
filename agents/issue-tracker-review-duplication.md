@@ -3,7 +3,7 @@ name: issue-tracker-review-duplication
 model: composer-2.5
 description: >-
   Read-only review for redundancy, leftover code, and re-implemented
-  helpers. Used by issue-tracker-implementor.
+  helpers. Used by issue-tracker-review-lead.
 readonly: true
 ---
 

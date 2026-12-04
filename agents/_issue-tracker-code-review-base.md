@@ -1,7 +1,7 @@
 # Code review — shared contract
 
 Not a spawnable agent (no frontmatter). Referenced by the five
-`issue-tracker-review-*` agents. Used by `issue-tracker-implementor`.
+`issue-tracker-review-*` agents. Used by `issue-tracker-review-lead`.
 
 Spawnable agents **must** load this file from disk at bootstrap (absolute
 path below) — a markdown link in the agent body is not enough; Cursor does

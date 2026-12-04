@@ -1127,8 +1127,8 @@ line) and `issue summary` (a `Workspace:` line under the Project). Prefer
 `issue project get <projectId> workspace` for a single-field read.
 
 The field exists so the work loop's **repo-touching subagents** (git,
-implementor, the implementor's code reviewers, Story review, and the runtime
-validator) know where to operate. The **model
+implementor, the code reviewers the review lead spawns for it, Story review,
+and the runtime validator) know where to operate. The **model
 discriminator** uses the same path for **read-only peeks** when scoring
 verification difficulty (see [Model discriminator (read-only peek)](#model-discriminator-read-only-peek)).
 The coordinator does no repo work and never needs a workspace. The contract

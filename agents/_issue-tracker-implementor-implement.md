@@ -82,16 +82,20 @@ Absolute path for this file (Read this exact path):
    raise `issue task set <id> needsAttention true --reason "..."` naming
    what blocks or what is false, and stop. This role's status writes are Bootstrap's entry `in-progress`
    and step 11's terminal `done`.
-7. **Review.** Reviewers read the uncommitted change and return a JSON array
-   of findings. You have final authority over your code.
-   1. Delegate the **Review** stub in parallel, one delegation per reviewer
-      role. Include `issue-tracker-review-design-system` only when the Task
-      is UI-related (the bootstrap `designSystem` judgment). Keep each returned agent id.
-   2. For each finding, fix it or decline it with a reason.
-   3. Re-enter each reviewer with at least one finding you fixed, using the
-      **Review (recheck)** stub. Handle each reply as in step 7.2. Repeat
-      until a round fixes nothing.
-   4. Re-run step 3's checks. Re-run its UI look only when the Task
+7. **Review.** The review lead coordinates per-Task code review and returns
+   either a JSON array of merged findings or a failure object
+   `{ "failures": [{ "role": "<reviewer role>", "failureClass": "<failureClass>" }] }`.
+   You have final authority over your code.
+   1. Delegate the **Review** stub and keep the returned agent id.
+   2. When the reply is a `{ "failures": [...] }` object, run
+      `issue task set <id> needsAttention true --reason "..."` naming each
+      failed reviewer role and its `failureClass`, and stop.
+   3. Otherwise, for each merged finding in the array, fix it or decline it
+      with a reason.
+   4. When this round fixed at least one finding, re-enter the review lead
+      using the **Review (recheck)** stub. Handle the reply per steps 7.2
+      and 7.3. Repeat until a round fixes nothing.
+   5. Re-run step 3's checks. Re-run its UI look only when the Task
       is UI-related and the review fixes changed at least one of the paths
       that made it so; that look's three evidence fields go in the step 9
       comment.
@@ -101,8 +105,10 @@ Absolute path for this file (Read this exact path):
    and follow it.
 9. Post one summary comment:
    `issue task comment <id> --role implementor --body "..."`. It lists each
-   finding you fixed (reviewer, finding) and each finding you declined
-   (reviewer, finding, reason). Report the final verification commands and
+   finding you fixed (concerns, finding) and each finding you declined
+   (concerns, finding, reason), where concerns are the merged finding's
+   concern keys joined with `, ` (e.g. `structure, duplication`) — omit
+   merged ids. Report the final verification commands and
    their results. For a `noDiff` Task, it says what was done,
    what was found, and why no source-controlled change is the right outcome.
 10. **Resolve linked threads.** Run `issue task get <id> openLinkedThreadRoots`.

@@ -3,7 +3,7 @@ name: issue-tracker-review-design-system
 model: composer-2.5
 description: >-
   Read-only review of UI in the change against the Project design system.
-  Used by issue-tracker-implementor.
+  Used by issue-tracker-review-lead.
 readonly: true
 ---
 
