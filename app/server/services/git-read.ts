@@ -146,21 +146,29 @@ export async function branchExists(
   return refExists(workspace, `refs/heads/${branchName}`);
 }
 
-/** True when `ref` resolves in the repository rooted at `workspace`. */
-export async function refExists(workspace: string, ref: string): Promise<boolean> {
+/** Resolved commit sha for `ref`, or null when `ref` does not exist. */
+export async function refSha(
+  workspace: string,
+  ref: string,
+): Promise<string | null> {
   try {
-    await runGit(["rev-parse", "--verify", ref], workspace);
-    return true;
+    const sha = (await runGit(["rev-parse", "--verify", ref], workspace)).trim();
+    return sha.length > 0 ? sha : null;
   } catch (err) {
     if (
       err instanceof IssueError &&
       err.code === "git-failed" &&
       err.message.includes("Needed a single revision")
     ) {
-      return false;
+      return null;
     }
     throw err;
   }
+}
+
+/** True when `ref` resolves in the repository rooted at `workspace`. */
+export async function refExists(workspace: string, ref: string): Promise<boolean> {
+  return (await refSha(workspace, ref)) !== null;
 }
 
 /** Return the workspace's `origin` URL, or null when it has no origin. */
@@ -403,4 +411,14 @@ export async function revListCount(
     );
   }
   return count;
+}
+
+/** `git rev-list` commit shas for `revs` (for example `shas --not refs...`). */
+export async function revListShas(
+  workspace: string,
+  revs: string[],
+): Promise<string[]> {
+  const output = (await runGit(["rev-list", ...revs], workspace)).trim();
+  if (output.length === 0) return [];
+  return output.split("\n").filter((line) => line.length > 0);
 }

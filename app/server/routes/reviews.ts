@@ -161,7 +161,7 @@ export function createReviewsRouter(sessions: AgentSessions): Router {
     asyncRoute(async (req, res) => {
       const projectId = req.params.projectId;
       const storyId = requireStoryIdQuery(req.query.storyId);
-      const etag = storyReviewCommitsEtag(projectId, storyId);
+      const etag = await storyReviewCommitsEtag(projectId, storyId);
       res.set("ETag", etag);
       if (ifNoneMatchHits(req.get("If-None-Match"), etag)) {
         res.status(304).end();

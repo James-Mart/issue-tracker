@@ -2542,6 +2542,24 @@ commit between waypoints fails.
 Per-file reads take an explicit `sha` query parameter (for anchors later);
 Task file access is limited to the Task's recorded shas (head today).
 
+**Story review commits.** `GET /api/projects/:projectId/reviews/commits?storyId=<storyId>`
+(with conditional `ETag` / `If-None-Match`) and
+`GET /api/projects/:projectId/reviews/:reviewId/commits` (when the review
+targets a Story) return `{ mergeBase, mergeBaseRef, tip, commits }` for the
+Story's own recorded Task commits. Each commit summary carries
+`{ sha, subject, author, authoredAt, files, additions, deletions, unpushed }`.
+`unpushed` is `boolean`, derived in the Project workspace from local git refs
+only through the shared unpushed-commit reachability rule (see
+**Story `worktree`** under [Derived state](#derived-state)): `true` when the
+commit is not reachable from any existing local remote ref among
+`origin/<branchName>`, `<branchName>@{upstream}`, `origin/<mergeBase>`, or
+`origin/<trunk>`, and `false` for commits on a merged Story or in a repository
+without an `origin` remote (and for a PR-only review without a Story). Story
+review commit reads resolve `mergeBaseRef` and `unpushed` from local git refs
+only and do not run `git fetch`. The `ETag` incorporates the store snapshot
+version, Story tip, and local remote-ref state so pushing or updating remote
+refs invalidates a cached `304`.
+
 ## `apply` doc format
 
 `apply` (`app/server/services/apply.ts`, schema in `apply-schema.ts`) is the
