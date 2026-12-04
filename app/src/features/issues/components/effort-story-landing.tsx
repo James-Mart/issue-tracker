@@ -144,13 +144,15 @@ function PrLink({ url, number, storyId }: { url: string; number: number | undefi
 /**
  * A Work root rail Story's quiet review and landing actions: Open review or
  * Start review, the Story page's merge button for a Story a human merges,
- * and its pull request link. A merged Story offers only its existing review.
+ * and its pull request link. A merged Story offers only its existing review,
+ * and Start review waits for the Story's first Task commit.
  */
 export function StoryLandingActions({
   story,
   projectId,
   derived,
   prs,
+  hasCommits,
   reviews,
   onMerge,
 }: {
@@ -158,6 +160,7 @@ export function StoryLandingActions({
   projectId: string;
   derived: DerivedState | undefined;
   prs: StoryPullRequests;
+  hasCommits: boolean;
   reviews: StoryReviewActions;
   onMerge: (storyId: string) => void;
 }) {
@@ -168,7 +171,7 @@ export function StoryLandingActions({
   const reviewId = reviews.reviewFor(story.id)?.id;
   return (
     <>
-      {reviewId || !story.merged ? (
+      {reviewId || (!story.merged && hasCommits) ? (
         <OpenReviewAction
           projectId={projectId}
           storyId={story.id}
