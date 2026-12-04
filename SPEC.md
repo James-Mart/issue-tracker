@@ -3012,10 +3012,11 @@ wait. Work root's next steps are the decompose, update, and queue steps,
 then **Open review** for each unmerged Story whose review has a ready
 standards assessment, then **Merge**, **Enable auto-merge**, or **Open
 Story** for each Story on the current root that is ready to land and whose
-effective merge policy is `manual` or `pull-request`. A Story ready to land
-raises no ask. Work root reads done once every unarchived root is merged;
-with its root Finished and no wait, it reads empty with the reason Awaiting
-merge.
+effective merge policy is `manual` or `pull-request`, then **Start** for
+each Story on the current root that is `awaitingStart`. Neither a Story
+ready to land nor a Story awaiting start raises an ask. Work root reads
+done once every unarchived root is merged; with its root Finished and no
+wait, it reads empty with the reason Awaiting merge.
 
 `asks` holds one ask for every wait that applies, not only the one each
 stage shows, ordered `planner`, `gate`, `work`, `review`, `attention`.

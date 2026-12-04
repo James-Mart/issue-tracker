@@ -523,6 +523,21 @@ function reviewAndLandSteps(ctx: Context): WaitCandidate[] {
   return candidates;
 }
 
+function startStorySteps(ctx: Context): WaitCandidate[] {
+  // A Story awaiting start is a next step, not an ask.
+  const candidates: WaitCandidate[] = [];
+  for (const story of storiesOf(ctx, ctx.currentRoot)) {
+    if (!ctx.derived[story.id]?.awaitingStart) continue;
+    const start: LifecycleAction = {
+      label: "Start",
+      tone: "primary",
+      destination: { kind: "immediate", effect: "start-story", issueId: story.id },
+    };
+    candidates.push(nextStep("workRoot", story.id, start));
+  }
+  return candidates;
+}
+
 function workRootStage(ctx: Context): StageFacts {
   const { effort, currentRoot, rootState } = ctx;
   const owned = ctx.sessions.filter(
@@ -541,6 +556,7 @@ function workRootStage(ctx: Context): StageFacts {
       ...workRootAgentWaits(ctx, owned),
       ...workRootSteps(ctx),
       ...reviewAndLandSteps(ctx),
+      ...startStorySteps(ctx),
       ...workRootFlags(ctx),
     ],
     running:

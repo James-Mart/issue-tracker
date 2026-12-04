@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useSendConversationMessage } from "@/features/agents/api/mutations";
 import { useStartDescriber } from "../api/effort-placement";
+import { useStartStackedStory } from "../api/mutations";
 import type { LifecycleAction, LifecycleDialog } from "../lib/effort-lifecycle";
 import { CONTINUE_RUN_PROMPT } from "../lib/effort-stage";
 import { type IssueBackLocationState, issueBackNavigateState } from "../lib/issue-back";
@@ -21,6 +22,7 @@ export function useLifecycleAction(
 ) {
   const send = useSendConversationMessage();
   const describe = useStartDescriber(effort.id);
+  const startStory = useStartStackedStory();
   const navigate = useNavigate();
   const location = useLocation();
   const [pendingLabel, setPendingLabel] = useState<string | undefined>();
@@ -43,6 +45,9 @@ export function useLifecycleAction(
       handlers.onOpenReview(destination.issueId);
     } else if (destination.kind === "immediate" && destination.effect === "merge-story") {
       handlers.onMergeStory(destination.issueId);
+    } else if (destination.kind === "immediate" && destination.effect === "start-story") {
+      setPendingLabel(action.label);
+      startStory.mutate(destination.issueId, settle);
     } else if (destination.kind === "immediate" && destination.effect === "continue-run") {
       setPendingLabel(action.label);
       send.mutate(
