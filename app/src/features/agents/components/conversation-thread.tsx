@@ -28,7 +28,10 @@ import {
 import { useForkConversation } from "../api/mutations";
 import { useConversationEvents } from "../hooks/use-conversation-events";
 import { useConversationRunActive } from "../hooks/use-conversation-run-active";
-import { useShownTranscript } from "../hooks/use-shown-transcript";
+import {
+  useHiddenToolsRunning,
+  useShownTranscript,
+} from "../hooks/use-shown-transcript";
 import type { OlderEventsStatus } from "../lib/conversation-events-state";
 import { chatConversationPath } from "../lib/links";
 import {
@@ -69,6 +72,7 @@ import {
   TranscriptMarkdownText,
   TranscriptThinking,
   TranscriptToolCall,
+  TranscriptWorkingIndicator,
 } from "./transcript-ui";
 
 function eventKey(event: TranscriptEvent, index: number): string {
@@ -301,15 +305,20 @@ function PromptEvent({
 function AssistantEvent({
   text,
   mermaidStreaming,
+  showLabel,
 }: {
   text: string;
   mermaidStreaming?: boolean;
+  /** Only the first assistant message after a human turn carries the label. */
+  showLabel?: boolean;
 }) {
   return (
     <div className="min-w-0" data-event="assistant">
-      <p className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-[hsl(var(--current))]">
-        Assistant
-      </p>
+      {showLabel ? (
+        <p className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-[hsl(var(--current))]">
+          Assistant
+        </p>
+      ) : null}
       <TranscriptMarkdownText
         text={text}
         renderMermaid
@@ -347,6 +356,7 @@ function TranscriptEventRow({
   subAgentsByCallId,
   thinkingOpen,
   mermaidStreaming,
+  showAssistantLabel,
   conversationId,
   attachmentByName,
   attachmentsLoading,
@@ -355,6 +365,7 @@ function TranscriptEventRow({
   subAgentsByCallId: Map<string, SubAgent>;
   thinkingOpen?: boolean;
   mermaidStreaming?: boolean;
+  showAssistantLabel?: boolean;
   conversationId: string;
   attachmentByName: Map<string, ConversationAttachment>;
   attachmentsLoading: boolean;
@@ -372,7 +383,11 @@ function TranscriptEventRow({
       );
     case "assistant":
       return (
-        <AssistantEvent text={event.text} mermaidStreaming={mermaidStreaming} />
+        <AssistantEvent
+          text={event.text}
+          mermaidStreaming={mermaidStreaming}
+          showLabel={showAssistantLabel}
+        />
       );
     case "thinking":
       return <ThinkingEvent text={event.text} open={thinkingOpen} />;
@@ -497,6 +512,7 @@ function ThreadBody({
     return cuts;
   }, [events, runActive]);
   const shown = useShownTranscript(events, prependedRows);
+  const hiddenToolsRunning = useHiddenToolsRunning(events);
 
   if (historyFailed) {
     return (
@@ -543,6 +559,7 @@ function ThreadBody({
   const forkAtEventIndex = forkPointEventIndex(shown.events, forkedAtSeq);
   let forkMarkerInserted = false;
   let maxRenderedEventIndex = -1;
+  let assistantLabelDue = true;
   const transcriptRows: ReactNode[] = [];
 
   for (const segment of segments) {
@@ -570,6 +587,10 @@ function ThreadBody({
       );
     } else {
       const index = shown.events.indexOf(segment.event);
+      const showAssistantLabel =
+        segment.event.type === "assistant" && assistantLabelDue;
+      if (segment.event.type === "prompt") assistantLabelDue = true;
+      if (segment.event.type === "assistant") assistantLabelDue = false;
       const forkSeq =
         segment.event.type === "assistant" &&
         segment.event.seq !== undefined
@@ -592,6 +613,7 @@ function ThreadBody({
               runActive &&
               isLiveThinking(shown.events, index)
             }
+            showAssistantLabel={showAssistantLabel}
             conversationId={conversationId}
             attachmentByName={attachmentByName}
             attachmentsLoading={attachmentsLoading}
@@ -658,6 +680,9 @@ function ThreadBody({
           <OlderEventsRow status={olderStatus} onRetry={onLoadOlder} />
         ) : null}
         {transcriptRows}
+        {runActive && hiddenToolsRunning !== null ? (
+          <TranscriptWorkingIndicator active={hiddenToolsRunning} />
+        ) : null}
         {steeringText ? <SteeringDelivering text={steeringText} /> : null}
         {pendingMessageText ? (
           <PendingMessageRow

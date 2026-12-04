@@ -1,6 +1,8 @@
 import { useMemo } from "react";
 import type { NestedStep, TranscriptEvent } from "@server/schemas";
 import {
+  hasRunningOrdinaryNestedToolCall,
+  hasRunningOrdinaryToolCall,
   withoutOrdinaryNestedToolCalls,
   withoutOrdinaryToolCalls,
 } from "../lib/transcript-rows";
@@ -25,6 +27,29 @@ export function useShownTranscript(
         : shown.length;
     return { events: shown, prependedRows: shown.length - shownNewer };
   }, [events, prependedRows, showToolUse]);
+}
+
+/**
+ * Whether a hidden ordinary tool call is still running — the only sign of
+ * activity the reader would otherwise miss. `null` while tool use is shown,
+ * so callers reserve the working-indicator slot only when tools are hidden.
+ */
+export function useHiddenToolsRunning(
+  events: readonly TranscriptEvent[],
+): boolean | null {
+  const showToolUse = useTranscriptPreferencesStore((s) => s.showToolUse);
+  return showToolUse ? null : hasRunningOrdinaryToolCall(events);
+}
+
+/** Nested-step counterpart of {@link useHiddenToolsRunning}. */
+export function useHiddenNestedToolsRunning(
+  steps: readonly NestedStep[],
+  nestedRunCallIds: { has(callId: string): boolean },
+): boolean | null {
+  const showToolUse = useTranscriptPreferencesStore((s) => s.showToolUse);
+  return showToolUse
+    ? null
+    : hasRunningOrdinaryNestedToolCall(steps, nestedRunCallIds);
 }
 
 /** Nested steps to render under the "Show tool use" preference. */

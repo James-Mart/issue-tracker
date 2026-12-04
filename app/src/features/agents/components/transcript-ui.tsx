@@ -4,7 +4,7 @@ import {
   type ReactNode,
   type SyntheticEvent,
 } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Markdown } from "@/features/issues/components/markdown";
 import {
@@ -21,13 +21,13 @@ export type TranscriptDensity = "default" | "compact";
 
 const densityPad = {
   default: {
-    thinkingSummary: "px-3 py-2",
-    thinkingBody: "px-3 py-2",
+    thinkingSummary: "py-1",
+    thinkingBody: "py-1.5 pl-5",
     tool: "px-3 py-2.5",
   },
   compact: {
-    thinkingSummary: "px-2.5 py-1.5",
-    thinkingBody: "px-2.5 py-2",
+    thinkingSummary: "py-1",
+    thinkingBody: "py-1 pl-5",
     tool: "px-2.5 py-2",
   },
 } as const;
@@ -206,8 +206,8 @@ export function TranscriptThinking({
     <CollapsibleDetails
       label={
         <>
-          <span className="shrink-0 font-mono text-xs font-medium text-foreground">
-            Thinking
+          <span className="shrink-0 font-mono text-xs font-medium text-muted-foreground">
+            [Thinking]
           </span>
           {preview ? (
             <span className="min-w-0 truncate font-mono text-[11px] text-muted-foreground">
@@ -216,9 +216,9 @@ export function TranscriptThinking({
           ) : null}
         </>
       }
-      className="min-w-0 rounded-md border border-border bg-card"
+      className="min-w-0 py-1.5"
       summaryClassName={cn("min-h-0 gap-2", pad.thinkingSummary)}
-      bodyClassName={pad.thinkingBody}
+      bodyClassName={cn("border-t-0", pad.thinkingBody)}
       {...attrs}
       // Only force-open while this block is still the live tip of the stream;
       // omit the attr otherwise so users can toggle historical thinking freely.
@@ -228,6 +228,35 @@ export function TranscriptThinking({
         {text}
       </p>
     </CollapsibleDetails>
+  );
+}
+
+/**
+ * Stands in for running tool calls while tool use is hidden. Render it for
+ * the whole live run and toggle `active`: the slot keeps its height when idle
+ * so a burst of short tool calls doesn't make the transcript bounce.
+ */
+export function TranscriptWorkingIndicator({
+  active,
+  ...attrs
+}: { active: boolean } & ComponentPropsWithoutRef<"div">) {
+  return (
+    <div
+      className={cn(
+        "flex min-h-0 items-center gap-2 py-2.5 font-mono text-xs font-medium text-muted-foreground transition-opacity",
+        !active && "opacity-0",
+      )}
+      role="status"
+      aria-hidden={!active}
+      data-active={active || undefined}
+      {...attrs}
+    >
+      <Loader2
+        className={cn("h-3 w-3 shrink-0", active && "motion-safe:animate-spin")}
+        aria-hidden
+      />
+      [Working…]
+    </div>
   );
 }
 
