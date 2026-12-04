@@ -52,6 +52,42 @@ export function useDiffThreadReveal({
       onRevealed?.({ threadId, request });
     };
 
+    // Code and other file cards above a thread card keep painting after it
+    // first appears, pushing it down; follow it until it holds still, unless
+    // the reader takes over scrolling.
+    let userScrolled = false;
+    const onUserScroll = () => {
+      userScrolled = true;
+    };
+    const userInputs = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
+    for (const type of userInputs) {
+      window.addEventListener(type, onUserScroll, { passive: true, capture: true });
+    }
+    let lastTop: number | null = null;
+    let stillFrames = 0;
+    let settleFrames = 0;
+    const settle = (node: HTMLElement) => {
+      if (cancelled) return;
+      settleFrames += 1;
+      if (userScrolled || !node.isConnected) {
+        onRevealed?.({ threadId, request });
+        return;
+      }
+      const top = node.getBoundingClientRect().top;
+      if (lastTop === null || Math.abs(top - lastTop) > 2) {
+        node.scrollIntoView({ block: "nearest", inline: "nearest" });
+        lastTop = node.getBoundingClientRect().top;
+        stillFrames = 0;
+      } else {
+        stillFrames += 1;
+      }
+      if (stillFrames >= 15 || settleFrames >= 180) {
+        onRevealed?.({ threadId, request });
+        return;
+      }
+      frame = requestAnimationFrame(() => settle(node));
+    };
+
     const step = () => {
       if (cancelled) return;
       attempts += 1;
@@ -80,7 +116,7 @@ export function useDiffThreadReveal({
       }
 
       if (node != null && node.getBoundingClientRect().height > 0) {
-        landed(node);
+        settle(node);
         return;
       }
       if (attempts < 60 && (node == null || shadow != null)) {
@@ -94,6 +130,9 @@ export function useDiffThreadReveal({
     return () => {
       cancelled = true;
       cancelAnimationFrame(frame);
+      for (const type of userInputs) {
+        window.removeEventListener(type, onUserScroll, { capture: true });
+      }
     };
   }, [collapsed, line, onRevealed, request, sectionRef, side, threadId, virtualizer]);
 }
