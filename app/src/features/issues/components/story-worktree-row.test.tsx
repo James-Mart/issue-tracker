@@ -73,7 +73,7 @@ function worktree(overrides: Partial<DerivedWorktree> = {}): DerivedWorktree {
   return {
     exists: false,
     uncommittedCount: 0,
-    atRiskCommitCount: 0,
+    unpushedCommitCount: 0,
     retained: false,
     locked: false,
     ...overrides,
@@ -151,7 +151,7 @@ describe("StoryWorktreeRow", () => {
         path: PATH,
         retained: true,
         uncommittedCount: 2,
-        atRiskCommitCount: 1,
+        unpushedCommitCount: 1,
       }),
     );
     const { container } = mountRow(issue);

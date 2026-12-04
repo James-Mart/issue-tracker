@@ -5,6 +5,7 @@ import { runIssueCli } from "./cli-program.js";
 import {
   addSubmodule,
   git,
+  initBareRemote,
   initRepo,
   initSubmoduleInWorktree,
   seedImplementingSession,
@@ -72,13 +73,16 @@ describe("story worktree remove", () => {
       env: env(),
     });
     expect(result.status).not.toBe(0);
-    expect(result.stderr).toMatch(/2 uncommitted change\(s\), 0 at-risk commit\(s\)/);
+    expect(result.stderr).toMatch(/2 uncommitted change\(s\), 0 unpushed commit\(s\)/);
     expect(existsSync(expectedPath)).toBe(true);
     expect(issueJsonField("a", "worktreePath")).toBe(expectedPath);
   });
 
-  it("refuses removal when at-risk commits exist and leaves the checkout", async () => {
+  it("refuses removal when unpushed commits exist and leaves the checkout", async () => {
     const workspace = initRepo();
+    const remote = initBareRemote();
+    git(workspace, ["remote", "add", "origin", remote]);
+    git(workspace, ["push", "-u", "origin", "main"]);
     seedProject(workspace);
     writeStory("a");
 
@@ -97,7 +101,7 @@ describe("story worktree remove", () => {
       env: env(),
     });
     expect(result.status).not.toBe(0);
-    expect(result.stderr).toMatch(/0 uncommitted change\(s\), 1 at-risk commit\(s\)/);
+    expect(result.stderr).toMatch(/0 uncommitted change\(s\), 1 unpushed commit\(s\)/);
     expect(existsSync(expectedPath)).toBe(true);
     expect(issueJsonField("a", "worktreePath")).toBe(expectedPath);
   });

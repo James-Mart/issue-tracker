@@ -136,7 +136,7 @@ function RowBody({
         >
           {worktreeRetainedCopy(
             model.uncommittedCount,
-            model.atRiskCommitCount,
+            model.unpushedCommitCount,
             model.locked,
           )}
         </p>
@@ -208,7 +208,7 @@ function StoryWorktreeRowInner({
     model.kind === "retained"
       ? worktreeRemoveRetainedConfirm(
           model.uncommittedCount,
-          model.atRiskCommitCount,
+          model.unpushedCommitCount,
         )
       : WORKTREE_REMOVE_ACTIVE_CONFIRM;
   const alertCopy = worktreeCardConflict(model, conflict);

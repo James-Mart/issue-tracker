@@ -40,6 +40,12 @@ export function git(repo: string, args: string[]): string {
   }).trim();
 }
 
+export function initBareRemote(): string {
+  const remote = mkdtempSync(join(dir, "remote-"));
+  git(remote, ["init", "--bare", "-b", "main"]);
+  return remote;
+}
+
 export function initRepo(opts?: { gitignore?: string }): string {
   const repo = mkdtempSync(join(tmpdir(), "issue-wt-repo-"));
   git(repo, ["init", "-b", "main"]);

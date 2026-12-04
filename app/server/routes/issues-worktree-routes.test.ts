@@ -184,7 +184,7 @@ afterEach(async () => {
 });
 
 describe("POST /api/issues/:id/worktree/remove", () => {
-  it("returns 409 with uncommitted and at-risk counts on refusal", async () => {
+  it("returns 409 with uncommitted and unpushed counts on refusal", async () => {
     writeStory("a");
     const path = await createWorktree("a");
     writeFileSync(join(path, "README"), "dirty\n");
@@ -192,10 +192,10 @@ describe("POST /api/issues/:id/worktree/remove", () => {
     const { status, json } = await postRemove("a");
     expect(status).toBe(409);
     expect(json).toEqual({
-      error: expect.stringMatching(/1 uncommitted change\(s\), 0 at-risk commit\(s\)/),
+      error: expect.stringMatching(/1 uncommitted change\(s\), 0 unpushed commit\(s\)/),
       code: "conflict",
       uncommittedCount: 1,
-      atRiskCommitCount: 0,
+      unpushedCommitCount: 0,
     });
     expect(existsSync(path)).toBe(true);
     expect(readStoryJson("a").worktreePath).toBe(path);

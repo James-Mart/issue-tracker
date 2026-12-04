@@ -3,12 +3,26 @@ import { isWorkRootKind } from "./kind.js";
 
 type Story = Extract<Issue, { kind: "story" }>;
 
-function storyById(issues: Issue[]): Map<string, Story> {
+export function storyById(issues: Issue[]): Map<string, Story> {
   const map = new Map<string, Story>();
   for (const issue of issues) {
     if (issue.kind === "story") map.set(issue.id, issue);
   }
   return map;
+}
+
+/** Build `byId` and `storiesById` indexes in a single pass over `issues`. */
+export function indexIssues(issues: Issue[]): {
+  byId: Map<string, Issue>;
+  storiesById: Map<string, Story>;
+} {
+  const byId = new Map<string, Issue>();
+  const storiesById = new Map<string, Story>();
+  for (const issue of issues) {
+    byId.set(issue.id, issue);
+    if (issue.kind === "story") storiesById.set(issue.id, issue);
+  }
+  return { byId, storiesById };
 }
 
 function issueById(issues: Issue[]): Map<string, Issue> {

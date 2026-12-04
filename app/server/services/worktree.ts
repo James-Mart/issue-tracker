@@ -58,9 +58,9 @@ export const REMOVE_ACTIVE_IMPLEMENTING_ERROR = (storyId: string) =>
 export const REMOVE_UNSAFE_ERROR = (
   storyId: string,
   uncommittedCount: number,
-  atRiskCommitCount: number,
+  unpushedCommitCount: number,
 ) =>
-  `worktree remove refuses Story "${storyId}": ${uncommittedCount} uncommitted change(s), ${atRiskCommitCount} at-risk commit(s)`;
+  `worktree remove refuses Story "${storyId}": ${uncommittedCount} uncommitted change(s), ${unpushedCommitCount} unpushed commit(s)`;
 
 export const REMOVE_LOCKED_ERROR = (storyId: string) =>
   `worktree remove refuses Story "${storyId}": worktree is locked`;
@@ -248,13 +248,13 @@ export async function removeStoryWorktree(
     }
 
     const uncommittedCount = worktree.uncommittedCount;
-    const atRiskCommitCount = worktree.atRiskCommitCount;
+    const unpushedCommitCount = worktree.unpushedCommitCount;
 
-    if (!options.discard && (uncommittedCount > 0 || atRiskCommitCount > 0)) {
+    if (!options.discard && (uncommittedCount > 0 || unpushedCommitCount > 0)) {
       throw new IssueError(
         "conflict",
-        REMOVE_UNSAFE_ERROR(storyId, uncommittedCount, atRiskCommitCount),
-        { uncommittedCount, atRiskCommitCount },
+        REMOVE_UNSAFE_ERROR(storyId, uncommittedCount, unpushedCommitCount),
+        { uncommittedCount, unpushedCommitCount },
       );
     }
   }

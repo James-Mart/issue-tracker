@@ -18,7 +18,7 @@ export type WorktreeCardModel =
       kind: "retained";
       path?: string;
       uncommittedCount: number;
-      atRiskCommitCount: number;
+      unpushedCommitCount: number;
       locked: boolean;
     }
   | { kind: "active"; path: string; locked: boolean };
@@ -50,7 +50,7 @@ export function worktreeCardModel(
       kind: "retained",
       path: worktree.path,
       uncommittedCount: worktree.uncommittedCount,
-      atRiskCommitCount: worktree.atRiskCommitCount,
+      unpushedCommitCount: worktree.unpushedCommitCount,
       locked: worktree.locked,
     };
   }
@@ -76,13 +76,13 @@ export const WORKTREE_LOCKED_REMOVE_COPY =
 
 export function worktreeRetainedCopy(
   uncommittedCount: number,
-  atRiskCommitCount: number,
+  unpushedCommitCount: number,
   locked = false,
 ): string {
-  if (locked && uncommittedCount === 0 && atRiskCommitCount === 0) {
+  if (locked && uncommittedCount === 0 && unpushedCommitCount === 0) {
     return WORKTREE_RETAINED_LOCKED_COPY;
   }
-  return `This checkout outlived its Story — ${worktreeNounCount(uncommittedCount, "uncommitted change", "uncommitted changes")}, ${worktreeNounCount(atRiskCommitCount, "at-risk commit", "at-risk commits")}.`;
+  return `This checkout outlived its Story — ${worktreeNounCount(uncommittedCount, "uncommitted change", "uncommitted changes")}, ${worktreeNounCount(unpushedCommitCount, "unpushed commit", "unpushed commits")}.`;
 }
 
 export function worktreeRemoveConflictCopy(message: string): string {
@@ -107,7 +107,7 @@ export const WORKTREE_REMOVE_ACTIVE_CONFIRM =
 
 export function worktreeRemoveRetainedConfirm(
   uncommittedCount: number,
-  atRiskCommitCount: number,
+  unpushedCommitCount: number,
 ): string {
-  return `This checkout still has ${worktreeNounCount(uncommittedCount, "uncommitted change", "uncommitted changes")} and ${worktreeNounCount(atRiskCommitCount, "at-risk commit", "at-risk commits")}. Removing it permanently deletes the directory and that local work.`;
+  return `This checkout still has ${worktreeNounCount(uncommittedCount, "uncommitted change", "uncommitted changes")} and ${worktreeNounCount(unpushedCommitCount, "unpushed commit", "unpushed commits")}. Removing it permanently deletes the directory and that local work.`;
 }
