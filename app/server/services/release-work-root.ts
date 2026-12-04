@@ -1,4 +1,9 @@
+import { existsSync, mkdirSync, writeFileSync } from "fs";
+import { join } from "path";
+import { issuesDir } from "../config.js";
 import { isWorkRootKind } from "../kind.js";
+import type { Issue } from "../schemas.js";
+import { derive } from "./derive.js";
 import { readEffort } from "./effort-store.js";
 import { IssueError } from "./errors.js";
 import {
@@ -8,6 +13,34 @@ import {
   serialize,
 } from "./issues.js";
 import { commitWithPlanGates, type PlanGates } from "./plan-gates.js";
+import { forEachOnDiskIssue } from "./scan-disk.js";
+
+const RELEASED_AT_BACKFILL_FLAG = ".released-at-backfilled";
+
+/**
+ * One-time: unarchived work roots that predate `releasedAt` and already have a
+ * started or merged Story get `releasedAt` set to their `createdAt`, so they
+ * no longer read as plan-not-final. Roots whose Stories are all not-started
+ * are left for `issue release`. Later calls no-op once the marker exists.
+ */
+export function ensureReleasedAtBackfilled(
+  persistIssue: (issue: Issue) => void,
+): void {
+  const flagPath = join(issuesDir, RELEASED_AT_BACKFILL_FLAG);
+  if (existsSync(flagPath)) return;
+
+  const onDisk = [...forEachOnDiskIssue()];
+  const derived = derive(onDisk.map((entry) => entry.issue)).byId;
+  for (const { id, issue } of onDisk) {
+    if (issue.id !== id || !isWorkRootKind(issue)) continue;
+    if (issue.archived || issue.releasedAt !== undefined) continue;
+    if ((derived[issue.id]?.rootStatus ?? "todo") === "todo") continue;
+    persistIssue({ ...issue, releasedAt: issue.createdAt });
+  }
+
+  mkdirSync(issuesDir, { recursive: true });
+  writeFileSync(flagPath, "");
+}
 
 /**
  * Mark a work root's plan final from its Effort's plan settings: set

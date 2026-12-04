@@ -5,6 +5,7 @@ import { ensureGithubCommentsMigrated } from "./github-comment-migration.js";
 import { ensureKindRenamed } from "./kind-rename.js";
 import { ensureMergeBaseStripped } from "./merge-base.js";
 import { ensureMergedAtBackfilled } from "./merge-consequences.js";
+import { ensureReleasedAtBackfilled } from "./release-work-root.js";
 import { ensureReviewThreadsMigrated } from "./review-thread-migration.js";
 import { refusesStoreWrites } from "./store-read-only.js";
 import { ensureSpecReviewRenamed } from "./story-review.js";
@@ -27,4 +28,5 @@ export function runStoreMigrations(persistIssue: (issue: Issue) => void): void {
   ensureReviewThreadsMigrated();
   ensureGithubCommentsMigrated();
   ensureWorkQueuePositionsBackfilled(persistIssue);
+  ensureReleasedAtBackfilled(persistIssue);
 }
