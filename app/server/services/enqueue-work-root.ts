@@ -11,18 +11,14 @@ import {
   readIssueOrThrow,
   serialize,
 } from "./issues.js";
-import {
-  queueRefusal,
-  refuseWorkQueueConflict,
-  withQueueStamp,
-} from "./work-queue.js";
+import { stampWorkRootForQueue } from "./work-queue.js";
 import { drainWorkQueue } from "./work-queue-launcher.js";
 
 /**
- * Queue an unarchived, unfinished work root whose plan is final and that is
- * not already in the queue. When it is eligible to start and a slot is free,
- * the launcher starts it before this returns. The response is the root after
- * that pass.
+ * Queue an unarchived, unfinished work root whose plan is final, that has a
+ * runnable Story, and that is not already in the queue. When it is eligible to
+ * start and a slot is free, the launcher starts it before this returns. The
+ * response is the root after that pass.
  */
 export async function enqueueWorkRoot(
   id: string,
@@ -41,9 +37,12 @@ export async function enqueueWorkRoot(
         `issue "${id}" is not an implementing work root`,
       );
     }
-    const refusal = queueRefusal(root, issues, byId);
-    if (refusal) refuseWorkQueueConflict(refusal.reason, refusal.message);
-    const stamped = withQueueStamp(root, issues, byId, new Date().toISOString());
+    const stamped = stampWorkRootForQueue(
+      root,
+      issues,
+      byId,
+      new Date().toISOString(),
+    );
     const prospective = issues.map((issue) =>
       issue.id === stamped.id ? stamped : issue,
     );

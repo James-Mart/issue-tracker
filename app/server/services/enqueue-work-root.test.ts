@@ -10,7 +10,7 @@ import {
 let rootDir: string;
 let issuesDir: string;
 const disk = bindWorkQueueDisk();
-const { seedProject, seedRoot } = disk;
+const { seedProject, seedRoot, seedStory } = disk;
 
 beforeEach(() => {
   rootDir = mkdtempSync(join(tmpdir(), "issue-tracker-enqueue-"));
@@ -39,6 +39,7 @@ describe("enqueueWorkRoot", () => {
   it("starts an eligible root immediately with only the work-loop message", async () => {
     seedProject();
     seedRoot("ship", 1, { releasedAt: "2026-07-09T14:00:00.000Z" });
+    seedStory("s", "ship", 0);
     const { sessions } = fakeLauncherSessions();
     const { enqueueWorkRoot, listConversations, readConversation, implementingSessionMessage, implementingResumePrompt } =
       await load();

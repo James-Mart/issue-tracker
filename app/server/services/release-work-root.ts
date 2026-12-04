@@ -12,8 +12,9 @@ import { commitWithPlanGates, type PlanGates } from "./plan-gates.js";
 /**
  * Mark a work root's plan final from its Effort's plan settings: set
  * `releasedAt`, lower the root to `manual` when code approval is required,
- * and queue it when the execution gate starts it. A root its queue checks
- * refuse (blocked, already queued, holding a slot) stays unqueued. A root
+ * and queue it when the execution gate starts it. When queue checks refuse a
+ * root (archived, finished, already queued or parked, holding a slot, or no
+ * runnable Story), it stays unqueued. A root
  * that already carries `releasedAt` is left as it is unless `again` is set,
  * which reapplies the current gates and keeps the stored timestamp.
  * Resolves to the root's `releasedAt`.

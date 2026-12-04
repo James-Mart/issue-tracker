@@ -18,7 +18,7 @@ export type PlanGates = {
  * approval required, `lowerId` and any descendant above `manual` drop to
  * `manual`. When the execution gate starts work, the work root `rootId` joins
  * the back of its Project's queue unless the queue refuses it (archived,
- * finished, already queued or parked, or holding a slot). The
+ * finished, already queued or parked, holding a slot, or no runnable Story). The
  * resulting store is checked before anything is written. Caller holds issues
  * `serialize()`.
  */

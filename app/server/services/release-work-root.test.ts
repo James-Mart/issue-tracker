@@ -58,6 +58,14 @@ describe("releaseWorkRoot", () => {
       codeApprovalRequired: false,
     });
     writeWorkRoot(issuesDir, { id: "root", effort: "spec", project: "p" });
+    writeIssue("s", {
+      kind: "story",
+      title: "S",
+      partOf: "root",
+      order: 0,
+      createdAt: AT,
+      updatedAt: AT,
+    });
     const { releaseWorkRoot } = await load();
 
     const releasedAt = await releaseWorkRoot("root");

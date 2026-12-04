@@ -9,12 +9,12 @@ import {
 import { derive } from "./derive.js";
 import { forEachOnDiskIssue } from "./scan-disk.js";
 import { projectContaining } from "./subtree.js";
-import { IssueError } from "./errors.js";
-import { slotHoldingRootIds, type WorkRoot } from "./work-slots.js";
+import { IssueError, refuseConflict } from "./errors.js";
+import { slotHoldingRootIds, type SlotSnapshot, type WorkRoot } from "./work-slots.js";
 import { isWorkRootKind } from "../kind.js";
 
 export function refuseWorkQueueConflict(reason: string, message: string): never {
-  throw new IssueError("conflict", message, { reason });
+  refuseConflict(reason, message);
 }
 
 const POSITION_BACKFILL_FLAG = ".work-queue-position-backfilled";
@@ -62,13 +62,14 @@ export function nextQueuePosition(
 export const ENQUEUE_ALREADY_QUEUED = "already-queued";
 export const ENQUEUE_HOLDS_SLOT = "holds-slot";
 export const ENQUEUE_PLAN_NOT_FINAL = "plan-not-final";
+export const ENQUEUE_NO_RUNNABLE_STORY = "no-runnable-story";
 
 type QueueRefusal = { reason: string; message: string };
 
 /**
  * Why `root` cannot join its Project's queue now: archived, finished,
- * plan not final, already queued or parked, or holding a slot. Undefined
- * when it can join.
+ * plan not final, already queued or parked, holding a slot, or having no
+ * runnable Story. Undefined when it can join.
  */
 export function queueRefusal(
   root: WorkRoot,
@@ -109,6 +110,12 @@ export function queueRefusal(
       message: `work root "${root.title}" already holds an implementing slot`,
     };
   }
+  if (!derived.byId[root.id].hasRunnableStory) {
+    return {
+      reason: ENQUEUE_NO_RUNNABLE_STORY,
+      message: `work root "${root.title}" has no runnable story`,
+    };
+  }
   return undefined;
 }
 
@@ -129,6 +136,32 @@ export function withQueueStamp(
     workQueuePosition: nextQueuePosition(projectId, issues, byId),
     updatedAt: now,
   };
+}
+
+/**
+ * True when `root` is neither queued, parked, nor holding an implementing slot.
+ * Gates optional enqueue during stacked-Story start so active or already-queued
+ * roots take only the Story marker instead of hitting queue conflicts.
+ */
+export function isWorkRootIdle(
+  root: WorkRoot,
+  projectId: string,
+  snapshot: SlotSnapshot,
+): boolean {
+  if (root.workQueuedAt || root.workParkedAt) return false;
+  return !slotHoldingRootIds(projectId, snapshot).has(root.id);
+}
+
+/** Run manual-enqueue checks on `root`, throwing on refusal, and return it stamped. */
+export function stampWorkRootForQueue(
+  root: WorkRoot,
+  issues: Issue[],
+  byId: Map<string, Issue>,
+  now: string,
+): WorkRoot {
+  const refusal = queueRefusal(root, issues, byId);
+  if (refusal) refuseWorkQueueConflict(refusal.reason, refusal.message);
+  return withQueueStamp(root, issues, byId, now);
 }
 
 export interface WorkQueuePositionBackfillResult {
