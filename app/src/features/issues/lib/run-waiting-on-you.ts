@@ -6,9 +6,10 @@ import { queueStage } from "./queue-view";
 export type EffortRef = { projectId: string; effortId: string; title: string };
 
 /**
- * First Effort, by id, whose run cannot go on until a person acts: a work root
- * paused in its implementing slot (flagged, stopped, or paused by hand), or a
- * work root held at its execution gate. Spans every Project.
+ * First Effort, by id, whose started run cannot go on until a person acts: a
+ * work root paused in its implementing slot (flagged, stopped, or paused by
+ * hand). Roots not yet started, such as those held at an execution gate, do
+ * not count. Spans every Project; `efforts` supplies titles.
  */
 export function firstEffortWaitingOnYou(
   issues: IssueRecord[],
@@ -25,10 +26,6 @@ export function firstEffortWaitingOnYou(
       effortId: issue.effort,
       title: titles.get(issue.effort) ?? issue.effort,
     });
-  }
-  for (const row of efforts) {
-    if (!row.asks.some((ask) => ask.kind === "gate")) continue;
-    waiting.set(row.id, { projectId: row.partOf, effortId: row.id, title: row.title });
   }
   const [first] = [...waiting.values()].sort((a, b) =>
     a.effortId.localeCompare(b.effortId),
