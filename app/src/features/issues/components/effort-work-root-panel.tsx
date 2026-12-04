@@ -31,6 +31,7 @@ import { StageBody, type StageBodyProps } from "./effort-later-stage-panels";
 import { StoryLandingActions } from "./effort-story-landing";
 import { workSettingsTitle, type WorkDialog } from "./effort-work-dialog";
 import { IssueLink } from "./issue-link";
+import { StackedStoryStartAction } from "./stacked-story-start-action";
 
 type StoryRecord = Extract<IssueRecord, { kind: "story" }>;
 
@@ -141,6 +142,7 @@ function StoryRail({
               chips={
                 <>
                   <StoryAxisChips storyStatus={state?.storyStatus} />
+                  <StackedStoryStartAction story={story} state={state} quiet />
                   <StoryLandingActions
                     story={story}
                     projectId={projectId}

@@ -3080,7 +3080,8 @@ the panel.
   branch and merge policy it was minted with. A root whose plan is not final
   reads Plan not final. The Story rail lists the root's Stories in stack
   order, each with its rail dot, title link, id, Story status chip, and
-  quiet actions: **Open review** when the Story has a review, else **Start
+  quiet actions: **Start** while `awaitingStart` (or **Queued** while
+  `startRequested`), **Open review** when the Story has a review, else **Start
   review** (not offered on a merged Story or one with no Task commits),
   which creates the review and
   opens the workbench; **Merge** or **Enable auto-merge** where the Story

@@ -17,7 +17,7 @@ import { MergePrDialog } from "./merge-pr-dialog";
 
 type StoryRecord = Extract<IssueRecord, { kind: "story" }>;
 
-const QUIET_LINK = "h-auto px-0 py-0 text-sm font-normal";
+export const QUIET_LINK = "h-auto px-0 py-0 text-sm font-normal";
 
 /** Policies whose Stories a human merges. The others merge on their own. */
 export function isReviewedPolicy(policy: DerivedState["mergePolicy"]): boolean {
