@@ -145,7 +145,7 @@ parallelism, while the plan stays one work root.
 #### The stacked-PR merge model
 
 Every Story has a derived **`mergeBase`**: the git ref that `start-branch`
-checks out from and that `finish-branch` targets for PR/merge. It is
+checks out from and that `finish-branch` targets for merge. It is
 resolved on read — never stored on disk, never written by cascades. Call
 sites use `issue story get <storyId> mergeBase`.
 
@@ -1336,10 +1336,10 @@ across the tree) is not capped when needed to score accurately.
 ### Project merge policy
 
 `mergePolicy` decides what happens to a Story once its last Task is `done` —
-the integration steps `finish-branch` runs after pushing the Story branch. It
+the steps `finish-branch` runs, including every remote effect. It
 can be set on a **Project** and a **work root** (not a Story or Task). Project
 `mergePolicy` defaults to **`manual`**, matching today's posture where a human
-opens and merges PRs.
+pushes the Story branch and opens and merges PRs.
 
 **Per-node storage.** Set with `issue project set <projectId> mergePolicy
 <policy>` or `issue root set <rootId> mergePolicy <policy>`. Project stores a
@@ -1377,23 +1377,26 @@ The work loop **always** finishes a Story by spawning the git subagent in
 `finish-branch` mode; the coordinator never reads or branches on `mergePolicy`.
 Only the git subagent interprets it, from `issue story get <storyId>
 mergePolicy` (the Story's effective policy), so there is exactly one reader and
-the skill can never contradict the field. `finish-branch` runs in the Project
-workspace (same cwd rules as above). **Push is always safe** — saving work on
-the Story's own branch is harmless — so finish-branch **always pushes the Story
-branch first**; `mergePolicy` selects only what happens beyond that push:
+the skill can never contradict the field. `merge` and `fast-forward` run their
+`git` in the Project workspace (same cwd rules as above); `manual` runs none.
+`finish-branch` has no shared first step: each policy
+owns its own remote effect, and no policy pushes the Story branch or checks
+whether a PR exists. Once a PR is open, new Story commits reach it only when a
+human pushes them.
 
-- **`manual`** — push the Story branch, then stop (no PR, no merge). A human
-  opens and merges the PR later. (Default.)
-- **`merge`** — after the push, merge the Story's git branch into its derived
-  `mergeBase`, push that ref, and set `merged` via
+- **`manual`** — stop once the Story's commits are recorded locally. It never
+  touches the remote, never opens a PR, and never sets `merged`. A human
+  pushes the Story branch and opens and merges the PR later. (Default.)
+- **`merge`** — merge the Story's git branch into its derived `mergeBase`
+  with `--no-ff`, push that ref to `origin`, and set `merged` via
   `issue story set <storyId> merged true` (Story derives to `merged`). This is
   the local, no-PR integration path. Setting `merged` does not write child
   `mergeBase` keys — children re-derive on the next read (see
   [stacked-PR merge model](#the-stacked-pr-merge-model)). When a parent lands,
   **GitHub retargets** open child PRs; the tracker only updates metadata —
   finish-branch never runs `gh pr edit --base` (or any PR retarget CLI).
-- **`fast-forward`** — after the push, fast-forward the derived `mergeBase` to
-  the Story's tip (`git merge --ff-only <branchName>`), push that ref, and set
+- **`fast-forward`** — fast-forward the derived `mergeBase` to the Story's tip
+  (`git merge --ff-only <branchName>`), push that ref to `origin`, and set
   `merged` via `issue story set <storyId> merged true` (same end state as
   `merge`). Unlike `merge`, this lands the Story's commits directly on the base
   with no merge commit. If the base has advanced so a fast-forward is
@@ -1414,21 +1417,19 @@ not `not-started` (skip when `branchName` is empty) and whose derived
 a base and never flag.
 
 **Resumable / idempotent.** The work loop is resumable, so finish-branch may run
-twice for the same Story. Before acting, the git subagent reads the Story's
-`prUrl` / `merged` (via `issue story get <storyId> prUrl` /
-`issue story get <storyId> merged`). When the policy's integration end state
-already holds — `merged` set for `merge` or `fast-forward` — it does not
-re-merge / re-push the base. For `merge` / `fast-forward` with `merged`
-already set, the finisher's `merged` write is a no-op (unchanged JSON), so
-stale siblings are not re-flagged. **`manual`** has no metadata end state; a
-re-run just re-pushes the Story branch (harmless).
+twice for the same Story. For `merge` / `fast-forward`, the git subagent reads
+`issue story get <storyId> merged` before acting; when it is already set, it
+does not re-merge / re-push the base, and the finisher's `merged` write is a
+no-op (unchanged JSON), so stale siblings are not re-flagged. **`manual`** has
+no end state to check: it does nothing beyond the recorded local commits, so a
+re-run is a local no-op.
 
 **Failure and recovery.** On failure the git subagent raises attention on the
 Story (`issue story set <storyId> needsAttention true --reason "…"`) and
 stops. A `merge` conflict is aborted (`git merge --abort`) so the `mergeBase`
-ref is never left half-merged; but a *completed* local merge whose `push`
+ref is never left half-merged; but a *completed* local merge whose base push
 failed is left in place — with `merged` still unset it is exactly the resumable
-state above, so the retry just re-pushes. A `fast-forward` that cannot proceed
+state above, so the retry just re-pushes the base. A `fast-forward` that cannot proceed
 because the base advanced leaves the base untouched and escalates with a reason
 that rebase is needed — never partial state.
 

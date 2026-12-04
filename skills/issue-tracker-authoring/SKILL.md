@@ -110,8 +110,9 @@ Phrase delivery and merge language in issue prose according to the Story's
 effective `mergePolicy` ([SPEC.md § Project merge policy](../../SPEC.md#project-merge-policy);
 read with `issue story get <storyId> mergePolicy`):
 
-- **`manual`** — finish by pushing the Story branch and stopping; a human opens
-  and merges the PR later. Do not say the work merges to trunk.
+- **`manual`** — a finished Story stops with local commits; a human pushes the
+  Story branch and opens and merges the PR later. Do not say the work merges to
+  trunk.
 - **`merge`** — no pull request exists at Story finish. Do not write "in the
   PR" or other pull-request-assuming language; phrase in terms of merging or
   delivery (e.g. "merge to trunk", "land the Story").
