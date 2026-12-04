@@ -11,6 +11,7 @@ import {
 import { outlineIssues, visibleIssues } from "./server/services/archived-visibility.js";
 import { appendTasks } from "./server/services/append.js";
 import { appendUpdateFromMergeBase } from "./server/services/merge-base-task.js";
+import { startStackedStory } from "./server/services/start-stacked-story.js";
 import {
   attachStoryWorktree,
   createStoryWorktree,
@@ -459,6 +460,19 @@ function createIssueProgram(run: Run): Command {
         )
         .action((storyId: string, opts: { note?: string }) =>
           run(() => humanDone(storyId, opts.note)),
+        );
+      kindCmd
+        .command("start")
+        .argument("<storyId>", "story id")
+        .description(
+          "kick off a stacked Story whose unmerged parent is ready to land, queueing its work root when idle",
+        )
+        .action((storyId: string) =>
+          run(async () => {
+            const result = await startStackedStory(storyId);
+            console.log(`startRequestedAt: ${result.story.startRequestedAt}`);
+            console.log(`queued: ${result.queued}`);
+          }),
         );
       kindCmd
         .command("update-from-merge-base")

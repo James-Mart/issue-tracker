@@ -11,11 +11,7 @@ import {
   readIssueOrThrow,
   serialize,
 } from "./issues.js";
-import {
-  queueRefusal,
-  refuseWorkQueueConflict,
-  withQueueStamp,
-} from "./work-queue.js";
+import { stampWorkRootForQueue } from "./work-queue.js";
 import { drainWorkQueue } from "./work-queue-launcher.js";
 
 /**
@@ -41,9 +37,12 @@ export async function enqueueWorkRoot(
         `issue "${id}" is not an implementing work root`,
       );
     }
-    const refusal = queueRefusal(root, issues, byId);
-    if (refusal) refuseWorkQueueConflict(refusal.reason, refusal.message);
-    const stamped = withQueueStamp(root, issues, byId, new Date().toISOString());
+    const stamped = stampWorkRootForQueue(
+      root,
+      issues,
+      byId,
+      new Date().toISOString(),
+    );
     const prospective = issues.map((issue) =>
       issue.id === stamped.id ? stamped : issue,
     );

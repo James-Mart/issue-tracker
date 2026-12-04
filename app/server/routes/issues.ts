@@ -138,6 +138,10 @@ import { enqueueWorkRoot } from "../services/enqueue-work-root.js";
 import { parkWorkRoot } from "../services/park-work-root.js";
 import { reorderQueuePosition } from "../services/reorder-queue-position.js";
 import { resumeParkedWorkRoot } from "../services/resume-work-root.js";
+import {
+  assertEmptyStartBody,
+  startStackedStory,
+} from "../services/start-stacked-story.js";
 
 const DEFAULT_TITLE = "New conversation";
 
@@ -777,6 +781,14 @@ export function createIssuesRouter(
       }
       await mergeStory(req.params.id, parsed.data);
       res.status(204).end();
+    }),
+  );
+
+  router.post(
+    "/:id/start",
+    asyncRoute(async (req, res) => {
+      assertEmptyStartBody(req.body);
+      res.json(await startStackedStory(req.params.id, sessions));
     }),
   );
 
