@@ -2542,6 +2542,24 @@ commit between waypoints fails.
 Per-file reads take an explicit `sha` query parameter (for anchors later);
 Task file access is limited to the Task's recorded shas (head today).
 
+**Story review commits.** `GET /api/projects/:projectId/reviews/commits?storyId=<storyId>`
+(with conditional `ETag` / `If-None-Match`) and
+`GET /api/projects/:projectId/reviews/:reviewId/commits` (when the review
+targets a Story) return `{ mergeBase, mergeBaseRef, tip, commits }` for the
+Story's own recorded Task commits. Each commit summary carries
+`{ sha, subject, author, authoredAt, files, additions, deletions, unpushed }`.
+`unpushed` is `boolean`, derived in the Project workspace from local git refs
+only through the shared unpushed-commit reachability rule (see
+**Story `worktree`** under [Derived state](#derived-state)): `true` when the
+commit is not reachable from any existing local remote ref among
+`origin/<branchName>`, `<branchName>@{upstream}`, `origin/<mergeBase>`, or
+`origin/<trunk>`, and `false` for commits on a merged Story or in a repository
+without an `origin` remote (and for a PR-only review without a Story). Story
+review commit reads resolve `mergeBaseRef` and `unpushed` from local git refs
+only and do not run `git fetch`. The `ETag` incorporates the store snapshot
+version, Story tip, and local remote-ref state so pushing or updating remote
+refs invalidates a cached `304`.
+
 ## `apply` doc format
 
 `apply` (`app/server/services/apply.ts`, schema in `apply-schema.ts`) is the
@@ -2815,28 +2833,45 @@ so cannot drift:
 - **Work root `rootStatus`** — `done` when it has Stories and all are
   `merged` (derived `merged` is then `true`); `in-progress` if any Story has
   started; else `todo`. A work root is never `blocked`.
-- **Story `worktree`** — checkout state for a Story: `path` (stored
+- **Story `worktree`** — checkout and branch state for a Story: `path` (stored
   `worktreePath`, omitted when unset), `exists`, `uncommittedCount` (lines from
   `git status --porcelain` in the worktree, without `--ignored`), `dirty`
   (`uncommittedCount > 0`), `dirtyPaths` (one path per counted change,
-  submodule paths expanded to their inner paths), `atRiskCommitCount` (commits
-  on `branchName` reachable from neither the Project `trunk` nor the branch's
-  upstream when one exists), `upstream` (abbrev `branch@{upstream}` when
+  submodule paths expanded to their inner paths), `unpushedCommitCount`
+  (commits on local `branchName` not reachable from any existing local ref
+  among `origin/<branchName>`, `<branchName>@{upstream}`,
+  `origin/<mergeBase>`, `origin/<trunk>`, and — when the Story's derived
+  `mergeBase` is an unmerged parent Story's branch — that parent's local
+  `refs/heads/<mergeBase>` so stacked Stories count only their own commits and
+  a child branch with no commits of its own reads `0`, computed in the Project
+  workspace over local refs only without `git fetch`; `0` when the Story is
+  merged, lacks a local `branchName`, or the repository has no `origin`
+  remote), `pushBlockedByStoryId` (when the Story is unmerged, the id of the
+  first ancestor Story walking its unmerged `stackedOn` chain from the bottom
+  of the stack upward whose `unpushedCommitCount` is above `0`; omitted when
+  no unmerged ancestor has unpushed commits or the Story is merged), `upstream`
+  (abbrev `branch@{upstream}` when
   configured), `ahead` / `behind` (commits on the branch not on that upstream,
   or trunk when none is configured, and the reverse), `retained` (`exists`
   while the Story is merged or archived), `locked` (`git worktree list
   --porcelain` marks the stored path `locked`), `setupFailed` /
   `setupLogPath` / `setupOutput` (last setup attempt; output is the log text),
   and `blockedReason` (`worktreeBlockedReason`). Merge, archive, and delete
-  each attempt safe worktree removal automatically (no `--discard`); an
+  each attempt safe worktree removal automatically (no `--discard`), refusing
+  on uncommitted changes or unpushed commits; an
   unsafe refusal is not an error, and a locked-worktree refusal is absorbed
   the same way. `retained` is how a leftover checkout
   is reported while the Story record still exists.
-  Other removal failures still fail the caller. Counts are read through
+  Other removal failures still fail the caller. Checkout counts
+  (`uncommittedCount`, `ahead`, `behind`) are read through
   `app/server/services/git-read.ts` with the worktree as cwd, using
-  non-blocking git. A Story with no `worktreePath`, or whose recorded
-  directory is gone, derives as absent (`exists: false`, counts 0) rather
-  than erroring. Served by `GET /api/projects/:projectId/worktrees` as
+  non-blocking git; `unpushedCommitCount` and `pushBlockedByStoryId` are read
+  in the Project workspace through the shared unpushed-commit derivation. A
+  Story with no `worktreePath`, or whose recorded directory is gone, derives as
+  absent (`exists: false`, `uncommittedCount` 0) rather than erroring, while
+  still deriving `unpushedCommitCount` and `pushBlockedByStoryId` from the
+  Project workspace.
+  Served by `GET /api/projects/:projectId/worktrees` as
   `{ worktrees: { [storyId]: state } }` and by `issue story get <storyId>
   worktree`. Concurrent requests for one Project share one in-flight
   computation; the next request after it settles reads git again. Not

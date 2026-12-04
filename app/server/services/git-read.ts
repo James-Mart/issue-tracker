@@ -146,21 +146,29 @@ export async function branchExists(
   return refExists(workspace, `refs/heads/${branchName}`);
 }
 
-/** True when `ref` resolves in the repository rooted at `workspace`. */
-export async function refExists(workspace: string, ref: string): Promise<boolean> {
+/** Resolved commit sha for `ref`, or null when `ref` does not exist. */
+export async function refSha(
+  workspace: string,
+  ref: string,
+): Promise<string | null> {
   try {
-    await runGit(["rev-parse", "--verify", ref], workspace);
-    return true;
+    const sha = (await runGit(["rev-parse", "--verify", ref], workspace)).trim();
+    return sha.length > 0 ? sha : null;
   } catch (err) {
     if (
       err instanceof IssueError &&
       err.code === "git-failed" &&
       err.message.includes("Needed a single revision")
     ) {
-      return false;
+      return null;
     }
     throw err;
   }
+}
+
+/** True when `ref` resolves in the repository rooted at `workspace`. */
+export async function refExists(workspace: string, ref: string): Promise<boolean> {
+  return (await refSha(workspace, ref)) !== null;
 }
 
 /** Return the workspace's `origin` URL, or null when it has no origin. */
@@ -308,15 +316,27 @@ export async function porcelainDirtyPaths(
   return parts.flat();
 }
 
-/** Abbrev `branch@{upstream}`, or undefined when none is configured. */
-export async function branchUpstream(
+// `git rev-parse --verify <branch>@{upstream}` fails with one of these messages
+// when no upstream is configured, the remote lacks a tracking refspec, the
+// tracking ref has not been fetched or was pruned, or the branch is absent.
+// Callers treat all of those as "no resolvable upstream ref" (`undefined`);
+// any other git error still propagates.
+const MISSING_UPSTREAM_PATTERNS = [
+  "no upstream configured",
+  "not stored as a remote-tracking branch",
+  "Needed a single revision",
+  "no such branch",
+];
+
+async function readBranchUpstream(
   workspace: string,
   branchName: string,
+  formatFlag: "--abbrev-ref" | "--symbolic-full-name",
 ): Promise<string | undefined> {
   try {
     const ref = (
       await runGit(
-        ["rev-parse", "--abbrev-ref", `${branchName}@{upstream}`],
+        ["rev-parse", "--verify", formatFlag, `${branchName}@{upstream}`],
         workspace,
       )
     ).trim();
@@ -324,12 +344,29 @@ export async function branchUpstream(
   } catch (err) {
     if (
       err instanceof IssueError &&
-      err.message.includes("no upstream configured")
+      err.code === "git-failed" &&
+      MISSING_UPSTREAM_PATTERNS.some((pattern) => err.message.includes(pattern))
     ) {
       return undefined;
     }
     throw err;
   }
+}
+
+/** Abbrev `branch@{upstream}` when configured and locally resolvable, else undefined. */
+export function branchUpstream(
+  workspace: string,
+  branchName: string,
+): Promise<string | undefined> {
+  return readBranchUpstream(workspace, branchName, "--abbrev-ref");
+}
+
+/** Full ref for `branch@{upstream}` when configured and locally resolvable, else undefined. */
+export function branchUpstreamRef(
+  workspace: string,
+  branchName: string,
+): Promise<string | undefined> {
+  return readBranchUpstream(workspace, branchName, "--symbolic-full-name");
 }
 
 /**
@@ -374,4 +411,14 @@ export async function revListCount(
     );
   }
   return count;
+}
+
+/** `git rev-list` commit shas for `revs` (for example `shas --not refs...`). */
+export async function revListShas(
+  workspace: string,
+  revs: string[],
+): Promise<string[]> {
+  const output = (await runGit(["rev-list", ...revs], workspace)).trim();
+  if (output.length === 0) return [];
+  return output.split("\n").filter((line) => line.length > 0);
 }

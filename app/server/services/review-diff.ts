@@ -30,8 +30,15 @@ import {
   type ResolveMergeBaseRefOptions,
 } from "./resolve-merge-base-ref.js";
 import { readReviewView, requireStoryInProject } from "./reviews.js";
+import {
+  deriveStoryUnpushedCommitShas,
+  storyRemoteRefsFingerprint,
+} from "./unpushed-commits.js";
 
 const COMMIT_LOG_FORMAT = "%H%x00%an%x00%aI%x00%s";
+
+type Story = Extract<Issue, { kind: "story" }>;
+type ParsedCommitSummary = Omit<ReviewCommitSummary, "unpushed">;
 
 type RawFile = {
   path: string;
@@ -50,11 +57,16 @@ async function loadPrepared(
   storyId: string,
   issues: Issue[],
   opts?: ResolveMergeBaseRefOptions,
-): Promise<{ storyId: string; workspace: string; prepared: StoryChangePreparation }> {
-  requireStoryInProject(projectId, storyId, issues);
+): Promise<{
+  storyId: string;
+  story: Story;
+  workspace: string;
+  prepared: StoryChangePreparation;
+}> {
+  const story = requireStoryInProject(projectId, storyId, issues);
   const workspace = requireProjectWorkspace(projectId);
   const prepared = await prepareStoryChange(storyId, workspace, issues, opts);
-  return { storyId, workspace, prepared };
+  return { storyId, story, workspace, prepared };
 }
 
 type LoadedPrChange = {
@@ -68,6 +80,7 @@ type LoadedPrChange = {
 type LoadedChange =
   | ({ kind: "story" } & {
       storyId: string;
+      story: Story;
       workspace: string;
       prepared: StoryChangePreparation;
     })
@@ -336,8 +349,8 @@ function skipBlankLines(lines: string[], index: number): number {
   return index;
 }
 
-function parseCommitLog(text: string): ReviewCommitSummary[] {
-  const commits: ReviewCommitSummary[] = [];
+function parseCommitLog(text: string): ParsedCommitSummary[] {
+  const commits: ParsedCommitSummary[] = [];
   const lines = text.split("\n");
   let index = 0;
   while (index < lines.length) {
@@ -375,7 +388,7 @@ function parseCommitLog(text: string): ReviewCommitSummary[] {
 async function readCommitSummariesFromLog(
   workspace: string,
   shas: string[],
-): Promise<ReviewCommitSummary[]> {
+): Promise<ParsedCommitSummary[]> {
   const text = await runGitOrCommitUnreachable(
     [
       "log",
@@ -403,8 +416,18 @@ export function refuseForeignSha(scope: string, source = "story"): never {
   );
 }
 
+function toReviewCommitSummaries(
+  parsed: readonly ParsedCommitSummary[],
+  unpushedShas?: ReadonlySet<string>,
+): ReviewCommitSummary[] {
+  return parsed.map((commit) => ({
+    ...commit,
+    unpushed: unpushedShas ? unpushedShas.has(commit.sha) : false,
+  }));
+}
+
 async function prReviewCommits(loaded: LoadedPrChange): Promise<ReviewCommits> {
-  const commits =
+  const parsed =
     loaded.shas.length === 0
       ? []
       : await readCommitSummariesFromLog(loaded.workspace, loaded.shas);
@@ -412,7 +435,7 @@ async function prReviewCommits(loaded: LoadedPrChange): Promise<ReviewCommits> {
     mergeBase: loaded.baseRef,
     mergeBaseRef: pullRequestRemoteBase(loaded.baseRef),
     tip: loaded.headSha,
-    commits,
+    commits: toReviewCommitSummaries(parsed),
   };
 }
 
@@ -429,11 +452,18 @@ async function prReviewDiff(loaded: LoadedPrChange, scope: string): Promise<Revi
   return readRangeDiff(loaded.workspace, range, scope);
 }
 
-async function reviewCommitsFor(loaded: LoadedChange): Promise<ReviewCommits> {
+async function reviewCommitsFor(
+  loaded: LoadedChange,
+  issues: Issue[],
+): Promise<ReviewCommits> {
   if (loaded.kind === "pr") return prReviewCommits(loaded);
   const prepared = requireMergeBase(loaded.storyId, loaded.prepared);
   if (prepared.state === "empty") {
-    const mergeBaseRef = await resolveMergeBaseRef(loaded.workspace, prepared.mergeBase);
+    const mergeBaseRef = await resolveMergeBaseRef(
+      loaded.workspace,
+      prepared.mergeBase,
+      { fetch: false },
+    );
     return {
       mergeBase: prepared.mergeBase,
       mergeBaseRef,
@@ -441,12 +471,18 @@ async function reviewCommitsFor(loaded: LoadedChange): Promise<ReviewCommits> {
       commits: [],
     };
   }
-  const commits = await readCommitSummariesFromLog(loaded.workspace, prepared.shas);
+  const parsed = await readCommitSummariesFromLog(loaded.workspace, prepared.shas);
+  const unpushedShas = await deriveStoryUnpushedCommitShas(
+    loaded.story,
+    issues,
+    prepared.shas,
+    { workspace: loaded.workspace, mergeBase: prepared.mergeBase },
+  );
   return {
     mergeBase: prepared.mergeBase,
     mergeBaseRef: prepared.mergeBaseRef,
     tip: prepared.tip,
-    commits,
+    commits: toReviewCommitSummaries(parsed, unpushedShas),
   };
 }
 
@@ -466,31 +502,48 @@ async function reviewDiffFor(loaded: LoadedChange, scope: string): Promise<Revie
 }
 
 /**
- * ETag for the commits poll. Resolves the story tip and snapshot version
- * only — does not prepare the story change.
+ * ETag for the commits poll. Resolves the story tip, snapshot version, and
+ * local remote-ref state only — does not fetch or prepare the story change.
  */
-export function storyReviewCommitsEtag(projectId: string, storyId: string): string {
+export async function storyReviewCommitsEtag(
+  projectId: string,
+  storyId: string,
+): Promise<string> {
   const snapshot = readSnapshot();
-  requireStoryInProject(projectId, storyId, snapshot.issues as Issue[]);
-  return storyCommitsEtag(snapshot.version, storyTipSha(storyId, snapshot.issues));
+  const issues = snapshot.issues as Issue[];
+  const story = requireStoryInProject(projectId, storyId, issues);
+  const remoteRefsState = await storyRemoteRefsFingerprint(story, issues);
+  return storyCommitsEtag(
+    snapshot.version,
+    storyTipSha(storyId, issues),
+    remoteRefsState,
+  );
 }
 
-/** Story commits. Does not read or create a review. */
+/** Story commits. Resolves local git refs only (never runs `git fetch`) and does not read or create a review. */
 export async function readStoryReviewCommits(
   projectId: string,
   storyId: string,
 ): Promise<ReviewCommits> {
-  return reviewCommitsFor({
-    kind: "story",
-    ...(await loadPrepared(projectId, storyId, readAll().issues)),
-  });
+  const { issues } = readAll();
+  return reviewCommitsFor(
+    {
+      kind: "story",
+      ...(await loadPrepared(projectId, storyId, issues, { fetch: false })),
+    },
+    issues,
+  );
 }
 
 export async function readReviewCommits(
   projectId: string,
   reviewId: string,
 ): Promise<ReviewCommits> {
-  return reviewCommitsFor(await loadSpan(projectId, reviewId, readAll().issues));
+  const { issues } = readAll();
+  return reviewCommitsFor(
+    await loadSpan(projectId, reviewId, issues, { fetch: false }),
+    issues,
+  );
 }
 
 /** Story diff at `scope` (`all` or one commit sha). Does not read or create a review. */

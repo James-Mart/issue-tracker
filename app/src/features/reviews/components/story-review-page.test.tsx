@@ -294,6 +294,7 @@ function commitsFixture(overrides: Partial<ReviewCommits> = {}): ReviewCommits {
         files: 3,
         additions: 9003,
         deletions: 1,
+        unpushed: false,
       },
     ],
     ...overrides,
@@ -311,6 +312,7 @@ function commitFixture(sha: string): ReviewCommits["commits"][number] {
     files: 1,
     additions: 1,
     deletions: 1,
+    unpushed: false,
   };
 }
 

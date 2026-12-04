@@ -279,6 +279,7 @@ export type ReviewCommitSummary = {
   files: number;
   additions: number;
   deletions: number;
+  unpushed: boolean;
 };
 
 export type ReviewCommits = {

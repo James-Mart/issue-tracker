@@ -1,6 +1,7 @@
 import { existsSync } from "fs";
 import { readFile } from "fs/promises";
 import { join } from "path";
+import { indexIssues, storyById } from "../resolve-merge-base.js";
 import type {
   DerivedWorktree,
   Issue,
@@ -13,34 +14,40 @@ import {
   porcelainDirtyPaths,
   readListedWorktrees,
   revListAheadBehind,
-  revListCount,
   type ListedWorktree as GitListedWorktree,
 } from "./git-read.js";
 import { readAll } from "./issues.js";
 import { requireProject } from "./require-project.js";
-import { projectContaining, projectTrunk } from "./subtree.js";
+import {
+  projectContaining,
+  projectTrunk,
+  projectWorkspace,
+} from "./subtree.js";
+import {
+  deriveStoryUnpushedCommits,
+  UnpushedWorkspaceCache,
+} from "./unpushed-commits.js";
 
 type Story = Extract<Issue, { kind: "story" }>;
 
 type LockCache = Map<string, Promise<GitListedWorktree[]>>;
 
-function workspaceFor(
-  projectId: string | undefined,
-  byId: Map<string, Issue>,
-): string | undefined {
-  const project = projectId ? byId.get(projectId) : undefined;
-  return project?.kind === "project" ? project.workspace : undefined;
+interface WorktreeDeriveBatch {
+  issues: Issue[];
+  byId: Map<string, Issue>;
+  storiesById: Map<string, Story>;
+  lockCache: LockCache;
+  unpushedCache: UnpushedWorkspaceCache;
 }
 
 async function pathIsLocked(
+  story: Story,
   path: string | undefined,
   gitCheckout: boolean,
-  projectId: string | undefined,
-  byId: Map<string, Issue>,
-  lockCache: LockCache,
+  batch: WorktreeDeriveBatch,
 ): Promise<boolean> {
   if (!path) return false;
-  const workspace = workspaceFor(projectId, byId);
+  const workspace = projectWorkspace(story, batch.byId);
   const cwd =
     workspace && existsSync(join(workspace, ".git"))
       ? workspace
@@ -48,10 +55,10 @@ async function pathIsLocked(
         ? path
         : undefined;
   if (!cwd) return false;
-  let pending = lockCache.get(cwd);
+  let pending = batch.lockCache.get(cwd);
   if (!pending) {
     pending = readListedWorktrees(cwd);
-    lockCache.set(cwd, pending);
+    batch.lockCache.set(cwd, pending);
   }
   const listed = await pending;
   return listed.some((item) => item.path === path && item.locked);
@@ -78,7 +85,6 @@ interface BranchDivergence {
   upstream?: string;
   ahead: number;
   behind: number;
-  atRisk: number;
 }
 
 async function branchDivergence(
@@ -88,21 +94,15 @@ async function branchDivergence(
 ): Promise<BranchDivergence> {
   const upstream = await branchUpstream(workspace, branchName);
   const base = upstream ?? trunk;
-  const atRiskRevs = [branchName, "--not", trunk];
-  if (upstream) atRiskRevs.push(upstream);
-  const [divergence, atRisk] = await Promise.all([
-    revListAheadBehind(workspace, base, branchName),
-    revListCount(workspace, atRiskRevs),
-  ]);
+  const divergence = await revListAheadBehind(workspace, base, branchName);
   return {
     ...(upstream ? { upstream } : {}),
     ahead: divergence.ahead,
     behind: divergence.behind,
-    atRisk,
   };
 }
 
-const QUIET_DIVERGENCE: BranchDivergence = { ahead: 0, behind: 0, atRisk: 0 };
+const QUIET_DIVERGENCE: BranchDivergence = { ahead: 0, behind: 0 };
 
 /** Derive one Story's worktree. Missing path or vanished directory is absent, not an error. */
 export function deriveStoryWorktree(
@@ -110,32 +110,41 @@ export function deriveStoryWorktree(
   issues: Issue[],
   byId: Map<string, Issue> = new Map(issues.map((issue) => [issue.id, issue])),
 ): Promise<ProjectStoryWorktree> {
-  return deriveStoryWorktreeCached(story, issues, byId, new Map());
+  return deriveStoryWorktreeCached(story, {
+    issues,
+    byId,
+    storiesById: storyById(issues),
+    lockCache: new Map(),
+    unpushedCache: new UnpushedWorkspaceCache(),
+  });
 }
 
 async function deriveStoryWorktreeCached(
   story: Story,
-  issues: Issue[],
-  byId: Map<string, Issue>,
-  lockCache: LockCache,
+  batch: WorktreeDeriveBatch,
 ): Promise<ProjectStoryWorktree> {
   const path = story.worktreePath;
   const exists = Boolean(path && existsSync(path));
   const gitCheckout = Boolean(path && exists && existsSync(join(path, ".git")));
-  const projectId = projectContaining(story, byId);
-  const [dirtyPaths, locked, divergence, setup] = await Promise.all([
+  const projectId = projectContaining(story, batch.byId);
+  const [dirtyPaths, locked, divergence, unpushed, setup] = await Promise.all([
     gitCheckout && path ? porcelainDirtyPaths(path) : Promise.resolve([]),
-    pathIsLocked(path, gitCheckout, projectId, byId, lockCache),
+    pathIsLocked(story, path, gitCheckout, batch),
     gitCheckout && path && story.branchName
-      ? branchDivergence(path, story.branchName, projectTrunk(story, byId))
+      ? branchDivergence(path, story.branchName, projectTrunk(story, batch.byId))
       : Promise.resolve(QUIET_DIVERGENCE),
+    deriveStoryUnpushedCommits(story, batch.issues, {
+      byId: batch.byId,
+      storiesById: batch.storiesById,
+      cache: batch.unpushedCache,
+    }),
     setupRecord(story, projectId),
   ]);
   return {
     ...(path !== undefined ? { path } : {}),
     exists,
     uncommittedCount: dirtyPaths.length,
-    atRiskCommitCount: divergence.atRisk,
+    ...unpushed,
     retained: exists && (story.merged || story.archived),
     locked,
     ...setup,
@@ -156,15 +165,21 @@ export async function loadProjectWorktrees(
 ): Promise<ProjectWorktreesResponse> {
   requireProject(projectId);
   const { issues } = readAll();
-  const byId = new Map(issues.map((issue) => [issue.id, issue]));
-  const lockCache: LockCache = new Map();
-  const stories = issues.filter(
-    (issue): issue is Story =>
-      issue.kind === "story" && projectContaining(issue, byId) === projectId,
-  );
+  const { byId, storiesById } = indexIssues(issues);
+  const batch: WorktreeDeriveBatch = {
+    issues,
+    byId,
+    storiesById,
+    lockCache: new Map(),
+    unpushedCache: new UnpushedWorkspaceCache(),
+  };
+  const stories: Story[] = [];
+  for (const story of storiesById.values()) {
+    if (projectContaining(story, byId) === projectId) stories.push(story);
+  }
   const entries = await Promise.all(
     stories.map(async (story) => {
-      const state = await deriveStoryWorktreeCached(story, issues, byId, lockCache);
+      const state = await deriveStoryWorktreeCached(story, batch);
       return [story.id, state] as const;
     }),
   );

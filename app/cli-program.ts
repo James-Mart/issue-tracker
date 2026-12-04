@@ -549,7 +549,7 @@ function createIssueProgram(run: Run): Command {
         .description("remove the Story's worktree checkout and clear worktreePath")
         .option(
           "--discard",
-          "force removal even when uncommitted changes or at-risk commits exist",
+          "force removal even when uncommitted changes or unpushed commits exist",
         )
         .option(
           "--allow-active-run",

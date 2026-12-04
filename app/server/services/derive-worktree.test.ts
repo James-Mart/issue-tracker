@@ -45,6 +45,14 @@ function initRepo(): string {
   return repo;
 }
 
+function addOrigin(workspace: string): string {
+  const remote = mkdtempSync(join(dir, "remote-"));
+  git(remote, ["init", "--bare", "-b", "main"]);
+  git(workspace, ["remote", "add", "origin", remote]);
+  git(workspace, ["push", "-u", "origin", "main"]);
+  return remote;
+}
+
 function addWorktree(workspace: string, branch: string): string {
   const path = join(dir, `wt-${branch}`);
   git(workspace, ["worktree", "add", "-b", branch, path]);
@@ -138,17 +146,18 @@ describe("derived worktree", () => {
     expect(worktree.dirtyPaths).toEqual(["README"]);
   });
 
-  it("counts at-risk commits that are not on trunk", async () => {
+  it("counts unpushed commits in the Project workspace", async () => {
     const workspace = initRepo();
-    const path = addWorktree(workspace, "feat-risk");
+    addOrigin(workspace);
+    const path = addWorktree(workspace, "feat-unpushed");
     writeFileSync(join(path, "wip.txt"), "wip\n");
     git(path, ["add", "wip.txt"]);
     git(path, ["commit", "-m", "wip"]);
-    seedProject();
-    writeStory("s", { branchName: "feat-risk", worktreePath: path });
+    seedProject({ workspace });
+    writeStory("s", { branchName: "feat-unpushed", worktreePath: path });
 
     const worktree = worktreeOf((await loadWorktrees()).worktrees, "s");
-    expect(worktree.atRiskCommitCount).toBe(1);
+    expect(worktree.unpushedCommitCount).toBe(1);
     expect(worktree.ahead).toBe(1);
     expect(worktree.behind).toBe(0);
     expect(worktree.dirty).toBe(false);

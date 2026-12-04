@@ -3,12 +3,26 @@ import { isWorkRootKind } from "./kind.js";
 
 type Story = Extract<Issue, { kind: "story" }>;
 
-function storyById(issues: Issue[]): Map<string, Story> {
+export function storyById(issues: Issue[]): Map<string, Story> {
   const map = new Map<string, Story>();
   for (const issue of issues) {
     if (issue.kind === "story") map.set(issue.id, issue);
   }
   return map;
+}
+
+/** Build `byId` and `storiesById` indexes in a single pass over `issues`. */
+export function indexIssues(issues: Issue[]): {
+  byId: Map<string, Issue>;
+  storiesById: Map<string, Story>;
+} {
+  const byId = new Map<string, Issue>();
+  const storiesById = new Map<string, Story>();
+  for (const issue of issues) {
+    byId.set(issue.id, issue);
+    if (issue.kind === "story") storiesById.set(issue.id, issue);
+  }
+  return { byId, storiesById };
 }
 
 function issueById(issues: Issue[]): Map<string, Issue> {
@@ -44,6 +58,34 @@ function resolveMergeBaseInner(
 }
 
 /**
+ * Return a Story's unmerged `stackedOn` ancestors ordered from the bottom of
+ * the stack (closest to trunk) upward toward the immediate parent. Stops on a
+ * missing parent or cycle. Pure — safe for client bundles.
+ */
+export function unmergedStackAncestors(
+  story: Story,
+  storiesById: Map<string, Story>,
+): Story[] {
+  const seen = new Set<string>([story.id]);
+  const topDown: Story[] = [];
+  let cursor: Story = story;
+  while (cursor.stackedOn) {
+    // Dangling stackedOn refs and cycles are reported by derive() integrity
+    // checks; stop here rather than looping or failing during derivation.
+    if (seen.has(cursor.stackedOn)) break;
+    const parent = storiesById.get(cursor.stackedOn);
+    if (!parent) break;
+    seen.add(parent.id);
+    if (!parent.merged) {
+      topDown.push(parent);
+    }
+    cursor = parent;
+  }
+  topDown.reverse();
+  return topDown;
+}
+
+/**
  * Derive a Story's `mergeBase` from topology + optional overrides:
  * unstacked → the work root's `mergeBaseOverride` else `trunk`;
  * stacked on a merged parent → `resolve(parent)`; else parent's `branchName`
@@ -63,7 +105,7 @@ export function resolveMergeBase(
     story,
     storiesById ?? storyById(issues),
     issuesById ?? issueById(issues),
-    new Set(),
+    new Set([story.id]),
     trunk,
   );
 }

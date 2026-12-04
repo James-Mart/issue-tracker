@@ -137,3 +137,13 @@ export function projectTrunk(issue: Issue, byId: Map<string, Issue>): string {
   const project = projectId ? byId.get(projectId) : undefined;
   return project?.kind === "project" ? project.trunk : "main";
 }
+
+/** Configured workspace path for an issue's Project, or undefined when unset. */
+export function projectWorkspace(
+  issue: Issue,
+  byId: Map<string, Issue>,
+): string | undefined {
+  const projectId = projectContaining(issue, byId);
+  const project = projectId ? byId.get(projectId) : undefined;
+  return project?.kind === "project" ? project.workspace : undefined;
+}

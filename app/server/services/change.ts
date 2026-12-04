@@ -231,9 +231,13 @@ export function storyTipSha(storyId: string, issues: readonly Issue[]): string {
   return storyCommitShas(storyId, issues).at(-1) ?? "";
 }
 
-/** Strong ETag for GET /commits: store snapshot version and the story tip. */
-export function storyCommitsEtag(version: number, tip: string): string {
-  return `"${version}:${tip}"`;
+/** Strong ETag for GET /commits: store snapshot version, story tip, and local remote-ref state. */
+export function storyCommitsEtag(
+  version: number,
+  tip: string,
+  remoteRefsState: string,
+): string {
+  return `"${version}:${tip}:${remoteRefsState}"`;
 }
 
 /** Remote-tracking ref a PR-only review compares with its head. */
