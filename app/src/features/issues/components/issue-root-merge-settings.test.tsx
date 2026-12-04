@@ -28,7 +28,7 @@ const project: IssueRecord = {
   id: "platform",
   title: "Platform",
   trunk: "develop",
-  mergePolicy: "pull-request",
+  mergePolicy: "manual",
   maxImplementingRuns: 1,
   order: 0,
   createdAt: t0,
@@ -100,6 +100,6 @@ describe("work root merge settings", () => {
     expect(button).toBeInstanceOf(HTMLButtonElement);
     expect(button?.textContent).toContain("develop (project trunk)");
     expect(container.textContent).toContain("Merge policy");
-    expect(container.textContent).toContain("Inherit (Pull request)");
+    expect(container.textContent).toContain("Inherit (Manual)");
   });
 });

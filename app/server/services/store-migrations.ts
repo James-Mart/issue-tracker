@@ -3,6 +3,7 @@ import { ensureArchivedBackfilled } from "./archived.js";
 import { ensureAssigneeStripped } from "./assignee-strip.js";
 import { ensureGithubCommentsMigrated } from "./github-comment-migration.js";
 import { ensureKindRenamed } from "./kind-rename.js";
+import { ensurePullRequestMergePolicyRewritten } from "./merge-policy-pull-request.js";
 import { ensureMergeBaseStripped } from "./merge-base.js";
 import { ensureMergedAtBackfilled } from "./merge-consequences.js";
 import { ensureReleasedAtBackfilled } from "./release-work-root.js";
@@ -18,8 +19,10 @@ import { ensureWorkQueuePositionsBackfilled } from "./work-queue.js";
  */
 export function runStoreMigrations(persistIssue: (issue: Issue) => void): void {
   if (refusesStoreWrites()) return;
-  // Kind rename must run before parseIssue-based migrations (old kinds won't parse).
+  // Kind rename and the retired pull-request policy must run before
+  // parseIssue-based migrations (old kinds and that policy won't parse).
   ensureKindRenamed();
+  ensurePullRequestMergePolicyRewritten();
   ensureMergeBaseStripped(persistIssue);
   ensureAssigneeStripped(persistIssue);
   ensureArchivedBackfilled(persistIssue);

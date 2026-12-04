@@ -11,6 +11,7 @@ import {
 } from "./effort-store.js";
 import { IssueError } from "./errors.js";
 import { storeDirectoryNames } from "./store-directories.js";
+import { ensurePullRequestMergePolicyRewritten } from "./merge-policy-pull-request.js";
 import { parseWorkRootText } from "./work-root-record.js";
 
 export interface ParsedIssue {
@@ -305,6 +306,7 @@ export function parseLocatedRecord({ id, location }: LocatedRecord, text: string
 }
 
 export function readIssueFile(id: string): ParsedIssue & { text?: string } {
+  ensurePullRequestMergePolicyRewritten();
   const location = locateIssue(id) ?? { dir: join(issuesDir, id), record: "issue.json" };
   const path = recordPath(location);
   if (!existsSync(path)) {

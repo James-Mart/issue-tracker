@@ -110,7 +110,6 @@ Phrase delivery and merge language in issue prose according to the Story's
 effective `mergePolicy` ([SPEC.md § Project merge policy](../../SPEC.md#project-merge-policy);
 read with `issue story get <storyId> mergePolicy`):
 
-- **`pull-request`** — PR phrasing is correct ("in the PR", "open a PR", etc.).
 - **`manual`** — finish by pushing the Story branch and stopping; a human opens
   and merges the PR later. Do not say the work merges to trunk.
 - **`merge`** — no pull request exists at Story finish. Do not write "in the

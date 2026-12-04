@@ -52,9 +52,9 @@ describe("project mergePolicy", () => {
 describe("mergePolicy ceiling", () => {
   it("rejects raising a trunk work root above the Project ceiling", async () => {
     const { update } = await loadService();
-    await update("p", { mergePolicy: "pull-request" });
+    await update("p", { mergePolicy: "manual" });
     await expect(update("r", { mergePolicy: "merge" })).rejects.toThrow(
-      /mergePolicy "merge" exceeds ceiling "pull-request" from parent "p"/,
+      /mergePolicy "merge" exceeds ceiling "manual" from parent "p"/,
     );
     const raw = JSON.parse(
       readFileSync(join(dir, "p-effort", "roots", "r", "root.json"), "utf8"),

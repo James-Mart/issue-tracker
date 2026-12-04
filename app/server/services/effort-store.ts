@@ -4,6 +4,7 @@ import { issuesDir } from "../config.js";
 import { parseEffort, type Effort } from "../schemas/effort.js";
 import { IssueError } from "./errors.js";
 import { replaceFileAtomically } from "./issues-store-lock.js";
+import { ensurePullRequestMergePolicyRewritten } from "./merge-policy-pull-request.js";
 import { storeDirectoryNames } from "./store-directories.js";
 import { assertStoreWritable } from "./store-read-only.js";
 
@@ -76,6 +77,9 @@ export function idsOccupyingStore(issueIds: Iterable<string>): Set<string> {
 
 export function readEffort(id: string): Effort {
   requireEffortDirectory(id);
+  // An effort read can be the first load of the store, before `list` runs
+  // migrations. Rewrite the retired policy before this parse.
+  ensurePullRequestMergePolicyRewritten();
   const text = readFileSync(effortJsonPath(id), "utf8");
   let raw: unknown;
   try {

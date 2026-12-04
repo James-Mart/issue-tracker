@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type MouseEvent } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
+import { isHumanLandMergePolicy } from "@server/fields";
 import type { DerivedState, IssueRecord } from "@server/schemas";
 import type { PrFacts, PrUnavailable } from "@server/services/delivery";
 import { githubPullRequestUrl } from "@server/services/github-pr-url";
@@ -19,11 +20,6 @@ type StoryRecord = Extract<IssueRecord, { kind: "story" }>;
 
 export const QUIET_LINK = "h-auto px-0 py-0 text-sm font-normal";
 
-/** Policies whose Stories a human merges. The others merge on their own. */
-export function isReviewedPolicy(policy: DerivedState["mergePolicy"]): boolean {
-  return policy === "manual" || policy === "pull-request";
-}
-
 /** `none` hides the landing action: merged, still loading, or no pull request to judge. */
 type LandingOffer = "merge" | "auto" | "open-story" | "none";
 
@@ -41,8 +37,8 @@ function landingOffer(
   prsPending: boolean,
   prsFailed: boolean,
 ): LandingOffer {
-  if (story.merged || !isReviewedPolicy(policy)) return "none";
-  if (!story.prUrl) return policy === "manual" ? "open-story" : "none";
+  if (story.merged || !isHumanLandMergePolicy(policy)) return "none";
+  if (!story.prUrl) return "open-story";
   if (prsPending) return "none";
   if (prsFailed || entry === undefined || isPrUnavailable(entry)) return "open-story";
   const merge = pullRequestSummary(entry, story.merged).merge;

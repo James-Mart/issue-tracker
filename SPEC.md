@@ -244,7 +244,7 @@ change across separate Stories such that merging one would leave the base
 broken (for example a schema change in one Story and the code that consumes
 it in another): keep it in one Story as multiple Tasks.
 
-Under `pull-request` / `manual` [merge policies](#project-merge-policy), each
+Under the `manual` [merge policy](#project-merge-policy), each
 finished Story is planned as a PR against its derived `mergeBase` (after
 parent merge, usually the Project trunk or an explicit override). The local
 `merge` and `fast-forward` policies integrate each finished Story directly into
@@ -962,7 +962,7 @@ Project — the common-to-every-kind fields plus:
 | `workspace` | string? | absolute path to the local git checkout this Project covers; the cwd repo-touching agents run in (see [Project workspace](#project-workspace)) |
 | `setupCommand` | string? | optional shell command line run inside a new worktree after creation, except a pull request review's Story worktree; also run before `build` on every review runtime boot, so it must be safe to re-run |
 | `trunk` | string | default git ref for derived `mergeBase` when no `mergeBaseOverride` applies; defaults `main` (see [Project trunk](#project-trunk)) |
-| `mergePolicy` | `"merge"` \| `"pull-request"` \| `"manual"` \| `"fast-forward"` | Project default for derived policy; defaults `manual` (see [Project merge policy](#project-merge-policy)) |
+| `mergePolicy` | `"merge"` \| `"manual"` \| `"fast-forward"` | Project default for derived policy; defaults `manual` (see [Project merge policy](#project-merge-policy)) |
 | `maxImplementingRuns` | int | how many work roots in this Project may hold an implementing slot at once; caps every implementing start, human or automatic; integer ≥ 1; defaults `1` (see [Work queue](#work-queue)) |
 | `autonomous` | boolean? | absent until set; when true, creating an Effort with a `stakeholder` queues auto-plan at creation (see [Auto-plan queue](#auto-plan-queue)); `autonomous` governs only auto-plan at creation — auto-start of implementation applies in every Project |
 | `labels` | `{ id, color, description? }[]`? | closed catalog of attachable labels; chip text is the kebab `id` (see [Project labels](#project-labels)) |
@@ -1360,7 +1360,7 @@ the stored Project default.
 **Ceiling lattice.** At set time, `mergePolicy` patches are hard-rejected when
 a node's effective policy would exceed its **ceiling** (the parent's effective
 policy), or when lowering a parent would leave a descendant above the new
-ceiling. The danger order is `manual < pull-request < merge < fast-forward`
+ceiling. The danger order is `manual < merge < fast-forward`
 (`MERGE_POLICY_RANK` in `app/server/fields.ts`). A work root with an
 explicit non-trunk `mergeBaseOverride` has no ceiling.
 
@@ -1384,16 +1384,6 @@ branch first**; `mergePolicy` selects only what happens beyond that push:
 
 - **`manual`** — push the Story branch, then stop (no PR, no merge). A human
   opens and merges the PR later. (Default.)
-- **`pull-request`** — after the push, open a **draft** PR against its derived
-  `mergeBase`, then record the url via `issue story set <storyId> prUrl <url>`.
-  It does **not** wait for merge or set `merged`, so the Story derives to
-  `pr-open`. Landing that PR through the tracker is
-  **`issue merge <storyId>`** (or `issue story merge`): after `gh` reports a
-  successful merge it sets `merged` via the validated service layer; that
-  `merged` write carries **flag stale children** (below). A failed `gh` merge
-  writes nothing. Setting `merged` does not write child
-  `mergeBase` keys — children re-derive on the next read; GitHub retargets
-  open child PRs and the tracker runs no PR-base command.
 - **`merge`** — after the push, merge the Story's git branch into its derived
   `mergeBase`, push that ref, and set `merged` via
   `issue story set <storyId> merged true` (Story derives to `merged`). This is
@@ -1420,23 +1410,18 @@ started, unmerged sibling with a branch exists in the Project. Flag every
 not-yet-merged Story other than the finisher whose derived `storyStatus` is
 not `not-started` (skip when `branchName` is empty) and whose derived
 `mergeBase` is `Bp`, with `needsRebase <Bp>` in the same batch as the
-`merged` write. It never rebases those Stories. `manual` and
-`pull-request` (without `issue merge`) do not advance a base and never flag.
+`merged` write. It never rebases those Stories. `manual` does not advance
+a base and never flag.
 
 **Resumable / idempotent.** The work loop is resumable, so finish-branch may run
 twice for the same Story. Before acting, the git subagent reads the Story's
 `prUrl` / `merged` (via `issue story get <storyId> prUrl` /
 `issue story get <storyId> merged`). When the policy's integration end state
-already holds — `merged` set for `merge` or `fast-forward`, `prUrl` set for
-`pull-request` — it does not open a duplicate PR or re-merge / re-push the
-base. For `merge` / `fast-forward` with `merged` already set, the finisher's
-`merged` write is a no-op (unchanged JSON), so stale siblings are not
-re-flagged. **`pull-request`** with `merged` already set: re-running
-`issue merge` fails because `gh pr merge` refuses an already-merged PR and
-the tracker write never runs — fix the missing base, then record the merge
-with `issue story set <storyId> merged true`, which retries the cascade through
-the same flip. **`manual`** has no metadata end state; a re-run just re-pushes
-the Story branch (harmless).
+already holds — `merged` set for `merge` or `fast-forward` — it does not
+re-merge / re-push the base. For `merge` / `fast-forward` with `merged`
+already set, the finisher's `merged` write is a no-op (unchanged JSON), so
+stale siblings are not re-flagged. **`manual`** has no metadata end state; a
+re-run just re-pushes the Story branch (harmless).
 
 **Failure and recovery.** On failure the git subagent raises attention on the
 Story (`issue story set <storyId> needsAttention true --reason "…"`) and
@@ -1499,7 +1484,7 @@ and the graph's `mergeBaseOverride` is stored as `mergeBase`.
 | `partOf` | string | the Effort's Project id (fixed) |
 | `effort` | string | the Effort id (fixed) |
 | `mergeBaseOverride` | string? | stamped from the Effort at mint; set via imperative `mergeBase`; unstacked Stories inherit this as their derived `mergeBase` (see [stacked-PR merge model](#the-stacked-pr-merge-model)) |
-| `mergePolicy` | `"merge"` \| `"pull-request"` \| `"manual"` \| `"fast-forward"`? | stamped from the Effort at mint; optional stored override; effective value derived on get (see [Project merge policy](#project-merge-policy)) |
+| `mergePolicy` | `"merge"` \| `"manual"` \| `"fast-forward"`? | stamped from the Effort at mint; optional stored override; effective value derived on get (see [Project merge policy](#project-merge-policy)) |
 | `archived` | boolean | defaults `false`; see [Archived visibility](#archived-visibility) |
 | `workQueuedAt` | ISO string? | when this root joined its Project's queue; system writer; get only; `apply` preserves (see [Work queue](#work-queue)) |
 | `workQueuePosition` | positive integer? | this root's place in its Project's queue; system writer; get only; `apply` preserves (see [Work queue](#work-queue)) |
@@ -3028,7 +3013,7 @@ wait. Work root's next steps are the decompose, update, and queue steps,
 then **Open review** for each unmerged Story whose review has a ready
 standards assessment, then **Merge**, **Enable auto-merge**, or **Open
 Story** for each Story on the current root that is ready to land and whose
-effective merge policy is `manual` or `pull-request`, then **Start** for
+effective merge policy is `manual`, then **Start** for
 each Story on the current root that is `awaitingStart`. Neither a Story
 ready to land nor a Story awaiting start raises an ask. Work root reads
 done once every unarchived root is merged; with its root Finished and no
@@ -3102,7 +3087,7 @@ the panel.
   which creates the review and
   opens the workbench; **Merge** or **Enable auto-merge** where the Story
   page would show that button, opening that page's confirmation, for a
-  Story whose effective merge policy is `manual` or `pull-request`; and a
+  Story whose effective merge policy is `manual`; and a
   plain `PR #n` link when the Story has a pull request. A `manual` Story
   with no pull request, or a pull request GitHub will not merge yet, offers
   **Open Story** instead of the merge button. A blocked Story has a dashed

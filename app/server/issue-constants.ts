@@ -1,12 +1,7 @@
 export const KINDS = ["project", "root", "story", "task", "review"] as const;
 export type IssueKind = (typeof KINDS)[number];
 
-export const MERGE_POLICIES = [
-  "merge",
-  "pull-request",
-  "manual",
-  "fast-forward",
-] as const;
+export const MERGE_POLICIES = ["merge", "manual", "fast-forward"] as const;
 export type MergePolicy = (typeof MERGE_POLICIES)[number];
 
 export const SUPPORTING_DOC_KEYS = [
