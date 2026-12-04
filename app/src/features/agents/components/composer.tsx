@@ -19,6 +19,7 @@ import {
   VoiceRecordingBar,
   VoiceTranscribingField,
 } from "./voice-chrome";
+import { AttachmentImagePreview } from "./attachment-image-preview";
 import {
   Select,
   SelectContent,
@@ -108,11 +109,11 @@ function ImageStagedChip({
       data-staged-kind="image"
       data-testid={`staged-attachment-${item.name}`}
     >
-      <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-md border border-border shell:h-9 shell:w-9">
-        <img
+      <div className="relative h-11 w-11 shrink-0 shell:h-9 shell:w-9">
+        <AttachmentImagePreview
           src={conversationAttachmentApiPath(conversationId, item.name)}
-          alt=""
-          className="h-full w-full object-cover"
+          name={item.name}
+          className="h-full w-full"
         />
         <button
           type="button"

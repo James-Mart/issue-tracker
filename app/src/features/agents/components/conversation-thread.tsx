@@ -1,22 +1,16 @@
 import type { ReactNode } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Download, Link2, Paperclip } from "lucide-react";
 import type { TranscriptEvent } from "@server/schemas";
 import { ShellFaultDetail, ShellState } from "@/app/shell-state";
 import { READING_MEASURE_CLASS } from "@/components/page-shell";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { currentGlow, liveChip } from "@/components/ui/overlay-surfaces";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useKeyboardInset } from "@/hooks/use-keyboard-inset";
 import { cn } from "@/lib/utils/cn";
 import {
-  attachmentApiImageProps,
   formatAttachmentSize,
   isImageMime,
 } from "@/features/issues/lib/attachments";
@@ -55,6 +49,7 @@ import {
 import { MessageScroller } from "@/components/ui/message-scroller";
 import { transcriptScrollerBottomKey } from "../lib/transcript-scroller";
 import { AssistantMetaRow } from "./assistant-meta-row";
+import { AttachmentImagePreview } from "./attachment-image-preview";
 import { Composer } from "./composer";
 import {
   ForkPointInlineMarker,
@@ -118,47 +113,6 @@ function ErrorEvent({ message }: { message: string }) {
         The turn did not reach the agent. Send it again, or check the server.
       </p>
     </div>
-  );
-}
-
-function PromptAttachmentImage({
-  conversationId,
-  name,
-}: {
-  conversationId: string;
-  name: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const src = conversationAttachmentApiPath(conversationId, name);
-
-  return (
-    <>
-      <button
-        type="button"
-        data-prompt-attachment-image={name}
-        className="relative h-14 w-14 shrink-0 overflow-hidden rounded-md border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        onClick={() => setOpen(true)}
-        title={name}
-        aria-label={name}
-      >
-        <img
-          src={src}
-          alt=""
-          {...attachmentApiImageProps(src)}
-          className="h-full w-full object-cover"
-        />
-      </button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="w-auto max-w-[min(96vw,80rem)] p-3">
-          <DialogTitle className="sr-only">{name}</DialogTitle>
-          <img
-            src={src}
-            alt=""
-            className="max-h-[85vh] w-auto max-w-full rounded-md"
-          />
-        </DialogContent>
-      </Dialog>
-    </>
   );
 }
 
@@ -256,10 +210,12 @@ function PromptEventAttachments({
         data-testid="prompt-attachment-images"
       >
         {imageBatch.map((name) => (
-          <PromptAttachmentImage
+          <AttachmentImagePreview
             key={name}
-            conversationId={conversationId}
+            src={conversationAttachmentApiPath(conversationId, name)}
             name={name}
+            data-prompt-attachment-image={name}
+            className="h-14 w-14"
           />
         ))}
       </div>,
