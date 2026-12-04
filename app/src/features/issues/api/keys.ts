@@ -18,6 +18,9 @@ export const issuesKeys = {
   detail: (id: string) => [...issuesKeys.all, "detail", id] as const,
   /** Every issue detail query. `resolvedModel` refreshes these together. */
   details: () => [...issuesKeys.all, "detail"] as const,
+  /** Invalidated with the issue list, so a Task write under the Story refreshes it. */
+  commitSync: (storyId: string) =>
+    [...issuesKeys.list(), "commit-sync", storyId] as const,
   comments: (id: string) => [...issuesKeys.all, "comments", id] as const,
   agentRuns: (issueId: string) =>
     [...issuesKeys.all, "agentRuns", issueId] as const,

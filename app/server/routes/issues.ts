@@ -102,6 +102,10 @@ import {
   UPDATE_FROM_MERGE_BASE_OPEN_TASK_ERROR,
 } from "../services/merge-base-task.js";
 import { moveStory } from "../services/move-story.js";
+import {
+  storyCommitSync,
+  syncTasksFromCommits,
+} from "../services/story-commit-sync.js";
 import { MERGED_STORY_APPEND_ERROR } from "../services/append.js";
 import { requireProjectWorkspace } from "../services/project-workspace.js";
 import { readIssueChange, readIssueChangeFile } from "../services/change.js";
@@ -725,6 +729,20 @@ export function createIssuesRouter(
         }
         throw err;
       }
+    }),
+  );
+
+  router.get(
+    "/:id/commit-sync",
+    asyncRoute(async (req, res) => {
+      res.json(await storyCommitSync(req.params.id));
+    }),
+  );
+
+  router.post(
+    "/:id/sync-from-commits",
+    asyncRoute(async (req, res) => {
+      res.status(201).json(await syncTasksFromCommits(req.params.id));
     }),
   );
 

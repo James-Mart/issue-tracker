@@ -9,7 +9,7 @@ import type { ReviewPrSource, ReviewSubmission } from "../schemas/review-state.j
 import {
   collectDescendantCommits,
   listPullRequestCommits,
-  type PullRequestCommit,
+  type BranchCommit,
 } from "./change.js";
 import { parsePrUrl } from "./delivery.js";
 import { errorAfterCommit, IssueError } from "./errors.js";
@@ -385,7 +385,7 @@ type OpenedPullRequestEffort = {
 function openPullRequestEffort(
   projectId: string,
   resolved: ResolvedReviewPr,
-  commits: readonly PullRequestCommit[],
+  commits: readonly BranchCommit[],
   issues: Issue[],
 ): OpenedPullRequestEffort {
   assertGuestAllowsOutwardEffect(GUEST_REFUSED_WORKTREE_CREATE);

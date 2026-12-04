@@ -259,16 +259,24 @@ export async function listCommitsInRange(
   return text.split("\n").filter((line) => line.length > 0);
 }
 
-export type PullRequestCommit = { sha: string; subject: string };
+export type BranchCommit = { sha: string; subject: string };
 
 /**
  * The pull request's first-parent commits over `origin/<baseRef>`, oldest
  * first — the contiguous run a Story's Task commits must form.
  */
-export async function listPullRequestCommits(
+export function listPullRequestCommits(
   workspace: string,
   source: { baseRef: string; headSha: string },
-): Promise<PullRequestCommit[]> {
+): Promise<BranchCommit[]> {
+  return listFirstParentCommits(workspace, pullRequestRange(source));
+}
+
+/** First-parent commits on the right side of a three-dot range, oldest first. */
+export async function listFirstParentCommits(
+  workspace: string,
+  range: string,
+): Promise<BranchCommit[]> {
   const text = await runGitOrCommitUnreachable(
     [
       "log",
@@ -276,7 +284,7 @@ export async function listPullRequestCommits(
       "--right-only",
       "--reverse",
       "--format=%H%x00%s",
-      pullRequestRange(source),
+      range,
     ],
     workspace,
   );

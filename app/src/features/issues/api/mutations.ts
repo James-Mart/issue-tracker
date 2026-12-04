@@ -84,6 +84,22 @@ export function useUpdateFromMergeBase(storyId: string) {
   });
 }
 
+export function useSyncFromCommits(storyId: string) {
+  const qc = useQueryClient();
+  return useMutation<{ created: string[] }, Error, void>({
+    mutationFn: () =>
+      request<{ created: string[] }>(
+        `/api/issues/${encodeURIComponent(storyId)}/sync-from-commits`,
+        { method: "POST" },
+      ),
+    onError: (err) => toast.error(messageOf(err)),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: issuesKeys.list() });
+      qc.invalidateQueries({ queryKey: issuesKeys.detail(storyId) });
+    },
+  });
+}
+
 export function useCreateIssue() {
   const qc = useQueryClient();
   return useMutation<IssueRecord, Error, CreateInput>({

@@ -523,6 +523,22 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
   the Story lacks `branchName` or a derived `mergeBase`, when the Story is
   merged, or when a not-done Task titled `Update from merge base` is already
   on the Story. Prints created/updated ids.
+- **`sync-from-commits`** (story only) —
+  `issue story sync-from-commits <storyId>`; append-only. Lists the
+  first-parent commits on `branchName` over the Story's `mergeBaseRef` (local
+  refs only, no fetch) in its worktree, oldest first, including merge
+  commits. When the commits the Story's Tasks record, in Task order, are
+  exactly the oldest commits of that list, appends one `done` Task per
+  remaining commit, titled by its subject, with that commit in `commits`,
+  `appended: true`, and `coversOutlineVersion` at the Effort's latest outline
+  version. Refuses with `409` when there are no such commits, when a recorded
+  commit is no longer on the branch (history rewritten), or when an
+  unrecorded commit sits below a recorded one. Refuses with `400` merged or
+  `locked` Stories and Stories without `branchName`, a derived `mergeBase`, or
+  a readable worktree. Prints created ids. `GET /api/issues/:id/commit-sync`
+  reports `{ state }` — `ready` (with `untracked` commits), `in-sync`,
+  `rewritten`, or `interleaved` — and the Story overview toolbar offers an
+  icon button that runs the sync, enabled only when `ready`.
 - **`request-human`** (story only) —
   `issue story request-human <storyId> --file <path|->` posts a thread-root
   comment (`role` `story-review`, `type` `human-request`) whose body is the

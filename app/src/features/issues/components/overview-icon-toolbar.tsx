@@ -1,16 +1,18 @@
 import { type ReactNode, useState } from "react";
 import { useParams } from "react-router-dom";
-import { GitBranchPlus, MessageSquarePlus } from "lucide-react";
+import { GitBranchPlus, GitCommitVertical, MessageSquarePlus } from "lucide-react";
 import type { IssueDetail } from "@server/schemas";
 import { Button } from "@/components/ui/button";
 import type { ImplementingWorkRoot } from "@server/services/implementing-launch";
-import { useUpdateFromMergeBase } from "../api/mutations";
-import { useIssuesQuery } from "../api/queries";
+import type { StoryCommitSync } from "@server/services/story-commit-sync";
+import { useSyncFromCommits, useUpdateFromMergeBase } from "../api/mutations";
+import { useIssuesQuery, useStoryCommitSyncQuery } from "../api/queries";
 import { useCreateFollowUpEffort } from "../lib/use-create-follow-up-effort";
 import {
   followUpEffortTitle,
   hasOpenUpdateFromMergeBaseTask,
   storyAppendActions,
+  syncFromCommitsLabel,
 } from "../lib/story-append-actions";
 import type { OverviewWorkLoopAction } from "../lib/overview-work-loop-action";
 import { overviewQueueToolbarSkipped } from "../lib/overview-implementing-work-loop";
@@ -111,15 +113,50 @@ function RootOverviewIconToolbar({ issue }: { issue: ImplementingWorkRoot }) {
   );
 }
 
+function SyncFromCommitsButton({
+  sync,
+  failed,
+  pending,
+  onSync,
+}: {
+  sync: StoryCommitSync | undefined;
+  failed: boolean;
+  pending: boolean;
+  onSync: () => void;
+}) {
+  const label = syncFromCommitsLabel({ sync, failed, pending });
+  return (
+    <Button
+      type="button"
+      variant="default"
+      size="icon-sm"
+      title={label}
+      aria-label={label}
+      aria-busy={pending || undefined}
+      data-testid={
+        pending
+          ? "overview-icon-toolbar-sync-from-commits-pending"
+          : "overview-icon-toolbar-sync-from-commits"
+      }
+      disabled={pending || sync?.state !== "ready"}
+      onClick={onSync}
+    >
+      <GitCommitVertical className="h-3.5 w-3.5" />
+    </Button>
+  );
+}
+
 function StoryOverviewIconToolbar({ issue }: { issue: StoryDetail }) {
   const { projectId = "" } = useParams();
   const { data } = useIssuesQuery();
   const { createFollowUpEffort, isPending: followUpPending } =
     useCreateFollowUpEffort(projectId);
   const updateFromMergeBase = useUpdateFromMergeBase(issue.id);
+  const syncFromCommits = useSyncFromCommits(issue.id);
 
   const append = storyAppendActions({
     merged: issue.merged,
+    locked: issue.locked,
     branchName: issue.branchName,
     hasOpenMergeBaseTask: hasOpenUpdateFromMergeBaseTask(
       data?.issues ?? [],
@@ -129,11 +166,16 @@ function StoryOverviewIconToolbar({ issue }: { issue: StoryDetail }) {
   const storyState = data?.derived[issue.id];
   const mergeBase = storyState?.mergeBase;
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const showSyncFromCommits = Boolean(
+    append.syncFromCommits && mergeBase && issue.worktreePath,
+  );
+  const commitSync = useStoryCommitSyncQuery(issue.id, showSyncFromCommits);
 
   const showToolbar =
     stackedStoryStartVisible(storyState) ||
     append.addEffort ||
-    append.updateFromMergeBase;
+    append.updateFromMergeBase ||
+    showSyncFromCommits;
 
   const addEffort = () => {
     if (!append.addEffort || followUpPending || !projectId) return;
@@ -222,6 +264,14 @@ function StoryOverviewIconToolbar({ issue }: { issue: StoryDetail }) {
             onConfirm={confirmMergeBase}
           />
         </>
+      ) : null}
+      {showSyncFromCommits ? (
+        <SyncFromCommitsButton
+          sync={commitSync.data}
+          failed={commitSync.isError}
+          pending={syncFromCommits.isPending}
+          onSync={() => syncFromCommits.mutate()}
+        />
       ) : null}
     </OverviewActionsToolbarShell>
   );

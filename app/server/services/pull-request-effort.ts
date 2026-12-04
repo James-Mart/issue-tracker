@@ -2,7 +2,7 @@ import { parseIssue, type Issue } from "../schemas.js";
 import type { Effort } from "../schemas/effort.js";
 import type { ReviewIssue } from "../schemas/review.js";
 import type { ReviewPrSource } from "../schemas/review-state.js";
-import type { PullRequestCommit } from "./change.js";
+import type { BranchCommit } from "./change.js";
 import { idsOccupyingStore, writeEffort } from "./effort-store.js";
 import { parsedEffort } from "./efforts.js";
 import { IssueError } from "./errors.js";
@@ -49,7 +49,7 @@ function lockedPullRequestStory(
 export function pullRequestEffortRecords(
   projectId: string,
   resolved: ResolvedReviewPr,
-  commits: readonly PullRequestCommit[],
+  commits: readonly BranchCommit[],
   issues: Issue[],
   now: string,
 ): PullRequestEffortRecords {

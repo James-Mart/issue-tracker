@@ -46,6 +46,7 @@ vi.mock("../api/queries", () => ({
     isLoading: false,
     error: null,
   }),
+  useStoryCommitSyncQuery: () => ({ data: undefined, isError: false }),
   useIssuesQuery: () => ({
     data: { issues: holders.mockState.issues, derived: holders.mockState.derived },
     isLoading: false,
@@ -107,6 +108,7 @@ vi.mock("../api/mutations", () => ({
     mutate: vi.fn(),
     isPending: false,
   }),
+  useSyncFromCommits: () => ({ mutate: vi.fn(), isPending: false }),
   useUploadAttachment: () => ({
     mutateAsync: vi.fn(),
     isPending: false,

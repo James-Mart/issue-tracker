@@ -11,6 +11,7 @@ import {
 import { outlineIssues, visibleIssues } from "./server/services/archived-visibility.js";
 import { appendTasks } from "./server/services/append.js";
 import { appendUpdateFromMergeBase } from "./server/services/merge-base-task.js";
+import { syncTasksFromCommits } from "./server/services/story-commit-sync.js";
 import { startStackedStory } from "./server/services/start-stacked-story.js";
 import {
   attachStoryWorktree,
@@ -487,6 +488,20 @@ function createIssueProgram(run: Run): Command {
               `${label}: ${ids.length}${ids.length ? ` (${ids.join(", ")})` : ""}`;
             console.log(line("created", summary.created));
             console.log(line("updated", summary.updated));
+          }),
+        );
+      kindCmd
+        .command("sync-from-commits")
+        .argument("<storyId>", "story id")
+        .description(
+          "append one done Task per Story branch commit no Task records yet",
+        )
+        .action((storyId: string) =>
+          run(async () => {
+            const { created } = await syncTasksFromCommits(storyId);
+            console.log(
+              `created: ${created.length}${created.length ? ` (${created.join(", ")})` : ""}`,
+            );
           }),
         );
       const worktreeCmd = kindCmd

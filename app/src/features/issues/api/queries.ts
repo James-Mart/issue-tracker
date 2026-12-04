@@ -19,6 +19,7 @@ import type {
 } from "@server/services/cockpit-efforts";
 import type { Attachment } from "@server/services/attachments";
 import type { ProjectPrsResponse } from "@server/services/delivery";
+import type { StoryCommitSync } from "@server/services/story-commit-sync";
 import { ApiError } from "@/lib/api/errors";
 import { attachmentsApiPath, ideaFilesApiPath } from "../lib/attachments";
 import { storedClientIds, withOutboxComments } from "../lib/comment-outbox";
@@ -335,6 +336,25 @@ export function useIssueChangeQuery(
     queryKey: issuesKeys.change(issueId),
     queryFn: () => request<IssueChange>(`/api/issues/${issueId}/change`),
     enabled: Boolean(issueId),
+    retry: (count, error) =>
+      !(error instanceof ApiError && error.status >= 400 && error.status < 500) &&
+      count < 2,
+  });
+}
+
+/** Commits land outside the tracker, so this also refetches on window focus. */
+export function useStoryCommitSyncQuery(
+  storyId: string,
+  enabled: boolean,
+): UseQueryResult<StoryCommitSync, Error> {
+  return useQuery({
+    queryKey: issuesKeys.commitSync(storyId),
+    queryFn: () =>
+      request<StoryCommitSync>(
+        `/api/issues/${encodeURIComponent(storyId)}/commit-sync`,
+      ),
+    enabled: enabled && Boolean(storyId),
+    refetchOnWindowFocus: true,
     retry: (count, error) =>
       !(error instanceof ApiError && error.status >= 400 && error.status < 500) &&
       count < 2,

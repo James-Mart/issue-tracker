@@ -27,6 +27,7 @@ vi.mock("../api/mutations", () => ({
     mutate: updateFromMergeBaseMutate,
     isPending: false,
   }),
+  useSyncFromCommits: () => ({ mutate: vi.fn(), isPending: false }),
   useEnqueueWorkRoot: () => ({ mutate: vi.fn(), isPending: false }),
   useParkWorkRoot: () => ({ mutate: vi.fn(), isPending: false }),
   useResumeParkedWorkRoot: () => ({ mutate: vi.fn(), isPending: false }),
@@ -40,6 +41,7 @@ vi.mock("../api/queries", () => ({
   useIssuesQuery: () => ({
     data: { issues: [], derived: derivedState.value },
   }),
+  useStoryCommitSyncQuery: () => ({ data: undefined, isError: false }),
   useChannelSessionsQuery: () => ({
     data: [],
     isLoading: false,
