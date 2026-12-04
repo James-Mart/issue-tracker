@@ -250,11 +250,19 @@ function isMerged(ctx: LifecycleFacts, root: Root): boolean {
   return ctx.derived[root.id]?.merged === true;
 }
 
+function isWaitingOnKickOff(ctx: LifecycleFacts, root: Root): boolean {
+  return (
+    ctx.derived[root.id]?.hasRunnableStory === false &&
+    storiesOf(ctx, root).some((story) => ctx.derived[story.id]?.storyStatus === "not-started")
+  );
+}
+
 function rootStateOf(ctx: LifecycleFacts, root: Root, coordinator?: LifecycleSession): RootState {
   if (isMerged(ctx, root)) return "merged";
   if (isWorkRootFinished(root, ctx.issues, ctx.derived)) return "finished";
   if (root.releasedAt === undefined) return "plan-not-final";
   if (root.workParkedAt !== undefined) return "parked";
+  if (isWaitingOnKickOff(ctx, root)) return "waiting";
   if (coordinator) return endedAs(coordinator, "cancelled") ? "paused" : "implementing";
   return root.workQueuedAt !== undefined ? "queued" : "ready";
 }

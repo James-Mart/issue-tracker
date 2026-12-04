@@ -2937,6 +2937,7 @@ state.
 stateDiagram-v2
   state "Plan not final" as Drafting
   state "Ready for implementation" as Ready
+  state "Waiting on kick-off" as Waiting
   [*] --> Drafting: decomposer mints the root
   [*] --> Finished: created from a PR link (its Story is ready to land)
   Drafting --> Ready: plan final, execution gate on
@@ -2944,6 +2945,9 @@ stateDiagram-v2
   Ready --> Queued: Queue
   Queued --> Ready: Dequeue (Cockpit)
   Queued --> Implementing: launcher takes a slot [auto]
+  Implementing --> Waiting: no runnable Story remains [auto]
+  Waiting --> Queued: a stacked Story is started
+  Waiting --> Ready: a parent merges and a stacked Story becomes top [auto]
   Implementing --> Paused: Pause (cancels the coordinator's turn)
   Paused --> Implementing: Resume
   Paused --> Parked: Park (Cockpit)
@@ -2964,6 +2968,9 @@ stateDiagram-v2
 | Ready | Queued | Queue | `queue` |
 | Queued | Ready | Dequeue (Cockpit) |  |
 | Queued | Implementing | launcher takes a slot [auto] |  |
+| Implementing | Waiting | no runnable Story remains [auto] |  |
+| Waiting | Queued | a stacked Story is started |  |
+| Waiting | Ready | a parent merges and a stacked Story becomes top [auto] |  |
 | Implementing | Paused | Pause (cancels the coordinator's turn) | `pause` |
 | Paused | Implementing | Resume | `resume` |
 | Paused | Parked | Park (Cockpit) |  |
@@ -2975,11 +2982,13 @@ stateDiagram-v2
 | Merged | `[*]` |  |  |
 
 A root is Merged when derived `merged` holds, Finished when
-`isWorkRootFinished`, Plan not final until `releasedAt`, and Parked while
-`workParkedAt` is set. A root with an unarchived implementing conversation
-is Paused when that conversation's last run was cancelled and Implementing
-otherwise; a root without one is Queued while `workQueuedAt` is set and
-Ready for implementation otherwise.
+`isWorkRootFinished`, Plan not final until `releasedAt`, Parked while
+`workParkedAt` is set, and Waiting on kick-off when it has an unarchived
+`not-started` Story and derived `hasRunnableStory` is false. Otherwise, a
+root with an unarchived implementing conversation is Paused when that
+conversation's last run was cancelled and Implementing otherwise; a root
+without one is Queued while `workQueuedAt` is set and Ready for
+implementation otherwise.
 
 ### Stages, waits, and asks
 

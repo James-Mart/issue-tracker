@@ -21,6 +21,7 @@ export type RootState =
   | "ready"
   | "queued"
   | "implementing"
+  | "waiting"
   | "paused"
   | "parked"
   | "finished"
