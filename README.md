@@ -144,8 +144,9 @@ Three thin adapters sit over it:
   server-stamped `id`; optional `--reply-to` posts a one-level reply, and
   optional anchor flags (`--path`, `--side`, `--line`, `--commit`, optional
   `--start-line`) bind a root comment to a diff line at a commit sha.
-  `--resolve` with `--reply-to` and `--body` replies and resolves a review
-  thread in that same write. There is no CLI unresolve.
+  There is no CLI resolve or unresolve: only a human resolves a review
+  thread, and GitHub alone resolves an anchored thread that lives on the
+  pull request.
   `issue view <id> --comments` prints the log with threads grouped (replies
   indented) and anchors rendered inline. On a Story or review it also prints
   `--- threads ---`, one line per thread root: `{rootId} open|resolved`, plus

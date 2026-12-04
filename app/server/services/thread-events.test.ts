@@ -64,7 +64,7 @@ function logLines(id: string): unknown[] {
 
 describe("appendThreadEvent", () => {
 
-  it("lets an agent resolve only with a reply, and never unresolve", async () => {
+  it("never lets an agent resolve or unresolve", async () => {
     const { appendComment, appendThreadEvent } = await load();
     const root = await appendComment("r", { role: "human", body: "root" });
 
@@ -72,23 +72,15 @@ describe("appendThreadEvent", () => {
       appendThreadEvent("r", root.id, {
         event: "resolved",
         by: { role: "implementor" },
+        body: "guard added in diff-fetch.ts",
       }),
-    ).rejects.toThrow(/requires a reply body/);
+    ).rejects.toThrow(/only a human can resolve or unresolve/);
     await expect(
       appendThreadEvent("r", root.id, {
         event: "unresolved",
         by: { role: "implementor" },
-        body: "nope",
       }),
-    ).rejects.toThrow(/cannot unresolve/);
+    ).rejects.toThrow(/only a human can resolve or unresolve/);
     expect(logLines("r")).toHaveLength(1);
-
-    const resolved = await appendThreadEvent("r", root.id, {
-      event: "resolved",
-      by: { role: "implementor" },
-      body: "guard added in diff-fetch.ts",
-    });
-    expect(resolved.thread.state).toBe("resolved");
-    expect(resolved.reply?.role).toBe("implementor");
   });
 });

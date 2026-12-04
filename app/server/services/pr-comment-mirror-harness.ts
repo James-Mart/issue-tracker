@@ -132,6 +132,7 @@ export function threadNode(
     originalStartLine: null,
     diffSide: "RIGHT",
     subjectType: "LINE",
+    isResolved: false,
     comments: {
       pageInfo: {
         hasNextPage: commentPage.hasNextPage ?? false,

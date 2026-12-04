@@ -20,11 +20,13 @@ import {
 import { readCommentLog } from "./comment-log.js";
 import { reevaluateReviewSubmissions } from "./review-tasking.js";
 import { requireReviewStory } from "./reviews.js";
-import { deriveThreadViews } from "./thread-state.js";
+import { deriveThreadViews, foldCommentPublications } from "./thread-state.js";
+import { githubOwnsResolution } from "../../src/features/issues/lib/thread-resolution.js";
 
-export const AGENT_RESOLVE_REQUIRES_BODY =
-  "resolving a thread requires a reply body";
-export const AGENT_CANNOT_UNRESOLVE = "agents cannot unresolve a thread";
+export const HUMAN_ONLY_RESOLUTION =
+  "only a human can resolve or unresolve a review thread";
+export const GITHUB_OWNS_RESOLUTION =
+  "this thread is on GitHub; resolve or unresolve it there";
 export const HUMAN_ONLY_QUESTION_EVENT =
   "only a human can dismiss or reopen a question thread";
 export const HUMAN_ONLY_CONVERT =
@@ -110,12 +112,8 @@ function assertActor(input: AppendThreadEventInput): void {
     }
     return;
   }
-  if (input.by.role === "human") return;
-  if (input.event === "unresolved") {
-    throw new IssueError("validation", AGENT_CANNOT_UNRESOLVE);
-  }
-  if (input.body === undefined) {
-    throw new IssueError("validation", AGENT_RESOLVE_REQUIRES_BODY);
+  if (input.by.role !== "human") {
+    throw new IssueError("validation", HUMAN_ONLY_RESOLUTION);
   }
 }
 
@@ -123,8 +121,9 @@ function assertActor(input: AppendThreadEventInput): void {
  * Append a thread event, and a reply when `body` is set, in one write.
  * Humans may resolve or unresolve a review thread, with or without a reply,
  * dismiss or reopen a question thread, and convert an open question into a
- * review thread. Any other role may only resolve a review thread, and only
- * with a reply. `researcher-session` is server-recorded when a question
+ * review thread. No other role resolves or unresolves, and nobody does on a
+ * thread GitHub owns — the PR comment mirror records GitHub's state there.
+ * `researcher-session` is server-recorded when a question
  * thread's researcher conversation starts. A converted thread keeps its
  * comments and follows the review rules. Callers record inclusion through
  * `setThreadInclusion`, which appends `included` or `excluded` here.
@@ -155,7 +154,15 @@ export function appendThreadEvent(
     const { issues } = readAll();
     const taskStatusById = linkableTaskStatuses(review, issues);
     const split = readCommentLog(reviewId);
-    findThreadRoot(split.messages, threadId);
+    const root = findThreadRoot(split.messages, threadId);
+    if (
+      (input.event === "resolved" || input.event === "unresolved") &&
+      githubOwnsResolution(
+        foldCommentPublications(reviewId, [root], split.publications).messages[0]!,
+      )
+    ) {
+      throw new IssueError("validation", GITHUB_OWNS_RESOLUTION);
+    }
     const prior = deriveThreadViews(
       reviewId,
       split.messages,

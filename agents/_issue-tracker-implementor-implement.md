@@ -81,7 +81,7 @@ Absolute path for this file (Read this exact path):
 6. If blocked, or the work shows a premise the Task rests on is false,
    raise `issue task set <id> needsAttention true --reason "..."` naming
    what blocks or what is false, and stop. This role's status writes are Bootstrap's entry `in-progress`
-   and step 11's terminal `done`.
+   and step 10's terminal `done`.
 7. **Review.** The review lead coordinates per-Task code review and returns
    either a JSON array of merged findings or a failure object
    `{ "failures": [{ "role": "<reviewer role>", "failureClass": "<failureClass>" }] }`.
@@ -111,13 +111,5 @@ Absolute path for this file (Read this exact path):
    merged ids. Report the final verification commands and
    their results. For a `noDiff` Task, it says what was done,
    what was found, and why no source-controlled change is the right outcome.
-10. **Resolve linked threads.** Run `issue task get <id> openLinkedThreadRoots`.
-   Each stdout line is the root id of a review thread that is open and linked
-   to this Task. Empty stdout means there are none. Otherwise run
-   `issue story get <storyId> reviewId` (`<storyId>` is the parent Story from
-   bootstrap) for `<reviewId>`, and for each line `<rootId>`, run
-   `issue review comment <reviewId> --role implementor --reply-to <rootId> --resolve --body "<fix>"`. `<fix>` names what
-   changed and where. A thread this get omits stays as it is. A resolved
-   thread linked to this Task stays resolved; a human unresolve is what opens
-   it again.
-11. `issue task set <id> status done`.
+10. `issue task set <id> status done`. Leave review threads linked to this
+   Task open; the reviewer resolves them.

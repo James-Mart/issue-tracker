@@ -5,7 +5,10 @@ import { Badge } from "@/components/ui/badge";
 import { CopyAgentIdButton } from "@/features/issues/components/copy-text-button";
 import { cn } from "@/lib/utils/cn";
 import type { SubAgent } from "../lib/subagent";
-import { useShownNestedSteps } from "../hooks/use-shown-transcript";
+import {
+  useHiddenNestedToolsRunning,
+  useShownNestedSteps,
+} from "../hooks/use-shown-transcript";
 import { groupOrdinaryNestedToolCalls } from "../lib/transcript-rows";
 import {
   CollapsibleDetails,
@@ -17,6 +20,7 @@ import {
   TranscriptMarkdownText,
   TranscriptThinking,
   TranscriptToolCall,
+  TranscriptWorkingIndicator,
 } from "./transcript-ui";
 
 function formatElapsed(ms: number): string {
@@ -160,10 +164,15 @@ function SubagentThread({ agent }: { agent: SubAgent }) {
     unplacedRuns.length > 0 ||
     Boolean(agent.resumeAgentId);
   const steps = useShownNestedSteps(agent.steps, nestedRunsByCallId);
+  const toolsRunning = useHiddenNestedToolsRunning(
+    agent.steps,
+    nestedRunsByCallId,
+  );
 
   if (!hasBody) return null;
 
   const running = agent.status === "running";
+  const showWorking = running && toolsRunning !== null;
   const segments = groupOrdinaryNestedToolCalls(steps, nestedRunsByCallId);
 
   return (
@@ -175,7 +184,7 @@ function SubagentThread({ agent }: { agent: SubAgent }) {
       {agent.resumeAgentId ? (
         <ResumeAffordance agentId={agent.resumeAgentId} />
       ) : null}
-      {segments.length > 0 || unplacedRuns.length > 0 ? (
+      {segments.length > 0 || unplacedRuns.length > 0 || showWorking ? (
         <div
           className="space-y-2 border-l-2 border-l-[hsl(var(--current)/0.45)] pl-3"
           role="list"
@@ -228,6 +237,14 @@ function SubagentThread({ agent }: { agent: SubAgent }) {
               <SubagentCard agent={run} />
             </div>
           ))}
+          {showWorking ? (
+            <div role="listitem">
+              <TranscriptWorkingIndicator
+                active={toolsRunning === true}
+                data-nested="working"
+              />
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

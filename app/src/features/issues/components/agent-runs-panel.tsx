@@ -13,7 +13,10 @@ import {
   ShellState,
 } from "@/app/shell-state";
 import { mergeTranscriptDeltas } from "@/features/agents/lib/conversation-events-state";
-import { useShownNestedSteps } from "@/features/agents/hooks/use-shown-transcript";
+import {
+  useHiddenNestedToolsRunning,
+  useShownNestedSteps,
+} from "@/features/agents/hooks/use-shown-transcript";
 import { applyNestedStep } from "@/features/agents/lib/subagent";
 import { groupOrdinaryNestedToolCalls } from "@/features/agents/lib/transcript-rows";
 import {
@@ -24,6 +27,7 @@ import {
   TranscriptMarkdownText,
   TranscriptThinking,
   TranscriptToolCall,
+  TranscriptWorkingIndicator,
 } from "@/features/agents/components/transcript-ui";
 import { effortStageRunPath } from "../lib/links";
 import { cn } from "@/lib/utils/cn";
@@ -140,6 +144,7 @@ function AgentRunTranscript({
   running: boolean;
 }) {
   const steps = useShownNestedSteps(allSteps, NO_NESTED_RUNS);
+  const toolsRunning = useHiddenNestedToolsRunning(allSteps, NO_NESTED_RUNS);
 
   if (isLoading && eventCount === 0) {
     return (
@@ -204,6 +209,12 @@ function AgentRunTranscript({
           </div>
         );
       })}
+      {running && toolsRunning !== null ? (
+        <TranscriptWorkingIndicator
+          active={toolsRunning}
+          data-run-step="working"
+        />
+      ) : null}
     </div>
   );
 }

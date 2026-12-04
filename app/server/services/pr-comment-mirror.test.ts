@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fetchPrComments } from "./pr-comment-mirror.js";
+import { fetchPrComments } from "./pr-comment-fetch.js";
 import {
   PR_URL,
   WORKSPACE,

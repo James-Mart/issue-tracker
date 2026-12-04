@@ -165,6 +165,27 @@ export function groupOrdinaryNestedToolCalls(
   return segments;
 }
 
+/** True while an ordinary (non-delegation) tool call is still running. */
+export function hasRunningOrdinaryToolCall(
+  events: readonly TranscriptEvent[],
+): boolean {
+  return events.some(
+    (event) => isOrdinaryToolCall(event) && event.status === "running",
+  );
+}
+
+/** Nested-step counterpart of {@link hasRunningOrdinaryToolCall}. */
+export function hasRunningOrdinaryNestedToolCall(
+  steps: readonly NestedStep[],
+  nestedRunCallIds: { has(callId: string): boolean },
+): boolean {
+  return steps.some(
+    (step) =>
+      isOrdinaryNestedToolCall(step, nestedRunCallIds) &&
+      step.status === "running",
+  );
+}
+
 function joinThinkingText(earlier: string, later: string): string {
   return `${earlier}\n\n${later}`;
 }

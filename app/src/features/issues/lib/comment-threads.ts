@@ -10,6 +10,7 @@ import { isInclusionThreadEvent } from "@server/schemas/thread-inclusion";
 import { isLineAnchor } from "./comment-anchor";
 import type { ThreadMessage } from "./comment-outbox";
 import { includedWhenUnset } from "./thread-inclusion";
+import { githubOwnsResolution } from "./thread-resolution";
 
 export const REVIEW_COMPOSER_LABEL =
   "Add a comment or ask a question about this change";
@@ -62,6 +63,7 @@ export function threadStateActions(
       onConvert: () => post("converted"),
     };
   }
+  if (githubOwnsResolution(thread.root)) return {};
   return {
     onResolve: () => post("resolved"),
     onUnresolve: () => post("unresolved"),

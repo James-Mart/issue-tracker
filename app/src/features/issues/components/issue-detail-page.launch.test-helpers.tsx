@@ -47,6 +47,11 @@ vi.mock("../api/queries", () => ({
     error: null,
   }),
   useStoryCommitSyncQuery: () => ({ data: undefined, isError: false }),
+  useCockpitEffortsQuery: () => ({
+    data: { efforts: [] },
+    isLoading: false,
+    error: null,
+  }),
   useIssuesQuery: () => ({
     data: { issues: holders.mockState.issues, derived: holders.mockState.derived },
     isLoading: false,
