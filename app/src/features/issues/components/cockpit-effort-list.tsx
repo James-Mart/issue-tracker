@@ -7,7 +7,7 @@ import {
   effortListBody,
   EFFORT_FILTER_LABEL,
   EFFORT_FILTERS,
-  partitionCockpitEfforts,
+  unmergedEfforts,
   visibleUnmergedCount,
   type EffortFilter,
   type EffortListBody,
@@ -70,8 +70,7 @@ export function CockpitEffortList({
 }) {
   const [filter, setFilter] = useState<EffortFilter>("all");
   const [effortsOpen, setEffortsOpen] = useState(true);
-  const [mergedOpen, setMergedOpen] = useState(true);
-  const { unmerged, merged } = partitionCockpitEfforts(rows);
+  const unmerged = unmergedEfforts(rows);
   const counts = effortFilterCounts(unmerged);
   const body = effortListBody(unmerged, filter);
 
@@ -116,22 +115,6 @@ export function CockpitEffortList({
           </div>
         ) : null}
       </section>
-      {merged.length > 0 ? (
-        <section aria-labelledby="cockpit-efforts-merged">
-          <BucketHeadingToggle
-            id="cockpit-efforts-merged"
-            label="Recently merged"
-            count={merged.length}
-            expanded={mergedOpen}
-            onToggle={() => setMergedOpen((open) => !open)}
-          />
-          {mergedOpen ? (
-            <div id="cockpit-efforts-merged-body" className="mt-2">
-              <EffortRows rows={merged} projectTitle={projectTitle} />
-            </div>
-          ) : null}
-        </section>
-      ) : null}
     </div>
   );
 }

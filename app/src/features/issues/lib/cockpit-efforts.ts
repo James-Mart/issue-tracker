@@ -45,17 +45,8 @@ export function newestMergeFirst(a: CockpitEffortRow, b: CockpitEffortRow): numb
   return a.id.localeCompare(b.id);
 }
 
-export function partitionCockpitEfforts(rows: readonly CockpitEffortRow[]): {
-  unmerged: CockpitEffortRow[];
-  merged: CockpitEffortRow[];
-} {
-  const unmerged: CockpitEffortRow[] = [];
-  const merged: CockpitEffortRow[] = [];
-  for (const row of rows) {
-    (row.merged ? merged : unmerged).push(row);
-  }
-  merged.sort(newestMergeFirst);
-  return { unmerged, merged };
+export function unmergedEfforts(rows: readonly CockpitEffortRow[]): CockpitEffortRow[] {
+  return rows.filter((row) => !row.merged);
 }
 
 export function effortFilterCounts(
