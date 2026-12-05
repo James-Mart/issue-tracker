@@ -17,6 +17,7 @@ import { createConversationsRouter } from "./routes/conversations.js";
 import { createChannelSessionsRouter } from "./routes/channel-sessions.js";
 import { createCockpitRouter } from "./routes/cockpit.js";
 import { createIssuesRouter } from "./routes/issues.js";
+import { createWorkRootProposalsRouter } from "./routes/work-root-proposals.js";
 import { createHealthRouter } from "./routes/health.js";
 import { pipelineRouter } from "./routes/pipeline.js";
 import { createProjectsRouter } from "./routes/projects.js";
@@ -92,6 +93,7 @@ export function createApp(
   }
 
   app.use("/api/issues", createOutlineMockupsRouter());
+  app.use("/api/issues", createWorkRootProposalsRouter());
   app.use("/api/issues", createIssuesRouter(sessions));
   app.use("/api/cockpit", createCockpitRouter());
   app.use("/api/channel-sessions", createChannelSessionsRouter(sessions));

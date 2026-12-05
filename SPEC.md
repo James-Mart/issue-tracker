@@ -562,6 +562,10 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
 - **`derive`** (root only) — `issue root derive <sourceRootId>` creates an
   empty derived work root from its Effort's active work root, supersedes
   that source, and prints the new id. See [Derive](#derive).
+- **`proposal`** (root only) — `issue root proposal set <rootId> --slot
+  <slot> --file <path> --shape-gate on|off` saves a shape proposal in a slot;
+  `issue root proposal view <rootId> [--slot <slot>]` prints slots and their
+  states. See [Shape proposals](#shape-proposals).
 - **`append`** (story only) — `issue story append <storyId> <file>`; upserts
   Tasks from a story-form apply doc onto an existing Story without pruning
   omitted Tasks. The Story must belong to a work root in an Effort; any other
@@ -919,6 +923,7 @@ issues/<effortId>/
   idea.md, idea/              # idea text and idea files
   outline/<n>.md              # outline version n (n starts at 1); also the review-owned draft and mockup bundles
   roots/<rootId>/root.json    # one work root
+  roots/<rootId>/proposals/<slot>.json  # that work root's shape proposal slot (primary, secondary)
   items/<id>/issue.json       # a Story or Task in this Effort, plus its description.md, comments.jsonl, attachments/
   items/<storyId>/review/review.json  # that Story's one Review
 ```
@@ -1346,6 +1351,38 @@ One serialized write does all of this:
 
 The tracker leaves the source's branches, worktrees, and pull requests as they are.
 
+<a id="shape-proposals"></a>
+
+### Shape proposals
+
+A shape proposal is a work root's Stories, with descriptions and stack order, and no Tasks. A work root has two proposal slots, `primary` and `secondary`. Each slot holds at most one proposal, and records the decomposer conversation that shapes it (`app/server/services/work-root-proposals.ts`). A slot is stored at `roots/<rootId>/proposals/<slot>.json`. A start that launches a slot's decomposer records it with `assignShapingSession`, which drops whatever that slot stored.
+
+The document names the work root and lists its Stories flat, in stack order, with the fork written on the Story:
+
+```yaml
+root: <rootId>
+children:
+  - { kind: story, id: <id>, title: <title>, description: <markdown>, stackedOn: <id> }
+```
+
+`root` is the target work root; a document does not name a new work root id. It holds at least one Story, and any other key is an error. Ids are kebab-case, unique in the document, and new to the store. Each Story has a `description`; `stackedOn` is optional and names an earlier Story of the document or a Story already in the work root.
+
+**Save.** `issue root proposal set <rootId> --slot <slot> --file <path> --shape-gate on|off` (`--file -` reads stdin) and `PUT /api/issues/:rootId/proposals/:slot` with `{ proposal, shapeGate }` are the same serialized write. The slot and the gate are required.
+
+- Gate `on`: the proposal replaces whatever the slot stored and the slot keeps its decomposer conversation. The response is `{ shapeGate: "on", slot }` with the slot's view; the CLI prints `<slot>: ready`.
+- Gate `off`: the same write creates the proposal's Stories under the work root, with no Tasks, each stamped `coversOutlineVersion` at the Effort's latest outline version. It leaves the slot empty. The response is `{ shapeGate: "off", created }` with the new Story ids; the CLI prints `created: <n> (<ids>)`.
+
+The refusals are the same on both. An invalid document or body is `400`. An archived work root is `409` `conflict` with `reason` `archived`, and a superseded work root is the [superseded refusal](#superseded-work-roots).
+
+**View.** `issue root proposal view <rootId> [--slot <slot>]` prints each slot as a YAML document, separated by `---`; without `--slot` it prints every slot. `GET /api/issues/:rootId/proposals` answers `{ slots }` with every slot, and `GET /api/issues/:rootId/proposals/:slot` answers one. A slot's view carries `slot`, `state`, and `conversationId` when the slot records a decomposer. The states are:
+
+- `empty` — the slot holds nothing.
+- `shaping` — no proposal is stored and the slot's decomposer run has not ended: its run-live marker is live, or no turn of it has ended yet.
+- `ready` — a proposal is stored. The view carries `proposal` and `savedAt`.
+- `failed` — the slot's decomposer run ended without a ready proposal. The view carries that run's `lastTurn`.
+
+A superseded work root's slots stay readable.
+
 <a id="superseded-work-roots"></a>
 
 ### Superseded work roots
@@ -1357,7 +1394,8 @@ A [superseded](#derived-terms) work root stays readable, and every operation tha
 - Story start (`issue story start`, `POST /api/issues/:id/start`) and merge (`issue merge`, `POST /api/issues/:id/merge`) of a Story on that work root;
 - review start: a new review of such a Story, and a code reviewer run on its review;
 - Update and Reconcile only;
-- [derive](#derive).
+- [derive](#derive);
+- saving a [shape proposal](#shape-proposals).
 
 A superseded work root holds no implementing slot. Before it starts a Story, the coordinator (`issue-tracker-work`) reads `issue root get <rootId> superseded` and refuses the same way, naming `activeWorkRoot`.
 

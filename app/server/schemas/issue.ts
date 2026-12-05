@@ -46,7 +46,7 @@ export const COMMENT_TYPES = [
 
 const nonEmpty = z.string().min(1);
 
-const kebabId = z
+export const kebabId = z
   .string()
   .regex(
     SLUG_RE,
