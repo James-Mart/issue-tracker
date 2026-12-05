@@ -841,7 +841,9 @@ export function createIssuesRouter(
         res.json(await patchEffort(req.params.id, req.body));
         return;
       }
-      const record = await patchIssue(req.params.id, req.body as IssuePatch);
+      const record = await patchIssue(req.params.id, req.body as IssuePatch, {
+        sessions,
+      });
       res.json(record);
     }),
   );

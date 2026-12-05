@@ -3,8 +3,6 @@ import { outlineChannelForRole } from "../../src/features/issues/lib/outline-ses
 import { progressOfTasks } from "../../src/features/issues/lib/tree-row-indexes.js";
 import type { DerivedState, Issue } from "../schemas.js";
 import {
-  archiveIdleConversation,
-  channelPredecessors,
   refuseIfChannelBusy,
   type BusyLookup,
 } from "./conversations.js";
@@ -21,10 +19,13 @@ import {
   serialize,
 } from "./issues.js";
 import { requireNoPlacement } from "./placement-host.js";
-import { isRunLive } from "./run-live.js";
+import {
+  archiveSupersededCoordinators,
+  busyInAnyProcess,
+  planSourceDeparture,
+  requireActiveSource,
+} from "./source-supersession.js";
 import { assertStoreWritable } from "./store-read-only.js";
-import { queueDepartureWrites } from "./work-queue.js";
-import { refuseSupersededWorkRoot } from "./superseded-work-root.js";
 import { storiesInWorkRoot, storyIsOpen } from "./work-root-coverage.js";
 import type { RootIssue } from "./work-root-record.js";
 import {
@@ -51,17 +52,6 @@ function storyIsFinished(story: Story, issues: Issue[]): boolean {
 }
 
 /**
- * A run counts as busy when this process holds it or another process's
- * run-live marker says it is live: the CLI derives from its own process while
- * the server runs the coordinator and the Effort's outline sessions.
- */
-function busyInAnyProcess(sessions: BusyLookup): BusyLookup {
-  return {
-    isBusy: (conversationId) => sessions.isBusy(conversationId) || isRunLive(conversationId),
-  };
-}
-
-/**
  * Refuse a source that is archived, merged, or superseded by an unarchived
  * derived work root, or that holds no finished unmerged Story.
  */
@@ -70,13 +60,7 @@ function requireDerivableSource(
   issues: Issue[],
   derived: Record<string, DerivedState>,
 ): void {
-  if (source.archived) {
-    refuseConflict("archived", `work root "${source.id}" is archived`);
-  }
-  if (derived[source.id]?.merged) {
-    refuseConflict("merged", `work root "${source.id}" is merged`);
-  }
-  refuseSupersededWorkRoot(source.id, derived);
+  requireActiveSource(source, derived);
   const hasFinishedStory = storiesInWorkRoot(issues, source.id).some(
     (story) => storyIsOpen(story) && storyIsFinished(story, issues),
   );
@@ -117,18 +101,12 @@ export function deriveWorkRoot(
     const derived = derive(issues).byId;
     requireDerivableSource(source, issues, derived);
 
+    const now = new Date().toISOString();
     const busy = busyInAnyProcess(sessions);
-    const coordinatorSessions = channelPredecessors(source.id, "implementing");
-    if (coordinatorSessions.some((meta) => busy.isBusy(meta.id))) {
-      refuseConflict(
-        "coordinator-running",
-        `work root "${source.id}" has a live or starting coordinator run`,
-      );
-    }
+    const supersession = planSourceDeparture(source, issues, derived, now, busy);
     refuseIfChannelBusy(effort.id, outlineChannelForRole("decomposer"), busy);
     requireNoPlacement(effort.id, effort.placementChain);
 
-    const now = new Date().toISOString();
     const { id, workRootCount } = nextWorkRootName(
       effort,
       issues,
@@ -139,14 +117,12 @@ export function deriveWorkRoot(
       createdByDecomposition: true,
     };
     const writes = [
-      ...queueDepartureWrites(source, issues, derived, now),
+      ...supersession.writes,
       { issue: derivedRoot },
     ];
     assertWritesKeepIntegrity(writes, issues);
 
-    for (const meta of coordinatorSessions) {
-      archiveIdleConversation(meta, busy);
-    }
+    archiveSupersededCoordinators(supersession);
     commitIssueBatch(writes, []);
     writeEffort({ ...effort, workRootCount });
     return derivedRoot.id;

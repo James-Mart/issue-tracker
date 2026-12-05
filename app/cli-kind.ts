@@ -26,6 +26,7 @@ import {
   update,
 } from "./server/services/issues.js";
 import { applyMergeSettingsSet, isMergePolicyInheritValue } from "./cli-merge-settings.js";
+import { agentSessions } from "./server/services/agent-sessions.js";
 import { setRootMergeSettings } from "./server/services/root-merge-settings.js";
 import { openLinkedThreadRootIds } from "./server/services/thread-state.js";
 import { reviewStatus } from "./server/services/review-lifecycle.js";
@@ -846,7 +847,7 @@ export function kindSet(
   const patch = coerceSetPatch(kind, field, value, opts, currentArray);
   const mergeSettings = applyMergeSettingsSet(detail.kind, id, field, patch);
   if (mergeSettings) return mergeSettings;
-  return update(id, patch);
+  return update(id, patch, { sessions: agentSessions });
 }
 
 export function registerKindGetSet(

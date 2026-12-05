@@ -1365,6 +1365,8 @@ Host reconcile still records a superseded work root's Stories as merged, and the
 
 Every Effort check that skips an archived work root skips a superseded one too: ready to decompose, the Effort's `merged`, behind, the current work root (the active one), and the Cockpit's flow lists, which leave out a superseded work root and its Stories.
 
+Archiving a derived work root ends supersession; its source is active again, and nothing moves back onto the source. Unarchiving a derived work root supersedes its source again as the source stands: the source leaves the work queue (queue fields cleared and `startRequestedAt` dropped on its `not-started` Stories) and its idle coordinator sessions are archived, in the same serialized write as the unarchive. Unarchive is refused with a `409` `conflict` naming the reason when the source is archived (`reason` `archived`), merged (`merged`), superseded by another unarchived derived work root (the superseded refusal above), or has a live or starting coordinator run (`coordinator-running`, including a run held by another process via its run-live marker).
+
 <a id="conclude"></a>
 
 ### Conclude
