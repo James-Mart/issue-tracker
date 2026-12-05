@@ -11,14 +11,20 @@ import { reviewIssuePath } from "@/features/reviews/lib/links";
 import { useMergeStory } from "../api/mutations";
 import { useProjectPullRequestsQuery } from "../api/queries";
 import { mergeControlFor } from "../lib/merge-control";
+import type { StoryMergeGuard } from "../lib/merge-guard";
 import { isPrUnavailable } from "../lib/pr-facts";
 import { pullRequestSummary } from "../lib/pull-request-summary";
 import { IssueLink } from "./issue-link";
 import { MergePrDialog } from "./merge-pr-dialog";
+import { ActionWithDisabledReason, QUIET_LINK } from "./quiet-row-action";
+import {
+  StoryPushButton,
+  storyPushState,
+  type StoryPushController,
+  type StoryPushWorktree,
+} from "./story-push-control";
 
 type StoryRecord = Extract<IssueRecord, { kind: "story" }>;
-
-export const QUIET_LINK = "h-auto px-0 py-0 text-sm font-normal";
 
 /** `none` hides the landing action: merged, still loading, or no pull request to judge. */
 type LandingOffer = "merge" | "auto" | "open-story" | "none";
@@ -45,6 +51,53 @@ function landingOffer(
   if (merge === "auto") return "auto";
   if (merge === "merge") return "merge";
   return "open-story";
+}
+
+export interface ResolvedStoryLanding {
+  showReview: boolean;
+  reviewId: string | undefined;
+  showPush: boolean;
+  offer: LandingOffer;
+  pr: { url: string; number: number | undefined } | undefined;
+  hasActions: boolean;
+}
+
+/** Resolve which landing slots a Work root Story row renders so visibility and markup share one source. */
+export function resolveStoryLanding({
+  story,
+  derived,
+  prs,
+  worktree,
+  hasCommits,
+  reviews,
+}: {
+  story: StoryRecord;
+  derived: DerivedState | undefined;
+  prs: StoryPullRequests;
+  worktree: StoryPushWorktree | undefined;
+  hasCommits: boolean;
+  reviews: StoryReviewActions;
+}): ResolvedStoryLanding {
+  const entry = prs.data?.prs[story.id];
+  const offer = landingOffer(story, derived?.mergePolicy, entry, prs.isPending, prs.isError);
+  const facts = entry && !isPrUnavailable(entry) ? entry : undefined;
+  const reviewId = reviews.reviewFor(story.id)?.id;
+  const showReview = Boolean(reviewId || (!story.merged && hasCommits));
+  const showPush = storyPushState(story, worktree).visible;
+  const pr = story.prUrl
+    ? {
+        url: facts?.url ?? story.prUrl,
+        number: facts?.number ?? githubPullRequestUrl(story.prUrl)?.number,
+      }
+    : undefined;
+  return {
+    showReview,
+    reviewId,
+    showPush,
+    offer,
+    pr,
+    hasActions: showReview || showPush || offer !== "none" || pr !== undefined,
+  };
 }
 
 function OpenReviewAction({
@@ -92,23 +145,37 @@ function OpenReviewAction({
 function QuietMergeButton({
   storyId,
   auto,
+  disabledReason,
   onMerge,
 }: {
   storyId: string;
   auto: boolean;
+  disabledReason?: string;
   onMerge: (storyId: string) => void;
 }) {
+  const reasonId = disabledReason
+    ? `effort-story-merge-reason-${storyId}`
+    : undefined;
   return (
-    <Button
-      type="button"
-      variant="link"
-      size="sm"
-      className={QUIET_LINK}
-      data-testid={`effort-story-merge-${storyId}`}
-      onClick={() => onMerge(storyId)}
+    <ActionWithDisabledReason
+      reason={disabledReason}
+      reasonId={reasonId}
+      reasonTestId={`effort-story-merge-reason-${storyId}`}
     >
-      {auto ? "Enable auto-merge" : "Merge"}
-    </Button>
+      <Button
+        type="button"
+        variant="link"
+        size="sm"
+        className={QUIET_LINK}
+        data-testid={`effort-story-merge-${storyId}`}
+        disabled={Boolean(disabledReason)}
+        title={disabledReason}
+        aria-describedby={reasonId}
+        onClick={() => onMerge(storyId)}
+      >
+        {auto ? "Enable auto-merge" : "Merge"}
+      </Button>
+    </ActionWithDisabledReason>
   );
 }
 
@@ -138,50 +205,52 @@ function PrLink({ url, number, storyId }: { url: string; number: number | undefi
 }
 
 /**
- * A Work root rail Story's quiet review and landing actions: Open review or
- * Start review, the Story page's merge button for a Story a human merges,
- * and its pull request link. A merged Story offers only its existing review,
- * and Start review waits for the Story's first Task commit.
+ * A Work root rail Story's quiet review, push, and landing actions: Open review
+ * or Start review, Push changes when unpushed commits remain, the Story page's
+ * merge button (guarded when unpushed commits remain) for a Story a human
+ * merges, and its pull request link. A merged Story offers only its existing
+ * review, and Start review waits for the Story's first Task commit.
  */
 export function StoryLandingActions({
-  story,
+  storyId,
   projectId,
-  derived,
-  prs,
-  hasCommits,
+  landing,
   reviews,
+  push,
+  mergeGuard,
   onMerge,
 }: {
-  story: StoryRecord;
+  storyId: string;
   projectId: string;
-  derived: DerivedState | undefined;
-  prs: StoryPullRequests;
-  hasCommits: boolean;
+  landing: ResolvedStoryLanding;
   reviews: StoryReviewActions;
+  push: StoryPushController;
+  mergeGuard: StoryMergeGuard;
   onMerge: (storyId: string) => void;
 }) {
-  const entry = prs.data?.prs[story.id];
-  const offer = landingOffer(story, derived?.mergePolicy, entry, prs.isPending, prs.isError);
-  const facts = entry && !isPrUnavailable(entry) ? entry : undefined;
-  const number = facts?.number ?? (story.prUrl ? githubPullRequestUrl(story.prUrl)?.number : undefined);
-  const reviewId = reviews.reviewFor(story.id)?.id;
   return (
     <>
-      {reviewId || (!story.merged && hasCommits) ? (
+      {landing.showReview ? (
         <OpenReviewAction
           projectId={projectId}
-          storyId={story.id}
-          reviewId={reviewId}
-          pending={reviews.pendingStoryId === story.id}
-          onOpen={(newTab) => reviews.openReview(story.id, newTab)}
+          storyId={storyId}
+          reviewId={landing.reviewId}
+          pending={reviews.pendingStoryId === storyId}
+          onOpen={(newTab) => reviews.openReview(storyId, newTab)}
         />
       ) : null}
-      {offer === "merge" || offer === "auto" ? (
-        <QuietMergeButton storyId={story.id} auto={offer === "auto"} onMerge={onMerge} />
+      {landing.showPush ? <StoryPushButton storyId={storyId} push={push} quiet /> : null}
+      {landing.offer === "merge" || landing.offer === "auto" ? (
+        <QuietMergeButton
+          storyId={storyId}
+          auto={landing.offer === "auto"}
+          disabledReason={mergeGuard.reason}
+          onMerge={onMerge}
+        />
       ) : null}
-      {offer === "open-story" ? <OpenStoryAction storyId={story.id} /> : null}
-      {story.prUrl ? (
-        <PrLink url={facts?.url ?? story.prUrl} number={number} storyId={story.id} />
+      {landing.offer === "open-story" ? <OpenStoryAction storyId={storyId} /> : null}
+      {landing.pr ? (
+        <PrLink url={landing.pr.url} number={landing.pr.number} storyId={storyId} />
       ) : null}
     </>
   );

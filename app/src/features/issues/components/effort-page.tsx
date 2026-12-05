@@ -192,7 +192,14 @@ export function EffortPage({
         data-testid="effort-stage-panel"
         data-stage={selected}
       >
-        <StageStrip stage={stage} wait={wait} ownerId={effort.id} renderAction={renderAction} />
+        <StageStrip
+          stage={stage}
+          wait={wait}
+          ownerId={effort.id}
+          projectId={effort.partOf}
+          rootId={lifecycle.root?.id}
+          renderAction={renderAction}
+        />
         {selected === "idea" ? (
           <EffortIdeaPanel effort={effort} stage={stage} ideaUpload={ideaUpload} />
         ) : null}

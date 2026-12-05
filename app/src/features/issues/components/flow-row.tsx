@@ -42,8 +42,12 @@ export interface FlowRowProps {
   derived: Record<string, DerivedState>;
   avatar?: ReactNode;
   actions?: ReactNode;
+  /** Labeled row action rendered at the trailing end of the card. */
+  trailingActions?: ReactNode;
   /** Row-attached launch fault; retry is the restored queue control. */
   launchFault?: string;
+  /** Inline content rendered directly below the row card (e.g. push error). */
+  below?: ReactNode;
   /** When set, the full row drills in here; actions stay outside the link. */
   to?: string;
   drillInState?: unknown;
@@ -66,13 +70,16 @@ export function FlowRow({
   derived,
   avatar,
   actions,
+  trailingActions,
   launchFault,
+  below,
   to,
   drillInState,
   projectTitle,
   queueStage,
   queueChrome,
 }: FlowRowProps) {
+  const hasTrailingActions = trailingActions != null;
   const baseRailState = issueRailNodeState(item.issue, item.state, indexes);
   const railState =
     queueStage === "running"
@@ -157,8 +164,8 @@ export function FlowRow({
           data-queue-stage={queueStage}
           data-queue-dragging={queueChrome?.dragging ? "true" : undefined}
           className={cn(
-            "relative flex min-w-0 flex-1 flex-wrap items-start gap-2 rounded-lg border border-border bg-card px-3.5 py-[11px]",
-            "shell:flex-nowrap shell:items-center",
+            "relative flex min-w-0 flex-1 flex-wrap gap-2 rounded-lg border border-border bg-card px-3.5 py-[11px] shell:flex-nowrap shell:items-center",
+            hasTrailingActions ? "items-center" : "items-start",
             queueStage === "parked" && "opacity-60",
             queueChrome?.dragging && "opacity-50",
             queueChrome?.dropEdge === "before" &&
@@ -181,8 +188,10 @@ export function FlowRow({
           ) : null}
           <div
             className={cn(
-              "relative z-[1] flex max-w-full flex-1 items-start gap-2",
-              "min-w-[calc(2.75rem+5ch+0.5rem)] shell:min-w-0",
+              "relative z-[1] flex max-w-full flex-1 gap-2 shell:min-w-0",
+              hasTrailingActions
+                ? "items-center min-w-[min(100%,14rem)]"
+                : "items-start min-w-[calc(2.75rem+5ch+0.5rem)]",
               to != null && "pointer-events-none",
             )}
           >
@@ -225,6 +234,17 @@ export function FlowRow({
               <span className="cockpit-row-spacer" aria-hidden />
             </div>
           </div>
+          {hasTrailingActions ? (
+            <span
+              data-testid="cockpit-row-trailing-actions"
+              className={cn(
+                "relative z-[1] inline-flex max-w-full shrink-0 flex-wrap items-center gap-2",
+                to != null && "pointer-events-auto",
+              )}
+            >
+              {trailingActions}
+            </span>
+          ) : null}
         </div>
         {launchFault ? (
           <p
@@ -235,6 +255,7 @@ export function FlowRow({
             {launchFault}
           </p>
         ) : null}
+        {below}
       </div>
     </RailNode>
   );

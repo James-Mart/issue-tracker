@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
-import type { DerivedState, IssueRecord } from "@server/schemas";
+import type { DerivedState, IssueRecord, ProjectStoryWorktree } from "@server/schemas";
 import type { EffortDetail } from "@server/services/efforts";
 import { githubPullRequestUrl } from "@server/services/github-pr-url";
 import { ShellInlineFault } from "@/app/shell-state";
@@ -10,9 +10,14 @@ import { Rail, RailNode } from "@/components/ui/rail";
 import { shortSha } from "@/lib/utils/short-sha";
 import type { StoryReviewActions } from "@/features/reviews/hooks/use-open-or-create-story-review";
 import { storyHasTaskCommits } from "@/features/reviews/lib/story-review-entry";
-import { useIssuesQuery, useProjectPullRequestsQuery } from "../api/queries";
+import {
+  useIssuesQuery,
+  useProjectPullRequestsQuery,
+  useProjectWorktreesQuery,
+} from "../api/queries";
 import { usePollUnknownMergeable } from "../hooks/use-poll-unknown-mergeable";
 import { issuesById, storiesOnRoot } from "../lib/build-tree";
+import { storyMergeGuard } from "../lib/merge-guard";
 import { isUnknownMergeable } from "../lib/pr-facts";
 import { waitedStoryId } from "../lib/waited-story";
 import type {
@@ -28,10 +33,18 @@ import { buildTreeRowIndexes, type TreeRowIndexes } from "../lib/tree-row-indexe
 import { ArchiveToggleButton } from "./archive-issue-button";
 import { StoryAxisChips } from "./axis-chips";
 import { StageBody, type StageBodyProps } from "./effort-later-stage-panels";
-import { StoryLandingActions } from "./effort-story-landing";
+import {
+  resolveStoryLanding,
+  StoryLandingActions,
+  type StoryPullRequests,
+} from "./effort-story-landing";
 import { workSettingsTitle, type WorkDialog } from "./effort-work-dialog";
 import { IssueLink } from "./issue-link";
-import { StackedStoryStartAction } from "./stacked-story-start-action";
+import {
+  StackedStoryStartAction,
+  stackedStoryStartVisible,
+} from "./stacked-story-start-action";
+import { StoryPushError, useStoryPush } from "./story-push-control";
 
 type StoryRecord = Extract<IssueRecord, { kind: "story" }>;
 
@@ -96,6 +109,85 @@ function IssueIdentity({ id, title, chips }: { id: string; title: string; chips?
   );
 }
 
+function StoryRailRow({
+  story,
+  issues,
+  state,
+  indexes,
+  neededOn,
+  projectId,
+  prs,
+  worktree,
+  reviews,
+  onMergeStory,
+}: {
+  story: StoryRecord;
+  issues: readonly IssueRecord[];
+  state: DerivedState | undefined;
+  indexes: TreeRowIndexes;
+  neededOn: string | undefined;
+  projectId: string;
+  prs: StoryPullRequests;
+  worktree: ProjectStoryWorktree | undefined;
+  reviews: StoryReviewActions;
+  onMergeStory: (storyId: string) => void;
+}) {
+  const push = useStoryPush({
+    projectId,
+    storyId: story.id,
+    merged: story.merged,
+    worktree,
+  });
+  const mergeGuard = storyMergeGuard(worktree);
+  const hasCommits = storyHasTaskCommits(story.id, issues);
+  const showStart = stackedStoryStartVisible(state);
+  const landing = resolveStoryLanding({
+    story,
+    derived: state,
+    prs,
+    worktree,
+    hasCommits,
+    reviews,
+  });
+
+  return (
+    <RailNode
+      state={
+        story.id === neededOn ? "needs-attention" : issueRailNodeState(story, state, indexes)
+      }
+      edge={state?.blocked ? "dashed" : "solid"}
+      className="items-center"
+      data-testid={`effort-story-${story.id}`}
+    >
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <IssueIdentity
+          id={story.id}
+          title={story.title}
+          chips={<StoryAxisChips storyStatus={state?.storyStatus} />}
+        />
+        {showStart || landing.hasActions ? (
+          <div
+            className="flex flex-wrap items-center gap-x-3 gap-y-1"
+            data-testid={`effort-story-actions-${story.id}`}
+          >
+            <StackedStoryStartAction story={story} state={state} quiet />
+            <StoryLandingActions
+              storyId={story.id}
+              projectId={projectId}
+              landing={landing}
+              reviews={reviews}
+              push={push}
+              mergeGuard={mergeGuard}
+              onMerge={onMergeStory}
+            />
+          </div>
+        ) : null}
+        <StoryPushError storyId={story.id} error={push.error} className="mt-1" />
+      </div>
+    </RailNode>
+  );
+}
+
 function StoryRail({
   stories,
   issues,
@@ -117,6 +209,7 @@ function StoryRail({
   onMergeStory: (storyId: string) => void;
 }) {
   const prs = useProjectPullRequestsQuery(projectId);
+  const worktrees = useProjectWorktreesQuery(projectId);
   usePollUnknownMergeable(
     projectId,
     stories.some((story) => isUnknownMergeable(prs.data?.prs[story.id])),
@@ -124,40 +217,21 @@ function StoryRail({
   if (stories.length === 0) return null;
   return (
     <Rail className="mt-1" data-testid="effort-story-rail">
-      {stories.map((story) => {
-        const state = derived[story.id];
-        return (
-          <RailNode
-            key={story.id}
-            state={
-              story.id === neededOn ? "needs-attention" : issueRailNodeState(story, state, indexes)
-            }
-            edge={state?.blocked ? "dashed" : "solid"}
-            className="items-center"
-            data-testid={`effort-story-${story.id}`}
-          >
-            <IssueIdentity
-              id={story.id}
-              title={story.title}
-              chips={
-                <>
-                  <StoryAxisChips storyStatus={state?.storyStatus} />
-                  <StackedStoryStartAction story={story} state={state} quiet />
-                  <StoryLandingActions
-                    story={story}
-                    projectId={projectId}
-                    derived={state}
-                    prs={prs}
-                    hasCommits={storyHasTaskCommits(story.id, issues)}
-                    reviews={reviews}
-                    onMerge={onMergeStory}
-                  />
-                </>
-              }
-            />
-          </RailNode>
-        );
-      })}
+      {stories.map((story) => (
+        <StoryRailRow
+          key={story.id}
+          story={story}
+          issues={issues}
+          state={derived[story.id]}
+          indexes={indexes}
+          neededOn={neededOn}
+          projectId={projectId}
+          prs={prs}
+          worktree={worktrees.data?.worktrees[story.id]}
+          reviews={reviews}
+          onMergeStory={onMergeStory}
+        />
+      ))}
     </Rail>
   );
 }

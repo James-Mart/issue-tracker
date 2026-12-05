@@ -3,7 +3,7 @@ import type { DerivedState, IssueRecord } from "@server/schemas";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useStartStackedStory } from "../api/mutations";
-import { QUIET_LINK } from "./effort-story-landing";
+import { QUIET_LINK } from "./quiet-row-action";
 
 type StoryIdentity = Pick<Extract<IssueRecord, { kind: "story" }>, "id">;
 type StartState = Pick<DerivedState, "awaitingStart" | "startRequested">;

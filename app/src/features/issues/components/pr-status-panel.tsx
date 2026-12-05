@@ -7,9 +7,13 @@ import type { PrFacts } from "@server/services/delivery";
 import { githubPullRequestUrl } from "@server/services/github-pr-url";
 import { issuesKeys } from "../api/keys";
 import { useMergeStory } from "../api/mutations";
-import { useProjectPullRequestsQuery } from "../api/queries";
+import {
+  useProjectPullRequestsQuery,
+  useProjectWorktreesQuery,
+} from "../api/queries";
 import { usePollUnknownMergeable } from "../hooks/use-poll-unknown-mergeable";
 import { mergeControlFor } from "../lib/merge-control";
+import { storyMergeGuard } from "../lib/merge-guard";
 import { isPrUnavailable, isUnknownMergeable } from "../lib/pr-facts";
 import {
   pullRequestSummary,
@@ -18,6 +22,7 @@ import {
 import { CompactMetaItem } from "./compact-meta";
 import { MergePrDialog } from "./merge-pr-dialog";
 import { MetaFieldActions } from "./meta-row";
+import { ActionWithDisabledReason } from "./quiet-row-action";
 
 export { UNKNOWN_MERGEABLE_REFETCH_MS } from "../hooks/use-poll-unknown-mergeable";
 
@@ -111,10 +116,13 @@ function MergeAction({
   storyId,
   projectId,
   facts,
+  disabledReason,
 }: {
   storyId: string;
   projectId: string;
   facts: PrFacts;
+  /** Set while the Story still has unpushed commits; the control stays visible. */
+  disabledReason?: string;
 }) {
   const [open, setOpen] = useState(false);
   const mergeStory = useMergeStory(projectId);
@@ -122,16 +130,27 @@ function MergeAction({
   if (control.mode === "unavailable") return null;
 
   const auto = control.mode === "auto";
+  const mergeReasonId = `story-merge-reason-${storyId}`;
+  const reasonId = disabledReason ? mergeReasonId : undefined;
   return (
     <>
-      <Button
-        type="button"
-        size="sm"
-        onClick={() => setOpen(true)}
-        data-testid={auto ? "pr-auto-merge-open" : "pr-merge-open"}
+      <ActionWithDisabledReason
+        reason={disabledReason}
+        reasonId={reasonId}
+        reasonTestId={mergeReasonId}
       >
-        {auto ? "Enable auto-merge" : "Merge"}
-      </Button>
+        <Button
+          type="button"
+          size="sm"
+          disabled={Boolean(disabledReason)}
+          title={disabledReason}
+          aria-describedby={reasonId}
+          onClick={() => setOpen(true)}
+          data-testid={auto ? "pr-auto-merge-open" : "pr-merge-open"}
+        >
+          {auto ? "Enable auto-merge" : "Merge"}
+        </Button>
+      </ActionWithDisabledReason>
       <MergePrDialog
         open={open}
         headRefOid={control.headRefOid}
@@ -209,6 +228,8 @@ export function PrStatusPanel({
 }) {
   const { data, isLoading, isFetching } =
     useProjectPullRequestsQuery(projectId);
+  const { data: worktrees } = useProjectWorktreesQuery(projectId);
+  const mergeGuard = storyMergeGuard(worktrees?.worktrees[story.id]);
   const entry = data?.prs[story.id];
   const facts = entry && !isPrUnavailable(entry) ? entry : undefined;
   const summary = facts
@@ -232,6 +253,7 @@ export function PrStatusPanel({
               storyId={story.id}
               projectId={projectId}
               facts={facts}
+              disabledReason={mergeGuard.reason}
             />
           ) : null
         }

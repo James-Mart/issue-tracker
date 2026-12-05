@@ -144,6 +144,7 @@ export function useProjectEffortsQuery(
 /** Git worktree facts for a Project. May resolve after the issue list. */
 export function useProjectWorktreesQuery(
   projectId: string,
+  options?: { enabled?: boolean },
 ): UseQueryResult<ProjectWorktreesResponse, Error> {
   return useQuery({
     queryKey: issuesKeys.projectWorktrees(projectId),
@@ -151,7 +152,7 @@ export function useProjectWorktreesQuery(
       request<ProjectWorktreesResponse>(
         `/api/projects/${encodeURIComponent(projectId)}/worktrees`,
       ),
-    enabled: Boolean(projectId),
+    enabled: Boolean(projectId) && (options?.enabled ?? true),
     ...reuseMountedRead,
   });
 }

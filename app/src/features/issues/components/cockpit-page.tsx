@@ -21,7 +21,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { IssuesQueryShell, ShellState } from "@/app/shell-state";
-import { useIssuesQuery, useCockpitEffortsQuery } from "../api/queries";
+import {
+  useCockpitEffortsQuery,
+  useIssuesQuery,
+  useProjectWorktreesQuery,
+} from "../api/queries";
 import {
   readCockpitCollapsedSectionKeys,
   toggleCockpitCollapsedSectionKey,
@@ -70,9 +74,13 @@ import {
   partitionCockpitBuckets,
   type FlowBucketKey,
 } from "./flow-buckets-sections";
-import { FlowRow } from "./flow-row";
+import { FlowRow, type FlowRowProps } from "./flow-row";
 import { FlowRowActions } from "./flow-row-actions";
 import { CockpitEffortsBlock } from "./cockpit-effort-list";
+import {
+  ReadyToLandFlowRow,
+  readyToLandStoryItem,
+} from "./cockpit-ready-to-land-row";
 import type { QueueRowChrome } from "../lib/queue-reorder";
 import { QueueBucketRow, QueueReorderProvider } from "./queue-reorder";
 
@@ -317,6 +325,83 @@ function CockpitSectionGroupRail({
   );
 }
 
+type CockpitSectionGroupsProps = {
+  projectId: string;
+  items: FlowItem[];
+  byId: Map<string, IssueRecord>;
+  indexes: TreeRowIndexes;
+  issues: IssueRecord[];
+  derived: Record<string, DerivedState>;
+  compact?: boolean;
+  previewLimit?: number;
+  flowRow: (
+    item: FlowItem,
+    projectId: string,
+    projectTitle?: string,
+    queueChrome?: QueueRowChrome,
+  ) => ReactNode;
+};
+
+function CockpitSectionGroups({
+  projectId,
+  items,
+  byId,
+  indexes,
+  issues,
+  derived,
+  compact,
+  previewLimit,
+  flowRow,
+}: CockpitSectionGroupsProps) {
+  return (
+    <div
+      data-testid="cockpit-root-groups"
+      className={cn("flex flex-col", compact ? "mt-1 gap-3" : "mt-1.5 gap-4")}
+    >
+      {groupSectionRows(items, byId).map((sectionGroup) => (
+        <CockpitSectionGroupRail
+          key={sectionGroupKey(sectionGroup)}
+          sectionGroup={sectionGroup}
+          projectId={projectId}
+          byId={byId}
+          indexes={indexes}
+          issues={issues}
+          derived={derived}
+          previewLimit={previewLimit}
+          flowRow={flowRow}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** Loads branch state once per Project that has Ready to land rows. */
+function ReadyToLandProjectGroups({
+  flowRowProps,
+  ...groupProps
+}: Omit<CockpitSectionGroupsProps, "flowRow"> & {
+  flowRowProps: (item: FlowItem, projectId: string) => FlowRowProps;
+}) {
+  const { data } = useProjectWorktreesQuery(groupProps.projectId);
+  const worktrees = data?.worktrees;
+  const flowRow = useCallback(
+    (item: FlowItem, rowProjectId: string) => {
+      const storyItem = readyToLandStoryItem(item);
+      return (
+        <ReadyToLandFlowRow
+          {...flowRowProps(storyItem, rowProjectId)}
+          item={storyItem}
+          projectId={rowProjectId}
+          worktree={worktrees?.[storyItem.issue.id]}
+        />
+      );
+    },
+    [flowRowProps, worktrees],
+  );
+
+  return <CockpitSectionGroups {...groupProps} flowRow={flowRow} />;
+}
+
 function rootHeadingTitle(
   byId: Map<string, IssueRecord>,
   rootId: string,
@@ -448,37 +533,34 @@ export function CockpitPage() {
     buckets.queue.length > 0 &&
     (cockpitMainHasRows(buckets) || effortRows.length > 0);
 
-  const flowRow = useCallback(
+  const flowRowProps = useCallback(
     (
       item: FlowItem,
       projectId: string,
       projectTitle?: string,
       queueChrome?: QueueRowChrome,
-    ) => (
-      <FlowRow
-        item={item}
-        indexes={indexes}
-        issues={issues}
-        derived={derivedForBuckets}
-        projectTitle={projectTitle}
-        queueStage={item.queueStage}
-        queueChrome={queueChrome}
-        launchFault={
-          fault?.issueId === item.issue.id
-            ? cockpitLaunchFaultMessage(item.issue.title)
-            : undefined
-        }
-        to={issuePath(projectId, item.issue.id)}
-        drillInState={COCKPIT_ISSUE_BACK_STATE}
-        actions={
-          <FlowRowActions
-            item={item}
-            issues={issues}
-            derived={derivedForBuckets}
-          />
-        }
-      />
-    ),
+    ): FlowRowProps => ({
+      item,
+      indexes,
+      issues,
+      derived: derivedForBuckets,
+      projectTitle,
+      queueStage: item.queueStage,
+      queueChrome,
+      launchFault:
+        fault?.issueId === item.issue.id
+          ? cockpitLaunchFaultMessage(item.issue.title)
+          : undefined,
+      to: issuePath(projectId, item.issue.id),
+      drillInState: COCKPIT_ISSUE_BACK_STATE,
+      actions: (
+        <FlowRowActions
+          item={item}
+          issues={issues}
+          derived={derivedForBuckets}
+        />
+      ),
+    }),
     [derivedForBuckets, fault, indexes, issues],
   );
 
@@ -490,60 +572,71 @@ export function CockpitPage() {
       bucketKey?: FlowBucketKey,
     ) => {
       const queueBucket = bucketKey === "queue";
+      const readyToLandBucket = bucketKey === "readyToLand";
       const sectionScoped =
         bucketKey != null && SECTION_SCOPED_BUCKETS.has(bucketKey);
       const groups = groupFlowItemsByProject(items, byId, projectOrder);
+      const renderRow = (
+        item: FlowItem,
+        projectId: string,
+        projectTitle?: string,
+        queueChrome?: QueueRowChrome,
+      ) => (
+        <FlowRow
+          {...flowRowProps(item, projectId, projectTitle, queueChrome)}
+        />
+      );
       const list = (
         <div className={cn("flex flex-col", compact ? "gap-2" : "gap-3")}>
-          {groups.map((group) => (
-            <div key={group.projectId}>
-              <CockpitProjectSubheader
-                projectId={group.projectId}
-                projectTitle={group.projectTitle}
-              />
-              {sectionScoped ? (
-                <div
-                  data-testid="cockpit-root-groups"
-                  className={cn(
-                    "flex flex-col",
-                    compact ? "mt-1 gap-3" : "mt-1.5 gap-4",
-                  )}
-                >
-                  {groupSectionRows(group.items, byId).map((sectionGroup) => (
-                    <CockpitSectionGroupRail
-                      key={sectionGroupKey(sectionGroup)}
-                      sectionGroup={sectionGroup}
-                      projectId={group.projectId}
-                      byId={byId}
-                      indexes={indexes}
-                      issues={issues}
-                      derived={derivedForBuckets}
-                      previewLimit={previewLimit}
-                      flowRow={flowRow}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <CockpitFlowRail
-                  items={group.items}
-                  indexes={indexes}
-                  issues={issues}
-                  derived={derivedForBuckets}
-                  previewLimit={previewLimit}
+          {groups.map((group) => {
+            const sectionProps = {
+              projectId: group.projectId,
+              items: group.items,
+              byId,
+              indexes,
+              issues,
+              derived: derivedForBuckets,
+              compact,
+              previewLimit,
+            };
+            return (
+              <div key={group.projectId}>
+                <CockpitProjectSubheader
                   projectId={group.projectId}
-                  compact={compact}
-                  queue={queueBucket}
-                  flowRow={flowRow}
+                  projectTitle={group.projectTitle}
                 />
-              )}
-            </div>
-          ))}
+                {readyToLandBucket ? (
+                  <ReadyToLandProjectGroups
+                    {...sectionProps}
+                    flowRowProps={flowRowProps}
+                  />
+                ) : sectionScoped ? (
+                  <CockpitSectionGroups
+                    {...sectionProps}
+                    flowRow={renderRow}
+                  />
+                ) : (
+                  <CockpitFlowRail
+                    items={group.items}
+                    indexes={indexes}
+                    issues={issues}
+                    derived={derivedForBuckets}
+                    previewLimit={previewLimit}
+                    projectId={group.projectId}
+                    compact={compact}
+                    queue={queueBucket}
+                    flowRow={renderRow}
+                  />
+                )}
+              </div>
+            );
+          })}
         </div>
       );
       if (!queueBucket) return list;
       return <QueueReorderProvider items={items}>{list}</QueueReorderProvider>;
     },
-    [byId, derivedForBuckets, flowRow, indexes, issues, projectOrder],
+    [byId, derivedForBuckets, flowRowProps, indexes, issues, projectOrder],
   );
 
   const renderRecentlyMergedItems = useCallback(
@@ -557,15 +650,19 @@ export function CockpitPage() {
         renderItem={(item) => {
           const projectId = projectIdOf(item.issue.id, byId);
           if (!projectId) return null;
-          return flowRow(
-            item,
-            projectId,
-            cockpitProjectTitle(projectId, byId),
+          return (
+            <FlowRow
+              {...flowRowProps(
+                item,
+                projectId,
+                cockpitProjectTitle(projectId, byId),
+              )}
+            />
           );
         }}
       />
     ),
-    [byId, flowRow, indexes],
+    [byId, flowRowProps, indexes],
   );
 
   const effortBlock = showEfforts ? (
