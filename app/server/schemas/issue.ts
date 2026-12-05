@@ -564,6 +564,11 @@ export const rootSchema = z.object({
   workResumeNote: z.string().optional(),
   // System-written by `issue release`. Patches are refused.
   releasedAt: nonEmpty.optional(),
+  // The work root this one was derived from. Written at derive, never changed.
+  source: nonEmpty.optional(),
+  // Set while the work root is the one its decomposition created; `issue
+  // release` clears it. Patches are refused.
+  createdByDecomposition: z.literal(true).optional(),
   // Set when a queued start fails; the root keeps its slot until cleared.
   ...attentionFields,
   ...archivableFields,

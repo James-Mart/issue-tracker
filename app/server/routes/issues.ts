@@ -139,6 +139,10 @@ import {
   setupStoryWorktree,
 } from "../services/worktree.js";
 import { dequeueWorkRoot } from "../services/dequeue-work-root.js";
+import {
+  assertEmptyDeriveBody,
+  deriveWorkRoot,
+} from "../services/derive-work-root.js";
 import { enqueueWorkRoot } from "../services/enqueue-work-root.js";
 import { parkWorkRoot } from "../services/park-work-root.js";
 import { reorderQueuePosition } from "../services/reorder-queue-position.js";
@@ -283,6 +287,17 @@ export function createIssuesRouter(
   for (const action of [...PLACEMENT_ACTIONS, "redecompose"] as const) {
     router.post(`/:id/roots/:rootId/${action}`, asyncRoute(placeEffortOutline(action)));
   }
+
+  router.post(
+    "/:id/roots/:rootId/derive",
+    asyncRoute(async (req, res) => {
+      const effort = readEffort(req.params.id);
+      assertEmptyDeriveBody(req.body);
+      res
+        .status(201)
+        .json({ id: await deriveWorkRoot(effort.id, req.params.rootId, sessions) });
+    }),
+  );
 
   router.post(
     "/:id/planning/sessions",
@@ -826,7 +841,9 @@ export function createIssuesRouter(
         res.json(await patchEffort(req.params.id, req.body));
         return;
       }
-      const record = await patchIssue(req.params.id, req.body as IssuePatch);
+      const record = await patchIssue(req.params.id, req.body as IssuePatch, {
+        sessions,
+      });
       res.json(record);
     }),
   );

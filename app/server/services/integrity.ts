@@ -145,8 +145,44 @@ export function checkIntegrity(issues: Issue[]): Problem[] {
   checkDuplicateOrder(issues, problems);
   checkClosedCatalogLabels(issues, byId, problems);
   checkReviewSources(issues, byId, problems);
+  checkDerivedWorkRoots(issues, byId, problems);
 
   return problems;
+}
+
+/**
+ * A source has at most one unarchived derived work root, and no chain of
+ * `source` ids leads back to the work root it starts from.
+ */
+function checkDerivedWorkRoots(
+  issues: Issue[],
+  byId: Map<string, Issue>,
+  problems: Problem[],
+): void {
+  const derivedRootOf = new Map<string, string>();
+  for (const issue of issues) {
+    if (issue.kind !== "root" || issue.source === undefined) continue;
+    if (!issue.archived) {
+      const prior = derivedRootOf.get(issue.source);
+      if (prior) {
+        problems.push({
+          id: issue.id,
+          message: `source "${issue.source}" already has unarchived derived work root "${prior}"`,
+        });
+      } else {
+        derivedRootOf.set(issue.source, issue.id);
+      }
+    }
+    const seen = new Set([issue.id]);
+    let cursor = byId.get(issue.source);
+    while (cursor?.kind === "root" && !seen.has(cursor.id)) {
+      seen.add(cursor.id);
+      cursor = cursor.source === undefined ? undefined : byId.get(cursor.source);
+    }
+    if (cursor?.id === issue.id) {
+      problems.push({ id: issue.id, message: "part of a source cycle" });
+    }
+  }
 }
 
 function checkReviewSources(

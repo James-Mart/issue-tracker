@@ -1,4 +1,5 @@
 import type { IssueDetail, IssuePatch } from "../schemas.js";
+import type { BusyLookup } from "./conversations.js";
 import { readIssueOrThrow, update } from "./issues.js";
 import {
   rootMergeSettingsFromStoredPatch,
@@ -21,15 +22,20 @@ export type { RootMergeSettingsInput, RootMergeSettingsMode } from "./merge-sett
 export function setRootMergeSettings(
   id: string,
   settings: RootMergeSettingsInput,
-  options: { mode: RootMergeSettingsMode },
+  options: { mode: RootMergeSettingsMode; sessions?: BusyLookup },
   rest: IssuePatch = {},
 ): Promise<IssueDetail> {
   return update(id, { ...rest, ...rootMergeSettingsPatch(settings) }, {
     rootMergeSettings: options.mode,
+    sessions: options.sessions,
   });
 }
 
-export function patchIssue(id: string, patch: IssuePatch): Promise<IssueDetail> {
+export function patchIssue(
+  id: string,
+  patch: IssuePatch,
+  options?: { sessions?: BusyLookup },
+): Promise<IssueDetail> {
   const existing = readIssueOrThrow(id);
   if (
     isWorkRootKind(existing) &&
@@ -38,9 +44,9 @@ export function patchIssue(id: string, patch: IssuePatch): Promise<IssueDetail> 
     return setRootMergeSettings(
       id,
       rootMergeSettingsFromStoredPatch(patch),
-      { mode: "human" },
+      { mode: "human", sessions: options?.sessions },
       withoutMergeSettings(patch),
     );
   }
-  return update(id, patch);
+  return update(id, patch, { sessions: options?.sessions });
 }

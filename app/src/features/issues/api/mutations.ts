@@ -163,13 +163,33 @@ export function useUpdateIssue() {
       const affected = list
         ? subtreeIds(list.issues, vars.id)
         : new Set([vars.id]);
-      if (data?.kind === "root") affected.add(data.effort);
+      let supersededSourceId: string | undefined;
+      if (data?.kind === "root") {
+        affected.add(data.effort);
+        if (data.source) {
+          supersededSourceId = data.source;
+          for (const sourceId of list
+            ? subtreeIds(list.issues, data.source)
+            : [data.source]) {
+            affected.add(sourceId);
+          }
+        }
+      }
       await qc.invalidateQueries({ queryKey: issuesKeys.list() });
-      await Promise.all(
-        [...affected].map((id) =>
-          qc.invalidateQueries({ queryKey: issuesKeys.detail(id) }),
-        ),
+      const invalidations = [...affected].map((id) =>
+        qc.invalidateQueries({ queryKey: issuesKeys.detail(id) }),
       );
+      if (supersededSourceId) {
+        invalidations.push(
+          qc.invalidateQueries({
+            queryKey: issuesKeys.channelSessions(
+              supersededSourceId,
+              "implementing",
+            ),
+          }),
+        );
+      }
+      await Promise.all(invalidations);
     },
   });
 }

@@ -23,7 +23,7 @@ import { IssueError } from "./errors.js";
 import { nextSiblingOrder, siblingGroupKey } from "../order.js";
 import { derive } from "./derive.js";
 import { mergeImplementingOverlay } from "./implementing-status.js";
-import { checkIntegrity, problemsFor } from "./integrity.js";
+import { checkIntegrity, problemsFor, problemsForIds } from "./integrity.js";
 import { mergeIssue } from "./merge.js";
 import { branchNameRenameError } from "./merge-base.js";
 import {
@@ -86,6 +86,12 @@ import { assertIssueNotEffort, idsOccupyingStore } from "./effort-store.js";
 import { issueDir, locateIssue, readIssueFile, recordPathForWrite } from "./issues-file.js";
 import { readSnapshot } from "./issues-snapshot.js";
 import { workRootRecordText } from "./work-root-record.js";
+import type { BusyLookup } from "./conversations.js";
+import {
+  archiveSupersededCoordinators,
+  planDerivedRootUnarchiveSupersession,
+  planLandedSourceChainArchive,
+} from "./source-supersession.js";
 
 export { commentsJsonPath as commentsPathOf } from "./issues-file.js";
 export { onDiskHasUnknownKeys, readDescription, versionOf } from "./issues-detail.js";
@@ -277,6 +283,22 @@ export function commitIssueBatch(writes: IssueWrite[], deletes: string[]): void 
   }
   for (const id of deletes) {
     rmSync(issueDir(id), { recursive: true, force: true });
+  }
+}
+
+/**
+ * Refuse `writes` when any issue they write would have an integrity problem
+ * once they replace or join `issues`.
+ */
+export function assertWritesKeepIntegrity(writes: IssueWrite[], issues: Issue[]): void {
+  const prospective = new Map(issues.map((issue) => [issue.id, issue]));
+  for (const { issue } of writes) prospective.set(issue.id, issue);
+  const problems = problemsForIds(
+    new Set(writes.map(({ issue }) => issue.id)),
+    [...prospective.values()],
+  );
+  if (problems.length > 0) {
+    throw new IssueError("validation", problems.map((p) => p.message).join("; "));
   }
 }
 
@@ -475,7 +497,16 @@ function sameCommitShas(left: readonly string[], right: readonly string[]): bool
 export function update(
   id: string,
   patch: IssuePatch,
-  options?: { refreshPrFacts?: boolean; rootMergeSettings?: RootMergeSettingsMode },
+  options?: {
+    refreshPrFacts?: boolean;
+    rootMergeSettings?: RootMergeSettingsMode;
+    /**
+     * In-process run lookup used when unarchiving a derived work root checks
+     * its source for a live coordinator run. Omitted by callers that host no
+     * in-process runs; cross-process run-live markers are still checked.
+     */
+    sessions?: BusyLookup;
+  },
 ): Promise<IssueDetail> {
   const refreshPrFacts = options?.refreshPrFacts !== false;
   return serialize(() => {
@@ -542,11 +573,10 @@ export function update(
       next.order = nextSiblingOrder(issues, next.kind, partOf, stackedOn, id);
     }
 
-    const archivedCascadePatches = planArchivedCascade(
-      existing,
-      jsonPatch,
-      issues,
-    );
+    const archivedCascadePatches = [
+      ...planArchivedCascade(existing, jsonPatch, issues),
+      ...planLandedSourceChainArchive(existing, parsed.issue, byId),
+    ];
     const catalogRename =
       existing.kind === "project" && next.kind === "project"
         ? singleCatalogIdRename(existing, next)
@@ -580,6 +610,14 @@ export function update(
     }
 
     const now = new Date().toISOString();
+    const supersession = planDerivedRootUnarchiveSupersession(
+      existing,
+      parsed.issue,
+      issues,
+      byId,
+      now,
+      options?.sessions,
+    );
     if (isStoryMergeFlip(existing, parsed.issue)) {
       stampMergedAtOnStoryMergeFlip(parsed.issue, jsonPatch, now);
     }
@@ -615,6 +653,9 @@ export function update(
     for (const sibling of mergeSiblingWrites) {
       writes.push({ issue: sibling });
     }
+    if (supersession) {
+      writes.push(...supersession.writes);
+    }
     // Only `archived` changes on these reviews, which integrity does not
     // constrain, so they stay out of the scoped-check decision below.
     const reviewArchiveWrites = archiveReviewsOfClosingStories(
@@ -634,11 +675,7 @@ export function update(
       reviewArchiveWrites,
     );
 
-    if (cascaded.length === 0 && mergeSiblingWrites.length === 0) {
-      // Single-node write: keep the historical scoped check so unrelated
-      // pre-existing integrity problems do not block this update.
-      assertWritable(parsed.issue, issues);
-    } else {
+    if (cascaded.length > 0 || mergeSiblingWrites.length > 0) {
       const prospective = new Map(issues.map((issue) => [issue.id, issue]));
       for (const write of writes) {
         prospective.set(write.issue.id, write.issue);
@@ -653,10 +690,21 @@ export function update(
           problems.map((p) => p.message).join("; "),
         );
       }
+    } else if (supersession) {
+      // Source queue departure writes multiple records without cascade; check
+      // every written id against the prospective graph.
+      assertWritesKeepIntegrity(writes, issues);
+    } else {
+      // Single-node write: keep the historical scoped check so unrelated
+      // pre-existing integrity problems do not block this update.
+      assertWritable(parsed.issue, issues);
     }
 
     if (reviewWorktrees.ensure.length > 0) {
       assertGuestAllowsOutwardEffect(GUEST_REFUSED_REVIEW_WORKTREE_CREATE);
+    }
+    if (supersession) {
+      archiveSupersededCoordinators(supersession);
     }
     commitIssueBatch(writes, []);
     const jsonText = serializeIssue(parsed.issue);

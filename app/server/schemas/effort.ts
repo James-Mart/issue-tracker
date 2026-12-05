@@ -29,6 +29,9 @@ export const effortSchema = z
     concludedAt: nonEmpty.optional(),
     // System-written while a per-root Update or Reconcile only chain is in progress.
     placementChain: placementChainSchema.optional(),
+    // System-written: how many work roots the Effort has had, archived and
+    // deleted ones included. Absent until the first numbered work root.
+    workRootCount: z.number().int().nonnegative().optional(),
   })
   .strict();
 

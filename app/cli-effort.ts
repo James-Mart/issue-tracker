@@ -64,6 +64,7 @@ const STORED_FIELDS = new Set([
   "mergePolicy",
   "planQueuedAt",
   "concludedAt",
+  "workRootCount",
 ]);
 
 export function effortGetValue(id: string, field: string): string | null {

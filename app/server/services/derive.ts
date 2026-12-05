@@ -31,6 +31,20 @@ export interface DeriveResult {
 type Story = Extract<Issue, { kind: "story" }>;
 type Task = Extract<Issue, { kind: "task" }>;
 
+/** The work root reached by following `supersededBy` from `rootId` until it ends. */
+function endOfDerivedChain(rootId: string, state: Record<string, DerivedState>): string {
+  // Integrity reports a source cycle; the walk stops before it revisits a
+  // work root.
+  const seen = new Set([rootId]);
+  let end = rootId;
+  while (true) {
+    const next = state[end].supersededBy;
+    if (next === undefined || seen.has(next)) return end;
+    seen.add(next);
+    end = next;
+  }
+}
+
 export function derive(issues: Issue[]): DeriveResult {
   const problems = checkIntegrity(issues);
   const byId = new Map(issues.map((issue) => [issue.id, issue]));
@@ -183,6 +197,13 @@ export function derive(issues: Issue[]): DeriveResult {
     };
   }
 
+  const unarchivedDerivedRootOf = new Map<string, string>();
+  for (const issue of issues) {
+    if (issue.kind === "root" && issue.source !== undefined && !issue.archived) {
+      unarchivedDerivedRootOf.set(issue.source, issue.id);
+    }
+  }
+
   for (const root of issues) {
     if (root.kind !== "root") continue;
     const stories = storiesOf.get(root.id) ?? [];
@@ -194,10 +215,14 @@ export function derive(issues: Issue[]): DeriveResult {
           ? "in-progress"
           : "todo";
     const mergeSettingsLock = mergeSettingsLockFor(root, issues, byId, stories);
+    const supersededBy =
+      root.archived || rootStatus === "done" ? undefined : unarchivedDerivedRootOf.get(root.id);
     state[root.id] = {
       blocked: false,
       rootStatus,
       merged: rootStatus === "done",
+      superseded: supersededBy !== undefined,
+      ...(supersededBy !== undefined ? { supersededBy } : {}),
       behind: rootIsBehind(stories, latestOutlineOf(root.effort)),
       hasRunnableStory: stories.some((story) =>
         isRunnableStoryWithProgress(
@@ -208,6 +233,11 @@ export function derive(issues: Issue[]): DeriveResult {
       ),
       ...(mergeSettingsLock ? { mergeSettingsLock } : {}),
     };
+  }
+
+  for (const root of issues) {
+    if (root.kind !== "root" || !state[root.id].superseded) continue;
+    state[root.id].activeWorkRoot = endOfDerivedChain(root.id, state);
   }
 
   for (const issue of issues) {

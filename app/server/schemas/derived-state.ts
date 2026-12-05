@@ -55,6 +55,18 @@ export interface DerivedState {
   rootStatus?: RootStatus;
   /** Work root only. True when it holds a Story and every Story it holds is merged. */
   merged?: boolean;
+  /**
+   * Work root only. True while it is unarchived and unmerged and an
+   * unarchived work root names it as `source`.
+   */
+  superseded?: boolean;
+  /** Work root only, while superseded: the unarchived work root naming it as `source`. */
+  supersededBy?: string;
+  /**
+   * Work root only, while superseded: the work root its chain of derived work
+   * roots ends on, the one that can be worked.
+   */
+  activeWorkRoot?: string;
   /** True when any issue-anchored conversation on this issue is live. */
   liveRun?: boolean;
   /** Non-archived `implementing` session on this issue. */

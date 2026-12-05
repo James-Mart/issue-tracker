@@ -67,6 +67,7 @@ import {
 import { list, readIssueOrThrow, update } from "./issues.js";
 import { queueDeparturePatch } from "./work-queue.js";
 import { uniqueSlug } from "./slug.js";
+import { refuseSupersededWorkRoot } from "./superseded-work-root.js";
 import { refuseIfNoFreeSlot } from "./work-slots.js";
 import { isWorkRootKind } from "../kind.js";
 
@@ -444,8 +445,9 @@ export async function clearWorkQueueFields(issueId: string): Promise<void> {
  * prompt event and claim its start — one `serialize()` turn so concurrent
  * POSTs cannot leave two active sessions, and refused requests write nothing.
  * A busy predecessor refuses the creation, as does a busy session on an
- * outline channel sharing this one's live run. An implementing session needs a
- * free slot in its Project unless the root already holds one. Queue fields
+ * outline channel sharing this one's live run. An implementing session is
+ * refused on a superseded work root, and needs a free slot in its Project
+ * unless the root already holds one. Queue fields
  * stay until the caller clears them: the launcher does that only after the
  * prompt has started, and the channel route does it once the start has been
  * attempted.
@@ -471,7 +473,9 @@ export async function createIssueChannelSession(
     if (roleError) throw new IssueError("validation", roleError);
     refuseIfChannelBusy(issueId, input.channel, sessions);
     if (input.channel === "implementing") {
-      refuseIfNoFreeSlot(projectId, issueId, list());
+      const snapshot = list();
+      refuseSupersededWorkRoot(issueId, snapshot.derived);
+      refuseIfNoFreeSlot(projectId, issueId, snapshot);
     }
     for (const existing of channelPredecessors(issueId, input.channel)) {
       archiveIdleConversation(existing, sessions);

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { indexIssues } from "../resolve-merge-base.js";
 import type { ReviewIssue, ReviewPrSource } from "../schemas/review.js";
 import type { AgentSessions } from "./agent-sessions.js";
 import {
@@ -13,6 +14,7 @@ import {
   startConversationPrompt,
 } from "./conversations.js";
 import { runGh } from "./delivery.js";
+import { derive } from "./derive.js";
 import { IssueError } from "./errors.js";
 import { readAll, readReviewOrThrow } from "./issues.js";
 import { requireProject } from "./require-project.js";
@@ -20,6 +22,7 @@ import { hasRunningCodeReviewConversation } from "./review-agent-runs.js";
 import { loadReviewChangeSpan } from "./review-diff.js";
 import { liveReviewWorktreePath } from "./review-worktree.js";
 import { loadRoleModelPin } from "./role-bodies.js";
+import { refuseSupersededWorkRoot } from "./superseded-work-root.js";
 
 const pullRequestIntentSchema = z.object({ title: z.string(), body: z.string() });
 
@@ -59,6 +62,11 @@ async function requireLaunchableReview(
   if (review.archived) {
     throw new IssueError("validation", `review "${reviewId}" is archived`);
   }
+  if (review.story) {
+    const story = indexIssues(issues).storiesById.get(review.story);
+    if (!story) throw new IssueError("not_found", `unknown story "${review.story}"`);
+    refuseSupersededWorkRoot(story.partOf, derive(issues).byId);
+  }
   assertNoCodeReviewInFlight(reviewId);
   const checkout = liveReviewWorktreePath(review, issues);
   if (!review.story && !review.pr) {
@@ -91,8 +99,9 @@ async function codeReviewPrompt(
 
 /**
  * Start one code reviewer run over the review's whole diff, in its live
- * checkout. Refuses when the review is archived, already has a run in flight,
- * has no live checkout, or has an empty diff. The run reads as running from
+ * checkout. Refuses when the review is archived, its Story's work root is
+ * superseded, it already has a run in flight, it has no live checkout, or it
+ * has an empty diff. The run reads as running from
  * here until its first turn is live; a start that fails leaves the run failed.
  */
 export async function launchCodeReview(

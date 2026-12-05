@@ -12,6 +12,7 @@ import {
   type BranchCommit,
 } from "./change.js";
 import { parsePrUrl } from "./delivery.js";
+import { derive } from "./derive.js";
 import { errorAfterCommit, IssueError } from "./errors.js";
 import {
   assertGuestAllowsOutwardEffect,
@@ -45,6 +46,7 @@ import { idsOccupyingStore } from "./effort-store.js";
 import { uniqueSlug } from "./slug.js";
 import { assertStoreWritable } from "./store-read-only.js";
 import { ancestorChain, subtreeIds } from "./subtree.js";
+import { refuseSupersededWorkRoot } from "./superseded-work-root.js";
 import { createPullRequestStoryWorktree } from "./worktree.js";
 
 type Story = Extract<Issue, { kind: "story" }>;
@@ -331,6 +333,7 @@ function startReview(
         `story "${storyId}" already has review "${existing.id}"`,
       );
     }
+    refuseSupersededWorkRoot(story.partOf, derive(issues).byId);
     assertStoryHasTaskCommits(storyId);
     const review = buildReviewIssue(
       story,
@@ -362,6 +365,7 @@ function openCoveredPullRequest(
   if (existing && existing.partOf === projectId) {
     return { created: false, review: toView(existing, issues) };
   }
+  refuseSupersededWorkRoot(story.partOf, derive(issues).byId);
   const review = buildReviewIssue(
     story,
     projectId,
@@ -449,7 +453,8 @@ function openReviewForStory(
 /**
  * Start a review of a Story, or of a pull request.
  * A Story that already has a review is refused. A pull request that already
- * has one is returned.
+ * has one is returned. A new review of a Story on a superseded work root is
+ * refused.
  */
 export async function openOrCreateReview(
   projectId: string,
@@ -466,7 +471,10 @@ export async function openOrCreateReview(
   return { ...opened, source: "story" };
 }
 
-/** Start a review of a Story. Refuses when that Story already has one. */
+/**
+ * Start a review of a Story. Refuses when that Story already has one or its
+ * work root is superseded.
+ */
 export function startStoryReview(
   storyId: string,
 ): Promise<{ created: true; review: ReviewRecordView }> {

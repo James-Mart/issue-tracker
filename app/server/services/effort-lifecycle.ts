@@ -1,6 +1,7 @@
 import {
   isReadyToLandStory,
   isWorkRootFinished,
+  workRootIsActive,
 } from "../../src/features/issues/lib/derived.js";
 import {
   EFFORT_ASK_KINDS,
@@ -74,8 +75,9 @@ export type LifecycleFacts = EffortContents & {
 };
 
 type Context = LifecycleFacts & {
-  unarchivedRoots: Root[];
-  /** The one unarchived, unmerged root. */
+  /** The roots the Effort's checks count: unarchived and not superseded. */
+  countedRoots: Root[];
+  /** The one active root: unarchived, unmerged, and not superseded. */
   openRoot?: Root;
   /** The open root, or the latest merged root when none is open. */
   currentRoot?: Root;
@@ -285,7 +287,7 @@ function effortPhaseOf(ctx: Omit<Context, "phase">): EffortPhase {
     return ctx.derived[openRoot.id]?.behind === true ? "Behind" : "Working";
   }
   if (decomposerLive(ctx)) return "Decomposing";
-  if (ctx.unarchivedRoots.length > 0 && !decomposeReady(ctx)) return "Merged";
+  if (ctx.countedRoots.length > 0 && !decomposeReady(ctx)) return "Merged";
   if (effort.concludedAt !== undefined) return effort.outOfBand ? "OutOfBand" : "Outlined";
   const planner = newestOpen(ctx.sessions, (s) => s.channel === "planning");
   if (planner?.live) return "Planning";
@@ -297,14 +299,16 @@ function effortPhaseOf(ctx: Omit<Context, "phase">): EffortPhase {
 }
 
 function contextOf(facts: LifecycleFacts): Context {
-  const unarchivedRoots = facts.roots.filter((root) => !root.archived);
-  const openRoot = unarchivedRoots.find((root) => !isMerged(facts, root));
-  const currentRoot = openRoot ?? unarchivedRoots.at(-1);
+  const countedRoots = facts.roots.filter(
+    (root) => !root.archived && facts.derived[root.id]?.superseded !== true,
+  );
+  const openRoot = countedRoots.find((root) => workRootIsActive(root, facts.derived[root.id]));
+  const currentRoot = openRoot ?? countedRoots.at(-1);
   const coordinator =
     currentRoot &&
     newestOpen(facts.sessions, (s) => s.channel === "implementing" && s.issueId === currentRoot.id);
   const rootState = currentRoot && rootStateOf(facts, currentRoot, coordinator);
-  const base = { ...facts, unarchivedRoots, openRoot, currentRoot, coordinator, rootState };
+  const base = { ...facts, countedRoots, openRoot, currentRoot, coordinator, rootState };
   return { ...base, phase: effortPhaseOf(base) };
 }
 
@@ -376,7 +380,7 @@ function outlineStage(ctx: Context): StageFacts {
   const planner = newestOpen(owned, (s) => s.channel === "planning");
   const ending = runEndingActions(lastRunOf(owned), () => true);
   const writeFromCode =
-    ctx.latestOutline === undefined && ctx.unarchivedRoots.length > 0 && !anyLive;
+    ctx.latestOutline === undefined && ctx.countedRoots.length > 0 && !anyLive;
   const done = ctx.latestOutline !== undefined;
   const planningStarted = planQueued(effort) || owned.some((s) => s.channel === "planning");
   const disabled: LifecycleSettingsField[] = planner?.live
@@ -544,7 +548,7 @@ function workRootStage(ctx: Context): StageFacts {
       ownerOf(s) === "workRoot" && (s.channel !== "implementing" || s.issueId === currentRoot?.id),
   );
   const ending = runEndingActions(lastRunOf(owned), (s) => s.outlineRole === "decomposer");
-  const allArchived = ctx.roots.length > 0 && ctx.unarchivedRoots.length === 0;
+  const allArchived = ctx.roots.length > 0 && ctx.countedRoots.length === 0;
   const settings = workRootSettings(ctx);
   let emptyReason: string | undefined;
   if (allArchived) emptyReason = "All work roots archived";
@@ -563,7 +567,7 @@ function workRootStage(ctx: Context): StageFacts {
       effort.placementChain !== undefined ||
       rootState === "queued",
     paused: rootState === "paused" || rootState === "parked",
-    done: ctx.unarchivedRoots.length > 0 && ctx.unarchivedRoots.every((root) => isMerged(ctx, root)),
+    done: ctx.countedRoots.length > 0 && ctx.countedRoots.every((root) => isMerged(ctx, root)),
     ...(effort.outOfBand ? { skipped: "Out of band" } : {}),
     ...(emptyReason ? { emptyReason } : {}),
     actions: [...ending.retry, ...ending.resume, ...(allArchived ? refine(ctx) : [])],
@@ -695,7 +699,7 @@ export function deriveEffortLifecycle(facts: LifecycleFacts): EffortLifecycle {
   const lifecycle: EffortLifecycle = {
     stages,
     ...(root ? { root } : {}),
-    history: ctx.unarchivedRoots
+    history: ctx.countedRoots
       .filter((other) => other !== ctx.currentRoot && isMerged(ctx, other))
       .map((other) => ({ id: other.id, ...landedOf(ctx, other) }))
       .sort((a, b) => b.mergedAt.localeCompare(a.mergedAt)),
@@ -703,7 +707,7 @@ export function deriveEffortLifecycle(facts: LifecycleFacts): EffortLifecycle {
     asks,
     activity: asks.length > 0 ? "needsYou" : stages.some((s) => s.state === "running") ? "running" : "idle",
     merged:
-      ctx.unarchivedRoots.length > 0 && ctx.unarchivedRoots.every((other) => isMerged(ctx, other)),
+      ctx.countedRoots.length > 0 && ctx.countedRoots.every((other) => isMerged(ctx, other)),
   };
   return facts.effort.archived ? withoutActions(lifecycle) : lifecycle;
 }

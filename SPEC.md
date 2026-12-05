@@ -45,7 +45,8 @@ Every issue has a `kind`, one of:
   `needsAttention`, and the plan settings —
   `decompositionGate`, `executionGate`, `codeApprovalRequired`, `outOfBand`,
   `mergeBase`, and `mergePolicy` — plus the system-written `planQueuedAt`,
-  `concludedAt`, and `placementChain`. Its idea text and idea files are what
+  `concludedAt`, `placementChain`, and `workRootCount`. Its idea text and
+  idea files are what
   agents and humans mine into work; its outline is a versioned feature
   description (each saved body whose text differs from the latest creates the
   next integer version, starting at 1, and every prior body is kept). An
@@ -104,7 +105,28 @@ Every issue has a `kind`, one of:
   it holds a Story and every Story it holds is merged; derived `rootStatus`
   rolls up its Stories (see [Derived state](#derived-state)). Kind-scoped
   `add` does not create one; a decomposer mints it by applying a tree into the
-  Effort. `title` and `partOf` are fixed.
+  Effort, or [derive](#derive) mints it from another work root. `title` and
+  `partOf` are fixed.
+
+  A work root that derive mints stores `source`, the id of the work root it
+  was derived from, written once at derive and never changed. Its `mergeBase`
+  and `mergePolicy` are copied from that source as stored, not stamped from
+  the Effort. It also stores `createdByDecomposition` (`true`), the record
+  that its decomposition created it, until [release](#plan-release) clears
+  that record.
+
+  The tracker assigns the id of a work root derive mints:
+  `<effortId>-<X>-<Y>`, e.g. `delivery-work-roots-2-opus`. X is the work
+  root's number in its Effort. The Effort stores `workRootCount`, a count of
+  every work root it has had, archived and deleted ones included, and X is
+  the next number, so a number is never used twice. An Effort that already
+  holds work roots starts that count at how many it holds, and a number whose
+  id is already taken in the store is skipped. Y is the model family of the
+  primary decomposer model (`decomposerModels().primary`): the first
+  hyphen-separated word of the model id, or the second word when the id
+  starts with `claude`. That gives `opus` for `claude-opus-5-5` and `gemini`
+  for `gemini-4-neon`. A work root that already exists keeps its id, and the
+  work root of a pull request review Effort keeps its `pr-<number>` id.
 
 ### Relationships
 
@@ -266,6 +288,20 @@ These are computed by `derive()` and never written to disk (see
 - **Root status** (`rootStatus`) — `todo` / `in-progress` / `done` (rollup of
   a work root's Stories); `done` once it holds a Story and every Story it
   holds is merged, which is also derived `merged`.
+- **derived work root** — a work root [derive](#derive) created from another
+  work root, its **source**, whose id it stores as `source`. It carries the
+  same change as its source, reshaped for review and landing.
+- **superseded** — derived on work roots. A work root is superseded while it
+  is unarchived and unmerged and an unarchived work root names it as
+  `source`; `supersededBy` is that work root. A work root has at most one
+  unarchived derived work root, so derived work roots form a chain.
+  `activeWorkRoot` is the work root that chain ends on. A second unarchived
+  derived work root of one source, and a chain of `source` ids that leads
+  back to its start, are [problems](#derived-terms). Also
+  `issue root get … superseded`, `supersededBy`, and `activeWorkRoot`. See
+  [Superseded work roots](#superseded-work-roots).
+- **active** — a work root is active while it is unarchived, unmerged, and
+  not superseded. Only the active work root of a chain can be worked.
 - **behind** — derived on work roots, Stories, and Tasks. An unmerged Story
   or Task is behind when its `coversOutlineVersion` is unset or older than its
   Effort's latest outline version; nothing is behind while the Effort has no
@@ -523,6 +559,9 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
   or when the resolved key is neither an app pin name nor a current
   agent-model catalog id (the message names the pin, or the cell and its
   stored value).
+- **`derive`** (root only) — `issue root derive <sourceRootId>` creates an
+  empty derived work root from its Effort's active work root, supersedes
+  that source, and prints the new id. See [Derive](#derive).
 - **`append`** (story only) — `issue story append <storyId> <file>`; upserts
   Tasks from a story-form apply doc onto an existing Story without pruning
   omitted Tasks. The Story must belong to a work root in an Effort; any other
@@ -773,8 +812,10 @@ Prefer `issue <kind> get <id> <field>` for scalar reads — do not parse
 | root | `needsAttention`, `archived`, `mergeBase`, `mergePolicy` |
 
 `issue root get <id>` reads `mergeBase` (the stored override), `mergePolicy`
-(effective), `merged`, `releasedAt`, `effort`, `mergeSettingsLock`, and the
-work-queue fields. An Effort's fields are set with `issue effort set` (see
+(effective), `merged`, `releasedAt`, `effort`, `source`,
+`createdByDecomposition`, `superseded`, `supersededBy`, `activeWorkRoot`,
+`mergeSettingsLock`, and the work-queue fields. An
+Effort's fields are set with `issue effort set` (see
 [CLI surface](#kind-scoped-ops)).
 
 `issue task add-commit <taskId> <sha>` appends one full sha to Task `commits`
@@ -860,7 +901,9 @@ issues/<id>/
   - the declarative [`apply`](#apply-doc-format) doc requires an
     **author-chosen** id on every node (kebab, unique, slug-safe, and
     title-independent, so it survives retitles and lets `issue:<id>` cross-links
-    be authored before anything exists).
+    be authored before anything exists);
+  - [derive](#derive) **assigns** the work root it mints the id
+    `<effortId>-<X>-<Y>` (see **Work root** under [Kinds](#kinds)).
 
   An id is never *only* a title-slug: once written it is a stable handle
   decoupled from the title, whatever produced it.
@@ -1269,15 +1312,62 @@ A Story's follow-up action (the review page's follow-up control and the Story ov
 
 ### Decompose and placement
 
-**Ready to decompose** is true when the Effort has `concludedAt`, `outOfBand` is not true, it has a saved outline, and either it has no work root yet or every work root is merged or archived and the latest outline version is newer than the newest `coversOutlineVersion` in each root. It surfaces as the Work root stage's **Decompose…** wait with no root, and **Redecompose…** in the closed-roots case, where the decomposer starts From the newest version any of those roots covers. With `outOfBand` set, the Work root stage reads skipped, Out of band; turning `outOfBand` off makes the Effort ready to decompose.
+**Ready to decompose** is true when the Effort has `concludedAt`, `outOfBand` is not true, it has a saved outline, and either it has no work root yet or no work root is [active](#derived-terms) (each is merged, archived, or superseded) and the latest outline version is newer than the newest `coversOutlineVersion` in each root. It surfaces as the Work root stage's **Decompose…** wait with no root, and **Redecompose…** in the closed-roots case, where the decomposer starts From the newest version any of those roots covers. With `outOfBand` set, the Work root stage reads skipped, Out of band; turning `outOfBand` off makes the Effort ready to decompose.
 
 `POST /api/issues/:effortId/outline/decompose` with `{}` or `{ from }` starts a decomposer at the latest outline version. `from`, when present, is a positive integer less than that version. A body with any other field, or a Project with no workspace, is an error. With no work root the decomposer runs in `decompose` mode; a `from` then is an error. With work roots it is a Redecompose (below). The **Decompose** control posts this route; it reads the execution gate **Plan…** stored. The decomposer's first prompt names `_issue-tracker-decomposer.md` and states `Mode` (`decompose`), `Effort`, `Version`, and `Execution gate`; its title is `Decompose <effort title>`. The prompt's execution gate is `on` when the stored gate is `true`, `off` when it is `false`, and, when it is `auto`, `on` when `codeApprovalRequired` is true and `off` otherwise. A stored merge policy is appended. The response is `201` `{ id, title, model }`. The decomposer does not queue the new root; plan-polish's [release](#plan-release) is what queues it.
 
-**Effort placement.** `placeOutline(effortId, rootId, { action })` (`app/server/services/effort-placement.ts`) places an Effort's latest outline version on its work from one of its work roots and resolves to `{ sessionId }`. `POST /api/issues/:effortId/roots/:rootId/update`, `/reconcile`, and `/redecompose` with `{}` call it and answer `201` `{ sessionId }`. A body with any field, a root that is not a work root of that Effort, an Effort with no outline, or a Project with no workspace is an error; `/redecompose` on an id that is not an Effort is `404`. **Update** and **Reconcile only** need that root unarchived, unmerged, and [behind](#derived-state). They store the chain on the Effort as `placementChain` in `effort.json` and run it: decomposer in update mode (Update only), reconciler, polish, then release with the Effort's gates. The chain's `from` is the oldest `coversOutlineVersion` among the root's open Stories, omitted when one of them has none; `version` is the latest outline version at the start. When each step's run ends `finished`, the server advances `step` and starts the next role; when polish finishes, the server releases the root with the Effort's current gate settings, including when the root already has `releasedAt`, then clears the chain. Any other ending clears the chain and leaves stamps unchanged. A save during the chain does not move `version`. **Redecompose** needs every work root of the Effort merged or archived, and the latest outline version newer than the newest `coversOutlineVersion` in each root. It starts a decompose-mode decomposer that mints a new work root in the same Effort. Sessions run on the Effort's `decomposition` channel, titled `Update <effort title>`, `Reconcile <effort title>`, `Polish <effort title>`, and `Decompose <effort title>`. Each first prompt states `Effort`, plus `Root` (the work root) for Update, Reconcile only, and polish; polish omits `From` when the chain has none. The Redecompose prompt states `Mode` (`decompose`), `Effort`, `Version`, `From` when any root covers a version (the newest such version), `Previous root` (the root it was started from), and `Execution gate` resolved from the Effort's `executionGate` and `codeApprovalRequired`. A stored chain, or a busy session on any of the Effort's outline channels, is `409` `conflict`; while a chain is stored, a decompose-mode start is refused the same way.
+**Effort placement.** `placeOutline(effortId, rootId, { action })` (`app/server/services/effort-placement.ts`) places an Effort's latest outline version on its work from one of its work roots and resolves to `{ sessionId }`. `POST /api/issues/:effortId/roots/:rootId/update`, `/reconcile`, and `/redecompose` with `{}` call it and answer `201` `{ sessionId }`. A body with any field, a root that is not a work root of that Effort, an Effort with no outline, or a Project with no workspace is an error; `/redecompose` on an id that is not an Effort is `404`. **Update** and **Reconcile only** need that root unarchived, unmerged, and [behind](#derived-state), and refuse it while it is [superseded](#superseded-work-roots). They store the chain on the Effort as `placementChain` in `effort.json` and run it: decomposer in update mode (Update only), reconciler, polish, then release with the Effort's gates. The chain's `from` is the oldest `coversOutlineVersion` among the root's open Stories, omitted when one of them has none; `version` is the latest outline version at the start. When each step's run ends `finished`, the server advances `step` and starts the next role; when polish finishes, the server releases the root with the Effort's current gate settings, including when the root already has `releasedAt`, then clears the chain. Any other ending clears the chain and leaves stamps unchanged. A save during the chain does not move `version`. **Redecompose** needs every work root of the Effort merged, archived, or superseded, and the latest outline version newer than the newest `coversOutlineVersion` in each root. It starts a decompose-mode decomposer that mints a new work root in the same Effort. Sessions run on the Effort's `decomposition` channel, titled `Update <effort title>`, `Reconcile <effort title>`, `Polish <effort title>`, and `Decompose <effort title>`. Each first prompt states `Effort`, plus `Root` (the work root) for Update, Reconcile only, and polish; polish omits `From` when the chain has none. The Redecompose prompt states `Mode` (`decompose`), `Effort`, `Version`, `From` when any root covers a version (the newest such version), `Previous root` (the root it was started from), and `Execution gate` resolved from the Effort's `executionGate` and `codeApprovalRequired`. A stored chain, or a busy session on any of the Effort's outline channels, is `409` `conflict`; while a chain is stored, a decompose-mode start is refused the same way.
 
 A decomposer in `update` mode takes `Mode` (`update`), `Effort`, `Version`, and `Root`. It reads the root's whole subtree and diffs the outline from each issue's own `coversOutlineVersion` through `Version`. It places new Stories and Tasks where they belong, stamps them at `Version`, and leaves existing Story descriptions unchanged. Open work whose scope the diff removes or changes is archived when unstarted (a `todo` Task, or a Story with no `branchName`), and changed scope gets a replacement placed at `Version`. Other such work gets `needsAttention` with a reason naming the outline version and the removed or changed `##` section (`agents/_issue-tracker-decomposer-update.md`).
 
 **Roles.** The review tasker creates review-driven Tasks with thread links and stamps those Tasks at the settled outline version; it edits nothing. A decomposer in `decompose` mode mints one new work root in the Effort and stamps its Stories and Tasks at its Version; it edits nothing. When the prompt names `From`, that root covers the diff from that version through Version; otherwise it covers the outline version. A decomposer in `update` mode creates new Stories and Tasks under an existing root, archives obsolete unstarted work, flags obsolete in-progress work, and stamps that new work at its Version. The reconciler creates nothing; it edits open Story descriptions and restamps the issues it refreshes at its Version. An issue already stamped at a run's Version covers its part of the outline diff. No run hands another a list of Tasks it already created. When an amended review submission becomes `done`, review-driven draft publish starts the reconciler on the Effort's `decomposition` channel at the settled version with that review's Story; plan polish does not run.
+
+<a id="derive"></a>
+
+### Derive
+
+`issue root derive <sourceRootId>` creates an empty derived work root from its Effort's active work root and supersedes that source. `POST /api/issues/:effortId/roots/:rootId/derive` with `{}` is the same write (`deriveWorkRoot` in `app/server/services/derive-work-root.ts`) and answers `201` `{ id }`. The CLI prints the new id. A body with any field, or a root that is not a work root of that Effort, is an error; an id that is not an Effort is `404`.
+
+The refusals are the same on both, each a `409` `conflict` whose error names the reason:
+
+- The source must be active: unarchived (`reason` `archived`), unmerged (`merged`), and not superseded (the [superseded refusal](#superseded-work-roots)).
+- The source must hold at least one finished unmerged Story (`no-finished-story`). A Story is finished when it has Tasks and every one is done, whatever its pull request or review state.
+- The source's coordinator run is live or starting (`coordinator-running`).
+- Any of the Effort's outline channels is busy. The error names the busy channel.
+- A placement chain is stored on the Effort.
+
+A run counts as live when its run-live marker is live, so the CLI refuses a run the server holds.
+
+One serialized write does all of this:
+
+- The new work root is stored with `source` set to the source's id, `createdByDecomposition`, the source's stored `mergeBase` and `mergePolicy`, and the id the tracker assigns (see **Work root** under [Kinds](#kinds)). The Effort's `workRootCount` is stored at that id's number.
+- The source leaves the work queue: its work-queue fields are cleared, and `startRequestedAt` is dropped on its `not-started` Stories.
+- The source's idle coordinator sessions are archived. With its queue fields cleared, the source holds no implementing slot.
+
+The tracker leaves the source's branches, worktrees, and pull requests as they are.
+
+<a id="superseded-work-roots"></a>
+
+### Superseded work roots
+
+A [superseded](#derived-terms) work root stays readable, and every operation that works it is refused with one refusal (`refuseSupersededWorkRoot` in `app/server/services/superseded-work-root.ts`): a `409` `conflict` with `reason` `superseded` whose error names the work root's `activeWorkRoot`. The operations are:
+
+- manual enqueue (`POST /api/issues/:id/queue`);
+- implementing start: `createIssueChannelSession` on the `implementing` channel, which the launcher and the channel route both go through;
+- Story start (`issue story start`, `POST /api/issues/:id/start`) and merge (`issue merge`, `POST /api/issues/:id/merge`) of a Story on that work root;
+- review start: a new review of such a Story, and a code reviewer run on its review;
+- Update and Reconcile only;
+- [derive](#derive).
+
+A superseded work root holds no implementing slot. Before it starts a Story, the coordinator (`issue-tracker-work`) reads `issue root get <rootId> superseded` and refuses the same way, naming `activeWorkRoot`.
+
+Host reconcile still records a superseded work root's Stories as merged, and the tracker does not close its pull requests. Review runs only on the active work root, so the reconcile or update that follows an outline amendment runs on that work root.
+
+**Landing.** A write that merges a work root's last unmerged Story lands that work root: `issue merge`, `issue story set <storyId> merged true`, and host reconcile alike. The same serialized write archives every superseded work root along the landed work root's `source` chain, each with its Stories and Tasks, as setting `archived` true on it would. A superseded work root lands the same way: once its last Story is recorded merged (host reconcile still reads its Stories), it is merged rather than superseded, and its own sources are archived. Its derived work root stays active and unchanged.
+
+Every Effort check that skips an archived work root skips a superseded one too: ready to decompose, the Effort's `merged`, behind, the current work root (the active one), and the Cockpit's flow lists, which leave out a superseded work root and its Stories.
+
+Archiving a derived work root ends supersession; its source is active again, and nothing moves back onto the source. Unarchiving a derived work root supersedes its source again as the source stands: the source leaves the work queue (queue fields cleared and `startRequestedAt` dropped on its `not-started` Stories) and its idle coordinator sessions are archived, in the same serialized write as the unarchive. Unarchive is refused with a `409` `conflict` naming the reason when the source is archived (`reason` `archived`), merged (`merged`), superseded by another unarchived derived work root (the superseded refusal above), or has a live or starting coordinator run (`coordinator-running`, including a run held by another process via its run-live marker).
 
 <a id="conclude"></a>
 
@@ -1291,7 +1381,7 @@ When the Effort's `outOfBand` is true or its `decompositionGate` is true, conclu
 
 ### Plan release
 
-`issue release <rootId>` marks a work root's plan final. Plan-polish runs it as its last step, so it runs when decompose finishes. The decomposer does not queue the root itself. One serialized write sets the root's `releasedAt` and reads `executionGate` and `codeApprovalRequired` from the root's Effort:
+`issue release <rootId>` marks a work root's plan final. Plan-polish runs it as its last step, so it runs when decompose finishes. The decomposer does not queue the root itself. One serialized write sets the root's `releasedAt`, clears its `createdByDecomposition`, and reads `executionGate` and `codeApprovalRequired` from the root's Effort:
 
 - When `codeApprovalRequired` is true, the root and any Story whose effective merge policy ranks above `manual` are lowered to `manual` (see [Code-gate lowering](#code-gate-lowering)). This holds whatever the execution gate says.
 - When the execution gate says start (`false`, or `auto` with `codeApprovalRequired` not true), the root joins the back of its Project's [work queue](#work-queue). A root that manual enqueue would still refuse once the plan is final (archived, finished, already queued or parked, or holding a slot) is released and left unqueued, with no `needsAttention`. `true`, or `auto` with `codeApprovalRequired` true, leaves the root unqueued for a human start.
@@ -1304,7 +1394,7 @@ The launcher picks up a queued root on its next pass. A root that already carrie
 
 `maxImplementingRuns` (integer ≥ 1, default `1`) is the per-Project cap on held slots, and it covers every implementing start, human or automatic. Set and read it with `issue project get|set <id> maxImplementingRuns <n>`. The Project settings overview shows it as a number field.
 
-**Slots.** A work root holds one of its Project's slots while it has a non-archived `implementing` session, is not archived, is not finished, has a runnable Story (`hasRunnableStory` is true), and is not parked. A work root is finished when done or when every unmerged Story in it is Ready to land. A root with `hasRunnableStory` false holds no slot. A paused root keeps its slot. A parked root (`workParkedAt`) keeps its implementing session and holds no slot. A queued root carrying `needsAttention` holds a slot while it has a runnable Story even when it has no implementing session, which keeps a failed start among the active slots. `createIssueChannelSession` refuses a new `implementing` session with `409` code `no-free-slot` while the Project's slot-holding roots number `maxImplementingRuns`, unless the work root already holds a slot. Lowering `maxImplementingRuns` below the held count stops nothing; no new start succeeds until the count is under the cap.
+**Slots.** A work root holds one of its Project's slots while it has a non-archived `implementing` session, is not archived, is not [superseded](#superseded-work-roots), is not finished, has a runnable Story (`hasRunnableStory` is true), and is not parked. A work root is finished when done or when every unmerged Story in it is Ready to land. A root with `hasRunnableStory` false holds no slot. A paused root keeps its slot. A parked root (`workParkedAt`) keeps its implementing session and holds no slot. A queued root carrying `needsAttention` holds a slot while it has a runnable Story even when it has no implementing session, which keeps a failed start among the active slots. `createIssueChannelSession` refuses a new `implementing` session with `409` code `no-free-slot` while the Project's slot-holding roots number `maxImplementingRuns`, unless the work root already holds a slot. Lowering `maxImplementingRuns` below the held count stops nothing; no new start succeeds until the count is under the cap.
 
 **Release.** Each launcher pass first archives every idle non-archived `implementing` session on a finished work root or a work root whose `hasRunnableStory` is false, so the root holds no slot. Release skips a busy session and retries after the run settles: each settled run schedules a debounced launcher pass, as an issues watcher frame does. When the root has a runnable Story again — work appended later, a parent Story merged, or a stacked Story kicked off — it starts from the queue on a fresh coordinator session.
 
@@ -1312,7 +1402,7 @@ The launcher picks up a queued root on its next pass. A root that already carrie
 
 A successful launcher start clears that root's `workQueuedAt`, `workQueuePosition`, and `workParkedAt` after the implementing prompt has started. Creating an implementing session through the channel route clears them when the session is created.
 
-**Manual enqueue.** `POST /api/issues/:id/queue` queues an unarchived, unfinished work root whose plan is final, that is not already queued and does not hold a slot, and returns that root. A root whose plan is not final (`releasedAt` unset) is refused with `409` and reason `plan-not-final`. The cockpit **Ready for implementation** group lists a root only when its plan is final, it is not flagged, and it is either ready to queue or implementing without a slot. That group, the implementing channel, and issue-detail overview enqueue through this route and do not create `implementing` sessions. When a slot is free, this request joins the launcher drain and waits for a pass that began after its queue write, so the start happens before the response. A root that holds a slot is resumed or messaged on its existing coordinator; that message is not appended to a new start.
+**Manual enqueue.** `POST /api/issues/:id/queue` queues an unarchived, unsuperseded, unfinished work root whose plan is final, that is not already queued and does not hold a slot, and returns that root. A root whose plan is not final (`releasedAt` unset) is refused with `409` and reason `plan-not-final`. The cockpit **Ready for implementation** group lists a root only when its plan is final, it is not flagged, and it is either ready to queue or implementing without a slot. That group, the implementing channel, and issue-detail overview enqueue through this route and do not create `implementing` sessions. When a slot is free, this request joins the launcher drain and waits for a pass that began after its queue write, so the start happens before the response. A root that holds a slot is resumed or messaged on its existing coordinator; that message is not appended to a new start.
 
 **Manual dequeue.** `DELETE /api/issues/:id/queue` removes a waiting or parked work root from its Project queue (clears `workQueuedAt`, `workQueuePosition`, and `workParkedAt`) and returns that root. Roots that hold a slot — running, paused, or queued with `needsAttention` after a failed start — are refused with `409`. The cockpit Queue view dequeues waiting rows and parked rows through this route with no confirmation.
 
@@ -1515,6 +1605,8 @@ and the graph's `mergeBaseOverride` is stored as `mergeBase`.
 | `workQueuePosition` | positive integer? | this root's place in its Project's queue; system writer; get only; `apply` preserves (see [Work queue](#work-queue)) |
 | `workParkedAt` | ISO string? | set while this root is parked; system writer; get only; `apply` preserves (see [Work queue](#work-queue)) |
 | `releasedAt` | ISO string? | when this root's plan was released; system writer; get only; `apply` preserves (see [Plan release](#plan-release)) |
+| `source` | string? | the work root this one was derived from; written once at [derive](#derive) and never changed; get only; `apply` preserves |
+| `createdByDecomposition` | `true`? | set while this root is the one its decomposition created; written at [derive](#derive), cleared by [release](#plan-release); get only; `apply` preserves |
 
 No description, `blockedBy`, comments, or attachments.
 
@@ -2741,6 +2833,7 @@ writes a Project or an Effort.
 | `retro` (Story) | imperative only (kind [`set`](#kind-scoped-get--set)); `apply` preserves |
 | `workQueuedAt`, `workQueuePosition`, `workParkedAt` (work root) | system writer; kind [`get`](#kind-scoped-get--set) only; `apply` preserves |
 | `releasedAt` (work root) | system writer (`issue release`); kind [`get`](#kind-scoped-get--set) only; `apply` preserves |
+| `source`, `createdByDecomposition` (work root) | system writer ([derive](#derive); `issue release` clears `createdByDecomposition`); kind [`get`](#kind-scoped-get--set) only; `apply` preserves |
 | `mergePolicy` (work root) | stamped from the Effort when `apply` mints the root; afterwards imperative only via `setRootMergeSettings` (kind [`set`](#kind-scoped-get--set) field `mergePolicy`, or PATCH); `inherit` / `--clear` / JSON `null` clears the override; `apply` preserves; effective value derived on get |
 | `mergeBaseOverride` (work root) | stamped from the Effort's `mergeBase` when `apply` mints the root; afterwards imperative only via `setRootMergeSettings` (kind [`set`](#kind-scoped-get--set) field `mergeBase`, or PATCH); null / `""` / `--clear` clears it; `apply` preserves |
 | `labels` (Story assignments) | imperative only (kind [`set`](#kind-scoped-get--set)); `apply` preserves |
@@ -3017,8 +3110,8 @@ stateDiagram-v2
 | Behind | Outlined | the open root is archived |  |
 
 Outlined with no open root offers Decompose… for the first decompose, and
-Redecompose… once every root is merged or archived and the latest outline is
-newer than each covers.
+Redecompose… once every root is merged, archived, or superseded and the
+latest outline is newer than each covers.
 
 ### Work root states
 
@@ -3091,9 +3184,10 @@ started or ended last ended `failed`; its reason is that turn's first line.
 Outline owns the Effort's planning and mockups conversations and its
 describer and outline-check decomposition sessions. Work root owns the
 Effort's other decomposition sessions and the current root's implementing
-conversations. Idea owns none. The current root is the open
-root (unarchived, unmerged), or the latest merged unarchived root when none
-is open.
+conversations. Idea owns none. The lifecycle counts the unarchived roots
+that are not [superseded](#superseded-work-roots). The current root is the
+open root (the [active](#derived-terms) one), or the latest merged counted
+root when none is open.
 
 `waits` holds at most one wait per stage: an agent waiting on the human
 (`answer`) wins over the lifecycle's next step (`step`), which wins over a
@@ -3107,14 +3201,14 @@ Story** for each Story on the current root that is ready to land and whose
 effective merge policy is `manual`, then **Start** for
 each Story on the current root that is `awaitingStart`. Neither a Story
 ready to land nor a Story awaiting start raises an ask. Work root reads
-done once every unarchived root is merged; with its root Finished and no
+done once every counted root is merged; with its root Finished and no
 wait, it reads empty with the reason Awaiting merge.
 
 `asks` holds one ask for every wait that applies, not only the one each
 stage shows, ordered `planner`, `gate`, `work`, `review`, `attention`.
 `activity` is `needsYou` when there is an ask, else `running` when a stage
 reads running, else `idle`. `merged` is true when the Effort has at least
-one unarchived root and every unarchived root is merged. An archived Effort's
+one counted root and every counted root is merged. An archived Effort's
 lifecycle carries no actions and no settings.
 
 ### Effort page
