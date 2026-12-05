@@ -1,6 +1,6 @@
 import { readFileSync } from "fs";
 import { format } from "util";
-import { Command, CommanderError } from "commander";
+import { Command, CommanderError, Option } from "commander";
 import { parse as parseYaml } from "yaml";
 import { list, readAll, update } from "./server/services/issues.js";
 import { KINDS } from "./server/issue-constants.js";
@@ -15,6 +15,8 @@ import { syncTasksFromCommits } from "./server/services/story-commit-sync.js";
 import { startStackedStory } from "./server/services/start-stacked-story.js";
 import { agentSessions } from "./server/services/agent-sessions.js";
 import { deriveWorkRoot } from "./server/services/derive-work-root.js";
+import { parseDeriveRequest } from "./server/services/effort-placement-session.js";
+import { SHAPE_GATES, type ShapeGate } from "./server/schemas/work-root-proposal.js";
 import {
   attachStoryWorktree,
   createStoryWorktree,
@@ -368,14 +370,28 @@ function createIssueProgram(run: Run): Command {
       kindCmd
         .command("derive")
         .argument("<sourceRootId>", "the Effort's active work root")
-        .description(
-          "create an empty derived work root from its Effort's active work root and supersede that source; prints the derived work root's id",
+        .addOption(
+          new Option(
+            "--shape-gate <gate>",
+            "on (default) waits for Approve before Tasks are added; off fills at once",
+          ).choices(SHAPE_GATES),
         )
-        .action((sourceRootId: string) =>
-          run(async () => {
-            const source = assertKind("root", sourceRootId);
-            console.log(await deriveWorkRoot(source.effort, source.id, agentSessions));
-          }),
+        .option(
+          "--second-proposal",
+          "the secondary decomposer shapes a second proposal; needs --shape-gate on",
+        )
+        .description(
+          "create an empty derived work root from its Effort's active work root, supersede that source, and start the decomposer shaping it; prints the derived work root's id",
+        )
+        .action(
+          (sourceRootId: string, opts: { shapeGate?: ShapeGate; secondProposal?: boolean }) =>
+            run(async () => {
+              const source = assertKind("root", sourceRootId);
+              const shaping = parseDeriveRequest(opts);
+              console.log(
+                await deriveWorkRoot(source.effort, source.id, shaping, agentSessions),
+              );
+            }),
         );
       registerRootProposalCommands(kindCmd, run);
     }

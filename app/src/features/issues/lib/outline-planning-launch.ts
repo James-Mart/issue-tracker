@@ -24,11 +24,14 @@ export function resolveExecutionGate(
   return codeApprovalRequired === true ? "on" : "off";
 }
 
-/** Session title for a run on an Effort's outline. A decomposer in update mode reads `Update`. */
+/**
+ * Session title for a run on an Effort's outline. A decomposer in update mode
+ * reads `Update`, and one in derive mode reads `Derive`.
+ */
 export function outlinePlanningSessionTitle(
   role: OutlineSessionRole,
   outlineTitle: string,
-  decomposerMode?: "update",
+  decomposerMode?: "update" | "derive",
 ): string {
   if (role === "planner") return planningSessionTitle(outlineTitle);
   if (role === "reconcile" || role === "reconciler") return `Reconcile ${outlineTitle}`;
@@ -37,6 +40,7 @@ export function outlinePlanningSessionTitle(
   if (role === "describer") return `Describe ${outlineTitle}`;
   if (role === "mockup-author") return `Mockups ${outlineTitle}`;
   if (decomposerMode === "update") return `Update ${outlineTitle}`;
+  if (decomposerMode === "derive") return `Derive ${outlineTitle}`;
   return `Decompose ${outlineTitle}`;
 }
 
@@ -117,6 +121,35 @@ export function outlineDecomposerSessionMessage(
     `Effort: \`${input.effortId}\`. Version: \`${input.version}\`.` +
     `${from}${previousRoot} ` +
     `Root: \`${input.rootId}\`. Shape gate: \`${input.shapeGate}\`. ` +
+    `Slot: \`${input.slot}\`. ` +
+    `Execution gate: \`${input.executionGate}\`.`
+  );
+}
+
+/**
+ * First prompt for a decomposer shaping derived work root `rootId`, which
+ * derive minted from `source`, then filling it. `version`, when present, is
+ * the outline version its shaped Stories and their Tasks cover.
+ */
+export function outlineDeriveSessionMessage(
+  input: OutlineSource & {
+    rootId: string;
+    source: string;
+    version?: number;
+    shapeGate: ShapeGate;
+    slot: DecomposerSlot;
+    executionGate: OutlineExecutionGate;
+  },
+): string {
+  const version =
+    input.version === undefined ? "" : ` Version: \`${input.version}\`.`;
+  return (
+    `Derive ${input.rootId} from ${input.source} in the issue tracker. ` +
+    `Read ${agentBodyPath("_issue-tracker-decomposer")} and follow it. ` +
+    `Mode: \`derive\`. ` +
+    `Effort: \`${input.effortId}\`.${version} ` +
+    `Root: \`${input.rootId}\`. Source: \`${input.source}\`. ` +
+    `Shape gate: \`${input.shapeGate}\`. ` +
     `Slot: \`${input.slot}\`. ` +
     `Execution gate: \`${input.executionGate}\`.`
   );

@@ -41,6 +41,7 @@ import { isRunLive } from "./run-live.js";
 import { assertStoreWritable } from "./store-read-only.js";
 import { refuseSupersededWorkRoot } from "./superseded-work-root.js";
 import { lastTurnFromTranscriptFile } from "./transcript-page.js";
+import { derivedShapeCoverage, finishedOpenStories } from "./work-root-coverage.js";
 import type { RootIssue } from "./work-root-record.js";
 
 /**
@@ -182,9 +183,21 @@ function shapedStoryWrite(
 }
 
 /**
+ * The outline version a proposal's shaped Stories cover: on a derived work
+ * root's own shaping, the version `derivedShapeCoverage` gives; otherwise,
+ * including an Update of a derived work root, the Effort's latest.
+ */
+function shapedStoryCoverage(root: RootIssue, issues: Issue[]): number | undefined {
+  if (root.source !== undefined && !isUpdateTarget(root)) {
+    return derivedShapeCoverage(finishedOpenStories(issues, root.source));
+  }
+  return latestOutlineVersionIfAny(root.effort);
+}
+
+/**
  * Writes that create the proposal's Stories under `root`, refused when they
  * would leave `issues` with an integrity problem. A shaped Story has no
- * Tasks and covers the Effort's latest outline version; a copied chain is
+ * Tasks and covers the version `shapedStoryCoverage` gives; a copied chain is
  * written as `copiedChainWrites` says. When the proposal carries `leftOut`
  * and the work root does not already store that statement, the work root is
  * in the batch with it stored.
@@ -195,7 +208,7 @@ export function proposedStoryWrites(
   issues: Issue[],
   now: string,
 ): IssueWrite[] {
-  const coversOutlineVersion = latestOutlineVersionIfAny(root.effort);
+  const coversOutlineVersion = shapedStoryCoverage(root, issues);
   const prospective = [...issues];
   const shapedIds = doc.children
     .filter((story): story is ShapedStory => !isCopiedChain(story))

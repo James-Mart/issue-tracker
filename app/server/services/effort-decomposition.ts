@@ -9,10 +9,10 @@ import {
   startFirstPrompt,
   type FirstPrompt,
 } from "./conversations.js";
-import { decomposerModels } from "./decomposer-models.js";
 import {
   decomposerSessionInput,
   type EffortDecomposeSession,
+  type NewRootDecomposerSession,
 } from "./effort-placement-session.js";
 import { readEffort, writeEffort } from "./effort-store.js";
 import { errorAfterCommit } from "./errors.js";
@@ -32,7 +32,7 @@ import { requireNoPlacement } from "./placement-host.js";
 import { busyInAnyProcess } from "./source-supersession.js";
 import { assertStoreWritable } from "./store-read-only.js";
 import { assignShapingSessionBeforeStart } from "./work-root-proposals.js";
-import { decompositionRoot, modelFamily } from "./work-roots.js";
+import { decompositionRoot } from "./work-roots.js";
 
 /**
  * The decomposer a decomposition of Effort `effort` starts, read from the
@@ -68,7 +68,7 @@ function createDecompositionRoot(
     const { root, workRootCount } = decompositionRoot(
       effort,
       issues,
-      session.secondProposal ? undefined : modelFamily(decomposerModels().primary),
+      session.secondProposal,
       new Date().toISOString(),
     );
     const writes = [{ issue: root }];
@@ -90,7 +90,7 @@ type ShapingSession = { meta: ConversationMeta; firstPrompt: FirstPrompt };
 async function openShapingSession(
   effort: Effort,
   rootId: string,
-  session: EffortDecomposeSession,
+  session: NewRootDecomposerSession,
   slot: DecomposerSlot,
   sessions: ConversationMessageSessions,
   beside?: ShapingSession,
@@ -120,7 +120,7 @@ type ShapingSessions = { primary: ShapingSession; secondary?: ShapingSession };
 async function openShapingSessions(
   effortId: string,
   rootId: string,
-  session: EffortDecomposeSession,
+  session: NewRootDecomposerSession,
   sessions: ConversationMessageSessions,
 ): Promise<ShapingSessions> {
   const effort = readEffort(effortId);
@@ -184,10 +184,10 @@ async function startSecondaryDecomposer(
  * created, no decomposer runs and the empty work root is archived before
  * that failure is thrown. Resolves to the primary's conversation.
  */
-async function startShapingDecomposers(
+export async function startShapingDecomposers(
   effortId: string,
   rootId: string,
-  session: EffortDecomposeSession,
+  session: NewRootDecomposerSession,
   sessions: ConversationMessageSessions,
 ): Promise<ConversationMeta> {
   let opened: ShapingSessions;

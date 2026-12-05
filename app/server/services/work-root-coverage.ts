@@ -80,6 +80,23 @@ export function rootOpenCoverageFloor(stories: readonly Story[]): number | undef
   return Math.min(...(stamps as number[]));
 }
 
+/** The work root's finished unmerged Stories: the change a work root derived from it reshapes. */
+export function finishedOpenStories(issues: Issue[], rootId: string): Story[] {
+  return storiesInWorkRoot(issues, rootId).filter(
+    (story) => storyIsOpen(story) && storyIsFinished(story, issues),
+  );
+}
+
+/**
+ * Outline version the shaped Stories of a derived work root cover, from
+ * `reshaped`, its source's `finishedOpenStories`: the oldest any of them
+ * covers, so the derived work root is behind exactly when its source was.
+ * Undefined when one of them covers none.
+ */
+export function derivedShapeCoverage(reshaped: readonly Story[]): number | undefined {
+  return rootOpenCoverageFloor(reshaped);
+}
+
 /** Latest outline version per Effort, each read from disk at most once. */
 export function latestOutlineVersionLookup(): (effortId: string) => number | undefined {
   const cache = new Map<string, number | undefined>();
