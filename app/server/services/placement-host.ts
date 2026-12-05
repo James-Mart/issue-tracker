@@ -2,10 +2,11 @@ import type { OutlinePlacementStep } from "../../src/features/issues/lib/outline
 import type { ConversationMeta } from "../schemas.js";
 import type { PlacementChain } from "../schemas/placement-chain.js";
 import type { ConversationMessageSessions } from "./conversation-message.js";
+import type { FirstPrompt } from "./conversations.js";
 import { IssueError } from "./errors.js";
 
 /**
- * Where one placement chain is stored, and how its step sessions start. Its
+ * Where one placement chain is stored, and how its step sessions open. Its
  * sessions run on that Effort's decomposition channel.
  */
 export interface PlacementHost {
@@ -14,10 +15,14 @@ export interface PlacementHost {
   readChain(): PlacementChain | undefined;
   /** Store `chain`, or clear the stored one. Caller holds `serialize()`. */
   writeChain(chain: PlacementChain | undefined): void;
-  startStep(
+  /**
+   * Open the session for `chain`'s step with its first turn claimed but not
+   * started. The caller starts `firstPrompt` or releases its claim.
+   */
+  createStepSession(
     chain: PlacementChain,
     sessions: ConversationMessageSessions,
-  ): Promise<ConversationMeta>;
+  ): Promise<{ meta: ConversationMeta; firstPrompt: FirstPrompt }>;
 }
 
 /** The session a chain's current step opens on its host. */
@@ -38,8 +43,8 @@ export function placementStepSession(chain: PlacementChain): OutlinePlacementSte
 
 /**
  * Refuse a decompose or a second placement while a per-root placement is
- * stored. The chain advances on any finished decomposer run on its host, so
- * its own decomposer step must be the only one.
+ * stored: an Effort holds one chain, and its steps own the decomposition
+ * channel until the chain ends.
  */
 export function requireNoPlacement(
   effortId: string,

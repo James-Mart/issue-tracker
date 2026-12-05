@@ -80,6 +80,12 @@ async function behindRoot(loaded: Awaited<ReturnType<typeof load>>): Promise<str
   return id;
 }
 
+/** The launcher pass's start of every chain step left waiting. */
+async function startWaitingSteps(loaded: Awaited<ReturnType<typeof load>>): Promise<void> {
+  const { drainPlacementSteps, waitingPlacements, readableEfforts, sessions } = loaded;
+  await drainPlacementSteps(waitingPlacements(readableEfforts()), sessions);
+}
+
 describe("classifyPlacementRun", () => {
   it("runs polish after the reconciler and releases when polish finishes", async () => {
     const loaded = await load();
@@ -110,12 +116,13 @@ describe("classifyPlacementRun", () => {
     });
 
     expect(
-      await classifyPlacementRun(sessionId, { status: "finished" }, sessions),
+      await classifyPlacementRun(sessionId, { status: "finished" }),
     ).toBe(true);
     expect(readEffort(effortId).placementChain).toMatchObject({
       step: "polish",
       version: 2,
     });
+    await startWaitingSteps(loaded);
     const polish = listConversations().find((meta) => meta.outlineRole === "polish");
     expect(polish).toBeDefined();
     expect(readConversationMeta(polish!.id).issueId).toBe(effortId);
@@ -125,7 +132,7 @@ describe("classifyPlacementRun", () => {
     );
 
     expect(
-      await classifyPlacementRun(polish!.id, { status: "finished" }, sessions),
+      await classifyPlacementRun(polish!.id, { status: "finished" }),
     ).toBe(true);
     expect(readEffort(effortId).placementChain).toBeUndefined();
     const root = read("root");
@@ -155,12 +162,13 @@ describe("classifyPlacementRun", () => {
     await patchEffort(effortId, { executionGate: true, codeApprovalRequired: true });
 
     expect(
-      await classifyPlacementRun(sessionId, { status: "finished" }, sessions),
+      await classifyPlacementRun(sessionId, { status: "finished" }),
     ).toBe(true);
+    await startWaitingSteps(loaded);
     const polish = listConversations().find((meta) => meta.outlineRole === "polish");
     expect(polish).toBeDefined();
     expect(
-      await classifyPlacementRun(polish!.id, { status: "finished" }, sessions),
+      await classifyPlacementRun(polish!.id, { status: "finished" }),
     ).toBe(true);
 
     const root = read("root");

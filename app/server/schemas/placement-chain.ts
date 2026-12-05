@@ -15,7 +15,8 @@ const nonEmpty = z.string().min(1);
  * One in-progress placement on an outline or an Effort. `version` is the
  * latest outline version when the chain started; a later save does not move
  * it. `from` is the version the root covered then, absent when part of an
- * Effort root covers no version.
+ * Effort root covers no version. `conversationId` is the session running
+ * `step`; absent, the step waits for the launcher to start it.
  */
 export const placementChainSchema = z
   .object({
@@ -24,6 +25,7 @@ export const placementChainSchema = z
     from: z.number().int().positive().optional(),
     version: z.number().int().positive(),
     step: z.enum(PLACEMENT_STEPS),
+    conversationId: nonEmpty.optional(),
   })
   .strict();
 

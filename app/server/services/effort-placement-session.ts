@@ -121,6 +121,23 @@ function placementMessage(effortId: string, input: EffortPlacementSession): stri
   return outlinePlacementStepMessage({ effortId }, input);
 }
 
+function placementSessionInput(effort: Effort, input: EffortPlacementSession) {
+  const update = input.role === "decomposer" && input.mode === "update";
+  return {
+    projectId: effort.partOf,
+    title: outlinePlanningSessionTitle(
+      input.role,
+      effort.title,
+      update ? "update" : undefined,
+    ),
+    model: outlinePlanningSessionModel(effort.stakeholder),
+    issueId: effort.id,
+    channel: outlineChannelForRole(input.role),
+    outlineRole: input.role,
+    message: placementMessage(effort.id, input),
+  };
+}
+
 /** Open a placement session on an Effort's decomposition channel and start its first turn. */
 export function startEffortPlacementSession(
   effortId: string,
@@ -131,23 +148,7 @@ export function startEffortPlacementSession(
   if (input.role === "decomposer" && input.mode === "decompose") {
     requireNoPlacement(effort.id, effort.placementChain);
   }
-  const update = input.role === "decomposer" && input.mode === "update";
-  return startIssueChannelSession(
-    {
-      projectId: effort.partOf,
-      title: outlinePlanningSessionTitle(
-        input.role,
-        effort.title,
-        update ? "update" : undefined,
-      ),
-      model: outlinePlanningSessionModel(effort.stakeholder),
-      issueId: effort.id,
-      channel: outlineChannelForRole(input.role),
-      outlineRole: input.role,
-      message: placementMessage(effort.id, input),
-    },
-    sessions,
-  );
+  return startIssueChannelSession(placementSessionInput(effort, input), sessions);
 }
 
 /** The Effort's placement chain lives in its `effort.json`. */
@@ -159,8 +160,16 @@ export function effortPlacementHost(effortId: string): PlacementHost {
       const { placementChain: _chain, ...effort } = readEffort(effortId);
       writeEffort(chain ? { ...effort, placementChain: chain } : effort);
     },
-    startStep: (chain, sessions) =>
-      startEffortPlacementSession(effortId, placementStepSession(chain), sessions),
+    createStepSession: async (chain, sessions) => {
+      const { meta, firstPrompt } = await createIssueChannelSession(
+        placementSessionInput(readEffort(effortId), placementStepSession(chain)),
+        sessions,
+      );
+      if (!firstPrompt) {
+        throw new Error(`placement session "${meta.id}" was created without a prompt`);
+      }
+      return { meta, firstPrompt };
+    },
   };
 }
 
