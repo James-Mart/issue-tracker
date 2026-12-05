@@ -1,4 +1,8 @@
-import { DECOMPOSER_SLOTS, type DecomposerSlot } from "../decomposer-slots.js";
+import {
+  DECOMPOSER_SLOTS,
+  DECOMPOSITION_SLOT,
+  type DecomposerSlot,
+} from "../decomposer-slots.js";
 import { isWorkRootKind } from "../kind.js";
 import { nextSiblingOrder } from "../order.js";
 import { parseIssue, type Issue, type LastTurn } from "../schemas.js";
@@ -10,10 +14,10 @@ import {
   type ShapedStory,
   type ShapeGate,
 } from "../schemas/work-root-proposal.js";
-import { readConversationMeta } from "./conversations.js";
+import { readConversationMeta, type FirstPrompt } from "./conversations.js";
 import { copiedChainWrites, requireCopyableChain } from "./copied-stories.js";
 import { derive } from "./derive.js";
-import { idsOccupyingStore } from "./effort-store.js";
+import { idsOccupyingStore, readEffort } from "./effort-store.js";
 import { latestOutlineVersionIfAny } from "./effort-outline.js";
 import { IssueError, refuseConflict } from "./errors.js";
 import {
@@ -75,6 +79,24 @@ export function requireShapeableRoot(root: RootIssue, issues: Issue[]): void {
     refuseConflict("archived", `work root "${root.id}" is archived`);
   }
   refuseSupersededWorkRoot(root.id, derive(issues).byId);
+}
+
+/** True while an Update's placement chain is stored for work root `root`. */
+export function isUpdateTarget(root: RootIssue): boolean {
+  const chain = readEffort(root.effort).placementChain;
+  return chain?.root === root.id && chain.action === "update";
+}
+
+/**
+ * An Update has one proposal, in `DECOMPOSITION_SLOT`; while one runs on
+ * `root`, any other slot is refused (`409` reason `update`).
+ */
+function refuseSecondUpdateProposal(root: RootIssue, slot: DecomposerSlot): void {
+  if (slot === DECOMPOSITION_SLOT || !isUpdateTarget(root)) return;
+  refuseConflict(
+    "update",
+    `work root "${root.id}" is being updated, and an Update has no ${slot} proposal`,
+  );
 }
 
 /**
@@ -205,8 +227,9 @@ export function proposedStoryWrites(
  * and keeps the slot's decomposer conversation.
  *
  * Refused while the work root is archived (`409` reason `archived`) or
- * superseded (the superseded refusal), and for a proposal `parseProposalFor`
- * refuses.
+ * superseded (the superseded refusal), for a second proposal while an
+ * Update runs on it (`409` reason `update`), and for a proposal
+ * `parseProposalFor` refuses.
  */
 export function saveProposal(
   rootId: string,
@@ -220,6 +243,7 @@ export function saveProposal(
     const { issues } = readAll();
     const root = requireWorkRoot(issues, rootId);
     requireShapeableRoot(root, issues);
+    refuseSecondUpdateProposal(root, slot);
     const proposal = parseProposalFor(raw, root, issues);
     const savedAt = new Date().toISOString();
     const conversationId = readSlotRecord(root, slot)?.conversationId;
@@ -243,7 +267,9 @@ export function saveProposal(
 
 /**
  * Record `conversationId` as the decomposer that shapes `slot` of work root
- * `rootId`. The slot starts over: a proposal it stored is dropped.
+ * `rootId`. The slot starts over: a proposal it stored is dropped. A second
+ * proposal is refused while an Update runs on the work root (`409` reason
+ * `update`).
  */
 export function assignShapingSession(
   rootId: string,
@@ -253,9 +279,28 @@ export function assignShapingSession(
   return serialize(() => {
     assertStoreWritable();
     const root = requireWorkRoot(readAll().issues, rootId);
+    refuseSecondUpdateProposal(root, slot);
     clearFillSession(root);
     writeSlotRecord(root, slot, { conversationId });
   });
+}
+
+/**
+ * `assignShapingSession` for a decomposer whose first turn `firstPrompt` is
+ * claimed but not started. A refused assignment releases the claim.
+ */
+export async function assignShapingSessionBeforeStart(
+  rootId: string,
+  slot: DecomposerSlot,
+  conversationId: string,
+  firstPrompt: FirstPrompt,
+): Promise<void> {
+  try {
+    await assignShapingSession(rootId, slot, conversationId);
+  } catch (error) {
+    firstPrompt.claim.release();
+    throw error;
+  }
 }
 
 /** State of a slot that stores no proposal, from its decomposer's run. */

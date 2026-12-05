@@ -14,7 +14,7 @@ import {
   type OutlineExecutionGate,
   type OutlinePlacementStep,
 } from "../../src/features/issues/lib/outline-planning-launch.js";
-import type { DecomposerSlot } from "../decomposer-slots.js";
+import { DECOMPOSITION_SLOT } from "../decomposer-slots.js";
 import type { Effort } from "../schemas/effort.js";
 import { shapeGateSchema, type ShapeGate } from "../schemas/work-root-proposal.js";
 import {
@@ -35,11 +35,11 @@ import { IssueError } from "./errors.js";
 import { readEffort, writeEffort } from "./effort-store.js";
 import { placementStepSession, type PlacementHost } from "./placement-host.js";
 
-const redecomposeRequestSchema = z
+const shapingRequestSchema = z
   .object({ shapeGate: shapeGateSchema.default("off") })
   .strict();
 
-const decomposeRequestSchema = redecomposeRequestSchema
+const decomposeRequestSchema = shapingRequestSchema
   .extend({ from: z.number().int().positive().optional() })
   .strict();
 
@@ -64,18 +64,20 @@ export function parseDecomposeRequest(body: unknown): { from?: number; shapeGate
 /** What `POST /roots/:rootId/<action>` asks `placeOutline` for. */
 export type PlacementRequest =
   | { action: "redecompose"; shapeGate: ShapeGate }
-  | { action: PlacementAction };
+  | { action: "update"; shapeGate: ShapeGate }
+  | { action: Exclude<PlacementAction, "update"> };
 
 /**
  * Body of `POST /roots/:rootId/update`, `/reconcile`, and `/redecompose`.
- * Redecompose takes `shapeGate`, default `off`; any other field is refused.
+ * Update and Redecompose take `shapeGate`, default `off`; any other field is
+ * refused.
  */
 export function parsePlacementRequest(
   action: EffortPlacementAction,
   body: unknown,
 ): PlacementRequest {
-  if (action === "redecompose") {
-    return { action, ...parseRequest(redecomposeRequestSchema, body, "invalid placement body") };
+  if (action === "redecompose" || action === "update") {
+    return { action, ...parseRequest(shapingRequestSchema, body, "invalid placement body") };
   }
   assertEmptyRequestBody(body, "invalid placement body");
   return { action };
@@ -101,9 +103,6 @@ type EffortShapingSession = EffortDecomposeSession & { rootId: string };
 
 /** A session on an Effort's decomposition channel that places outline work on its roots. */
 type EffortPlacementSession = OutlinePlacementStep | EffortShapingSession;
-
-/** The proposal slot a decomposition's decomposer shapes. */
-export const DECOMPOSITION_SLOT: DecomposerSlot = "primary";
 
 /** Decomposer start for one Effort outline version, from its stored execution gate. */
 export function decomposerSessionFromEffort(

@@ -1,3 +1,4 @@
+import { DECOMPOSITION_SLOT } from "../decomposer-slots.js";
 import type { Effort } from "../schemas/effort.js";
 import { outlineChannelForRole, type ConversationMeta, type Issue } from "../schemas.js";
 import type { ConversationMessageSessions } from "./conversation-message.js";
@@ -8,7 +9,6 @@ import {
 } from "./conversations.js";
 import { decomposerModels } from "./decomposer-models.js";
 import {
-  DECOMPOSITION_SLOT,
   decomposerSessionInput,
   type EffortDecomposeSession,
 } from "./effort-placement-session.js";
@@ -29,7 +29,7 @@ import {
 import { requireNoPlacement } from "./placement-host.js";
 import { busyInAnyProcess } from "./source-supersession.js";
 import { assertStoreWritable } from "./store-read-only.js";
-import { assignShapingSession } from "./work-root-proposals.js";
+import { assignShapingSessionBeforeStart } from "./work-root-proposals.js";
 import { decompositionRoot, modelFamily } from "./work-roots.js";
 
 /**
@@ -96,12 +96,7 @@ async function startShapingDecomposer(
     if (!firstPrompt) {
       throw new Error(`decomposer session "${meta.id}" was created without a prompt`);
     }
-    try {
-      await assignShapingSession(rootId, DECOMPOSITION_SLOT, meta.id);
-    } catch (error) {
-      firstPrompt.claim.release();
-      throw error;
-    }
+    await assignShapingSessionBeforeStart(rootId, DECOMPOSITION_SLOT, meta.id, firstPrompt);
     const started = await startFirstPrompt(meta.id, firstPrompt, sessions);
     if (!started.ok) throw new Error(started.message);
     return meta;

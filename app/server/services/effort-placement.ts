@@ -1,7 +1,4 @@
-import {
-  PLACEMENT_FIRST_STEP,
-  type PlacementAction,
-} from "../../src/features/issues/lib/placement-actions.js";
+import { PLACEMENT_FIRST_STEP } from "../../src/features/issues/lib/placement-actions.js";
 import { workRootIsActive } from "../../src/features/issues/lib/derived.js";
 import {
   redecomposeAnchorId,
@@ -35,13 +32,14 @@ import { requireEffortRoot } from "./work-roots.js";
 
 /**
  * The chain for Update or Reconcile only. The root must be open, not
- * superseded, and behind.
+ * superseded, and behind. An Update's chain carries its shape gate.
  */
 function behindRootChain(
   effortId: string,
   rootId: string,
-  action: PlacementAction,
+  request: Exclude<PlacementRequest, { action: "redecompose" }>,
 ): PlacementChain {
+  const { action } = request;
   const version = latestOutlineVersion(effortId);
   const { issues } = readAll();
   const root = requireEffortRoot(issues, effortId, rootId);
@@ -60,6 +58,7 @@ function behindRootChain(
     action,
     ...(from !== undefined ? { from } : {}),
     version,
+    ...(request.action === "update" ? { shapeGate: request.shapeGate } : {}),
     step: PLACEMENT_FIRST_STEP[action],
   };
 }
@@ -146,7 +145,8 @@ function outlineDecomposePlan(request: {
 /**
  * Place the Effort's latest outline version on its work from one work root.
  * Update and Reconcile only need that root open, not superseded, and behind,
- * and run the placement chain through polish and release. Redecompose needs
+ * and run the placement chain through polish and release; Update's
+ * decomposer proposes the Stories it adds with `shapeGate`. Redecompose needs
  * every root merged, archived, or superseded with the outline ahead of each,
  * and creates a new root for its decomposer to shape with `shapeGate`.
  * A placement already in progress or a busy decomposition channel is `409`.
@@ -173,7 +173,7 @@ export async function placeOutline(
         )
       : await startPlacementChain(
           effortPlacementHost(effortId),
-          () => behindRootChain(effortId, rootId, request.action),
+          () => behindRootChain(effortId, rootId, request),
           sessions,
         );
   return { sessionId: meta.id };
