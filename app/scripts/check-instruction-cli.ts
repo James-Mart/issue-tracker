@@ -4,8 +4,8 @@
 // Scans instruction prose and fails on disallowed forms:
 //
 // 1. Placeholder kind before a kind-uniform verb —
-//    `issue <…> view|get|comment|attach|attachments|detach`
-//    (correct: `issue <verb> <id>`).
+//    `issue <placeholder> <verb>` (correct: `issue <verb> <id>`).
+//    Verb names live in `KIND_UNIFORM_VERBS`.
 //    Scope: every `.md` under `agents/` and `skills/`.
 // 2. Placeholder positional after `issue list` that is not `<kind>` —
 //    e.g. `issue list <projectId>` (correct: `issue list --in <id>`).
@@ -32,16 +32,24 @@ import { fileURLToPath, pathToFileURL } from "url";
 const APP_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ROOT_DIR = resolve(APP_DIR, "..");
 
-/** Kind-uniform verbs that must not be preceded by a placeholder kind. */
-const KIND_UNIFORM_VERBS =
-  "(?:view|get|comment|attachments|attach|detach|merge)";
+/** Kind-uniform verbs that must not be preceded by a placeholder kind. SPEC bare-id order. */
+const KIND_UNIFORM_VERBS = [
+  "view",
+  "get",
+  "comment",
+  "attach",
+  "attachments",
+  "detach",
+  "push",
+  "merge",
+] as const;
 
 /**
  * `issue <placeholder> <verb>` — angle-bracket token immediately after
  * `issue`, then a kind-uniform verb.
  */
 const PLACEHOLDER_KIND_VERB_RE = new RegExp(
-  String.raw`\bissue\s+(<[^>\s]+>)\s+(${KIND_UNIFORM_VERBS})\b`,
+  String.raw`\bissue\s+(<[^>\s]+>)\s+(${KIND_UNIFORM_VERBS.join("|")})\b`,
   "g",
 );
 
@@ -166,7 +174,7 @@ function runCli(rootDir: string): void {
 
   console.error(
     `instruction-cli: ${violations.length} instruction-corpus violation(s).\n` +
-      "Kind-uniform verbs (view, get, comment, attach, attachments, detach, merge) must use bare-id `issue <verb> <id>` when the kind is a placeholder; `issue list` must not take a non-<kind> placeholder positional (use `issue list --in <id>`); invoke the CLI via the linked `issue` binary, not `npx tsx cli.ts`; read tracker content via the `issue` CLI and supporting docs via agents/_issue-tracker-consult-supporting-doc.md, not filesystem paths under issues/<id>/.\n",
+      `Kind-uniform verbs (${KIND_UNIFORM_VERBS.join(", ")}) must use bare-id \`issue <verb> <id>\` when the kind is a placeholder; \`issue list\` must not take a non-<kind> placeholder positional (use \`issue list --in <id>\`); invoke the CLI via the linked \`issue\` binary, not \`npx tsx cli.ts\`; read tracker content via the \`issue\` CLI and supporting docs via agents/_issue-tracker-consult-supporting-doc.md, not filesystem paths under issues/<id>/.\n`,
   );
   for (const v of violations) {
     console.error(`  ${v}`);
