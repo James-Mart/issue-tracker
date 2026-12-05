@@ -393,6 +393,8 @@ export function useDeleteIssue() {
   });
 }
 
+export { usePushStory } from "./push-story";
+
 export function useMergeStory(projectId: string) {
   const qc = useQueryClient();
   return useMutation<
