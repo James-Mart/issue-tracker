@@ -1,5 +1,7 @@
 import { agentBodyPath, skillPath } from "@/lib/plugin-paths";
+import type { DecomposerSlot } from "@server/decomposer-slots";
 import type { OutlineSessionRole } from "@server/schemas";
+import type { ShapeGate } from "@server/schemas/work-root-proposal";
 import { planningSessionTitle } from "./planning-launch";
 
 const OUTLINE_PLANNING_GROK_MODEL = "cursor-grok-4.7";
@@ -86,14 +88,17 @@ export function planSettingsPrompt(settings: PlanSettings): string {
 type OutlineSource = { effortId: string };
 
 /**
- * First prompt for a decomposer session on one outline version.
+ * First prompt for a decomposer shaping work root `rootId`, which its start
+ * created, from one outline version, then filling it.
  * `previousRootId` names the merged Effort root a Redecompose follows.
  */
 export function outlineDecomposerSessionMessage(
   input: OutlineSource & {
     version: number;
+    rootId: string;
+    shapeGate: ShapeGate;
+    slot: DecomposerSlot;
     executionGate: OutlineExecutionGate;
-    mergePolicy?: string;
     /** Saved version the new root covers through `version`. */
     from?: number;
     previousRootId?: string;
@@ -105,15 +110,16 @@ export function outlineDecomposerSessionMessage(
     input.previousRootId === undefined
       ? ""
       : ` Previous root: \`${input.previousRootId}\`.`;
-  const message =
+  return (
     `Decompose ${input.effortId} in the issue tracker. ` +
     `Read ${agentBodyPath("_issue-tracker-decomposer")} and follow it. ` +
     `Mode: \`decompose\`. ` +
     `Effort: \`${input.effortId}\`. Version: \`${input.version}\`.` +
     `${from}${previousRoot} ` +
-    `Execution gate: \`${input.executionGate}\`.`;
-  if (!input.mergePolicy) return message;
-  return `${message} Merge policy: \`${input.mergePolicy}\`.`;
+    `Root: \`${input.rootId}\`. Shape gate: \`${input.shapeGate}\`. ` +
+    `Slot: \`${input.slot}\`. ` +
+    `Execution gate: \`${input.executionGate}\`.`
+  );
 }
 
 /** First prompt for a decomposer placing new outline work on one existing root. */
@@ -136,7 +142,7 @@ function outlineDecomposerUpdateSessionMessage(
 export function shapeApprovedFillMessage(rootId: string): string {
   return (
     `The shape proposal is approved and its Stories are created. ` +
-    `Root: \`${rootId}\`. Fill: add Tasks under those Stories.`
+    `Root: \`${rootId}\`. Fill: add Tasks under those Stories, then polish and release.`
   );
 }
 

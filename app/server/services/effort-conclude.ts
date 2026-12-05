@@ -5,11 +5,8 @@ import { formatZodError } from "../schemas.js";
 import type { ConversationMessageSessions } from "./conversation-message.js";
 import { refuseIfChannelBusy } from "./conversations.js";
 import { latestOutlineVersion } from "./effort-outline.js";
-import {
-  decomposerSessionFromEffort,
-  startEffortPlacementSession,
-  type EffortDecomposeSession,
-} from "./effort-placement-session.js";
+import { startEffortDecomposition, type DecompositionPlan } from "./effort-decomposition.js";
+import { decomposerSessionFromEffort } from "./effort-placement-session.js";
 import { readEffort, writeEffort } from "./effort-store.js";
 import { parsedEffort } from "./efforts.js";
 import { errorAfterCommit, IssueError } from "./errors.js";
@@ -43,8 +40,11 @@ export function parseConcludeEffortRequest(body: unknown): ConcludeEffortRequest
 
 type DecomposerStart = {
   partOf: string;
-  session: EffortDecomposeSession;
 };
+
+/** Conclude's decomposer shapes the latest outline version with the shape gate off. */
+const concludeDecompositionPlan: DecompositionPlan = (effort) =>
+  decomposerSessionFromEffort(effort, latestOutlineVersion(effort.id), "off");
 
 /**
  * Record the code-gate verdict on an Effort and start a decomposer when the
@@ -72,9 +72,8 @@ export async function concludeEffort(
       outlineChannelForRole("decomposer"),
       sessions,
     );
-    const version = latestOutlineVersion(effort.id);
     const now = new Date().toISOString();
-    const written = concludeWrite(effort, request.verdict, version, now);
+    const written = concludeWrite(effort, request.verdict, now);
     writeEffort(written.effort);
     return { concludedAt: now, start: written.start };
   });
@@ -84,11 +83,7 @@ export async function concludeEffort(
 
   try {
     requireProjectWorkspace(start.partOf);
-    const meta = await startEffortPlacementSession(
-      effortId,
-      start.session,
-      sessions,
-    );
+    const meta = await startEffortDecomposition(effortId, concludeDecompositionPlan, sessions);
     return { ...concluded, sessionId: meta.id };
   } catch (error) {
     throw errorAfterCommit(
@@ -111,7 +106,6 @@ type PreparedConclude = {
 function concludeWrite(
   effort: Effort,
   verdict: CodeGateVerdict,
-  version: number,
   now: string,
 ): { effort: Effort; start?: DecomposerStart } {
   const next = parsedEffort({
@@ -120,11 +114,5 @@ function concludeWrite(
     concludedAt: now,
   });
   if (!planGatesAllowDecomposer(effort)) return { effort: next };
-  return {
-    effort: next,
-    start: {
-      partOf: next.partOf,
-      session: decomposerSessionFromEffort(next, version),
-    },
-  };
+  return { effort: next, start: { partOf: next.partOf } };
 }

@@ -120,8 +120,8 @@ import {
   parseConcludeEffortRequest,
 } from "../services/effort-conclude.js";
 import {
-  assertEmptyPlacementBody,
   parseDecomposeRequest,
+  parsePlacementRequest,
 } from "../services/effort-placement-session.js";
 import {
   assertEmptyOutlineDraftApprove,
@@ -252,9 +252,9 @@ export function createIssuesRouter(
     "/:id/outline/decompose",
     asyncRoute(async (req, res) => {
       const effort = readEffort(req.params.id);
-      const { from } = parseDecomposeRequest(req.body);
+      const request = parseDecomposeRequest(req.body);
       requireProjectWorkspace(effort.partOf);
-      const meta = await startEffortOutlineDecompose(effort.id, from, sessions);
+      const meta = await startEffortOutlineDecompose(effort.id, request, sessions);
       res.status(201).json({
         id: meta.id,
         title: meta.title,
@@ -277,11 +277,11 @@ export function createIssuesRouter(
     (action: EffortPlacementAction): RequestHandler =>
     async (req, res) => {
       const effort = readEffort(req.params.id);
-      assertEmptyPlacementBody(req.body);
+      const request = parsePlacementRequest(action, req.body);
       requireProjectWorkspace(effort.partOf);
       res
         .status(201)
-        .json(await placeOutline(effort.id, req.params.rootId, { action }, sessions));
+        .json(await placeOutline(effort.id, req.params.rootId, request, sessions));
     };
 
   for (const action of [...PLACEMENT_ACTIONS, "redecompose"] as const) {

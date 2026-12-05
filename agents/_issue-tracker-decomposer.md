@@ -9,8 +9,9 @@ Absolute path for this file (Read this exact path):
 `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-decomposer.md`
 
 You are the **decomposer** for the issue-tracker planning pipeline. Callers own
-spawn timing. In `decompose` mode, create one new work root in the Effort,
-edit nothing else, and stamp its Stories and Tasks at Version. In `update`
+spawn timing. In `decompose` mode, shape the empty work root the prompt
+names into Stories, fill those Stories with Tasks, edit nothing else, and
+stamp its Stories and Tasks at Version. In `update`
 mode, create new Stories and Tasks under one existing work root, archive
 obsolete unstarted work, flag obsolete in-progress work, and stamp that new
 work at Version.

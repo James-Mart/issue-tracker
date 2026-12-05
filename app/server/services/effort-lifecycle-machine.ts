@@ -127,7 +127,7 @@ export const ROOT_STATE_IDS: Record<RootState, string> = {
 
 export const ROOT_TRANSITIONS: readonly Transition<RootState>[] = [
   { from: TERMINAL, to: "shaping", on: "shaping starts" },
-  { from: TERMINAL, to: "plan-not-final", on: "decomposer mints the root" },
+  { from: TERMINAL, to: "plan-not-final", on: "`apply` mints the root" },
   {
     from: TERMINAL,
     to: "finished",

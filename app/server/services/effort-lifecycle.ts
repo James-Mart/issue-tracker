@@ -404,9 +404,12 @@ function isUnreleasedDecomposingRoot(root: Root, rootState: RootState | undefine
   return (rootState === "shaping" || rootState === "shape-ready") && root.releasedAt === undefined;
 }
 
+function decomposeReadiness(ctx: LifecycleFacts) {
+  return effortChannelDecompose(ctx.effort, ctx.latestOutline, ctx.roots, ctx.issues, ctx.derived);
+}
+
 function decomposeReady(ctx: LifecycleFacts): boolean {
-  return effortChannelDecompose(ctx.effort, ctx.latestOutline, ctx.roots, ctx.issues, ctx.derived)
-    .ready;
+  return decomposeReadiness(ctx).ready;
 }
 
 function decomposerLive(ctx: LifecycleFacts): boolean {
@@ -467,9 +470,10 @@ function machineActions(ctx: Context, of: "effort" | "root"): LifecycleActionId[
       : ctx.rootState
         ? actionsOutOf(ROOT_TRANSITIONS, ctx.rootState)
         : [];
+  const decompose = decomposeReadiness(ctx);
   return ids.filter((id) => {
-    if (id === "decompose") return ctx.roots.length === 0 && decomposeReady(ctx);
-    if (id === "redecompose") return ctx.roots.length > 0 && decomposeReady(ctx);
+    if (id === "decompose") return decompose.ready && decompose.first;
+    if (id === "redecompose") return decompose.ready && !decompose.first;
     if (id === "pause") return ctx.coordinator?.live !== undefined;
     return true;
   });

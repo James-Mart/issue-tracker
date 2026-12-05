@@ -96,7 +96,7 @@ afterEach(async () => {
 });
 
 describe("POST /api/issues/:id/outline/decompose", () => {
-  it("reads the stored execution gate and merge policy and refuses them in the body", async () => {
+  it("reads the stored execution gate and refuses it and the merge policy in the body", async () => {
     writeSpec({ executionGate: true, codeApprovalRequired: false, mergePolicy: "manual" });
 
     const refused = await postDecompose("spec", { executionGate: "off" });
@@ -133,8 +133,10 @@ describe("POST /api/issues/:id/outline/decompose", () => {
     await expectDecomposeTranscript(meta!.id, {
       effortId: "spec",
       version: 3,
+      rootId: "spec-1-opus",
+      shapeGate: "off",
+      slot: "primary",
       executionGate: "on",
-      mergePolicy: "manual",
     });
   });
 
@@ -150,6 +152,9 @@ describe("POST /api/issues/:id/outline/decompose", () => {
     await expectDecomposeTranscript(meta!.id, {
       effortId: "spec",
       version: 3,
+      rootId: "spec-1-opus",
+      shapeGate: "off",
+      slot: "primary",
       executionGate: "on",
     });
   });
