@@ -93,7 +93,9 @@ Every issue has a `kind`, one of:
   [`set`](#kind-scoped-get--set) when the implementor deliberately lands no
   source-controlled file changes).
 - **Work root** (kind `root`) — the lean Effort child that holds Stories, so a
-  Story stack has a single work root. Its id is its title, and it has no
+  Story stack has a single work root. Always the two words **work root** in UI
+  copy; `root` stays only where it is already the CLI noun or an identifier.
+  Its id is its title, and it has no
   description, `blockedBy`, comments, or attachments. In the graph it is
   `partOf` its Effort's Project and carries `effort`, its Effort's id. It
   stores an optional `mergeBase` (`mergeBaseOverride` in the graph) and
@@ -127,6 +129,12 @@ Every issue has a `kind`, one of:
   starts with `claude`. That gives `opus` for `claude-opus-5-5` and `gemini`
   for `gemini-4-neon`. A work root that already exists keeps its id, and the
   work root of a pull request review Effort keeps its `pr-<number>` id.
+
+  A work root whose shaping model is not known when it is created is named
+  `<effortId>-<X>`, with no family. [Approve](#shape-proposals) renames it to
+  `<effortId>-<X>-<Y>`, where Y is the model family of the decomposer whose
+  proposal it applies. A work root discarded before Approve keeps the
+  unsuffixed id.
 
 ### Relationships
 
@@ -370,6 +378,29 @@ These are computed by `derive()` and never written to disk (see
   dependency cycles, dangling `partOf`/`stackedOn` ids, kind
   violations, and malformed/invalid files.
 
+### Shaping and derivation
+
+Vocabulary shared across UI copy, CLI output, and code (together with
+**work root** under [Kinds](#kinds), and **derived work root**,
+**superseded**, and **active** under [Derived terms](#derived-terms)):
+
+- **derive** — the operation that creates an empty [derived work root](#derived-terms)
+  from its Effort's [active](#derived-terms) work root and supersedes that
+  source. See [Derive](#derive).
+- **source** — the work root a derived work root was derived from, stored as
+  `source` on the derived work root when it is created and never changed.
+- **proposal** (shape proposal) — a work root's proposed Stories (titles,
+  descriptions, and stack order) with no Tasks, stored in a proposal slot
+  (`primary` or `secondary`) until applied or discarded. No Story issues are
+  created until the proposal is applied. See [Shape proposals](#shape-proposals).
+- **shape gate** — the per-decomposition gate between shaping a proposal and
+  filling its Tasks (`on` or `off`, passed at save and not stored on the
+  Effort). With the gate off, saving a proposal applies it in the same write
+  and the decomposer continues into fill; with the gate on, the proposal waits
+  for Approve (the work root is **Shape ready** and raises the shape-gate ask
+  on the Effort). See [Shape proposals](#shape-proposals) and
+  [Effort lifecycle](#effort-lifecycle).
+
 ### Roles
 
 Three distinct roles; the harness never conflates them.
@@ -562,6 +593,12 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
 - **`derive`** (root only) — `issue root derive <sourceRootId>` creates an
   empty derived work root from its Effort's active work root, supersedes
   that source, and prints the new id. See [Derive](#derive).
+- **`proposal`** (root only) — `issue root proposal set <rootId> --slot
+  <slot> --file <path> --shape-gate on|off` saves a shape proposal in a slot;
+  `issue root proposal view <rootId> [--slot <slot>]` prints slots and their
+  states; `issue root proposal approve <rootId> [--slot <slot>]` applies a
+  ready proposal and prints the work root's id; `issue root proposal discard
+  <rootId>` drops every proposal. See [Shape proposals](#shape-proposals).
 - **`append`** (story only) — `issue story append <storyId> <file>`; upserts
   Tasks from a story-form apply doc onto an existing Story without pruning
   omitted Tasks. The Story must belong to a work root in an Effort; any other
@@ -906,7 +943,9 @@ issues/<id>/
     `<effortId>-<X>-<Y>` (see **Work root** under [Kinds](#kinds)).
 
   An id is never *only* a title-slug: once written it is a stable handle
-  decoupled from the title, whatever produced it.
+  decoupled from the title, whatever produced it. The one exception is the
+  rename [Approve](#shape-proposals) makes of a work root named
+  `<effortId>-<X>`. No other write changes an id.
 
 An Effort is a directory beside the issue directories. Its work roots,
 Stories, and Tasks live inside it and are still addressed by bare id; a
@@ -919,6 +958,8 @@ issues/<effortId>/
   idea.md, idea/              # idea text and idea files
   outline/<n>.md              # outline version n (n starts at 1); also the review-owned draft and mockup bundles
   roots/<rootId>/root.json    # one work root
+  roots/<rootId>/proposals/<slot>.json  # that work root's shape proposal slot (primary, secondary)
+  roots/<rootId>/proposals/fill.json    # decomposer conversation filling that work root after a proposal is applied
   items/<id>/issue.json       # a Story or Task in this Effort, plus its description.md, comments.jsonl, attachments/
   items/<storyId>/review/review.json  # that Story's one Review
 ```
@@ -1346,6 +1387,54 @@ One serialized write does all of this:
 
 The tracker leaves the source's branches, worktrees, and pull requests as they are.
 
+<a id="shape-proposals"></a>
+
+### Shape proposals
+
+A shape proposal is a work root's Stories, with descriptions and stack order, and no Tasks. A work root has two proposal slots, `primary` and `secondary`. Each slot holds at most one proposal, and records the decomposer conversation that shapes it (`app/server/services/work-root-proposals.ts`). A slot is stored at `roots/<rootId>/proposals/<slot>.json`. A start that launches a slot's decomposer records it with `assignShapingSession`, which drops whatever that slot stored.
+
+The document names the work root and lists its Stories flat, in stack order, with the fork written on the Story:
+
+```yaml
+root: <rootId>
+children:
+  - { kind: story, id: <id>, title: <title>, description: <markdown>, stackedOn: <id> }
+```
+
+`root` is the target work root; a document does not name a new work root id. It holds at least one Story, and any other key is an error. Ids are kebab-case, unique in the document, and new to the store. Each Story has a `description`; `stackedOn` is optional and names an earlier Story of the document or a Story already in the work root.
+
+**Save.** `issue root proposal set <rootId> --slot <slot> --file <path> --shape-gate on|off` (`--file -` reads stdin) and `PUT /api/issues/:rootId/proposals/:slot` with `{ proposal, shapeGate }` are the same serialized write. The slot and the gate are required.
+
+- Gate `on`: the proposal replaces whatever the slot stored and the slot keeps its decomposer conversation. The response is `{ shapeGate: "on", slot }` with the slot's view; the CLI prints `<slot>: ready`.
+- Gate `off`: the same write creates the proposal's Stories under the work root, with no Tasks, each stamped `coversOutlineVersion` at the Effort's latest outline version. It leaves the slot empty and, when the slot recorded a decomposer conversation, records it in `proposals/fill.json` so the work root stays **Shaping** while that run fills. The response is `{ shapeGate: "off", created }` with the new Story ids; the CLI prints `created: <n> (<ids>)`.
+
+The refusals are the same on both. An invalid document or body is `400`. An archived work root is `409` `conflict` with `reason` `archived`, and a superseded work root is the [superseded refusal](#superseded-work-roots).
+
+**View.** `issue root proposal view <rootId> [--slot <slot>]` prints each slot as a YAML document, separated by `---`; without `--slot` it prints every slot. `GET /api/issues/:rootId/proposals` answers `{ slots }` with every slot, and `GET /api/issues/:rootId/proposals/:slot` answers one. A slot's view carries `slot`, `state`, and `conversationId` when the slot records a decomposer. The states are:
+
+- `empty` — the slot holds nothing.
+- `shaping` — no proposal is stored and the slot's decomposer run has not ended: its run-live marker is live, or no turn of it has ended yet.
+- `ready` — a proposal is stored. The view carries `proposal` and `savedAt`.
+- `failed` — the slot's decomposer run ended without a ready proposal. The view carries that run's `lastTurn`.
+
+A superseded work root's slots stay readable.
+
+**Approve.** `issue root proposal approve <rootId> [--slot <slot>]` and `POST /api/issues/:rootId/proposals/approve` with `{ slot? }` apply a ready proposal (`approveProposal` in `app/server/services/shape-gate.ts`). Without a slot, the one ready slot is approved; when two are ready the slot is required (`400`). One serialized write:
+
+- renames the work root when its id has no model family (see below);
+- creates the proposal's Stories under the work root, as a gate-`off` save does;
+- empties every slot, records the approved slot's decomposer conversation in `proposals/fill.json` when present, and archives each other slot's decomposer conversation after cancelling its run.
+
+Approve then sends the approved slot's decomposer conversation a fill turn that states the work root's id. The response is `{ id }` and the CLI prints the id; both are the work root's id after any rename. A slot that records no conversation gets no fill turn.
+
+Approve is refused when the slot is not ready (`409` `conflict` with `reason` `not-ready`), when the work root is archived (`reason` `archived`) or superseded (the [superseded refusal](#superseded-work-roots)), and when another process holds a run it would cancel (`reason` `decomposer-running`). A fill turn that does not start leaves the write committed, and the error says so.
+
+**The rename.** When the work root's id is `<effortId>-<X>`, with no model family, and the work root holds no Stories, Approve renames it to `<effortId>-<X>-<Y>` before it applies the proposal, in the same write. Y is the family of the model that shaped the approved slot: its decomposer conversation's model, or that slot's configured decomposer model when the slot records no conversation. The family is read from the model id as at create (see **Work root** under [Kinds](#kinds)). An id that already has a family is unchanged.
+
+The rename moves the work root's directory with everything in it, and repoints what stored the old id: another work root's `source`, the Effort's placement chain, and the conversations anchored on the work root. The Effort's ask is derived, so it names the new id. Transcripts and delegation records are history and keep the old id. The old id is not an alias: it resolves to nothing, and the Effort's `workRootCount` keeps its number from being given out again. This is the only id change in the store (`app/server/services/rename-work-root.ts`).
+
+**Discard.** `issue root proposal discard <rootId>` and `POST /api/issues/:rootId/proposals/discard` (no body) drop every proposal (`discardProposals`). Every slot and `proposals/fill.json` are emptied, and each slot or fill decomposer conversation is archived after its run is cancelled. A placement chain stored for the work root is cleared. A work root that still stores `createdByDecomposition` is then archived, with the usual archive cascade; any other work root, such as the target of an Update, stays in place. The response is `{ archived }`; the CLI prints `archived: <rootId>` or `discarded: <rootId>`. Discard is refused when another process holds a run it would cancel (`409` `decomposer-running`).
+
 <a id="superseded-work-roots"></a>
 
 ### Superseded work roots
@@ -1357,7 +1446,8 @@ A [superseded](#derived-terms) work root stays readable, and every operation tha
 - Story start (`issue story start`, `POST /api/issues/:id/start`) and merge (`issue merge`, `POST /api/issues/:id/merge`) of a Story on that work root;
 - review start: a new review of such a Story, and a code reviewer run on its review;
 - Update and Reconcile only;
-- [derive](#derive).
+- [derive](#derive);
+- saving and approving a [shape proposal](#shape-proposals).
 
 A superseded work root holds no implementing slot. Before it starts a Story, the coordinator (`issue-tracker-work`) reads `issue root get <rootId> superseded` and refuses the same way, naming `activeWorkRoot`.
 
@@ -3070,7 +3160,7 @@ stateDiagram-v2
   Outlined --> OutOfBand: mark out of band
   OutOfBand --> Outlined: bring back in band
   Outlined --> Decomposing: Decompose… or Redecompose…
-  Decomposing --> Outlined: cancelled or failed before minting a root
+  Decomposing --> Outlined: Discard (archives the decomposition's work root)
   Decomposing --> Working: the decomposer's checks pass and the plan is final
   Working --> Working: approved outline amendment, reviewed-Story reconciler, then the coordinator resumes [auto]
   Working --> Behind: a saved outline version is newer than the open root covers
@@ -3097,7 +3187,7 @@ stateDiagram-v2
 | Outlined | OutOfBand | mark out of band |  |
 | OutOfBand | Outlined | bring back in band |  |
 | Outlined | Decomposing | Decompose… or Redecompose… | `decompose`, `redecompose` |
-| Decomposing | Outlined | cancelled or failed before minting a root |  |
+| Decomposing | Outlined | Discard (archives the decomposition's work root) |  |
 | Decomposing | Working | the decomposer's checks pass and the plan is final |  |
 | Working | Working | approved outline amendment, reviewed-Story reconciler, then the coordinator resumes [auto] |  |
 | Working | Behind | a saved outline version is newer than the open root covers |  |
@@ -3120,11 +3210,17 @@ state.
 
 ```mermaid
 stateDiagram-v2
+  state "Shape ready" as ShapeReady
   state "Plan not final" as Drafting
   state "Ready for implementation" as Ready
   state "Waiting on kick-off" as Waiting
+  [*] --> Shaping: shaping starts
   [*] --> Drafting: decomposer mints the root
   [*] --> Finished: created from a PR link (its Story is ready to land)
+  Shaping --> ShapeReady: proposal saved, shape gate on
+  ShapeReady --> Shaping: Approve (starts the fill)
+  Shaping --> Drafting: shape or fill run ends before plan release
+  Drafting --> Shaping: Retry (continues shaping)
   Drafting --> Ready: plan final, execution gate on
   Drafting --> Queued: plan final, execution gate off [auto]
   Ready --> Queued: Queue
@@ -3146,8 +3242,13 @@ stateDiagram-v2
 
 | From | To | Step | Page action |
 |---|---|---|---|
+| `[*]` | Shaping | shaping starts |  |
 | `[*]` | Drafting | decomposer mints the root |  |
 | `[*]` | Finished | created from a PR link (its Story is ready to land) |  |
+| Shaping | ShapeReady | proposal saved, shape gate on |  |
+| ShapeReady | Shaping | Approve (starts the fill) |  |
+| Shaping | Drafting | shape or fill run ends before plan release |  |
+| Drafting | Shaping | Retry (continues shaping) |  |
 | Drafting | Ready | plan final, execution gate on |  |
 | Drafting | Queued | plan final, execution gate off [auto] |  |
 | Ready | Queued | Queue | `queue` |
@@ -3166,10 +3267,15 @@ stateDiagram-v2
 | Implementing | Merged | every Story merged |  |
 | Merged | `[*]` |  |  |
 
-A root is Merged when derived `merged` holds, Finished when
+A work root is Merged when derived `merged` holds, Shape ready while a
+[proposal](#shape-proposals) waits for Approve, Shaping while a proposal
+slot's decomposer is running the shape or the fill, Finished when
 `isWorkRootFinished`, Plan not final until `releasedAt`, Parked while
 `workParkedAt` is set, and Waiting on kick-off when it has an unarchived
-`not-started` Story and derived `hasRunnableStory` is false. Otherwise, a
+`not-started` Story and derived `hasRunnableStory` is false. A polish,
+reconciler, or describer session leaves the work root's state unchanged;
+after the shape or fill run finishes, a work root whose plan is not released
+is Plan not final. Otherwise, a
 root with an unarchived implementing conversation is Paused when that
 conversation's last run was cancelled and Implementing otherwise; a root
 without one is Queued while `workQueuedAt` is set and Ready for
@@ -3181,6 +3287,13 @@ The stages are `idea`, `outline`, and `workRoot`. When a stage
 matches several states, the first of failed, waiting, running, paused, done,
 skipped, empty wins. A stage is failed when the owned conversation whose run
 started or ended last ended `failed`; its reason is that turn's first line.
+For shaping on Work root, a failed shaping or fill run leaves the stage
+`failed` with that turn's reason (when another proposal slot is ready or
+still running, that single failure does not mark the stage `failed`), and a
+cancelled shaping or fill run leaves the stage `paused`. Both leave the work
+root in place, and a derived work root keeps superseding its source; the
+stage offers **Retry** (sending that same decomposer a turn that continues
+shaping) and **Discard**, and nothing is undone automatically.
 Outline owns the Effort's planning and mockups conversations and its
 describer and outline-check decomposition sessions. Work root owns the
 Effort's other decomposition sessions and the current root's implementing
@@ -3194,7 +3307,12 @@ root when none is open.
 `needsAttention` flag (`flag`). An agent waits when its conversation is
 unarchived and idle and its last turn ended on the agent's side. While a
 placement chain is stored, Work root reads running and its agents have no
-wait. Work root's next steps are the decompose, update, and queue steps,
+wait. A ready [shape proposal](#shape-proposals) on the open root is the
+shape gate: Work root's first next step, as soon as one slot is ready. It
+has no button; the wait names the work root with the reason "Approve work
+root shape". It replaces the idle decomposer's wait, and it applies while a
+placement chain is stored, so Work root reads waiting. Work root's other
+next steps are the decompose, update, and queue steps,
 then **Open review** for each unmerged Story whose review has a ready
 standards assessment, then **Merge**, **Enable auto-merge**, or **Open
 Story** for each Story on the current root that is ready to land and whose
@@ -3205,7 +3323,10 @@ done once every counted root is merged; with its root Finished and no
 wait, it reads empty with the reason Awaiting merge.
 
 `asks` holds one ask for every wait that applies, not only the one each
-stage shows, ordered `planner`, `gate`, `work`, `review`, `attention`.
+stage shows, ordered `planner`, `gate`, `work`, `review`, `attention`. The
+shape gate's ask is a `gate` ask on the work root with the label "Approve
+work root shape" and the action **Review shape**, so the Cockpit lists the
+Effort under Gates.
 `activity` is `needsYou` when there is an ask, else `running` when a stage
 reads running, else `idle`. `merged` is true when the Effort has at least
 one counted root and every counted root is merged. An archived Effort's
@@ -3251,9 +3372,12 @@ the panel.
   newest first, labelled by role ("Planner · session n"), and ends with
   **New session from a brief…** once an outline exists. A wait's Open
   button opens it on the waiting session.
-- **Work root** shows the stage's reason, its Retry and Resume, and the
-  open root: its title linking to the root page, its id, and a state chip
-  (Ready for implementation is said on the wait strip instead), then the
+- **Work root** shows the stage's reason, its Retry, Resume, and Discard
+  actions, and the
+  open work root: its title linking to the root page, its id, and a state chip
+  (Shaping, Shape ready, Plan not final, Queued, Implementing, Waiting on
+  kick-off, Paused, Parked, Finished, or Merged; Ready for implementation is
+  said on the wait strip instead), then the
   root's Queue, Pause, Resume, Update…, and Reconcile only… as the lifecycle
   lists them. **Decompose…** and **Redecompose…** open a dialog of "Start
   implementation automatically", Target branch, and Merge policy (stored as

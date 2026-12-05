@@ -6,6 +6,7 @@ import {
 import {
   EFFORT_ASK_KINDS,
   effortAsk,
+  shapeGateAsk,
   type EffortAsk,
 } from "../../src/features/issues/lib/effort-asks.js";
 import {
@@ -40,6 +41,7 @@ import {
   type LifecycleActionId,
 } from "./effort-lifecycle-machine.js";
 import type { EffortContents } from "./effort-board.js";
+import type { RootShapeFacts } from "./proposal-slot-store.js";
 import { storyIsOpen } from "./work-root-coverage.js";
 
 type Root = EffortContents["roots"][number];
@@ -70,8 +72,30 @@ export type LifecycleFacts = EffortContents & {
   sessions: LifecycleSession[];
   /** The mockup author's recorded author run is still `running`. */
   mockupDraftOpen: boolean;
+  /** Stored proposal slots and fill session of this work root. */
+  shapeOf: (root: Root) => RootShapeFacts;
   /** The merge button the Story page shows for this Story's pull request, if any. */
   storyMerge: (story: Story) => PullRequestMerge | undefined;
+};
+
+type ShapingStatus = {
+  /** At least one proposal slot holds a proposal waiting for Approve. */
+  ready: boolean;
+  /** A decomposer tied to a proposal slot or post-apply fill is live. */
+  running: boolean;
+  /**
+   * Shaping (shape or fill) stopped without a ready proposal or live shaping
+   * run: the decomposer session that ended failed or cancelled.
+   */
+  stopped?: { outcome: "failed" | "cancelled"; session: LifecycleSession };
+  /** True while active proposal slots have at least one ready or live slot. */
+  suppressesStageFailure: boolean;
+};
+
+const NO_SHAPING: ShapingStatus = {
+  ready: false,
+  running: false,
+  suppressesStageFailure: false,
 };
 
 type Context = LifecycleFacts & {
@@ -81,6 +105,10 @@ type Context = LifecycleFacts & {
   openRoot?: Root;
   /** The open root, or the latest merged root when none is open. */
   currentRoot?: Root;
+  /** Sessions owned by the Work root stage. */
+  workRootOwned: LifecycleSession[];
+  /** Shaping and fill state of the open work root. */
+  shaping: ShapingStatus;
   rootState?: RootState;
   /** The newest unarchived implementing session on the current root. */
   coordinator?: LifecycleSession;
@@ -92,6 +120,8 @@ type WaitCandidate = { wait: LifecycleWait; ask?: EffortAsk };
 /** What a stage's state is chosen from, in STAGE_STATES precedence. */
 type StageFacts = {
   owned: LifecycleSession[];
+  /** The failed session that makes this stage read `failed`, when any. */
+  failed?: LifecycleSession;
   /** Agent waits, then next steps, then flags. The first is the wait the stage shows. */
   candidates: WaitCandidate[];
   running: boolean;
@@ -213,6 +243,14 @@ function continueRun(label: "Retry" | "Resume", session: LifecycleSession): Life
   };
 }
 
+function discardProposalsAction(rootId: string): LifecycleAction {
+  return {
+    label: "Discard",
+    tone: "quiet",
+    destination: { kind: "immediate", effect: "discard-proposals", issueId: rootId },
+  };
+}
+
 function agentWait(
   stage: LifecycleWait["stage"],
   session: LifecycleSession,
@@ -245,6 +283,12 @@ function flagWait(
   ];
 }
 
+/** The shape gate: a proposal on `root` waits for Approve. The step carries the ask's label, not a button. */
+function shapeGateStep(root: Root): WaitCandidate {
+  const ask = shapeGateAsk(root.id);
+  return { wait: { stage: "workRoot", kind: "step", issueId: root.id, reason: ask.label }, ask };
+}
+
 function planQueued(effort: Effort): boolean {
   return effort.planQueuedAt !== undefined && effort.stakeholder !== undefined;
 }
@@ -260,14 +304,104 @@ function isWaitingOnKickOff(ctx: LifecycleFacts, root: Root): boolean {
   );
 }
 
-function rootStateOf(ctx: LifecycleFacts, root: Root, coordinator?: LifecycleSession): RootState {
+function workRootOwnedSessions(
+  sessions: readonly LifecycleSession[],
+  currentRoot: Root | undefined,
+): LifecycleSession[] {
+  return sessions.filter(
+    (s) =>
+      ownerOf(s) === "workRoot" && (s.channel !== "implementing" || s.issueId === currentRoot?.id),
+  );
+}
+
+function openDecomposer(
+  sessions: readonly LifecycleSession[],
+  conversationId: string | undefined,
+): LifecycleSession | undefined {
+  if (conversationId === undefined) return undefined;
+  return sessions.find(
+    (s) => s.id === conversationId && !s.archived && s.outlineRole === "decomposer",
+  );
+}
+
+function stoppedShaping(
+  outcome: "failed" | "cancelled",
+  session: LifecycleSession,
+): ShapingStatus {
+  return {
+    ready: false,
+    running: false,
+    stopped: { outcome, session },
+    suppressesStageFailure: false,
+  };
+}
+
+function shapingStatusFromSlots(
+  slots: readonly RootShapeFacts["slots"][number][],
+  sessions: readonly LifecycleSession[],
+): ShapingStatus {
+  const ready = slots.some((slot) => slot.ready);
+  const slotSessions = slots
+    .map((slot) => openDecomposer(sessions, slot.conversationId))
+    .filter((s): s is LifecycleSession => s !== undefined);
+  const running = slotSessions.some((s) => s.live !== undefined);
+  if (ready || running) {
+    return { ready, running, suppressesStageFailure: true };
+  }
+  const failed = lastRunOf(slotSessions.filter((s) => endedAs(s, "failed")));
+  if (failed) return stoppedShaping("failed", failed);
+  const cancelled = lastRunOf(slotSessions.filter((s) => endedAs(s, "cancelled")));
+  if (cancelled) return stoppedShaping("cancelled", cancelled);
+  return NO_SHAPING;
+}
+
+function shapingStatusFromFill(
+  fillConversationId: string | undefined,
+  sessions: readonly LifecycleSession[],
+  workRootOwned: readonly LifecycleSession[],
+): ShapingStatus {
+  const fill = openDecomposer(sessions, fillConversationId);
+  if (!fill) return NO_SHAPING;
+  if (fill.live !== undefined) {
+    return { ready: false, running: true, suppressesStageFailure: false };
+  }
+  if (lastRunOf(workRootOwned) !== fill) return NO_SHAPING;
+  if (endedAs(fill, "failed")) return stoppedShaping("failed", fill);
+  if (endedAs(fill, "cancelled")) return stoppedShaping("cancelled", fill);
+  return NO_SHAPING;
+}
+
+function shapingStatusOf(
+  facts: LifecycleFacts,
+  openRoot: Root | undefined,
+  workRootOwned: readonly LifecycleSession[],
+): ShapingStatus {
+  if (!openRoot) return NO_SHAPING;
+  const shape = facts.shapeOf(openRoot);
+  if (shape.slots.length > 0) return shapingStatusFromSlots(shape.slots, facts.sessions);
+  return shapingStatusFromFill(shape.fillConversationId, facts.sessions, workRootOwned);
+}
+
+function rootStateOf(
+  ctx: LifecycleFacts,
+  root: Root,
+  coordinator: LifecycleSession | undefined,
+  shaping: ShapingStatus,
+): RootState {
   if (isMerged(ctx, root)) return "merged";
+  if (shaping.ready) return "shape-ready";
+  if (shaping.running) return "shaping";
   if (isWorkRootFinished(root, ctx.issues, ctx.derived)) return "finished";
   if (root.releasedAt === undefined) return "plan-not-final";
   if (root.workParkedAt !== undefined) return "parked";
   if (isWaitingOnKickOff(ctx, root)) return "waiting";
   if (coordinator) return endedAs(coordinator, "cancelled") ? "paused" : "implementing";
   return root.workQueuedAt !== undefined ? "queued" : "ready";
+}
+
+function isUnreleasedDecomposingRoot(root: Root, rootState: RootState | undefined): boolean {
+  if (rootState === "plan-not-final") return true;
+  return (rootState === "shaping" || rootState === "shape-ready") && root.releasedAt === undefined;
 }
 
 function decomposeReady(ctx: LifecycleFacts): boolean {
@@ -283,7 +417,7 @@ function effortPhaseOf(ctx: Omit<Context, "phase">): EffortPhase {
   const { effort, openRoot } = ctx;
   if (openRoot) {
     if (effort.placementChain !== undefined) return "Placing";
-    if (ctx.rootState === "plan-not-final") return "Decomposing";
+    if (isUnreleasedDecomposingRoot(openRoot, ctx.rootState)) return "Decomposing";
     return ctx.derived[openRoot.id]?.behind === true ? "Behind" : "Working";
   }
   if (decomposerLive(ctx)) return "Decomposing";
@@ -304,11 +438,24 @@ function contextOf(facts: LifecycleFacts): Context {
   );
   const openRoot = countedRoots.find((root) => workRootIsActive(root, facts.derived[root.id]));
   const currentRoot = openRoot ?? countedRoots.at(-1);
+  const workRootOwned = workRootOwnedSessions(facts.sessions, currentRoot);
+  const shaping = shapingStatusOf(facts, openRoot, workRootOwned);
   const coordinator =
     currentRoot &&
     newestOpen(facts.sessions, (s) => s.channel === "implementing" && s.issueId === currentRoot.id);
-  const rootState = currentRoot && rootStateOf(facts, currentRoot, coordinator);
-  const base = { ...facts, countedRoots, openRoot, currentRoot, coordinator, rootState };
+  const rootState =
+    currentRoot &&
+    rootStateOf(facts, currentRoot, coordinator, currentRoot === openRoot ? shaping : NO_SHAPING);
+  const base = {
+    ...facts,
+    countedRoots,
+    openRoot,
+    currentRoot,
+    workRootOwned,
+    shaping,
+    coordinator,
+    rootState,
+  };
   return { ...base, phase: effortPhaseOf(base) };
 }
 
@@ -376,9 +523,10 @@ function outlineWaits(ctx: Context, owned: LifecycleSession[]): WaitCandidate[] 
 function outlineStage(ctx: Context): StageFacts {
   const { effort, sessions } = ctx;
   const owned = sessions.filter((s) => ownerOf(s) === "outline");
+  const last = lastRunOf(owned);
   const anyLive = owned.some((s) => s.live !== undefined);
   const planner = newestOpen(owned, (s) => s.channel === "planning");
-  const ending = runEndingActions(lastRunOf(owned), () => true);
+  const ending = runEndingActions(last, () => true);
   const writeFromCode =
     ctx.latestOutline === undefined && ctx.countedRoots.length > 0 && !anyLive;
   const done = ctx.latestOutline !== undefined;
@@ -388,6 +536,7 @@ function outlineStage(ctx: Context): StageFacts {
     : ["Planner model"];
   return {
     owned,
+    ...(endedAs(last, "failed") ? { failed: last } : {}),
     candidates: outlineWaits(ctx, owned),
     running: anyLive || planQueued(effort),
     done,
@@ -428,13 +577,17 @@ function storyReviewWait(story: Story): WaitCandidate {
   };
 }
 
-/** While a placement chain is stored its agents have no wait; the chain is running. */
+/**
+ * While a placement chain is stored its agents have no wait; the chain is
+ * running. A proposal waiting for Approve is the shape gate's step, not the
+ * idle decomposer's wait.
+ */
 function workRootAgentWaits(ctx: Context, owned: LifecycleSession[]): WaitCandidate[] {
   const { effort, openRoot, coordinator, rootState } = ctx;
   if (effort.placementChain !== undefined || !openRoot) return [];
   const candidates: WaitCandidate[] = [];
   const decomposer = newestOpen(owned, (s) => s.outlineRole === "decomposer");
-  if (rootState === "plan-not-final" && waitsOnHuman(decomposer)) {
+  if (rootState === "plan-not-final" && !ctx.shaping.ready && waitsOnHuman(decomposer)) {
     candidates.push(agentWait("workRoot", decomposer, effort.id));
   }
   for (const story of storiesOf(ctx, openRoot)) {
@@ -452,10 +605,11 @@ function workRootSteps(ctx: Context): WaitCandidate[] {
     .filter((id) => id === "decompose" || id === "redecompose")
     .map((id) => nextStep("workRoot", effort.id, ACTIONS[id], effortAsk("work", effort.id)));
   if (!openRoot) return steps;
-  if (ctx.phase === "Behind") {
+  if (ctx.shaping.ready) steps.unshift(shapeGateStep(openRoot));
+  if (ctx.phase === "Behind" && !ctx.shaping.stopped) {
     steps.push(nextStep("workRoot", openRoot.id, ACTIONS.update, effortAsk("work", openRoot.id)));
   }
-  if (ctx.rootState === "ready") {
+  if (ctx.rootState === "ready" && !ctx.shaping.stopped) {
     steps.push(nextStep("workRoot", openRoot.id, ACTIONS.queue, effortAsk("gate", openRoot.id)));
   }
   return steps;
@@ -480,7 +634,8 @@ function workRootFlags(ctx: Context): WaitCandidate[] {
 function workRootSettings(ctx: Context): LifecycleStage["settings"] {
   if (ctx.effort.placementChain !== undefined) return { dialog: "update", disabled: [] };
   const decomposing =
-    ctx.rootState === "plan-not-final" || (ctx.openRoot === undefined && decomposerLive(ctx));
+    (ctx.openRoot !== undefined && isUnreleasedDecomposingRoot(ctx.openRoot, ctx.rootState)) ||
+    (ctx.openRoot === undefined && decomposerLive(ctx));
   if (!decomposing) return undefined;
   return { dialog: "decompose", disabled: ctx.openRoot ? ["Target branch", "Merge policy"] : [] };
 }
@@ -541,20 +696,45 @@ function startStorySteps(ctx: Context): WaitCandidate[] {
   return candidates;
 }
 
+function workRootStageFailed(
+  shaping: ShapingStatus,
+  last: LifecycleSession | undefined,
+): LifecycleSession | undefined {
+  if (shaping.suppressesStageFailure) return undefined;
+  if (shaping.stopped !== undefined) {
+    return shaping.stopped.outcome === "failed" ? shaping.stopped.session : undefined;
+  }
+  return endedAs(last, "failed") ? last : undefined;
+}
+
+function workRootStageActions(
+  ctx: Context,
+  last: LifecycleSession | undefined,
+  allArchived: boolean,
+): LifecycleAction[] {
+  const { openRoot, shaping } = ctx;
+  if (shaping.stopped && openRoot) {
+    return [continueRun("Retry", shaping.stopped.session), discardProposalsAction(openRoot.id)];
+  }
+  if (shaping.suppressesStageFailure) return [];
+  const ending = runEndingActions(last, (s) => s.outlineRole === "decomposer");
+  return [...ending.retry, ...ending.resume, ...(allArchived ? refine(ctx) : [])];
+}
+
 function workRootStage(ctx: Context): StageFacts {
-  const { effort, currentRoot, rootState } = ctx;
-  const owned = ctx.sessions.filter(
-    (s) =>
-      ownerOf(s) === "workRoot" && (s.channel !== "implementing" || s.issueId === currentRoot?.id),
-  );
-  const ending = runEndingActions(lastRunOf(owned), (s) => s.outlineRole === "decomposer");
+  const { effort, rootState, shaping } = ctx;
+  const owned = ctx.workRootOwned;
+  const last = lastRunOf(owned);
+  const failed = workRootStageFailed(shaping, last);
   const allArchived = ctx.roots.length > 0 && ctx.countedRoots.length === 0;
+  const actions = workRootStageActions(ctx, last, allArchived);
   const settings = workRootSettings(ctx);
   let emptyReason: string | undefined;
   if (allArchived) emptyReason = "All work roots archived";
   else if (rootState === "finished") emptyReason = "Awaiting merge";
   return {
     owned,
+    ...(failed ? { failed } : {}),
     candidates: [
       ...workRootAgentWaits(ctx, owned),
       ...workRootSteps(ctx),
@@ -566,11 +746,14 @@ function workRootStage(ctx: Context): StageFacts {
       owned.some((s) => s.live !== undefined) ||
       effort.placementChain !== undefined ||
       rootState === "queued",
-    paused: rootState === "paused" || rootState === "parked",
+    paused:
+      rootState === "paused" ||
+      rootState === "parked" ||
+      shaping.stopped?.outcome === "cancelled",
     done: ctx.countedRoots.length > 0 && ctx.countedRoots.every((root) => isMerged(ctx, root)),
     ...(effort.outOfBand ? { skipped: "Out of band" } : {}),
     ...(emptyReason ? { emptyReason } : {}),
-    actions: [...ending.retry, ...ending.resume, ...(allArchived ? refine(ctx) : [])],
+    actions,
     ...(settings ? { settings } : {}),
   };
 }
@@ -586,17 +769,16 @@ function ideaStage(ctx: Context): StageFacts {
   };
 }
 
-function stageReason(state: StageState, facts: StageFacts, last?: LifecycleSession) {
-  if (state === "failed") return last?.lastTurn?.reason;
+function stageReason(state: StageState, facts: StageFacts) {
+  if (state === "failed") return facts.failed?.lastTurn?.reason;
   if (state === "skipped") return facts.skipped;
   if (state === "empty") return facts.emptyReason;
   return undefined;
 }
 
 function stageOf(stage: StageId, facts: StageFacts): LifecycleStage {
-  const last = lastRunOf(facts.owned);
   const holds: Record<StageState, boolean> = {
-    failed: endedAs(last, "failed"),
+    failed: facts.failed !== undefined,
     waiting: facts.candidates.length > 0,
     running: facts.running,
     paused: facts.paused === true,
@@ -605,7 +787,7 @@ function stageOf(stage: StageId, facts: StageFacts): LifecycleStage {
     empty: true,
   };
   const state = STAGE_STATES.find((candidate) => holds[candidate])!;
-  const reason = stageReason(state, facts, last);
+  const reason = stageReason(state, facts);
   const newestLive = newestLiveRun(facts.owned);
   return {
     stage,

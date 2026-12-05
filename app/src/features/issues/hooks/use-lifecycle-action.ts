@@ -13,6 +13,7 @@ export type LifecycleActionHandlers = {
   onSlideOver: (sessionId: string, focusComposer: boolean) => void;
   onOpenReview: (storyId: string) => void;
   onMergeStory: (storyId: string) => void;
+  onDiscardProposals: (rootId: string) => void;
 };
 
 /** Runs a lifecycle action at its destination; the page decides nothing about which apply. */
@@ -48,6 +49,8 @@ export function useLifecycleAction(
     } else if (destination.kind === "immediate" && destination.effect === "start-story") {
       setPendingLabel(action.label);
       startStory.mutate(destination.issueId, settle);
+    } else if (destination.kind === "immediate" && destination.effect === "discard-proposals") {
+      handlers.onDiscardProposals(destination.issueId);
     } else if (destination.kind === "immediate" && destination.effect === "continue-run") {
       setPendingLabel(action.label);
       send.mutate(

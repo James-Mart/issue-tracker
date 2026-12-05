@@ -13,6 +13,7 @@ import {
   serialize,
 } from "./issues.js";
 import { commitWithPlanGates, type PlanGates } from "./plan-gates.js";
+import { clearFillSession } from "./proposal-slot-store.js";
 import { forEachOnDiskIssue } from "./scan-disk.js";
 
 const RELEASED_AT_BACKFILL_FLAG = ".released-at-backfilled";
@@ -80,6 +81,7 @@ export function releaseWorkRoot(
       effortGatesOf(root.effort),
       now,
     );
+    clearFillSession(root);
     return releasedAt;
   });
 }

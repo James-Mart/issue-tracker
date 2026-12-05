@@ -17,6 +17,8 @@ export const STAGE_STATES = [
 export type StageState = (typeof STAGE_STATES)[number];
 
 export type RootState =
+  | "shaping"
+  | "shape-ready"
   | "plan-not-final"
   | "ready"
   | "queued"
@@ -40,11 +42,18 @@ export type LifecycleAction = {
     | { kind: "review"; issueId: string }
     /** Acts at once. A Retry or Resume continues the run `sessionId` names. */
     | { kind: "immediate"; effect: "continue-run"; sessionId: string }
-    /** Opens the Story page's merge confirmation or kicks off an awaiting stacked Story. */
-    | { kind: "immediate"; effect: "merge-story" | "start-story"; issueId: string }
+    /** Acts on one issue: merge confirmation, stacked Story kick-off, or discarding shape proposals. */
     | {
         kind: "immediate";
-        effect: Exclude<LifecycleImmediateEffect, "merge-story" | "start-story">;
+        effect: "merge-story" | "start-story" | "discard-proposals";
+        issueId: string;
+      }
+    | {
+        kind: "immediate";
+        effect: Exclude<
+          LifecycleImmediateEffect,
+          "merge-story" | "start-story" | "discard-proposals"
+        >;
       };
 };
 
@@ -54,7 +63,8 @@ export type LifecycleImmediateEffect =
   | "pause-root"
   | "resume-root"
   | "merge-story"
-  | "start-story";
+  | "start-story"
+  | "discard-proposals";
 
 /**
  * One thing only the human can move on a stage. `answer` is an agent waiting

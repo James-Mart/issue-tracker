@@ -129,6 +129,17 @@ function outlineDecomposerUpdateSessionMessage(
   );
 }
 
+/**
+ * The fill turn Approve sends the decomposer whose shape proposal it applied.
+ * `rootId` is the work root's id after Approve, which may have renamed it.
+ */
+export function shapeApprovedFillMessage(rootId: string): string {
+  return (
+    `The shape proposal is approved and its Stories are created. ` +
+    `Root: \`${rootId}\`. Fill: add Tasks under those Stories.`
+  );
+}
+
 /** First prompt for the reconciler on one root. `storyId` limits the rewrite. */
 function outlineReconcilerSessionMessage(
   input: OutlineSource & { version: number; rootId: string; storyId?: string },

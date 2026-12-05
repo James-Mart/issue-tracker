@@ -54,6 +54,7 @@ import { assertKind, registerKindGetSet } from "./cli-kind.js";
 import { registerBareIdOps, registerKindOps } from "./cli-ops.js";
 import { registerReviewOutlineCheckCommands } from "./cli-review-outline-check.js";
 import { registerReviewStandardsCommands } from "./cli-review-standards.js";
+import { registerRootProposalCommands } from "./cli-root-proposal.js";
 import { taskHeadCommit } from "./server/services/commit-sha.js";
 import { recordTaskCommit } from "./server/services/task-commit-record.js";
 import { resolveTaskModel } from "./server/services/task-model.js";
@@ -376,6 +377,7 @@ function createIssueProgram(run: Run): Command {
             console.log(await deriveWorkRoot(source.effort, source.id, agentSessions));
           }),
         );
+      registerRootProposalCommands(kindCmd, run);
     }
     if (kind === "task") {
       kindCmd

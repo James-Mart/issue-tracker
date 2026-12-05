@@ -56,6 +56,13 @@ export function persistConversationMeta(meta: ConversationMeta): void {
   index().set(meta.id, meta);
 }
 
+/** Anchor every conversation on issue `from` to `to`, the id that issue was renamed to. */
+export function repointConversationAnchors(from: string, to: string): void {
+  for (const meta of listIndexedConversationMetas()) {
+    if (meta.issueId === from) persistConversationMeta({ ...meta, issueId: to });
+  }
+}
+
 /** Drop one conversation after the service has deleted its directory. */
 export function forgetConversationMeta(id: string): void {
   indexed?.delete(id);
