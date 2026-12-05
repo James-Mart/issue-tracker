@@ -4,11 +4,14 @@ import { nextSiblingOrder } from "../order.js";
 import { parseIssue, type Issue, type LastTurn } from "../schemas.js";
 import { formatZodError } from "../schemas/issue.js";
 import {
+  isCopiedChain,
   proposalDocSchema,
   type ProposalDoc,
+  type ShapedStory,
   type ShapeGate,
 } from "../schemas/work-root-proposal.js";
 import { readConversationMeta } from "./conversations.js";
+import { copiedChainWrites, requireCopyableChain } from "./copied-stories.js";
 import { derive } from "./derive.js";
 import { idsOccupyingStore } from "./effort-store.js";
 import { latestOutlineVersionIfAny } from "./effort-outline.js";
@@ -76,9 +79,10 @@ export function requireShapeableRoot(root: RootIssue, issues: Issue[]): void {
 
 /**
  * The proposal in `raw` for work root `root`, refused unless it names that
- * work root, its Story ids are new to the store and unique, and each
- * `stackedOn` names an earlier Story of the proposal or a Story already in
- * the work root.
+ * work root, its Story ids are new to the store and unique, each copied
+ * chain is one `requireCopyableChain` accepts and is named once, and each
+ * `stackedOn` names an earlier shaped Story of the proposal or a Story
+ * already in the work root.
  */
 export function parseProposalFor(raw: unknown, root: RootIssue, issues: Issue[]): ProposalDoc {
   const parsed = proposalDocSchema.safeParse(raw);
@@ -99,28 +103,63 @@ export function parseProposalFor(raw: unknown, root: RootIssue, issues: Issue[])
       .map((story) => story.id),
   );
   const earlier = new Set<string>();
+  const copied = new Set<string>();
   for (const story of doc.children) {
-    if (earlier.has(story.id)) {
-      throw new IssueError("validation", `duplicate id "${story.id}"`);
-    }
-    if (taken.has(story.id)) {
-      throw new IssueError("validation", `issue id "${story.id}" is already in the store`);
+    let entry: string;
+    if (isCopiedChain(story)) {
+      if (copied.has(story.copyOf)) {
+        throw new IssueError("validation", `duplicate copyOf "${story.copyOf}"`);
+      }
+      requireCopyableChain(story, root, issues);
+      entry = `the copy of "${story.copyOf}"`;
+    } else {
+      if (earlier.has(story.id)) {
+        throw new IssueError("validation", `duplicate id "${story.id}"`);
+      }
+      if (taken.has(story.id)) {
+        throw new IssueError("validation", `issue id "${story.id}" is already in the store`);
+      }
+      entry = `Story "${story.id}"`;
     }
     if (story.stackedOn && !earlier.has(story.stackedOn) && !rootStories.has(story.stackedOn)) {
       throw new IssueError(
         "validation",
-        `Story "${story.id}" is stacked on "${story.stackedOn}", which is neither an earlier Story of the proposal nor a Story of work root "${root.id}"`,
+        `${entry} is stacked on "${story.stackedOn}", which is neither an earlier Story of the proposal nor a Story of work root "${root.id}"`,
       );
     }
-    earlier.add(story.id);
+    if (isCopiedChain(story)) copied.add(story.copyOf);
+    else earlier.add(story.id);
   }
   return doc;
 }
 
+function shapedStoryWrite(
+  story: ShapedStory,
+  root: RootIssue,
+  issues: Issue[],
+  coversOutlineVersion: number | undefined,
+  now: string,
+): IssueWrite {
+  const parsed = parseIssue({
+    id: story.id,
+    kind: "story",
+    title: story.title,
+    partOf: root.id,
+    ...(story.stackedOn ? { stackedOn: story.stackedOn } : {}),
+    order: nextSiblingOrder(issues, "story", root.id, story.stackedOn),
+    ...(coversOutlineVersion !== undefined ? { coversOutlineVersion } : {}),
+    createdAt: now,
+    updatedAt: now,
+  });
+  if (!parsed.ok) throw new IssueError("validation", parsed.message);
+  return { issue: parsed.issue, description: story.description };
+}
+
 /**
- * Writes that create the proposal's Stories, and no Tasks, under `root`,
- * refused when they would leave `issues` with an integrity problem. Each new
- * Story covers the Effort's latest outline version.
+ * Writes that create the proposal's Stories under `root`, refused when they
+ * would leave `issues` with an integrity problem. A shaped Story has no
+ * Tasks and covers the Effort's latest outline version; a copied chain is
+ * written as `copiedChainWrites` says.
  */
 export function proposedStoryWrites(
   root: RootIssue,
@@ -130,21 +169,16 @@ export function proposedStoryWrites(
 ): IssueWrite[] {
   const coversOutlineVersion = latestOutlineVersionIfAny(root.effort);
   const prospective = [...issues];
-  const writes = doc.children.map((story) => {
-    const parsed = parseIssue({
-      id: story.id,
-      kind: "story",
-      title: story.title,
-      partOf: root.id,
-      ...(story.stackedOn ? { stackedOn: story.stackedOn } : {}),
-      order: nextSiblingOrder(prospective, "story", root.id, story.stackedOn),
-      ...(coversOutlineVersion !== undefined ? { coversOutlineVersion } : {}),
-      createdAt: now,
-      updatedAt: now,
-    });
-    if (!parsed.ok) throw new IssueError("validation", parsed.message);
-    prospective.push(parsed.issue);
-    return { issue: parsed.issue, description: story.description };
+  const shapedIds = doc.children
+    .filter((story): story is ShapedStory => !isCopiedChain(story))
+    .map((story) => story.id);
+  const taken = idsOccupyingStore([...issues.map((issue) => issue.id), ...shapedIds]);
+  const writes = doc.children.flatMap((story) => {
+    const storyWrites = isCopiedChain(story)
+      ? copiedChainWrites(story, root, prospective, taken, now)
+      : [shapedStoryWrite(story, root, prospective, coversOutlineVersion, now)];
+    prospective.push(...storyWrites.map(({ issue }) => issue));
+    return storyWrites;
   });
   assertWritesKeepIntegrity(writes, issues);
   return writes;
@@ -181,7 +215,10 @@ export function saveProposal(
       commitIssueBatch(writes, []);
       clearSlotRecord(root, slot);
       if (conversationId !== undefined) writeFillSession(root, conversationId);
-      return { shapeGate, created: writes.map(({ issue }) => issue.id) };
+      const created = writes
+        .filter(({ issue }) => issue.kind === "story")
+        .map(({ issue }) => issue.id);
+      return { shapeGate, created };
     }
 
     const record = { conversationId, proposal, savedAt };

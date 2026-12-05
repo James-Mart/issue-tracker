@@ -227,6 +227,7 @@ async function printIssueView(id: string, opts: ViewOptions = {}): Promise<void>
   }
   if (detail.kind === "story") {
     if (detail.stackedOn) lines.push(`stackedOn: ${detail.stackedOn}`);
+    if (detail.copiedFrom) lines.push(`copiedFrom: ${detail.copiedFrom}`);
     const mergeBase = list().derived[id]?.mergeBase;
     lines.push(`mergeBase: ${mergeBase ?? CHIP_UNSET}`);
     if (detail.branchName) lines.push(`branchName: ${detail.branchName}`);

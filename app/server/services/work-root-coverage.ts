@@ -1,3 +1,5 @@
+import { leafTasksOf } from "../../src/features/issues/lib/derived.js";
+import { progressOfTasks } from "../../src/features/issues/lib/tree-row-indexes.js";
 import type { Issue } from "../schemas.js";
 import { latestOutlineVersionIfAny } from "./effort-outline.js";
 
@@ -18,6 +20,20 @@ export function effortOfItem(
 /** Placement reaches open Stories only: unmerged and not archived. */
 export function storyIsOpen(story: Story): boolean {
   return !story.merged && !story.archived;
+}
+
+/**
+ * A Story is finished when it has Tasks and every one is done, whatever its
+ * pull request or review state.
+ */
+export function storyIsFinished(story: Story, issues: Issue[]): boolean {
+  const progress = progressOfTasks(leafTasksOf(story, issues), (task) => task.status);
+  return progress !== undefined && progress.done === progress.total;
+}
+
+/** An open Story that is not finished, including one partly built or with no Tasks. */
+export function storyIsUnfinished(story: Story, issues: Issue[]): boolean {
+  return storyIsOpen(story) && !storyIsFinished(story, issues);
 }
 
 /**

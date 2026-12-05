@@ -91,6 +91,7 @@ export const STORY_RUNTIME_OPTIONAL_KEYS = [
   "labels",
   "coversOutlineVersion",
   "locked",
+  "copiedFrom",
 ] as const;
 
 // Task mergeable keys that are not imperative-only. Imperative-only keys

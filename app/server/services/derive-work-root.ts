@@ -1,6 +1,4 @@
-import { leafTasksOf } from "../../src/features/issues/lib/derived.js";
 import { outlineChannelForRole } from "../../src/features/issues/lib/outline-session-role.js";
-import { progressOfTasks } from "../../src/features/issues/lib/tree-row-indexes.js";
 import type { DerivedState, Issue } from "../schemas.js";
 import {
   refuseIfChannelBusy,
@@ -26,7 +24,7 @@ import {
   requireActiveSource,
 } from "./source-supersession.js";
 import { assertStoreWritable } from "./store-read-only.js";
-import { storiesInWorkRoot, storyIsOpen } from "./work-root-coverage.js";
+import { storiesInWorkRoot, storyIsFinished, storyIsOpen } from "./work-root-coverage.js";
 import type { RootIssue } from "./work-root-record.js";
 import {
   modelFamily,
@@ -35,20 +33,9 @@ import {
   stampedWorkRoot,
 } from "./work-roots.js";
 
-type Story = Extract<Issue, { kind: "story" }>;
-
 /** Body of `POST /roots/:rootId/derive`. Any field is refused. */
 export function assertEmptyDeriveBody(body: unknown): void {
   assertEmptyRequestBody(body, "invalid derive body");
-}
-
-/**
- * A Story is finished when it has Tasks and every one is done, whatever its
- * pull request or review state.
- */
-function storyIsFinished(story: Story, issues: Issue[]): boolean {
-  const progress = progressOfTasks(leafTasksOf(story, issues), (task) => task.status);
-  return progress !== undefined && progress.done === progress.total;
 }
 
 /**

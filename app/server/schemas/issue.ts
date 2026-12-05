@@ -602,6 +602,9 @@ export const storySchema = z.object({
   needsRebase: z.string().optional(),
   retro: z.enum(RETRO_STATUSES).optional(),
   labels: assignmentLabelsSchema,
+  // The source work root's Story this one was copied from. Written when a
+  // proposal is applied, never changed.
+  copiedFrom: nonEmpty.optional(),
   ...mutableCommon,
   ...orderField,
   ...timestamps,

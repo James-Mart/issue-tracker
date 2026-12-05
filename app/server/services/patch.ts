@@ -35,6 +35,7 @@ export function validateSystemWrittenPatch(patch: IssuePatch): void {
     "startRequestedAt",
     "source",
     "createdByDecomposition",
+    "copiedFrom",
   ] as const) {
     if (patch[field] !== undefined) {
       throw new IssueError("validation", `${field} is system-written`);

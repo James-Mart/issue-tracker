@@ -67,6 +67,9 @@ Every issue has a `kind`, one of:
   no workflow branches on it), and optional `labels`
   assignments from
   the containing Project catalog (see [Project labels](#project-labels)).
+  A Story that applying a proposal copied from a source work root stores
+  `copiedFrom`, the id of the Story it was copied from (see
+  [Shape proposals](#shape-proposals)).
   Status and derived `mergeBase` are never stored. A Story cannot set a merge
   base or merge policy; it inherits both from its work root (see
   [stacked-PR merge model](#the-stacked-pr-merge-model)).
@@ -390,7 +393,9 @@ Vocabulary shared across UI copy, CLI output, and code (together with
 - **source** — the work root a derived work root was derived from, stored as
   `source` on the derived work root when it is created and never changed.
 - **proposal** (shape proposal) — a work root's proposed Stories (titles,
-  descriptions, and stack order) with no Tasks, stored in a proposal slot
+  descriptions, and stack order) with no Tasks, plus, on a derived work root,
+  where each copied chain of the source's unfinished Stories is stacked;
+  stored in a proposal slot
   (`primary` or `secondary`) until applied or discarded. No Story issues are
   created until the proposal is applied. See [Shape proposals](#shape-proposals).
 - **shape gate** — the per-decomposition gate between shaping a proposal and
@@ -1391,7 +1396,7 @@ The tracker leaves the source's branches, worktrees, and pull requests as they a
 
 ### Shape proposals
 
-A shape proposal is a work root's Stories, with descriptions and stack order, and no Tasks. A work root has two proposal slots, `primary` and `secondary`. Each slot holds at most one proposal, and records the decomposer conversation that shapes it (`app/server/services/work-root-proposals.ts`). A slot is stored at `roots/<rootId>/proposals/<slot>.json`. A start that launches a slot's decomposer records it with `assignShapingSession`, which drops whatever that slot stored.
+A shape proposal is a work root's Stories, with descriptions and stack order, and no Tasks; on a derived work root it can also place copied chains of the source's unfinished Stories. A work root has two proposal slots, `primary` and `secondary`. Each slot holds at most one proposal, and records the decomposer conversation that shapes it (`app/server/services/work-root-proposals.ts`). A slot is stored at `roots/<rootId>/proposals/<slot>.json`. A start that launches a slot's decomposer records it with `assignShapingSession`, which drops whatever that slot stored.
 
 The document names the work root and lists its Stories flat, in stack order, with the fork written on the Story:
 
@@ -1399,14 +1404,19 @@ The document names the work root and lists its Stories flat, in stack order, wit
 root: <rootId>
 children:
   - { kind: story, id: <id>, title: <title>, description: <markdown>, stackedOn: <id> }
+  - { kind: story, copyOf: <sourceStoryId>, stackedOn: <id> }
 ```
 
-`root` is the target work root; a document does not name a new work root id. It holds at least one Story, and any other key is an error. Ids are kebab-case, unique in the document, and new to the store. Each Story has a `description`; `stackedOn` is optional and names an earlier Story of the document or a Story already in the work root.
+`root` is the target work root; a document does not name a new work root id. It holds at least one Story, and any other key is an error. An entry with `copyOf` is a copied chain; any other entry is a shaped Story. A shaped Story's id is kebab-case, unique in the document, and new to the store. Each shaped Story has a `description`; `stackedOn` is optional and names an earlier shaped Story of the document or a Story already in the work root.
+
+**Copied chains.** On a derived work root, an entry `{ kind: story, copyOf, stackedOn }` names the lowest Story of an unfinished chain in the source (`app/server/services/copied-stories.ts`). A Story is unfinished when it is unarchived, unmerged, and not finished (see [Derive](#derive)), including one partly built or with no Tasks. The chain is that Story and every unfinished Story stacked above it in the source, transitively. `stackedOn` is required and follows the shaped-Story rule. The entry is refused (`400`) when the work root has no `source`, when `copyOf` is not an unfinished Story of the source, when it is stacked on another unfinished Story of the source (the error names it), and when two entries name the same Story.
+
+Applying the proposal copies each chain onto the work root; the source keeps its own Stories. Each copy takes a new id, the source id or its first free `-<n>` suffix (`s2` becomes `s2-2`). A Story copy carries the title, description, labels, attachments, and `coversOutlineVersion`, and stores `copiedFrom` with the source Story's id (`issue story get <id> copiedFrom`). Each of its unarchived Tasks is copied with its title, description, `model`, `judgment`, `verificationDifficulty`, and `coversOutlineVersion`, as `todo` with no commits. Nothing else is copied: a copy has no branch, pull request, review verdict, review record, comments, or flags. Copies keep their order and stacking among themselves, and the copy of `copyOf` is stacked on `stackedOn`.
 
 **Save.** `issue root proposal set <rootId> --slot <slot> --file <path> --shape-gate on|off` (`--file -` reads stdin) and `PUT /api/issues/:rootId/proposals/:slot` with `{ proposal, shapeGate }` are the same serialized write. The slot and the gate are required.
 
 - Gate `on`: the proposal replaces whatever the slot stored and the slot keeps its decomposer conversation. The response is `{ shapeGate: "on", slot }` with the slot's view; the CLI prints `<slot>: ready`.
-- Gate `off`: the same write creates the proposal's Stories under the work root, with no Tasks, each stamped `coversOutlineVersion` at the Effort's latest outline version. It leaves the slot empty and, when the slot recorded a decomposer conversation, records it in `proposals/fill.json` so the work root stays **Shaping** while that run fills. The response is `{ shapeGate: "off", created }` with the new Story ids; the CLI prints `created: <n> (<ids>)`.
+- Gate `off`: the same write creates the proposal's Stories under the work root: each shaped Story with no Tasks, stamped `coversOutlineVersion` at the Effort's latest outline version, and each copied chain as above. It leaves the slot empty and, when the slot recorded a decomposer conversation, records it in `proposals/fill.json` so the work root stays **Shaping** while that run fills. The response is `{ shapeGate: "off", created }` with the new Story ids; the CLI prints `created: <n> (<ids>)`.
 
 The refusals are the same on both. An invalid document or body is `400`. An archived work root is `409` `conflict` with `reason` `archived`, and a superseded work root is the [superseded refusal](#superseded-work-roots).
 
@@ -1718,6 +1728,7 @@ Story — the work root / Story / Task needs-attention common fields plus:
 | `reviewedTasks` | string[] | Task ids the stored review covered; defaults `[]`; never rendered as a tree chip |
 | `retro` | `"in-progress"` \| `"done"`? | absent until set; informational record that retro ran (`in-progress` while mining, `done` after terminal comment); no workflow branches on it |
 | `labels` | string[]? | assignment ids from the containing Project catalog; unique, order preserved (see [Project labels](#project-labels)) |
+| `copiedFrom` | string? | the source work root's Story this one was copied from; written once when a proposal is applied and never changed (see [Shape proposals](#shape-proposals)); get only; `apply` preserves |
 
 Task — the work root / Story / Task needs-attention common fields plus:
 
@@ -2924,6 +2935,7 @@ writes a Project or an Effort.
 | `workQueuedAt`, `workQueuePosition`, `workParkedAt` (work root) | system writer; kind [`get`](#kind-scoped-get--set) only; `apply` preserves |
 | `releasedAt` (work root) | system writer (`issue release`); kind [`get`](#kind-scoped-get--set) only; `apply` preserves |
 | `source`, `createdByDecomposition` (work root) | system writer ([derive](#derive); `issue release` clears `createdByDecomposition`); kind [`get`](#kind-scoped-get--set) only; `apply` preserves |
+| `copiedFrom` (Story) | system writer (applying a [shape proposal](#shape-proposals)); kind [`get`](#kind-scoped-get--set) only; `apply` preserves |
 | `mergePolicy` (work root) | stamped from the Effort when `apply` mints the root; afterwards imperative only via `setRootMergeSettings` (kind [`set`](#kind-scoped-get--set) field `mergePolicy`, or PATCH); `inherit` / `--clear` / JSON `null` clears the override; `apply` preserves; effective value derived on get |
 | `mergeBaseOverride` (work root) | stamped from the Effort's `mergeBase` when `apply` mints the root; afterwards imperative only via `setRootMergeSettings` (kind [`set`](#kind-scoped-get--set) field `mergeBase`, or PATCH); null / `""` / `--clear` clears it; `apply` preserves |
 | `labels` (Story assignments) | imperative only (kind [`set`](#kind-scoped-get--set)); `apply` preserves |

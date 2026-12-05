@@ -195,6 +195,7 @@ export const STORY_GET_FIELDS = {
   needsRebase: STORED,
   retro: STORED,
   labels: STORED,
+  copiedFrom: STORED,
   order: STORED,
   createdAt: STORED,
   updatedAt: STORED,

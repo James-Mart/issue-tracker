@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, rmSync } from "fs";
+import { cpSync, existsSync, mkdirSync, rmSync } from "fs";
 import { dirname, join } from "path";
 import { issuesDir } from "../config.js";
 import {
@@ -83,6 +83,7 @@ import { assertStoreWritable, refusesStoreWrites } from "./store-read-only.js";
 import { replaceFileAtomically, withIssuesStoreLock } from "./issues-store-lock.js";
 import { readDescription, toIssueDetail } from "./issues-detail.js";
 import { assertIssueNotEffort, idsOccupyingStore } from "./effort-store.js";
+import { attachmentsDir } from "./attachment-paths.js";
 import { issueDir, locateIssue, readIssueFile, recordPathForWrite } from "./issues-file.js";
 import { readSnapshot } from "./issues-snapshot.js";
 import { workRootRecordText } from "./work-root-record.js";
@@ -257,10 +258,12 @@ function persist(issue: Issue, jsonText: string): void {
 
 // A single issue to (re)write: its parsed record plus, when provided, the
 // description.md body to overwrite. An `undefined` description leaves any
-// existing description.md untouched.
+// existing description.md untouched. `attachmentsFrom` names an issue whose
+// attachments are copied onto this one.
 export interface IssueWrite {
   issue: Issue;
   description?: string;
+  attachmentsFrom?: string;
 }
 
 // Commit a validated batch of issue writes and directory deletions in one shot.
@@ -272,13 +275,16 @@ export interface IssueWrite {
 // `checkIntegrity` — this function performs no validation of its own.
 export function commitIssueBatch(writes: IssueWrite[], deletes: string[]): void {
   assertStoreWritable();
-  for (const { issue, description } of writes) {
+  for (const { issue, description, attachmentsFrom } of writes) {
     if (description !== undefined && issue.kind === "root") {
       throw new IssueError("validation", `work root "${issue.id}" has no description`);
     }
     persist(issue, serializeIssue(issue));
     if (description !== undefined) {
       replaceFileAtomically(join(issueDir(issue.id), "description.md"), description);
+    }
+    if (attachmentsFrom !== undefined && existsSync(attachmentsDir(attachmentsFrom))) {
+      cpSync(attachmentsDir(attachmentsFrom), attachmentsDir(issue.id), { recursive: true });
     }
   }
   for (const id of deletes) {
