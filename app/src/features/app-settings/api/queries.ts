@@ -2,10 +2,10 @@ import { useEffect } from "react";
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { request } from "@/lib/api/client";
 import { subscribeTopic } from "@/lib/ws/transport";
-import type { BackupConfig } from "@server/schemas";
+import type { BackupConfig, DecomposerModels } from "@server/schemas";
 import type { DiscriminatorView } from "@server/discriminator";
 import type { BackupSurfaceState } from "@server/services/store-backup-status";
-import { backupKeys, discriminatorKeys } from "./keys";
+import { backupKeys, decomposerModelKeys, discriminatorKeys } from "./keys";
 
 const DISCRIMINATOR_TOPIC = "discriminator";
 
@@ -19,6 +19,13 @@ export type BackupResponse = {
   config: BackupConfig;
   status: BackupStatus;
 };
+
+export function useDecomposerModelsQuery(): UseQueryResult<DecomposerModels, Error> {
+  return useQuery({
+    queryKey: decomposerModelKeys.current(),
+    queryFn: () => request<DecomposerModels>("/api/decomposer-models"),
+  });
+}
 
 export function useBackupQuery(): UseQueryResult<BackupResponse, Error> {
   return useQuery({
