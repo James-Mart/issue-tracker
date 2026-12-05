@@ -33,6 +33,12 @@ vi.mock("../api/queries", () => ({
     isLoading: false,
     isFetching: false,
   }),
+  useProjectWorktreesQuery: () => ({
+    data: undefined,
+    error: null,
+    isLoading: false,
+    isFetching: false,
+  }),
 }));
 
 vi.mock("../api/mutations", () => ({

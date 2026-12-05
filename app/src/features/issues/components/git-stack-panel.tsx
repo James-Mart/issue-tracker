@@ -3,10 +3,7 @@ import { useParams } from "react-router-dom";
 import type { IssueDetail, IssuesResponse } from "@server/schemas";
 import { isArchived } from "@server/services/archived-visibility";
 import { StoryCodeReviewRow } from "@/features/reviews/components/story-code-review-row";
-import {
-  storyGitMetaScalars,
-  type GitMetaScalar,
-} from "../lib/git-meta-scalars";
+import { useProjectWorktreesQuery } from "../api/queries";
 import { useIssuesWithArchived } from "../hooks/use-issues-with-archived";
 import {
   IssueLinkResolution,
@@ -14,12 +11,22 @@ import {
   type IssueSupplement,
 } from "../hooks/use-supplemented-by-id";
 import {
+  storyGitMetaScalars,
+  type GitMetaScalar,
+} from "../lib/git-meta-scalars";
+import { CompactMetaItem } from "./compact-meta";
+import {
   StoryGitHeadScalarRows,
   StoryGitMetaScalars,
   StoryGitStackedOnRow,
   TaskGitMetaScalars,
 } from "./issue-git-meta-scalars";
 import { PrStatusPanel } from "./pr-status-panel";
+import {
+  StoryPushButton,
+  StoryPushError,
+  useStoryPush,
+} from "./story-push-control";
 import { StoryWorktreeRowFromIssuesResponse } from "./story-worktree-row";
 
 export type GitStackPanelSection = "editable" | "fixed" | "both";
@@ -28,8 +35,35 @@ export type StoryGitStackModel = {
   mergeBase?: string;
   storyScalars: GitMetaScalar[];
   beforeStackedOn: ReactNode;
+  pushNode: ReactNode;
   prNode: ReactNode | null;
 };
+
+function StoryGitPushRow({
+  issue,
+  projectId,
+}: {
+  issue: Extract<IssueDetail, { kind: "story" }>;
+  projectId: string;
+}) {
+  const { data } = useProjectWorktreesQuery(projectId);
+  const push = useStoryPush({
+    projectId,
+    storyId: issue.id,
+    merged: issue.merged,
+    worktree: data?.worktrees[issue.id],
+  });
+  if (!push.visible) return null;
+  return (
+    <div className="flex flex-col gap-2" data-testid={`story-git-push-${issue.id}`}>
+      <CompactMetaItem
+        label="Push"
+        value={<StoryPushButton storyId={issue.id} push={push} />}
+      />
+      <StoryPushError storyId={issue.id} error={push.error} />
+    </div>
+  );
+}
 
 /** Pure story-git derived UI (shared by Overview split and standalone stack panel). */
 export function buildStoryGitStackModel(
@@ -42,6 +76,7 @@ export function buildStoryGitStackModel(
   const beforeStackedOn = (
     <StoryCodeReviewRow projectId={projectId} story={issue} />
   );
+  const pushNode = <StoryGitPushRow issue={issue} projectId={projectId} />;
   const prNode = issue.prUrl ? (
     <PrStatusPanel
       story={{ ...issue, prUrl: issue.prUrl }}
@@ -49,7 +84,7 @@ export function buildStoryGitStackModel(
     />
   ) : null;
 
-  return { mergeBase, storyScalars, beforeStackedOn, prNode };
+  return { mergeBase, storyScalars, beforeStackedOn, pushNode, prNode };
 }
 
 function renderStoryGitPanel(
@@ -59,7 +94,7 @@ function renderStoryGitPanel(
   model: StoryGitStackModel,
   worktreeRow: ReactNode,
 ): ReactNode {
-  const { mergeBase, storyScalars, beforeStackedOn, prNode } = model;
+  const { mergeBase, storyScalars, beforeStackedOn, pushNode, prNode } = model;
 
   const resolution = (
     <IssueLinkResolution
@@ -80,6 +115,7 @@ function renderStoryGitPanel(
           beforeStackedOn={beforeStackedOn}
           supplement={supplement}
         />
+        {pushNode}
         {prNode}
         {worktreeRow}
       </>
@@ -108,6 +144,7 @@ function renderStoryGitPanel(
         mergeBase={mergeBase}
         scalars={storyScalars}
       />
+      {pushNode}
       {prNode}
       {worktreeRow}
     </>
