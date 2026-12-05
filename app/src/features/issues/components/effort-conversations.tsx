@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { ChannelSessionListItem } from "@server/schemas";
+import type { ChannelSessionListItem, ConversationChannel } from "@server/schemas";
 import type { EffortDetail } from "@server/services/efforts";
 import { ShellLoadingState } from "@/app/shell-state";
 import { ConversationThread } from "@/features/agents/components/conversation-thread";
@@ -17,6 +17,7 @@ import type { StartedChannelSession } from "../api/channel-sessions";
 import { useChannelSessionsQuery } from "../api/queries";
 import type { LifecycleStage } from "../lib/effort-lifecycle";
 import { conversationLabels, STAGE_LABELS } from "../lib/effort-stage";
+import { isOutlineChannel } from "../lib/outline-session-role";
 import { NewPlanningSessionDialog } from "./outline-new-planning-session";
 
 /** Which conversation the slide-over opens on, and whether its composer takes focus. */
@@ -25,9 +26,13 @@ export type ConversationsTarget = { sessionId?: string; focusComposer?: boolean 
 const NEW_SESSION_VALUE = "__new-session-from-brief__";
 
 type SessionMeta = Pick<ChannelSessionListItem, "id" | "title" | "model" | "activeRun"> & {
-  /** On one of the Effort's outline channels, where one live run holds every composer. */
-  outline: boolean;
+  /** One of the Effort's outline channels, or its current root's `implementing`. */
+  channel: ConversationChannel;
 };
+
+function onChannel(sessions: ChannelSessionListItem[], channel: ConversationChannel): SessionMeta[] {
+  return sessions.map((session) => ({ ...session, channel }));
+}
 
 /**
  * Title, model, and live run of each conversation on the Effort's outline
@@ -47,10 +52,11 @@ function useEffortSessionMetas(
   return useMemo(() => {
     if (!planning.data || !decomposition.data || !mockups.data) return undefined;
     if (rootId !== undefined && !implementing.data) return undefined;
-    const outline = [...planning.data, ...decomposition.data, ...mockups.data];
     const all = [
-      ...outline.map((session) => ({ ...session, outline: true })),
-      ...(implementing.data ?? []).map((session) => ({ ...session, outline: false })),
+      ...onChannel(planning.data, "planning"),
+      ...onChannel(decomposition.data, "decomposition"),
+      ...onChannel(mockups.data, "mockups"),
+      ...onChannel(implementing.data ?? [], "implementing"),
     ];
     return new Map(all.map((session) => [session.id, session]));
   }, [rootId, planning.data, decomposition.data, mockups.data, implementing.data]);
@@ -93,14 +99,19 @@ function ConversationsBody({
   const offersBrief =
     stage.stage === "outline" && effort.outline !== undefined && !effort.archived;
   const owned = stage.sessions.find((session) => session.conversationId === selectedId);
+  const listed = selectedId ? metas.get(selectedId) : undefined;
   // A session just started from a brief may not be in either list yet.
-  const meta = selectedId
-    ? (metas.get(selectedId) ?? (started?.id === selectedId ? started : undefined))
-    : undefined;
-  const onCoordinator = meta !== undefined && "outline" in meta && !meta.outline;
+  const meta = listed ?? (started?.id === selectedId ? started : undefined);
+  // A brief starts a planning session.
+  const channel = listed?.channel ?? "planning";
+  // A live run on another of the Effort's outline channels holds this
+  // composer. Two shaping decomposers share `decomposition`, and each takes
+  // a prompt while the other runs.
   const busy =
-    !onCoordinator &&
-    [...metas.values()].some((other) => other.outline && other.activeRun && other.id !== selectedId);
+    isOutlineChannel(channel) &&
+    [...metas.values()].some(
+      (other) => other.activeRun && isOutlineChannel(other.channel) && other.channel !== channel,
+    );
 
   const onStarted = (session: StartedChannelSession) => {
     setStarted(session);

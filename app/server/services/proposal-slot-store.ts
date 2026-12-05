@@ -44,6 +44,7 @@ function readProposalJsonRecord<T>(
 
 /** One non-empty proposal slot on a work root, as lifecycle derivation reads it. */
 export type RootProposalSlotFacts = {
+  slot: DecomposerSlot;
   conversationId?: string;
   ready: boolean;
 };
@@ -129,7 +130,7 @@ export function readRootShapeFacts(root: RootIssue): RootShapeFacts {
   const slots = DECOMPOSER_SLOTS.flatMap((slot) => {
     const record = readSlotRecord(root, slot);
     if (!record) return [];
-    return [{ ready: isReadySlotRecord(record), conversationId: record.conversationId }];
+    return [{ slot, ready: isReadySlotRecord(record), conversationId: record.conversationId }];
   });
   const fillConversationId = slots.length === 0 ? readFillSession(root) : undefined;
   return { slots, fillConversationId };

@@ -7,7 +7,6 @@ import {
 import type { ConversationMeta, Issue } from "../schemas.js";
 import type { Effort } from "../schemas/effort.js";
 import type { PlacementChain } from "../schemas/placement-chain.js";
-import type { ShapeGate } from "../schemas/work-root-proposal.js";
 import { effortRoots } from "../scope.js";
 import type { ConversationMessageSessions } from "./conversation-message.js";
 import { derive } from "./derive.js";
@@ -17,6 +16,7 @@ import {
   decomposerSessionFromEffort,
   effortPlacementHost,
   type EffortDecomposeSession,
+  type NewRootShaping,
   type PlacementRequest,
 } from "./effort-placement-session.js";
 import { IssueError } from "./errors.js";
@@ -76,7 +76,7 @@ function effortRootsCountedForDecompose(issues: Issue[], effort: Effort) {
 function redecomposeSession(
   effort: Effort,
   rootId: string,
-  shapeGate: ShapeGate,
+  shaping: NewRootShaping,
   issues: Issue[],
   roots: ReturnType<typeof effortRootsCountedForDecompose>,
 ): EffortDecomposeSession {
@@ -103,7 +103,7 @@ function redecomposeSession(
     }
   }
   return {
-    ...decomposerSessionFromEffort(effort, version, shapeGate),
+    ...decomposerSessionFromEffort(effort, version, shaping),
     ...(from !== undefined ? { from } : {}),
     previousRootId: rootId,
   };
@@ -115,11 +115,8 @@ function redecomposeSession(
  * redecomposes once none is active. `from`, when sent, must be a saved
  * version before the latest body.
  */
-function outlineDecomposePlan(request: {
-  from?: number;
-  shapeGate: ShapeGate;
-}): DecompositionPlan {
-  const { from, shapeGate } = request;
+function outlineDecomposePlan(request: NewRootShaping & { from?: number }): DecompositionPlan {
+  const { from, ...shaping } = request;
   return (effort, issues) => {
     const version = latestOutlineVersion(effort.id);
     if (from !== undefined && from >= version) {
@@ -130,7 +127,7 @@ function outlineDecomposePlan(request: {
     }
     const roots = effortRootsCountedForDecompose(issues, effort);
     if (roots.length > 0) {
-      return redecomposeSession(effort, redecomposeAnchorId(roots), shapeGate, issues, roots);
+      return redecomposeSession(effort, redecomposeAnchorId(roots), shaping, issues, roots);
     }
     if (from !== undefined) {
       throw new IssueError(
@@ -138,7 +135,7 @@ function outlineDecomposePlan(request: {
         `effort "${effort.id}" has no work root for a decompose from version ${from}`,
       );
     }
-    return decomposerSessionFromEffort(effort, version, shapeGate);
+    return decomposerSessionFromEffort(effort, version, shaping);
   };
 }
 
@@ -148,7 +145,8 @@ function outlineDecomposePlan(request: {
  * and run the placement chain through polish and release; Update's
  * decomposer proposes the Stories it adds with `shapeGate`. Redecompose needs
  * every root merged, archived, or superseded with the outline ahead of each,
- * and creates a new root for its decomposer to shape with `shapeGate`.
+ * and creates a new root for its decomposer to shape with `shapeGate`, beside
+ * the secondary decomposer when the request asks for a second proposal.
  * A placement already in progress or a busy decomposition channel is `409`.
  */
 export async function placeOutline(
@@ -165,7 +163,7 @@ export async function placeOutline(
             redecomposeSession(
               effort,
               rootId,
-              request.shapeGate,
+              request,
               issues,
               effortRootsCountedForDecompose(issues, effort),
             ),
@@ -181,11 +179,11 @@ export async function placeOutline(
 
 /**
  * Start the decomposition `POST /outline/decompose` starts on an Effort,
- * shaping a new root with `shapeGate`, as `outlineDecomposePlan` says.
+ * shaping a new root as `request` and `outlineDecomposePlan` say.
  */
 export function startEffortOutlineDecompose(
   effortId: string,
-  request: { from?: number; shapeGate: ShapeGate },
+  request: NewRootShaping & { from?: number },
   sessions: ConversationMessageSessions,
 ): Promise<ConversationMeta> {
   return startEffortDecomposition(effortId, outlineDecomposePlan(request), sessions);
