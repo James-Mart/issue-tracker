@@ -1,5 +1,8 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import type { IssueRecord } from "@server/schemas";
 import { Button } from "@/components/ui/button";
+import { useIssuesQuery, useProjectWorktreesQuery } from "../api/queries";
+import { storiesOnRoot } from "../lib/build-tree";
 import type {
   LifecycleAction,
   LifecycleStage,
@@ -7,6 +10,15 @@ import type {
 } from "../lib/effort-lifecycle";
 import { formatElapsedCompact } from "../lib/format-relative-updated-at";
 import { IssueLink } from "./issue-link";
+import {
+  StoryPushButton,
+  StoryPushError,
+  storyPushState,
+  useStoryPush,
+  type StoryPushWorktree,
+} from "./story-push-control";
+
+type StoryRecord = Extract<IssueRecord, { kind: "story" }>;
 
 const ACTION_VARIANTS = {
   primary: "primary",
@@ -100,6 +112,133 @@ function WaitSubject({ wait, ownerId }: { wait: LifecycleWait; ownerId: string }
   );
 }
 
+function isMergeLifecycleAction(action: LifecycleAction | undefined): boolean {
+  return (
+    action?.destination.kind === "immediate" &&
+    action.destination.effect === "merge-story"
+  );
+}
+
+function stripPushEligible(
+  stage: LifecycleStage,
+  wait: LifecycleWait | undefined,
+): boolean {
+  return (
+    stage.stage === "workRoot" &&
+    stage.state === "waiting" &&
+    isMergeLifecycleAction(wait?.action)
+  );
+}
+
+type StageStripPushTarget = {
+  storyId: string;
+  merged: boolean;
+  worktree: StoryPushWorktree;
+};
+
+/**
+ * When the waiting work-root stage strip would offer Merge, pick the first
+ * unarchived Story in tree order with unpushed commits that is not blocked on a
+ * stacked ancestor.
+ */
+function stageStripPushTarget(
+  stage: LifecycleStage,
+  wait: LifecycleWait | undefined,
+  stories: readonly Pick<StoryRecord, "id" | "merged">[],
+  worktrees: Record<string, StoryPushWorktree> | undefined,
+): StageStripPushTarget | undefined {
+  if (!stripPushEligible(stage, wait) || !worktrees) return undefined;
+  for (const story of stories) {
+    const worktree = worktrees[story.id];
+    const state = storyPushState(story, worktree);
+    if (state.visible && !state.blockedByStoryId && worktree) {
+      return { storyId: story.id, merged: story.merged, worktree };
+    }
+  }
+  return undefined;
+}
+
+function useStageStripPushTarget({
+  projectId,
+  rootId,
+  stage,
+  wait,
+}: {
+  projectId: string;
+  rootId: string | undefined;
+  stage: LifecycleStage;
+  wait: LifecycleWait | undefined;
+}): StageStripPushTarget | undefined {
+  const activeRootId = stripPushEligible(stage, wait) ? rootId : undefined;
+  const enabled = activeRootId !== undefined;
+  const issues = useIssuesQuery("include", { enabled });
+  const worktrees = useProjectWorktreesQuery(projectId, { enabled });
+  const issueList = issues.data?.issues;
+  const rootStories = useMemo(
+    () => (activeRootId && issueList ? storiesOnRoot(issueList, activeRootId) : []),
+    [activeRootId, issueList],
+  );
+  return stageStripPushTarget(
+    stage,
+    wait,
+    rootStories,
+    worktrees.data?.worktrees,
+  );
+}
+
+function WaitingStrip({
+  children,
+  below,
+}: {
+  children: ReactNode;
+  below?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <Strip label="Waiting on you" testId="stage-waiting">
+        {children}
+      </Strip>
+      {below}
+    </div>
+  );
+}
+
+function WaitingPushStrip({
+  projectId,
+  target,
+}: {
+  projectId: string;
+  target: StageStripPushTarget;
+}) {
+  const push = useStoryPush({
+    projectId,
+    storyId: target.storyId,
+    merged: target.merged,
+    worktree: target.worktree,
+  });
+  return (
+    <WaitingStrip
+      below={
+        <StoryPushError
+          storyId={target.storyId}
+          error={push.error}
+          testId="stage-strip-push-error"
+        />
+      }
+    >
+      <StoryPushButton
+        storyId={target.storyId}
+        push={push}
+        label={`Push ${target.storyId}`}
+        variant="primary"
+        size="sm"
+        testId="stage-strip-push"
+        showReasonInline={false}
+      />
+    </WaitingStrip>
+  );
+}
+
 /** The button the stage strip carries, so the panel below does not repeat it. */
 export function stripActionOf(
   stage: LifecycleStage,
@@ -118,14 +257,19 @@ export function StageStrip({
   stage,
   wait,
   ownerId,
+  projectId,
+  rootId,
   renderAction,
 }: {
   stage: LifecycleStage;
   wait: LifecycleWait | undefined;
   /** The Effort; a flag on it needs no link to itself. */
   ownerId: string;
+  projectId: string;
+  rootId: string | undefined;
   renderAction: (action: LifecycleAction) => ReactNode;
 }) {
+  const pushTarget = useStageStripPushTarget({ projectId, rootId, stage, wait });
   if (stage.state === "failed") {
     const retry = stripActionOf(stage, wait);
     return (
@@ -136,10 +280,13 @@ export function StageStrip({
     );
   }
   if (stage.state === "waiting" && wait) {
+    if (pushTarget) {
+      return <WaitingPushStrip projectId={projectId} target={pushTarget} />;
+    }
     return (
-      <Strip label="Waiting on you" testId="stage-waiting">
+      <WaitingStrip>
         {(wait.action && renderAction(wait.action)) ?? <WaitSubject wait={wait} ownerId={ownerId} />}
-      </Strip>
+      </WaitingStrip>
     );
   }
   if (stage.state === "running" && stage.running) {
