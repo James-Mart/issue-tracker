@@ -6,6 +6,7 @@ import type {
 import {
   outlineCheckSessionMessage,
   outlineDecomposerSessionMessage,
+  outlineDeriveSessionMessage,
   outlinePlacementSessionModel,
   outlinePlacementStepMessage,
   outlinePlanningSessionModel,
@@ -40,9 +41,9 @@ const shapingRequestSchema = z
   .strict();
 
 /**
- * How a decomposition that creates a work root shapes it: the shape gate,
- * and whether the secondary decomposer shapes a second proposal beside the
- * primary's.
+ * How a decomposition or derive that creates a work root shapes it: the
+ * shape gate, and whether the secondary decomposer shapes a second proposal
+ * beside the primary's.
  */
 export type NewRootShaping = { shapeGate: ShapeGate; secondProposal: boolean };
 
@@ -83,6 +84,19 @@ function parseNewRootShaping<T extends NewRootShaping>(
  */
 export function parseDecomposeRequest(body: unknown): NewRootShaping & { from?: number } {
   return parseNewRootShaping(decomposeRequestSchema, body, "invalid decompose body");
+}
+
+const deriveRequestSchema = newRootShapingRequestSchema
+  .extend({ shapeGate: shapeGateSchema.default("on") })
+  .strict();
+
+/**
+ * Body of `POST /roots/:rootId/derive`, and the options of `issue root
+ * derive`. `shapeGate` defaults to `on`, and `secondProposal` defaults to
+ * false and needs the gate on. Any other field is refused.
+ */
+export function parseDeriveRequest(body: unknown): NewRootShaping {
+  return parseNewRootShaping(deriveRequestSchema, body, "invalid derive body");
 }
 
 /** What `POST /roots/:rootId/<action>` asks `placeOutline` for. */
@@ -128,22 +142,33 @@ export type EffortDecomposeSession = NewRootShaping & {
   executionGate: OutlineExecutionGate;
 };
 
-/** A decompose session's first turn: the work root it shapes, and the proposal slot it saves to. */
-type EffortShapingSession = EffortDecomposeSession & { rootId: string; slot: DecomposerSlot };
+/**
+ * Decomposer shaping, then filling, the derived work root its start minted
+ * from work root `source`. `version`, when present, is the outline version
+ * its shaped Stories and their Tasks cover. With `secondProposal`, the
+ * secondary decomposer shapes the same work root beside the primary.
+ */
+export type EffortDeriveSession = NewRootShaping & {
+  role: "decomposer";
+  mode: "derive";
+  source: string;
+  version?: number;
+  executionGate: OutlineExecutionGate;
+};
+
+/** A decomposer that shapes the new work root its start creates. */
+export type NewRootDecomposerSession = EffortDecomposeSession | EffortDeriveSession;
+
+/** A shaping session's first turn: the work root it shapes, and the proposal slot it saves to. */
+type EffortShapingSession = NewRootDecomposerSession & { rootId: string; slot: DecomposerSlot };
 
 /** A session on an Effort's decomposition channel that places outline work on its roots. */
 type EffortPlacementSession = OutlinePlacementStep | EffortShapingSession;
 
-/** Decomposer start for one Effort outline version, from its stored execution gate. */
-export function decomposerSessionFromEffort(
-  effort: Effort,
-  version: number,
-  shaping: NewRootShaping,
-): EffortDecomposeSession {
+/** What every new-root decomposer start carries: `shaping`, and the Effort's stored execution gate. */
+function newRootDecomposerStart(effort: Effort, shaping: NewRootShaping) {
   return {
-    role: "decomposer",
-    mode: "decompose",
-    version,
+    role: "decomposer" as const,
     executionGate: resolveExecutionGate(
       effort.executionGate,
       effort.codeApprovalRequired,
@@ -153,7 +178,45 @@ export function decomposerSessionFromEffort(
   };
 }
 
+/** Decomposer start for one Effort outline version, from its stored execution gate. */
+export function decomposerSessionFromEffort(
+  effort: Effort,
+  version: number,
+  shaping: NewRootShaping,
+): EffortDecomposeSession {
+  return { ...newRootDecomposerStart(effort, shaping), mode: "decompose", version };
+}
+
+/**
+ * Decomposer start for a work root derived from `source`, covering
+ * `version` when given, with the Effort's stored execution gate.
+ */
+export function deriveSessionFromEffort(
+  effort: Effort,
+  source: string,
+  version: number | undefined,
+  shaping: NewRootShaping,
+): EffortDeriveSession {
+  return {
+    ...newRootDecomposerStart(effort, shaping),
+    mode: "derive",
+    source,
+    ...(version !== undefined ? { version } : {}),
+  };
+}
+
 function placementMessage(effortId: string, input: EffortPlacementSession): string {
+  if (input.role === "decomposer" && input.mode === "derive") {
+    return outlineDeriveSessionMessage({
+      effortId,
+      rootId: input.rootId,
+      source: input.source,
+      version: input.version,
+      shapeGate: input.shapeGate,
+      slot: input.slot,
+      executionGate: input.executionGate,
+    });
+  }
   if (input.role === "decomposer" && input.mode === "decompose") {
     return outlineDecomposerSessionMessage({
       effortId,
@@ -170,14 +233,11 @@ function placementMessage(effortId: string, input: EffortPlacementSession): stri
 }
 
 function placementSessionInput(effort: Effort, input: EffortPlacementSession) {
-  const updateMode = input.role === "decomposer" && input.mode === "update";
+  const titledMode =
+    input.role === "decomposer" && input.mode !== "decompose" ? input.mode : undefined;
   return {
     projectId: effort.partOf,
-    title: outlinePlanningSessionTitle(
-      input.role,
-      effort.title,
-      updateMode ? "update" : undefined,
-    ),
+    title: outlinePlanningSessionTitle(input.role, effort.title, titledMode),
     model: outlinePlacementSessionModel(
       input.role === "decomposer"
         ? { role: input.role, decomposerModel: decomposerModels()[input.slot] }
@@ -205,7 +265,7 @@ export function startEffortPlacementSession(
  */
 export function decomposerSessionInput(
   effort: Effort,
-  session: EffortDecomposeSession,
+  session: NewRootDecomposerSession,
   rootId: string,
   slot: DecomposerSlot,
 ): CreateIssueChannelSessionInput {

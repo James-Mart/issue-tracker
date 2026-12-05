@@ -5,6 +5,7 @@ import { parseIssue, type Issue, type MergePolicy } from "../schemas.js";
 import type { Effort } from "../schemas/effort.js";
 import { effortRoots } from "../scope.js";
 import { SLUG_RE } from "../slug.js";
+import { decomposerModels } from "./decomposer-models.js";
 import { effortRootsDir, idsOccupyingStore, readEffort } from "./effort-store.js";
 import { IssueError } from "./errors.js";
 import { replaceFileAtomically } from "./issues-store-lock.js";
@@ -127,19 +128,21 @@ export function stampedWorkRoot(
 }
 
 /**
- * The empty work root a decomposition of `effort` creates, recording that
- * the decomposition created it, and the work root count to store on the
- * Effort with it. Its id is the Effort's next work root name with `family`,
- * or with none while the decomposer whose proposal Approve applies is not
- * known, and it is derived from `source` when one is given.
+ * The empty work root a decomposition or derive of `effort` creates,
+ * recording that the decomposition created it, and the work root count to
+ * store on the Effort with it. Its id is the Effort's next work root name
+ * with the primary decomposer's model family, or with none when a
+ * `secondProposal` leaves the decomposer whose proposal Approve applies
+ * unknown, and it is derived from `source` when one is given.
  */
 export function decompositionRoot(
   effort: Effort,
   issues: Issue[],
-  family: string | undefined,
+  secondProposal: boolean,
   now: string,
   source?: RootIssue,
 ): { root: RootIssue; workRootCount: number } {
+  const family = secondProposal ? undefined : modelFamily(decomposerModels().primary);
   const { id, workRootCount } = nextWorkRootName(effort, issues, family);
   return {
     root: { ...stampedWorkRoot(effort, id, issues, now, source), createdByDecomposition: true },

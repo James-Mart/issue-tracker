@@ -121,6 +121,7 @@ import {
 } from "../services/effort-conclude.js";
 import {
   parseDecomposeRequest,
+  parseDeriveRequest,
   parsePlacementRequest,
 } from "../services/effort-placement-session.js";
 import {
@@ -139,10 +140,7 @@ import {
   setupStoryWorktree,
 } from "../services/worktree.js";
 import { dequeueWorkRoot } from "../services/dequeue-work-root.js";
-import {
-  assertEmptyDeriveBody,
-  deriveWorkRoot,
-} from "../services/derive-work-root.js";
+import { deriveWorkRoot } from "../services/derive-work-root.js";
 import { enqueueWorkRoot } from "../services/enqueue-work-root.js";
 import { parkWorkRoot } from "../services/park-work-root.js";
 import { reorderQueuePosition } from "../services/reorder-queue-position.js";
@@ -292,10 +290,10 @@ export function createIssuesRouter(
     "/:id/roots/:rootId/derive",
     asyncRoute(async (req, res) => {
       const effort = readEffort(req.params.id);
-      assertEmptyDeriveBody(req.body);
+      const request = parseDeriveRequest(req.body);
       res
         .status(201)
-        .json({ id: await deriveWorkRoot(effort.id, req.params.rootId, sessions) });
+        .json({ id: await deriveWorkRoot(effort.id, req.params.rootId, request, sessions) });
     }),
   );
 

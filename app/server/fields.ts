@@ -158,7 +158,10 @@ export const NULL_CLEARABLE_OBJECT_KEYS = [
 export type NullClearableObjectKey = (typeof NULL_CLEARABLE_OBJECT_KEYS)[number];
 
 // Numeric mergeable keys cleared with `null` → field absent.
-export const NULL_CLEARABLE_NUMBER_KEYS = ["workQueuePosition"] as const;
+export const NULL_CLEARABLE_NUMBER_KEYS = [
+  "workQueuePosition",
+  "coversOutlineVersion",
+] as const satisfies readonly (keyof IssueFields)[];
 
 export type NullClearableNumberKey = (typeof NULL_CLEARABLE_NUMBER_KEYS)[number];
 

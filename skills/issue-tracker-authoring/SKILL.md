@@ -184,6 +184,15 @@ work root and leaves every existing Story description as it is.
   `issue <kind> set <id> coversOutlineVersion <n>`. Existing issues keep their
   stamps; the reconciler run that follows stamps the issues it rewrites.
 
+### Decomposer derive
+
+The save or Approve stamps the shaped Stories of a derived work root, and
+copies keep their own stamps. Stamp each Task this run created to match its
+Story:
+
+- With Version: `issue task set <id> coversOutlineVersion <n>`.
+- With no Version: `issue task set <id> coversOutlineVersion --clear`.
+
 ## Tasks with no diff (noDiff)
 
 Some Tasks' work produces no source-controlled diff: tracker-state edits,

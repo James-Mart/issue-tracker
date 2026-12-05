@@ -139,9 +139,10 @@ Every issue has a `kind`, one of:
   work root of a pull request review Effort keeps its `pr-<number>` id.
 
   A work root whose shaping model is not known when it is created is named
-  `<effortId>-<X>`, with no family: the work root of a decomposition that
-  asks for a [second proposal](#decompose-and-placement), which either
-  decomposer may end up shaping. [Approve](#shape-proposals) renames it to
+  `<effortId>-<X>`, with no family: the work root of a decomposition or a
+  [derive](#derive) that asks for a
+  [second proposal](#decompose-and-placement), which either decomposer may
+  end up shaping. [Approve](#shape-proposals) renames it to
   `<effortId>-<X>-<Y>`, where Y is the model family of the decomposer whose
   proposal it applies. A work root discarded before Approve keeps the
   unsuffixed id.
@@ -395,8 +396,8 @@ Vocabulary shared across UI copy, CLI output, and code (together with
 **superseded**, and **active** under [Derived terms](#derived-terms)):
 
 - **derive** — the operation that creates an empty [derived work root](#derived-terms)
-  from its Effort's [active](#derived-terms) work root and supersedes that
-  source. See [Derive](#derive).
+  from its Effort's [active](#derived-terms) work root, supersedes that
+  source, and starts the decomposer shaping it. See [Derive](#derive).
 - **source** — the work root a derived work root was derived from, stored as
   `source` on the derived work root when it is created and never changed.
 - **proposal** (shape proposal) — a work root's proposed Stories (titles,
@@ -603,9 +604,10 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
   or when the resolved key is neither an app pin name nor a current
   agent-model catalog id (the message names the pin, or the cell and its
   stored value).
-- **`derive`** (root only) — `issue root derive <sourceRootId>` creates an
-  empty derived work root from its Effort's active work root, supersedes
-  that source, and prints the new id. See [Derive](#derive).
+- **`derive`** (root only) — `issue root derive <sourceRootId>
+  [--shape-gate on|off] [--second-proposal]` creates an empty derived work
+  root from its Effort's active work root, supersedes that source, starts
+  the decomposer shaping it, and prints the new id. See [Derive](#derive).
 - **`proposal`** (root only) — `issue root proposal set <rootId> --slot
   <slot> --file <path> --shape-gate on|off` saves a shape proposal in a slot;
   `issue root proposal view <rootId> [--slot <slot>]` prints slots and their
@@ -900,8 +902,9 @@ and refuses a sha already present on that Task. Whole-series replace uses
   `--rename`):
   - **Clearable scalars** (`branchName`, `stackedOn`,
     `prUrl`, `workspace`, `setupCommand`, `review`, `retro`, `mergeBase`,
-    Task `judgment`, `verificationDifficulty`, `model`, Effort `novelty`,
-    `blastRadius`): blanks the field (absent / `null`).
+    Task `judgment`, `verificationDifficulty`, `model`, Story and Task
+    `coversOutlineVersion`, Effort `novelty`, `blastRadius`): blanks the
+    field (absent / `null`).
   - **`reviewedTasks`** / assignment **`labels`**: sets `[]` (empty array, not null).
   - **Project `labels`**: sets `[]` (empty catalog).
   - **Project `supportingDocs`**: blanks the field (absent / `null`); with
@@ -1345,7 +1348,7 @@ An Effort offers three channels under its Effort id: `planning` for planner sess
 
 An Effort allows one live run across its three channels. A start on any of them while a session on another is busy is refused with the same `409` `conflict` as a busy predecessor. Its `error` names the busy channel, and the body carries `holderIssueId` and `holderIssueTitle` (the Effort's title). A prompt that would start a turn on an idle outline session is refused the same way. That check and the start claim happen in one write step, so a start on another channel sees this turn as busy. A prompt to a session with a live run steers it as usual.
 
-The two shaping decomposers of a decomposition with a [second proposal](#decompose-and-placement) are the one exception. Both sessions stay open on `decomposition`, they may run at once, and a prompt starts a turn on either while the other runs. Every other start on the Effort's channels is refused while either is busy.
+The two shaping decomposers of a decomposition or [derive](#derive) with a [second proposal](#decompose-and-placement) are the one exception. Both sessions stay open on `decomposition`, they may run at once, and a prompt starts a turn on either while the other runs. Every other start on the Effort's channels is refused while either is busy.
 
 Unless a planning start names a `model`, the planner model is `claude-opus-5-5-thinking-high` when the Effort's `stakeholder` contains `opus`, and `cursor-grok-4.7` otherwise (including an Effort with no `stakeholder`). Reconciler, polish, and describer sessions use that rule. Decompose, Redecompose, Update, and Derive use `decomposerModels().primary` (`app/server/services/decomposer-models.ts`): the stored primary decomposer model, or `claude-opus-5-5-thinking-high` when that slot is unset. A second proposal's decomposer uses `decomposerModels().secondary`: the stored secondary decomposer model, or `gemini-4-neon-high` when that slot is unset.
 
@@ -1382,13 +1385,13 @@ The decomposer's first prompt names `_issue-tracker-decomposer.md` and states `M
 
 A decomposer in `update` mode takes `Mode` (`update`), `Effort`, `Version`, `Root`, `Shape gate`, and `Slot`. It reads the root's whole subtree and diffs the outline from each issue's own `coversOutlineVersion` through `Version`. It targets that existing work root, which is not renamed. When the change adds Stories, it saves a proposal in its slot with that shape gate holding only those Stories; an Update that adds no Story saves no proposal and goes straight to fill. With the gate `off` the save applies it and the same run fills; with the gate `on` the decomposer ends its turn at the save, and Approve's fill turn tells it to fill and finish the update. The fill adds Tasks under the new Stories and under existing Stories, stamps the new work at `Version`, and leaves existing Story descriptions unchanged. Open work whose scope the diff removes or changes is archived when unstarted (a `todo` Task, or a Story with no `branchName`), and changed scope gets a replacement placed at `Version`. Other such work gets `needsAttention` with a reason naming the outline version and the removed or changed `##` section (`agents/_issue-tracker-decomposer-update.md`).
 
-**Roles.** The review tasker creates review-driven Tasks with thread links and stamps those Tasks at the settled outline version; it edits nothing. A decomposer in `decompose` mode shapes and fills the one work root its start created and stamps its Stories and Tasks at its Version; it edits nothing. When the prompt names `From`, that root covers the diff from that version through Version; otherwise it covers the outline version. A decomposer in `update` mode proposes the Stories the outline change adds to an existing root, creates Tasks under them and its existing Stories, archives obsolete unstarted work, flags obsolete in-progress work, and stamps that new work at its Version. The reconciler creates nothing; it edits open Story descriptions and restamps the issues it refreshes at its Version. An issue already stamped at a run's Version covers its part of the outline diff. No run hands another a list of Tasks it already created. When an amended review submission becomes `done`, review-driven draft publish starts the reconciler on the Effort's `decomposition` channel at the settled version with that review's Story; plan polish does not run.
+**Roles.** The review tasker creates review-driven Tasks with thread links and stamps those Tasks at the settled outline version; it edits nothing. A decomposer in `decompose` mode shapes and fills the one work root its start created and stamps its Stories and Tasks at its Version; it edits nothing. When the prompt names `From`, that root covers the diff from that version through Version; otherwise it covers the outline version. A decomposer in `update` mode proposes the Stories the outline change adds to an existing root, creates Tasks under them and its existing Stories, archives obsolete unstarted work, flags obsolete in-progress work, and stamps that new work at its Version. A decomposer in `derive` mode shapes its source's finished change into the derived work root its start minted, copies the source's unfinished chains onto it, and fills that root as [Derive](#derive) **Shaping** says; it edits nothing outside that root. The reconciler creates nothing; it edits open Story descriptions and restamps the issues it refreshes at its Version. An issue already stamped at a run's Version covers its part of the outline diff. No run hands another a list of Tasks it already created. When an amended review submission becomes `done`, review-driven draft publish starts the reconciler on the Effort's `decomposition` channel at the settled version with that review's Story; plan polish does not run.
 
 <a id="derive"></a>
 
 ### Derive
 
-`issue root derive <sourceRootId>` creates an empty derived work root from its Effort's active work root and supersedes that source. `POST /api/issues/:effortId/roots/:rootId/derive` with `{}` is the same write (`deriveWorkRoot` in `app/server/services/derive-work-root.ts`) and answers `201` `{ id }`. The CLI prints the new id. A body with any field, or a root that is not a work root of that Effort, is an error; an id that is not an Effort is `404`.
+`issue root derive <sourceRootId> [--shape-gate on|off] [--second-proposal]` creates an empty derived work root from its Effort's active work root, supersedes that source, and starts the decomposer shaping it. `POST /api/issues/:effortId/roots/:rootId/derive` with optional `shapeGate` and `secondProposal` is the same operation (`deriveWorkRoot` in `app/server/services/derive-work-root.ts`) and answers `201` `{ id }`. The CLI prints the new id. `shapeGate` is `on` or `off` and defaults to `on`. `secondProposal` is a boolean that defaults to `false`; `true` asks for a [second proposal](#decompose-and-placement) and is refused (`400`) with the gate `off`. A body with any other field, a root that is not a work root of that Effort, or a Project with no workspace is an error; an id that is not an Effort is `404`.
 
 The refusals are the same on both, each a `409` `conflict` whose error names the reason:
 
@@ -1402,11 +1405,17 @@ A run counts as live when its run-live marker is live, so the CLI refuses a run 
 
 One serialized write does all of this:
 
-- The new work root is stored with `source` set to the source's id, `createdByDecomposition`, the source's stored `mergeBase` and `mergePolicy`, and the id the tracker assigns (see **Work root** under [Kinds](#kinds)). The Effort's `workRootCount` is stored at that id's number.
+- The new work root is stored with `source` set to the source's id, `createdByDecomposition`, the source's stored `mergeBase` and `mergePolicy`, and the id the tracker assigns: with the primary decomposer model's family, or with no family when the derive asks for a second proposal (see **Work root** under [Kinds](#kinds)). The Effort's `workRootCount` is stored at that id's number.
 - The source leaves the work queue: its work-queue fields are cleared, and `startRequestedAt` is dropped on its `not-started` Stories.
 - The source's idle coordinator sessions are archived. With its queue fields cleared, the source holds no implementing slot.
 
 The tracker leaves the source's branches, worktrees, and pull requests as they are.
+
+The derived work root covers the source's unmerged Stories on top of what has already merged. Once the write commits, the decomposer that shapes it starts as a decomposition's does ([Decompose and placement](#decompose-and-placement)): on the Effort's `decomposition` channel, on the primary decomposer model, recorded as the `primary` slot's decomposer, and with a second proposal the secondary decomposer beside it on the secondary model, recorded as the `secondary` slot's. A session that cannot be created, or a primary turn that does not start, leaves the derived work root archived, which ends the supersession. The session title is `Derive <effort title>`. The first prompt names `_issue-tracker-decomposer.md` and states `Mode` (`derive`), `Effort`, `Version` when the shaped Stories cover one (below), `Root` (the derived work root), `Source`, `Shape gate`, `Slot`, and `Execution gate` resolved from the Effort's `executionGate` and `codeApprovalRequired`. Approve's fill turn is the decompose one: fill, then polish and release.
+
+**Coverage.** The derived work root's shaped Stories, and the Tasks fill adds under them, cover the oldest outline version any of the source's finished unmerged Stories covers; that is the prompt's `Version`. When one of those Stories covers none, the shaped Stories cover none and the prompt states no `Version`. Copied Stories keep their own stamps ([Shape proposals](#shape-proposals)). The derived work root is therefore [behind](#derived-terms) exactly when its source was, and its Update is offered once its plan is final, as on any work root.
+
+**Shaping.** A decomposer in `derive` mode reads the code of the source's finished unmerged Stories, each Story's diff from its `mergeBaseRef` to its branch, and shapes that change for review and landing by the criteria in `agents/_issue-tracker-decomposer-derive.md`. The shape accounts for all of the finished change, incidental changes included; the tracker applies the proposal as written. With no [left-out](#shape-proposals) statement, the shape carries the whole change; when it deliberately omits something, the proposal's `leftOut` names it in plain words. The proposal places each of the source's unfinished chains as a copied chain and leaves the copies otherwise unchanged. In fill, the decomposer adds Tasks under the shaped Stories, stamped to match them (cleared when the prompt states no `Version`), and deletes each copied Task whose work the source's finished code already contains. With the gate `off`, fill runs in the same pass as the save; with it `on`, fill is Approve's turn. Polish and release follow fill as for a decomposition.
 
 <a id="shape-proposals"></a>
 
@@ -1435,7 +1444,7 @@ Applying the proposal copies each chain onto the work root; the source keeps its
 **Save.** `issue root proposal set <rootId> --slot <slot> --file <path> --shape-gate on|off` (`--file -` reads stdin) and `PUT /api/issues/:rootId/proposals/:slot` with `{ proposal, shapeGate }` are the same serialized write. The slot and the gate are required.
 
 - Gate `on`: the proposal replaces whatever the slot stored and the slot keeps its decomposer conversation. The response is `{ shapeGate: "on", slot }` with the slot's view; the CLI prints `<slot>: ready`.
-- Gate `off`: the same write creates the proposal's Stories under the work root: each shaped Story with no Tasks, stamped `coversOutlineVersion` at the Effort's latest outline version, and each copied chain as above. When the proposal carries `leftOut`, that write stores it on the work root. It leaves the slot empty and, when the slot recorded a decomposer conversation, records it in `proposals/fill.json` so the work root stays **Shaping** while that run fills. The response is `{ shapeGate: "off", created }` with the new Story ids; the CLI prints `created: <n> (<ids>)`.
+- Gate `off`: the same write creates the proposal's Stories under the work root: each shaped Story with no Tasks, stamped `coversOutlineVersion` at the Effort's latest outline version (on a derived work root, outside an Update, at the version [Derive](#derive) **Coverage** names), and each copied chain as above. When the proposal carries `leftOut`, that write stores it on the work root. It leaves the slot empty and, when the slot recorded a decomposer conversation, records it in `proposals/fill.json` so the work root stays **Shaping** while that run fills. The response is `{ shapeGate: "off", created }` with the new Story ids; the CLI prints `created: <n> (<ids>)`.
 
 The refusals are the same on both. An invalid document or body is `400`. An archived work root is `409` `conflict` with `reason` `archived`, and a superseded work root is the [superseded refusal](#superseded-work-roots). An Update has one proposal: while an Update's [placement chain](#decompose-and-placement) is stored for the work root, a save to the `secondary` slot, or recording a decomposer on it, is `409` `conflict` with `reason` `update`.
 
