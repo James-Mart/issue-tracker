@@ -142,6 +142,7 @@ vi.mock("@/features/issues/api/queries", async (importOriginal) => ({
     loaded: true,
   }),
   useIssueChangeFileQuery: () => ({ data: "new\n" }),
+  useProjectWorktreesQuery: () => ({ data: undefined, error: null, isLoading: false }),
 }));
 
 vi.mock("../hooks/use-review-submission-sync", () => ({
