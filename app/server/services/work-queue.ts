@@ -13,6 +13,7 @@ import { mergeIssue } from "./merge.js";
 import { forEachOnDiskIssue } from "./scan-disk.js";
 import { projectContaining } from "./subtree.js";
 import { IssueError, refuseConflict } from "./errors.js";
+import { supersededRefusal } from "./superseded-work-root.js";
 import { storiesInWorkRoot } from "./work-root-coverage.js";
 import { slotHoldingRootIds, type SlotSnapshot, type WorkRoot } from "./work-slots.js";
 import { isWorkRootKind } from "../kind.js";
@@ -98,9 +99,9 @@ export const ENQUEUE_NO_RUNNABLE_STORY = "no-runnable-story";
 type QueueRefusal = { reason: string; message: string };
 
 /**
- * Why `root` cannot join its Project's queue now: archived, finished,
- * plan not final, already queued or parked, holding a slot, or having no
- * runnable Story. Undefined when it can join.
+ * Why `root` cannot join its Project's queue now: archived, superseded,
+ * finished, plan not final, already queued or parked, holding a slot, or
+ * having no runnable Story. Undefined when it can join.
  */
 export function queueRefusal(
   root: WorkRoot,
@@ -111,6 +112,8 @@ export function queueRefusal(
   if (root.archived) {
     return { reason: "archived", message: `work root "${root.title}" is archived` };
   }
+  const superseded = supersededRefusal(root.id, derivedById);
+  if (superseded) return superseded;
   if (isWorkRootFinished(root, issues, derivedById)) {
     return { reason: "finished", message: `work root "${root.title}" is finished` };
   }

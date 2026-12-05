@@ -192,7 +192,7 @@ each Story, first match wins:
 
 - Its line carries `status=not-started` with neither `top` nor
   `startRequested` → **Wait for kick-off**.
-- Otherwise → start it if needed, work its not-`done` Tasks in the sequence
+- Otherwise → **Start a Story**, work its not-`done` Tasks in the sequence
   `issue tree` lists them, then **Close a Story** (review gate +
   finish-branch) before moving to Stories nested under it. Close a Story
   parks the Story when its `review` is `awaiting-human` (see **Park a
@@ -210,6 +210,10 @@ someone applies an effort- or story-form doc), and only a fresh `issue tree`
 picks them up. Never act from a cached tree.
 
 ### Start a Story
+
+Run `issue root get <rootId> superseded`. When it prints `true`, the work
+root is superseded and cannot be worked: stop and hand back to the user,
+naming the active work root `issue root get <rootId> activeWorkRoot` prints.
 
 If the Story tree chip shows `branch=(unset)`, spawn `issue-tracker-git` with
 the start-branch stub before its first Task. When `branch=(unset)`, do **not**

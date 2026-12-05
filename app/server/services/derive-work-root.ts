@@ -2,7 +2,6 @@ import { leafTasksOf } from "../../src/features/issues/lib/derived.js";
 import { outlineChannelForRole } from "../../src/features/issues/lib/outline-session-role.js";
 import { progressOfTasks } from "../../src/features/issues/lib/tree-row-indexes.js";
 import type { DerivedState, Issue } from "../schemas.js";
-import { effortRoots } from "../scope.js";
 import {
   archiveIdleConversation,
   channelPredecessors,
@@ -25,6 +24,7 @@ import { requireNoPlacement } from "./placement-host.js";
 import { isRunLive } from "./run-live.js";
 import { assertStoreWritable } from "./store-read-only.js";
 import { queueDepartureWrites } from "./work-queue.js";
+import { refuseSupersededWorkRoot } from "./superseded-work-root.js";
 import { storiesInWorkRoot, storyIsOpen } from "./work-root-coverage.js";
 import type { RootIssue } from "./work-root-record.js";
 import {
@@ -76,15 +76,7 @@ function requireDerivableSource(
   if (derived[source.id]?.merged) {
     refuseConflict("merged", `work root "${source.id}" is merged`);
   }
-  const derivedRoot = effortRoots(issues, source.effort).find(
-    (root) => root.source === source.id && !root.archived,
-  );
-  if (derivedRoot) {
-    refuseConflict(
-      "superseded",
-      `work root "${source.id}" is superseded by work root "${derivedRoot.id}"`,
-    );
-  }
+  refuseSupersededWorkRoot(source.id, derived);
   const hasFinishedStory = storiesInWorkRoot(issues, source.id).some(
     (story) => storyIsOpen(story) && storyIsFinished(story, issues),
   );

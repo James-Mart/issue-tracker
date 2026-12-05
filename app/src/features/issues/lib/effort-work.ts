@@ -1,4 +1,5 @@
 import type { DerivedState, IssueRecord } from "@server/schemas";
+import { workRootIsActive } from "./derived";
 
 type RootRecord = Extract<IssueRecord, { kind: "root" }>;
 type StoryRecord = Extract<IssueRecord, { kind: "story" }>;
@@ -53,17 +54,10 @@ export function coveredOutlineVersion(
   return newest;
 }
 
-export function rootIsFinished(
-  root: RootRecord,
-  derived: DerivedState | undefined,
-): boolean {
-  return root.archived || derived?.merged === true;
-}
-
 /**
- * Root id to post for Redecompose. Every root must be merged or archived,
- * and the latest outline must be ahead of each root's coverage. The server
- * anchors the new root on that id; the last non-archived root wins.
+ * Root id to post for Redecompose. No root may be active, and the latest
+ * outline must be ahead of each root's coverage. The server anchors the new
+ * root on that id; the last non-archived root wins.
  */
 export function redecomposeRootId(
   roots: readonly RootRecord[],
@@ -73,7 +67,7 @@ export function redecomposeRootId(
 ): string | undefined {
   if (latest === undefined || roots.length === 0) return undefined;
   for (const root of roots) {
-    if (!rootIsFinished(root, derived[root.id])) return undefined;
+    if (workRootIsActive(root, derived[root.id])) return undefined;
     const covered = coveredOutlineVersion(storiesInRoot(issues, root.id));
     if (covered !== undefined && covered >= latest) return undefined;
   }
@@ -82,7 +76,7 @@ export function redecomposeRootId(
 
 /**
  * Ready to decompose on the Effort channel. No roots is a first decompose.
- * Otherwise every root must be merged or archived and behind the latest
+ * Otherwise no root may be active, and every root must be behind the latest
  * outline; `from` is the newest version one of those roots covers.
  */
 export function effortChannelDecompose(

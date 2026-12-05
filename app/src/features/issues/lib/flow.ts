@@ -223,6 +223,15 @@ function shouldOmitRoot(
   );
 }
 
+/** True for a superseded work root and for each Story in one. */
+function onSupersededWorkRoot(
+  issue: IssueRecord,
+  derived: Record<string, DerivedState>,
+): boolean {
+  const rootId = issue.kind === "story" ? issue.partOf : issue.id;
+  return derived[rootId]?.superseded === true;
+}
+
 /** Epoch millis for a merge stamp. Anything else is not a merge time. */
 function mergedAtMs(value: string | undefined): number | undefined {
   if (value === undefined) return undefined;
@@ -255,7 +264,8 @@ function recentlyMergedInstant(
 
 /**
  * Bucket work roots and Stories into readyToLand / ready / queue /
- * recentlyMerged. Pure view-model — no I/O. `queue` is the Project work queue:
+ * recentlyMerged. Pure view-model — no I/O. A superseded work root and its
+ * Stories are in no bucket. `queue` is the Project work queue:
  * parked, running, paused, and waiting roots. Ready-to-land Stories go to
  * `readyToLand`; a root whose every unmerged Story is Ready to land is left
  * out. `recentlyMerged` keeps done roots that have a merge instant, newest
@@ -280,7 +290,7 @@ export function flowBuckets(
   const recentlyMergedRanked: { item: FlowItem; at: number }[] = [];
 
   for (const issue of issues) {
-    if (!inScope(issue)) continue;
+    if (!inScope(issue) || onSupersededWorkRoot(issue, derived)) continue;
     const state = derived[issue.id];
     const item: FlowItem = { issue, state };
     if (issue.kind === "story") {

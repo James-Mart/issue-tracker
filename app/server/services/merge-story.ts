@@ -1,4 +1,5 @@
 import { parsePrUrl, runGh } from "./delivery.js";
+import { derive } from "./derive.js";
 import { IssueError, refuseConflict } from "./errors.js";
 import {
   assertGuestAllowsOutwardEffect,
@@ -7,6 +8,7 @@ import {
 import { update } from "./issues.js";
 import { refreshRecordedPrFacts } from "./pr-facts-read.js";
 import { resolveStoryProjectWorkspace } from "./story-delivery-workspace.js";
+import { refuseSupersededWorkRoot } from "./superseded-work-root.js";
 import {
   deriveStoryUnpushedCommits,
   UnpushedWorkspaceCache,
@@ -18,7 +20,10 @@ export type MergeStoryOptions = {
   matchHeadCommit?: string;
 };
 
-/** Merge a Story's GitHub PR via `gh pr merge --merge`. */
+/**
+ * Merge a Story's GitHub PR via `gh pr merge --merge`. Refused while the
+ * Story's work root is superseded.
+ */
 export async function mergeStory(
   id: string,
   opts: MergeStoryOptions = {},
@@ -39,6 +44,7 @@ export async function mergeStory(
     }
     return parsePrUrl(issue.prUrl);
   });
+  refuseSupersededWorkRoot(story.partOf, derive(issues).byId);
 
   const cache = new UnpushedWorkspaceCache();
   const { unpushedCommitCount } = await deriveStoryUnpushedCommits(

@@ -20,6 +20,7 @@ import {
   type IssueWrite,
 } from "./issues.js";
 import { projectContaining } from "./subtree.js";
+import { refuseSupersededWorkRoot } from "./superseded-work-root.js";
 import {
   isWorkRootIdle,
   refuseWorkQueueConflict,
@@ -129,6 +130,7 @@ function resolveStartTarget(storyId: string, issues: Issue[]): StartTarget {
   if (root.archived) {
     refuseWorkQueueConflict("archived", `work root "${root.title}" is archived`);
   }
+  refuseSupersededWorkRoot(root.id, derived.byId);
 
   const projectId = projectContaining(root, byId);
   if (!projectId) {

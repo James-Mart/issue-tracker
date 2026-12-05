@@ -234,7 +234,7 @@ export function isWorkRootFinished(
 }
 
 /**
- * True when a work root holds no implementing slot: finished, or
+ * True when a work root holds no implementing slot: superseded, finished, or
  * `hasRunnableStory` is false.
  */
 export function rootReleasesImplementingSlot(
@@ -243,9 +243,18 @@ export function rootReleasesImplementingSlot(
   derived: Record<string, DerivedState>,
 ): boolean {
   return (
+    derived[root.id]?.superseded === true ||
     isWorkRootFinished(root, issues, derived) ||
     !rootHasRunnableStory(derived[root.id])
   );
+}
+
+/** True when a work root can be worked: unarchived, unmerged, and not superseded. */
+export function workRootIsActive(
+  root: { archived: boolean },
+  state: DerivedState | undefined,
+): boolean {
+  return !root.archived && state?.merged !== true && state?.superseded !== true;
 }
 
 /** True when a Story is in progress and not Ready to land. */
