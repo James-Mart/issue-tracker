@@ -1,7 +1,12 @@
 import type { ReactNode } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
-import type { ReviewCommits, ReviewView } from "@server/schemas";
+import type {
+  ReviewCommitSummary,
+  ReviewCommits,
+  ReviewView,
+} from "@server/schemas";
 import { ShellInlineFault, ShellLoadingState } from "@/app/shell-state";
+import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils/cn";
 import { shortSha } from "@/lib/utils/short-sha";
 import {
@@ -62,11 +67,13 @@ function ScopeRadio({
   scopeId,
   selected,
   onSelect,
+  unpushed = false,
   children,
 }: {
   scopeId: string;
   selected: boolean;
   onSelect: (scope: string) => void;
+  unpushed?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -74,6 +81,7 @@ function ScopeRadio({
       data-testid="review-scope-row"
       data-scope={scopeId}
       data-selected={selected ? "true" : "false"}
+      data-unpushed={unpushed ? "true" : undefined}
       className="flex flex-col gap-2"
     >
       <label
@@ -92,12 +100,33 @@ function ScopeRadio({
           className="mt-0.5 size-4 shrink-0 accent-[hsl(var(--current))] focus-visible:outline-none"
           onChange={() => onSelect(scopeId)}
         />
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5 break-words [&>*]:min-w-0">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5 break-words [&>*]:min-w-0">
           {children}
-        </span>
+        </div>
       </label>
       {/* The selected row's item is where a later card expands. Nothing renders there yet. */}
     </li>
+  );
+}
+
+function CommitScopeHeading({ commit }: { commit: ReviewCommitSummary }) {
+  return (
+    <div className="flex flex-col gap-0.5 text-sm text-foreground shell:flex-row shell:flex-wrap shell:items-center shell:gap-x-2">
+      <span className="flex items-center gap-x-2">
+        <span className="shrink-0 font-mono text-[12px] text-muted-foreground">
+          {shortSha(commit.sha)}
+        </span>
+        {commit.unpushed ? (
+          <Badge
+            variant="secondary"
+            className="shrink-0 px-1.5 py-0 text-[11px] leading-4"
+          >
+            Unpushed
+          </Badge>
+        ) : null}
+      </span>
+      <span>{commit.subject}</span>
+    </div>
   );
 }
 
@@ -184,13 +213,9 @@ export function ReviewCommitsPanel({
                 scopeId={commit.sha}
                 selected={scope === commit.sha}
                 onSelect={onScopeChange}
+                unpushed={commit.unpushed}
               >
-                <span className="text-sm text-foreground">
-                  <span className="font-mono text-[12px] text-muted-foreground">
-                    {shortSha(commit.sha)}
-                  </span>{" "}
-                  {commit.subject}
-                </span>
+                <CommitScopeHeading commit={commit} />
                 <span className="text-xs text-muted-foreground">
                   {commit.author}
                   {" · "}
