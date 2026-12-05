@@ -1,9 +1,7 @@
 import type { Effort } from "../schemas/effort.js";
 import type { ConversationMessageSessions } from "./conversation-message.js";
 import { startEffortPlanningSession } from "./effort-planning-session.js";
-import { effortIds, readEffort } from "./effort-store.js";
 import { clearEffortPlanQueuedAt } from "./efforts.js";
-import { IssueError } from "./errors.js";
 import { appendComment } from "./issues.js";
 
 /** An Effort waiting for the launcher to start auto-plan. */
@@ -18,26 +16,9 @@ function isQueuedEffort(effort: Effort): boolean {
   return Boolean(effort.planQueuedAt) && Boolean(effort.stakeholder);
 }
 
-/**
- * effort.json is hand-editable, so a malformed one is logged and skipped
- * rather than stalling every Project's queue.
- */
-function queuedEfforts(): Effort[] {
-  return effortIds().flatMap((id) => {
-    try {
-      const effort = readEffort(id);
-      return isQueuedEffort(effort) ? [effort] : [];
-    } catch (err) {
-      if (!(err instanceof IssueError) || err.code !== "validation") throw err;
-      console.error(`plan queue: skipping effort "${id}": ${err.message}`);
-      return [];
-    }
-  });
-}
-
 /** Efforts carrying planQueuedAt, oldest first. */
-export function queuedPlans(): QueuedPlan[] {
-  const queued = queuedEfforts().map((effort) => ({
+export function queuedPlans(efforts: readonly Effort[]): QueuedPlan[] {
+  const queued = efforts.filter(isQueuedEffort).map((effort) => ({
     id: effort.id,
     planQueuedAt: effort.planQueuedAt!,
     start: async (sessions: ConversationMessageSessions) => {

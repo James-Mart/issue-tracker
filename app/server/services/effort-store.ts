@@ -99,6 +99,23 @@ export function readEffort(id: string): Effort {
   return parsed.effort;
 }
 
+/**
+ * Every Effort whose effort.json parses. The file is hand-editable, so a
+ * malformed one is logged and skipped rather than stalling a pass over all
+ * Efforts.
+ */
+export function readableEfforts(): Effort[] {
+  return effortIds().flatMap((id) => {
+    try {
+      return [readEffort(id)];
+    } catch (err) {
+      if (!(err instanceof IssueError) || err.code !== "validation") throw err;
+      console.error(`skipping effort "${id}": ${err.message}`);
+      return [];
+    }
+  });
+}
+
 export function readIdeaText(id: string): string {
   const path = ideaTextPath(id);
   if (!existsSync(path)) {

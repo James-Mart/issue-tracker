@@ -6,6 +6,7 @@ import {
   type ConversationFrame,
 } from "./conversation-stream.js";
 import { archiveConversation, type BusyLookup } from "./conversations.js";
+import { readableEfforts } from "./effort-store.js";
 import { IssueError } from "./errors.js";
 import { guestRefusesAgentLaunch } from "./guest-agent-launch.js";
 import {
@@ -15,6 +16,7 @@ import {
 import { startImplementingChannelSession } from "./implementing-session.js";
 import { ISSUES_TOPIC, startIssueEventsWatcher } from "./issue-events.js";
 import { list, readAll, update } from "./issues.js";
+import { drainPlacementSteps, waitingPlacements } from "./placement-chain.js";
 import { drainPlanQueue, queuedPlans } from "./plan-queue-launcher.js";
 import { projectContaining } from "./subtree.js";
 import {
@@ -216,9 +218,9 @@ async function drainProject(
 }
 
 /**
- * One launcher pass: archive idle sessions on finished roots and roots with no
- * runnable Story, then drain queued work roots while each Project has a free
- * slot. `list()` is synchronous and scans the whole store, so a pass bails on a
+ * One launcher pass: start queued plans and waiting placement steps, archive
+ * idle sessions on finished roots and roots with no runnable Story, then drain
+ * queued work roots while each Project has a free slot. `list()` is synchronous and scans the whole store, so a pass bails on a
  * raw read when nothing is queued and no implementing session is open, and
  * otherwise derives at most once.
  */
@@ -229,11 +231,19 @@ async function runLauncherPass(
   // which would mutate the copied queue, so guest mode skips the pass.
   if (guestRefusesAgentLaunch()) return;
   const stored = readAll().issues;
-  const plans = queuedPlans();
-  if (plans.length === 0 && !hasQueuedWorkRoot(stored) && !hasOpenImplementingSession()) {
+  const efforts = readableEfforts();
+  const plans = queuedPlans(efforts);
+  const placements = waitingPlacements(efforts);
+  if (
+    plans.length === 0 &&
+    placements.length === 0 &&
+    !hasQueuedWorkRoot(stored) &&
+    !hasOpenImplementingSession()
+  ) {
     return;
   }
   await drainPlanQueue(plans, sessions);
+  await drainPlacementSteps(placements, sessions);
   const { issues, derived } = list();
   const snapshot: LauncherSnapshot = {
     issues,

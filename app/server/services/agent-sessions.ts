@@ -823,11 +823,7 @@ export function createAgentSessions(sdk: AgentSdk = agentSdk): AgentSessions {
         }
         if (!classified && entry.turn === undefined) {
           try {
-            classified = await classifyPlacementRun(
-              conversationId,
-              outcome,
-              classifierSessions,
-            );
+            classified = await classifyPlacementRun(conversationId, outcome);
           } catch (err) {
             console.error(
               `placement classification failed for conversation ${conversationId}`,
