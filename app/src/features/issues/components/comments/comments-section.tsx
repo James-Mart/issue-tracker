@@ -6,6 +6,7 @@ import { ShellFaultDetail, ShellState } from "@/app/shell-state";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ReviewComposer } from "@/features/reviews/components/review-composer";
+import { useIsCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { conversationDraftKey } from "@/features/reviews/lib/review-draft-key";
 import { useCommentThreads, useCommentsQuery } from "../../api/queries";
 import { useEditComment, usePostComment } from "../../api/mutations";
@@ -46,6 +47,12 @@ import { Shimmer } from "./shimmer";
 
 const COMPOSER_ROLE = "human";
 
+function composerHint(isCoarsePointer: boolean): string {
+  return isCoarsePointer
+    ? "Enter for a new line"
+    : "Enter to send, Shift+Enter for a newline";
+}
+
 function ThreadReplyComposer({
   threadId,
   draft,
@@ -57,8 +64,9 @@ function ThreadReplyComposer({
   onDraftChange: (value: string) => void;
   onSend: () => void;
 }) {
+  const isCoarsePointer = useIsCoarsePointer();
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (event.key === "Enter" && !event.shiftKey && !isCoarsePointer) {
       event.preventDefault();
       onSend();
     }
@@ -75,7 +83,7 @@ function ThreadReplyComposer({
         onChange={(event) => onDraftChange(event.target.value)}
         onKeyDown={onKeyDown}
         placeholder="Reply"
-        title="Enter to send, Shift+Enter for a newline"
+        title={composerHint(isCoarsePointer)}
         aria-label="Reply"
         className="min-h-[40px] min-w-0 flex-1 resize-none touch:min-h-[44px]"
       />
@@ -332,6 +340,7 @@ function CommentsPanel({
   const [openReplyId, setOpenReplyId] = useState<string | null>(null);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const composers = useThreadComposers(id);
+  const isCoarsePointer = useIsCoarsePointer();
 
   const agentLive = isInFlight(issue);
 
@@ -360,7 +369,7 @@ function CommentsPanel({
   };
 
   const onIssueKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (event.key === "Enter" && !event.shiftKey && !isCoarsePointer) {
       event.preventDefault();
       sendIssue();
     }
@@ -513,7 +522,7 @@ function CommentsPanel({
               onChange={(event) => setDraft(event.target.value)}
               onKeyDown={onIssueKeyDown}
               placeholder="Add a comment"
-              title="Enter to send, Shift+Enter for a newline"
+              title={composerHint(isCoarsePointer)}
               aria-label="Add a comment"
               className="min-h-[40px] min-w-0 flex-1 resize-none touch:min-h-[44px]"
             />

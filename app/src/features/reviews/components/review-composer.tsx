@@ -31,6 +31,7 @@ import {
   tryAcquire,
   useVoiceSessionActiveOwner,
 } from "@/features/agents/lib/voice-session-lock";
+import { useIsCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { insertTextAtCaret } from "@/lib/insert-text-at-caret";
 import { transcriptTextForCaret } from "@/lib/transcript-text-for-caret";
 import { useReviewDraft } from "../lib/review-draft-storage";
@@ -45,6 +46,7 @@ const FIELD_PADDING_PX = 16;
 const FIELD_BORDER_PX = 2;
 
 const COMPOSER_HINT = "Enter to send, Shift+Enter for a newline";
+const COARSE_POINTER_HINT = "Enter for a new line";
 
 /**
  * Field height for a review composer: at least 3 lines, at most 12, then
@@ -227,6 +229,7 @@ export function ReviewComposer({
   const pendingCaretRef = useRef<number | null>(null);
   draftRef.current = draft;
   const voiceOwner = reviewVoiceOwner(draftKey);
+  const isCoarsePointer = useIsCoarsePointer();
 
   const onTranscript = useCallback(
     (text: string) => {
@@ -382,7 +385,7 @@ export function ReviewComposer({
       requestClose();
       return;
     }
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (event.key === "Enter" && !event.shiftKey && !isCoarsePointer) {
       event.preventDefault();
       submit(onSubmit);
     }
@@ -430,7 +433,7 @@ export function ReviewComposer({
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={onTextareaKeyDown}
             placeholder={placeholder}
-            title={fieldHint}
+            title={isCoarsePointer ? COARSE_POINTER_HINT : fieldHint}
             aria-label={placeholder}
             autoFocus={autoFocus}
             className="max-h-[16.125rem] min-h-[4.875rem] w-full min-w-0 resize-none leading-5"
