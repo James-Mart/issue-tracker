@@ -36,7 +36,6 @@ import {
   update,
 } from "./server/services/issues.js";
 import { printDeletionResult } from "./cli-deletion-result.js";
-import { refreshRecordedPrFacts } from "./server/services/pr-facts-read.js";
 import { releaseWorkRoot } from "./server/services/release-work-root.js";
 import { formatReviewDiffRange } from "./server/services/review-diff.js";
 import { reviewStatus } from "./server/services/review-lifecycle.js";
@@ -60,62 +59,14 @@ import { coerceEnum, coercePositiveInt } from "./cli-coerce.js";
 import { printEffortField, printEffortView } from "./cli-effort.js";
 import { assertKind, kindGetValue, resolveIssueKind } from "./cli-kind.js";
 import { isEffortDirectory } from "./server/services/effort-store.js";
-import { parsePrUrl, runGh } from "./server/services/delivery.js";
-import {
-  assertGuestAllowsOutwardEffect,
-  GUEST_REFUSED_MERGE,
-} from "./server/services/guest-outward-effects.js";
-import { requireProjectWorkspace } from "./server/services/project-workspace.js";
-import { ancestorChain } from "./server/services/subtree.js";
+import { mergeStory } from "./server/services/merge-story.js";
 import { taskHeadCommit } from "./server/services/commit-sha.js";
+import {
+  pushStory,
+  type PushStoryResult,
+} from "./server/services/push-story.js";
 
 type Run = (action: () => unknown) => Promise<void>;
-
-export type MergeStoryOptions = {
-  auto?: boolean;
-  matchHeadCommit?: string;
-};
-
-function mergeKindRefusal(kind: IssueKind, id: string): string {
-  return `"${id}" is a ${KIND_LABEL[kind]}; merge is only valid on a Story (issue merge <storyId>)`;
-}
-
-/** Merge a Story's GitHub PR via `gh pr merge --merge`. */
-export async function mergeStory(
-  id: string,
-  opts: MergeStoryOptions = {},
-): Promise<void> {
-  assertGuestAllowsOutwardEffect(GUEST_REFUSED_MERGE);
-  const detail = read(id);
-  if (detail.kind !== "story") {
-    throw new Error(mergeKindRefusal(detail.kind, id));
-  }
-  if (!detail.prUrl) {
-    throw new Error(`story "${id}" has no prUrl`);
-  }
-
-  const { owner, repo, number } = parsePrUrl(detail.prUrl);
-  const { issues } = readAll();
-  const projectId = ancestorChain(id, issues)[0]!.id;
-  const workspace = requireProjectWorkspace(projectId);
-
-  const args = [
-    "pr",
-    "merge",
-    String(number),
-    "--merge",
-    "-R",
-    `${owner}/${repo}`,
-  ];
-  if (opts.auto) args.push("--auto");
-  if (opts.matchHeadCommit) {
-    args.push("--match-head-commit", opts.matchHeadCommit);
-  }
-
-  await runGh(args, workspace);
-  await update(id, { merged: true });
-  await refreshRecordedPrFacts(projectId);
-}
 
 type ViewOptions = {
   comments?: boolean;
@@ -382,7 +333,34 @@ async function printDetach(id: string, name: string): Promise<void> {
   console.log(`detached ${name} from ${id}`);
 }
 
-function registerMergeCommand(parent: Command, run: Run, kind: IssueKind): void {
+function printPushStoryResult(result: PushStoryResult): void {
+  console.log(`storyId: ${result.storyId}`);
+  console.log(`branchName: ${result.branchName}`);
+  console.log(`pushedCommitCount: ${result.pushedCommitCount}`);
+}
+
+function registerPushCommand(
+  parent: Command,
+  run: Run,
+  kind?: IssueKind,
+): void {
+  parent
+    .command("push")
+    .argument("<id>", "story id")
+    .description("push a Story's local branch to origin")
+    .action((id: string) =>
+      run(async () => {
+        if (kind) assertKind(kind, id);
+        printPushStoryResult(await pushStory(id));
+      }),
+    );
+}
+
+function registerMergeCommand(
+  parent: Command,
+  run: Run,
+  kind?: IssueKind,
+): void {
   parent
     .command("merge")
     .argument("<id>", "story id")
@@ -401,7 +379,7 @@ function registerMergeCommand(parent: Command, run: Run, kind: IssueKind): void 
         opts: { auto?: boolean; matchHeadCommit?: string },
       ) =>
         run(async () => {
-          assertKind(kind, id);
+          if (kind) assertKind(kind, id);
           await mergeStory(id, opts);
         }),
     );
@@ -741,6 +719,7 @@ export function registerKindOps(
     registerAttachCommands(kindCmd, run, kind);
   }
   if (kind === "story") {
+    registerPushCommand(kindCmd, run, kind);
     registerMergeCommand(kindCmd, run, kind);
   }
 }
@@ -853,29 +832,6 @@ export function registerBareIdOps(program: Command, run: Run): void {
       }),
     );
 
-  program
-    .command("merge")
-    .argument("<id>", "story id")
-    .description("merge a Story's GitHub pull request (merge commit)")
-    .option(
-      "--auto",
-      "enable auto-merge when checks are the only remaining requirement",
-    )
-    .option(
-      "--match-head-commit <sha>",
-      "merge only when the PR head matches this commit",
-    )
-    .action(
-      (
-        id: string,
-        opts: { auto?: boolean; matchHeadCommit?: string },
-      ) =>
-        run(async () => {
-          const kind = resolveIssueKind(id);
-          if (kind !== "story") {
-            throw new Error(mergeKindRefusal(kind, id));
-          }
-          await mergeStory(id, opts);
-        }),
-    );
+  registerPushCommand(program, run);
+  registerMergeCommand(program, run);
 }

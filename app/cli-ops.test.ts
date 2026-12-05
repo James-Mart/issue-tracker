@@ -1,101 +1,33 @@
-import { EventEmitter } from "node:events";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
-import { tmpdir } from "os";
-import { join } from "path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { GhSpawner } from "./server/services/delivery.js";
-import { writeWorkRoot } from "./server/services/effort-store.test-helpers.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { runIssueCli } from "./cli-program.js";
+import {
+  env,
+  nextAt,
+  useCliTestFixtures,
+  writeIssue,
+  writeRoot,
+} from "./cli.test-helpers.js";
+import {
+  createBranchCommits,
+  createGitWorkspaceWithOrigin,
+  type GitWorkspaceWithOrigin,
+} from "./server/services/git-origin.test-helpers.js";
 
-let dir: string;
-let workspace: string;
-let clock = 0;
-let ghCalls: { args: string[]; cwd: string }[] = [];
+useCliTestFixtures();
 
-type CliOpsModule = typeof import("./cli-ops.js");
-type DeliveryModule = typeof import("./server/services/delivery.js");
+let gitFixture: GitWorkspaceWithOrigin;
 
-let mergeStory: CliOpsModule["mergeStory"];
-let setGhSpawnerForTests: DeliveryModule["setGhSpawnerForTests"];
+beforeEach(() => {
+  gitFixture = createGitWorkspaceWithOrigin("issue-cli-ops-push-");
 
-function nextAt(): string {
-  clock += 1;
-  return new Date(Date.UTC(2026, 6, 10, 14, 0, clock)).toISOString();
-}
-
-function readStoryJson(id: string): Record<string, unknown> {
-  return JSON.parse(readFileSync(join(dir, id, "issue.json"), "utf8")) as Record<
-    string,
-    unknown
-  >;
-}
-
-function writeIssue(id: string, body: Record<string, unknown>): void {
-  mkdirSync(join(dir, id), { recursive: true });
-  writeFileSync(join(dir, id, "issue.json"), JSON.stringify({ id, ...body }));
-}
-
-function mockGhChild(opts: {
-  code?: number | null;
-  stdout?: string;
-  stderr?: string;
-}) {
-  const child = new EventEmitter() as EventEmitter & {
-    stdout: EventEmitter;
-    stderr: EventEmitter;
-  };
-  child.stdout = new EventEmitter();
-  child.stderr = new EventEmitter();
-
-  setImmediate(() => {
-    if (opts.stdout) child.stdout.emit("data", opts.stdout);
-    if (opts.stderr) child.stderr.emit("data", opts.stderr);
-    child.emit("close", opts.code ?? 0);
-  });
-
-  return child;
-}
-
-function stubGh(
-  handler?: (args: string[], cwd: string) => ReturnType<typeof mockGhChild>,
-): void {
-  ghCalls = [];
-  const spawner: GhSpawner = (_command, args, options) => {
-    ghCalls.push({ args, cwd: options.cwd });
-    return (
-      handler ??
-      ((next: string[]) =>
-        mockGhChild(
-          next[0] === "api" && next[1] === "graphql"
-            ? { stdout: JSON.stringify({ data: { repository: null } }) }
-            : {},
-        ))
-    )(args, options.cwd);
-  };
-  setGhSpawnerForTests(spawner);
-}
-
-async function loadModules(): Promise<void> {
-  vi.resetModules();
-  process.env.ISSUES_DIR = dir;
-  const cliOps = await import("./cli-ops.js");
-  const delivery = await import("./server/services/delivery.js");
-  mergeStory = cliOps.mergeStory;
-  setGhSpawnerForTests = delivery.setGhSpawnerForTests;
-}
-
-beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), "issue-cli-ops-"));
-  workspace = mkdtempSync(join(tmpdir(), "issue-cli-ops-ws-"));
-  clock = 0;
-  ghCalls = [];
   writeIssue("p", {
     kind: "project",
     title: "Proj",
-    workspace,
+    workspace: gitFixture.workspace,
     createdAt: nextAt(),
     updatedAt: nextAt(),
   });
-  writeWorkRoot(dir, { id: "e", effort: "p-effort", project: "p" });
+  writeRoot("e", "p");
   writeIssue("a", {
     kind: "story",
     title: "Story A",
@@ -103,65 +35,48 @@ beforeEach(async () => {
     order: 0,
     branchName: "feat/a",
     merged: false,
-    prUrl: "https://github.com/acme/widgets/pull/42",
     createdAt: nextAt(),
     updatedAt: nextAt(),
   });
-  writeIssue("sibling", {
+  writeIssue("b", {
     kind: "story",
-    title: "Sibling",
+    title: "Story B",
     partOf: "e",
     order: 1,
-    branchName: "feat/sibling",
+    stackedOn: "a",
+    branchName: "feat/b",
     merged: false,
     createdAt: nextAt(),
     updatedAt: nextAt(),
   });
-  await loadModules();
 });
 
 afterEach(() => {
-  if (setGhSpawnerForTests) setGhSpawnerForTests(null);
-  delete process.env.ISSUES_DIR;
-  rmSync(dir, { recursive: true, force: true });
-  rmSync(workspace, { recursive: true, force: true });
+  gitFixture.cleanup();
 });
 
-describe("mergeStory", () => {
-  it("invokes gh pr merge --merge with repo from prUrl and project workspace cwd", async () => {
-    stubGh();
-    await mergeStory("a");
-    expect(ghCalls[0]).toEqual({
-      args: ["pr", "merge", "42", "--merge", "-R", "acme/widgets"],
-      cwd: workspace,
+describe("issue push CLI", () => {
+  it("pushes via `issue push <id>` and `issue story push <id>` and surfaces ancestor refusal", async () => {
+    createBranchCommits(gitFixture.workspace, "feat/a", { count: 1 });
+    createBranchCommits(gitFixture.workspace, "feat/b", {
+      from: "feat/a",
+      count: 2,
     });
-    expect(ghCalls).toHaveLength(2);
-    expect(ghCalls[1]?.args.slice(0, 2)).toEqual(["api", "graphql"]);
-  });
 
-  it("leaves every field untouched when gh fails", async () => {
-    writeIssue("before", {
-      kind: "story",
-      title: "Before snapshot",
-      partOf: "e",
-      order: 4,
-      branchName: "feat/before",
-      merged: false,
-      needsRebase: "feat/old",
-      createdAt: nextAt(),
-      updatedAt: nextAt(),
-    });
-    await loadModules();
-    stubGh(() =>
-      mockGhChild({
-        code: 1,
-        stderr: "merge not allowed\n",
-      }),
+    const blocked = await runIssueCli(["story", "push", "b"], { env: env() });
+    expect(blocked.status).toBe(1);
+    expect(blocked.stderr).toContain("Push a first");
+
+    const pushedA = await runIssueCli(["push", "a"], { env: env() });
+    expect(pushedA.status).toBe(0);
+    expect(pushedA.stdout).toBe(
+      "storyId: a\nbranchName: feat/a\npushedCommitCount: 1\n",
     );
-    await expect(mergeStory("a")).rejects.toThrow("merge not allowed");
-    expect(readStoryJson("a").merged).toBe(false);
-    expect(readStoryJson("sibling").needsRebase).toBeUndefined();
-    expect(readStoryJson("before").merged).toBe(false);
-    expect(readStoryJson("before").needsRebase).toBe("feat/old");
+
+    const pushedB = await runIssueCli(["story", "push", "b"], { env: env() });
+    expect(pushedB.status).toBe(0);
+    expect(pushedB.stdout).toBe(
+      "storyId: b\nbranchName: feat/b\npushedCommitCount: 2\n",
+    );
   });
 });

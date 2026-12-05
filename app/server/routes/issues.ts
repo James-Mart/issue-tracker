@@ -1,6 +1,6 @@
 import { Router, type RequestHandler } from "express";
 import { basename } from "path";
-import { mergeStory } from "../../cli-ops.js";
+import { mergeStory } from "../services/merge-story.js";
 import {
   CONVERSATION_CHANNELS,
   type CommentInput,
@@ -102,6 +102,7 @@ import {
   UPDATE_FROM_MERGE_BASE_OPEN_TASK_ERROR,
 } from "../services/merge-base-task.js";
 import { moveStory } from "../services/move-story.js";
+import { assertEmptyPushBody, pushStory } from "../services/push-story.js";
 import {
   storyCommitSync,
   syncTasksFromCommits,
@@ -784,6 +785,14 @@ export function createIssuesRouter(
       }
       await setupStoryWorktree(storyId);
       res.status(204).end();
+    }),
+  );
+
+  router.post(
+    "/:id/push",
+    asyncRoute(async (req, res) => {
+      assertEmptyPushBody(req.body);
+      res.json(await pushStory(req.params.id));
     }),
   );
 

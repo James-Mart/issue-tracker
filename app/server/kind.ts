@@ -154,6 +154,14 @@ export function kindCapabilityRefusal(
   return `${capabilitySubject(capability)} not allowed on a ${KIND_LABEL[kind]}`;
 }
 
+export function storyVerbKindRefusal(
+  verb: string,
+  kind: IssueKind,
+  id: string,
+): string {
+  return `"${id}" is a ${KIND_LABEL[kind]}; ${verb} is only valid on a Story (issue ${verb} <storyId>)`;
+}
+
 export function hasAttention(issue: Issue): issue is AttentionIssue {
   return KIND_CAPABILITIES[issue.kind].attention;
 }
