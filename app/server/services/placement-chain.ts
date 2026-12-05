@@ -1,11 +1,14 @@
+import { DECOMPOSITION_SLOT } from "../decomposer-slots.js";
 import type { ConversationMessageSessions } from "./conversation-message.js";
 import { readConversationMeta, startFirstPrompt } from "./conversations.js";
 import { effortPlacementHost } from "./effort-placement-session.js";
 import { requireEffortDirectory } from "./effort-store.js";
 import { IssueError } from "./errors.js";
-import { appendComment, serialize } from "./issues.js";
+import { appendComment, readAll, serialize } from "./issues.js";
 import { requireNoPlacement, type PlacementHost } from "./placement-host.js";
+import { clearSlotRecords, readySlots } from "./proposal-slot-store.js";
 import { releaseWorkRoot } from "./release-work-root.js";
+import { assignShapingSessionBeforeStart, requireWorkRoot } from "./work-root-proposals.js";
 import type { ConversationMeta } from "../schemas.js";
 import type { Effort } from "../schemas/effort.js";
 import type { PlacementChain, PlacementStep } from "../schemas/placement-chain.js";
@@ -25,6 +28,7 @@ function sameStep(stored: PlacementChain | undefined, expected: PlacementChain):
     stored.action === expected.action &&
     stored.from === expected.from &&
     stored.version === expected.version &&
+    stored.shapeGate === expected.shapeGate &&
     stored.step === expected.step &&
     stored.conversationId === expected.conversationId
   );
@@ -52,7 +56,9 @@ async function clearMatchingChainLater(
 /**
  * Open the session for `chain`'s waiting step, record it on the stored chain,
  * then start its first turn. The session is recorded before its run starts so
- * the run's end finds its step however soon it comes.
+ * the run's end finds its step however soon it comes. Update's decomposer is
+ * also recorded as its root's `DECOMPOSITION_SLOT` decomposer, so Approve
+ * sends it the fill turn.
  */
 async function startChainStep(
   host: PlacementHost,
@@ -77,6 +83,9 @@ async function startChainStep(
     );
   }
   try {
+    if (chain.step === "decomposer") {
+      await assignShapingSessionBeforeStart(chain.root, DECOMPOSITION_SLOT, meta.id, firstPrompt);
+    }
     const started = await startFirstPrompt(meta.id, firstPrompt, sessions);
     if (!started.ok) throw new Error(started.message);
   } catch (error) {
@@ -137,7 +146,8 @@ export async function clearChainCutOffIn(meta: ConversationMeta): Promise<void> 
  * Advance the host's placement chain when its current step's run ends.
  * `finished` leaves the next step waiting for the launcher, which starts it
  * once this run has settled and its session no longer holds the channel, or
- * releases the root after polish. Any other ending clears the chain and
+ * releases the root after polish; Update's decomposer step stays current
+ * while its proposal waits for Approve. Any other ending clears the chain and
  * leaves the root's stamp as it is. Returns false when this run is not the
  * chain's current step.
  */
@@ -180,6 +190,13 @@ export async function classifyPlacementRun(
   const { conversationId: _finished, ...placement } = chain;
   await serialize(() => {
     if (!sameStep(host.readChain(), chain)) return;
+    if (chain.step === "decomposer") {
+      const root = requireWorkRoot(readAll().issues, chain.root);
+      // Approve's fill turn runs in this same session and ends the step.
+      if (readySlots(root).length > 0) return;
+      // An Update that adds no Story leaves its slot with no proposal.
+      clearSlotRecords(root);
+    }
     host.writeChain({ ...placement, step: next });
   });
   return true;

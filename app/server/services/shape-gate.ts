@@ -33,6 +33,7 @@ import {
 import { busyInAnyProcess } from "./source-supersession.js";
 import { storiesInWorkRoot } from "./work-root-coverage.js";
 import {
+  isUpdateTarget,
   parseProposalFor,
   proposedStoryWrites,
   requireShapeableRoot,
@@ -145,7 +146,7 @@ function shapingModel({ slot, record }: ReadySlot): string {
 /**
  * The rename an Approve makes before it applies the proposal: a work root
  * still named `<effortId>-<X>` that holds no Stories takes the family of the
- * model that shaped the approved slot.
+ * model that shaped the approved slot. An Update's work root keeps its id.
  */
 function familyRename(
   root: RootIssue,
@@ -153,6 +154,7 @@ function familyRename(
   issues: Issue[],
   now: string,
 ): WorkRootRename | undefined {
+  if (isUpdateTarget(root)) return undefined;
   if (!awaitsModelFamily(root.effort, root.id)) return undefined;
   if (storiesInWorkRoot(issues, root.id).length > 0) return undefined;
   const id = withModelFamily(root.id, modelFamily(shapingModel(approved)));
@@ -167,8 +169,10 @@ function familyRename(
  * cancelled first and its conversation archived. A work root still named
  * `<effortId>-<X>` that holds no Stories is renamed in that write, before the
  * proposal is applied, to `<effortId>-<X>-<Y>` with the family of the model
- * that shaped the approved slot. The approved slot's decomposer conversation
- * is then sent a fill turn stating the work root's id. Resolves to that id.
+ * that shaped the approved slot; an Update's work root is not renamed. The
+ * approved slot's decomposer conversation is then sent a fill turn stating
+ * the work root's id, one that finishes the update on an Update's work root.
+ * Resolves to that id.
  *
  * Refused while the work root is archived (`409` reason `archived`) or
  * superseded (the superseded refusal), when the slot is not ready (`409`
@@ -212,14 +216,18 @@ export async function approveProposal(
     if (approved.record.conversationId !== undefined) {
       writeFillSession(target, approved.record.conversationId);
     }
-    return { rootId: target.id, conversationId: approved.record.conversationId };
+    return {
+      rootId: target.id,
+      conversationId: approved.record.conversationId,
+      mode: isUpdateTarget(root) ? ("update" as const) : ("decompose" as const),
+    };
   });
 
   if (applied.conversationId !== undefined) {
     try {
       const delivery = await postConversationMessage(
         applied.conversationId,
-        shapeApprovedFillMessage(applied.rootId),
+        shapeApprovedFillMessage(applied.rootId, applied.mode),
         sessions,
       );
       if (delivery.status === "failed") throw new Error(delivery.message);
@@ -251,8 +259,9 @@ function discardOf(rootId: string, issues: Issue[]) {
  * emptied, its decomposer run cancelled and its conversation archived, and a
  * placement chain stored for the work root is cleared. A work root its
  * decomposition created, which holds that record until release, is archived
- * with its Stories and Tasks; any other work root stays as it is. Resolves to
- * whether the work root was archived.
+ * with its Stories and Tasks unless a placement chain was stored for it; any
+ * other work root stays as it is. Resolves to whether the work root was
+ * archived.
  *
  * Refused when another process holds a run this one would cancel (`409`
  * reason `decomposer-running`).
@@ -269,8 +278,9 @@ export async function discardProposals(
     clearSlotRecords(root);
     clearFillSession(root);
     const placement = effortPlacementHost(root.effort);
-    if (placement.readChain()?.root === root.id) placement.writeChain(undefined);
-    return root.createdByDecomposition === true && !root.archived;
+    const placed = placement.readChain()?.root === root.id;
+    if (placed) placement.writeChain(undefined);
+    return root.createdByDecomposition === true && !root.archived && !placed;
   });
   if (archived) await update(rootId, { archived: true }, { sessions });
   return { archived };

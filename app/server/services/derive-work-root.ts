@@ -26,12 +26,7 @@ import {
 import { assertStoreWritable } from "./store-read-only.js";
 import { storiesInWorkRoot, storyIsFinished, storyIsOpen } from "./work-root-coverage.js";
 import type { RootIssue } from "./work-root-record.js";
-import {
-  modelFamily,
-  nextWorkRootName,
-  requireEffortRoot,
-  stampedWorkRoot,
-} from "./work-roots.js";
+import { decompositionRoot, modelFamily, requireEffortRoot } from "./work-roots.js";
 
 /** Body of `POST /roots/:rootId/derive`. Any field is refused. */
 export function assertEmptyDeriveBody(body: unknown): void {
@@ -94,15 +89,13 @@ export function deriveWorkRoot(
     refuseIfChannelBusy(effort.id, outlineChannelForRole("decomposer"), busy);
     requireNoPlacement(effort.id, effort.placementChain);
 
-    const { id, workRootCount } = nextWorkRootName(
+    const { root: derivedRoot, workRootCount } = decompositionRoot(
       effort,
       issues,
       modelFamily(decomposerModels().primary),
+      now,
+      source,
     );
-    const derivedRoot: RootIssue = {
-      ...stampedWorkRoot(effort, id, issues, now, source),
-      createdByDecomposition: true,
-    };
     const writes = [
       ...supersession.writes,
       { issue: derivedRoot },

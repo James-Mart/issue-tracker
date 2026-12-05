@@ -9,29 +9,42 @@ Absolute path for this file (Read this exact path):
 
 ## Inputs (from invoking prompt)
 
-- **From** — optional; a saved outline version. With it, the new root
-  covers the diff from that version through Version.
-- **Merge policy** — optional; the Effort's merge policy, which the new
-  work root takes when `apply` mints it
+- **Root** — the empty work root this run shapes and fills. The tracker
+  created it with the Effort's merge base and merge policy.
+- **Shape gate** — `on` or `off`
+- **Slot** — the proposal slot this run saves to
+- **From** — optional; a saved outline version. With it, the root covers
+  the diff from that version through Version.
 - **Previous root** — optional; the merged work root this run follows. What
   it built stays as it is.
 
-The new work root takes its merge base and merge policy from the Effort.
-
 ## Procedure
 
-1. **Author.** With **From**, `issue effort outline diff <effortId> <from>
-   <version>` is what the new root covers. Without **From**, the outline
-   version from bootstrap is what it covers. With **Previous root**,
+1. **Shape.** With **From**, `issue effort outline diff <effortId> <from>
+   <version>` is what the root covers. Without **From**, the outline version
+   from bootstrap is what it covers. With **Previous root**,
    `issue tree <previousRootId>` shows the work already built. Write one
-   effort-form apply doc for that coverage with a newly minted root id.
-2. **Apply.** `issue apply <file>`. Show its stdout.
-3. **Post-apply.** Follow these authoring skill sections on what `apply`
-   created: **Covered outline version (coversOutlineVersion)** with Version,
-   and **Tasks with no diff (noDiff)**. Then **Read**
+   proposal doc for that coverage: `root: <rootId>` and `children:`, the
+   root's Stories flat in stack order, each
+   `{ kind: story, id, title, description, stackedOn }` with `stackedOn`
+   only on a stacked Story, and no Tasks. The doc names no other work root.
+2. **Save.** `issue root proposal set <rootId> --slot <slot> --file <file>
+   --shape-gate <gate>`. Show its stdout.
+   - Gate `off`: the save created the Stories. Go on to step 3 in this run.
+   - Gate `on`: the save stored the proposal for the human. End your turn
+     with the root id on the first line of your final message. A later turn
+     that asks to change the shape repeats steps 1 and 2. The fill turn sent
+     at Approve states the root id, which Approve may have changed, and
+     continues at step 3 on that root.
+3. **Fill.** For each Story the save or Approve created, write one
+   story-form apply doc holding that Story's Tasks and run
+   `issue story append <storyId> <file>`. Show each command's stdout.
+4. **Post-fill.** Follow these authoring skill sections on the Stories and
+   Tasks this run created: **Covered outline version (coversOutlineVersion)**
+   with Version, and **Tasks with no diff (noDiff)**. Then **Read**
    `/root/.cursor/plugins/local/issue-tracker/skills/issue-tracker-plan/references/migrate.md`
    and follow **Promoted mockup artifacts** for this Effort.
-4. **Polish.** **Read**
+5. **Polish.** **Read**
    `/root/.cursor/plugins/local/issue-tracker/skills/issue-tracker-plan-polish/SKILL.md`
    and follow it on the root.
-5. Your final message is the root id on its first line.
+6. Your final message is the root id on its first line.

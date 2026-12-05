@@ -86,8 +86,9 @@ title and it has no description. Sibling unstacked Stories and stacks all
 live in that root. A reconciliation mints no root: it edits the open roots in
 place and appends Tasks to their open Stories (see
 [Covered outline version](#covered-outline-version-coversoutlineversion)).
-Redecompose mints a new root in the same Effort once every earlier root is
-merged or archived.
+Decompose, and Redecompose once every earlier root is merged or archived,
+create the new root empty when they start, and the decomposer shapes and
+fills it.
 
 ## Task footprint
 
@@ -121,8 +122,8 @@ read with `issue story get <storyId> mergePolicy`):
 
 ## Merge-base override
 
-A work root takes the Effort's `mergeBase` and `mergePolicy` when `apply`
-mints it. To build on a different non-trunk branch afterwards, set it on the
+A work root takes the Effort's `mergeBase` and `mergePolicy` when it is
+created. To build on a different non-trunk branch afterwards, set it on the
 work root (imperative only — not in the YAML doc):
 
 `issue root set <rootId> mergeBase <branch>`

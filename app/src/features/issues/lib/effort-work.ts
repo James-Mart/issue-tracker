@@ -27,6 +27,20 @@ export function storiesInRoot(
   );
 }
 
+/**
+ * The roots ready to decompose weighs: every root but an archived one that
+ * holds no Story, such as the work root of a discarded decomposition.
+ */
+export function rootsCountedForDecompose<Root extends { id: string; archived: boolean }>(
+  roots: readonly Root[],
+  issues: readonly { kind: string; partOf?: string }[],
+): Root[] {
+  const holdingStories = new Set(
+    issues.flatMap((issue) => (issue.kind === "story" && issue.partOf ? [issue.partOf] : [])),
+  );
+  return roots.filter((root) => !root.archived || holdingStories.has(root.id));
+}
+
 export function redecomposeAnchorId(
   roots: readonly { id: string; archived: boolean }[],
 ): string {
@@ -75,17 +89,20 @@ export function redecomposeRootId(
 }
 
 /**
- * Ready to decompose on the Effort channel. No roots is a first decompose.
- * Otherwise no root may be active, and every root must be behind the latest
- * outline; `from` is the newest version one of those roots covers.
+ * Ready to decompose on the Effort channel, over the roots
+ * `rootsCountedForDecompose` weighs. No such roots is a first decompose
+ * (`first`). Otherwise it is a Redecompose: no root may be active, and every
+ * root must be behind the latest outline; `from` is the newest version one
+ * of those roots covers.
  */
 export function effortChannelDecompose(
   effort: { concludedAt?: string; outOfBand?: boolean },
   latest: number | undefined,
-  roots: readonly RootRecord[],
+  effortRoots: readonly RootRecord[],
   issues: readonly IssueRecord[],
   derived: Record<string, DerivedState>,
-): { ready: boolean; from?: number } {
+): { ready: false } | { ready: true; first: boolean; from?: number } {
+  const roots = rootsCountedForDecompose(effortRoots, issues);
   if (
     effort.concludedAt === undefined ||
     effort.outOfBand === true ||
@@ -93,7 +110,7 @@ export function effortChannelDecompose(
   ) {
     return { ready: false };
   }
-  if (roots.length === 0) return { ready: true };
+  if (roots.length === 0) return { ready: true, first: true };
   if (redecomposeRootId(roots, issues, derived, latest) === undefined) {
     return { ready: false };
   }
@@ -103,5 +120,5 @@ export function effortChannelDecompose(
     if (covered === undefined) continue;
     from = from === undefined ? covered : Math.max(from, covered);
   }
-  return { ready: true, ...(from !== undefined ? { from } : {}) };
+  return { ready: true, first: false, ...(from !== undefined ? { from } : {}) };
 }

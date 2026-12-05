@@ -1,27 +1,27 @@
-import {
-  PLACEMENT_FIRST_STEP,
-  type EffortPlacementAction,
-  type PlacementAction,
-} from "../../src/features/issues/lib/placement-actions.js";
+import { PLACEMENT_FIRST_STEP } from "../../src/features/issues/lib/placement-actions.js";
 import { workRootIsActive } from "../../src/features/issues/lib/derived.js";
-import { redecomposeAnchorId } from "../../src/features/issues/lib/effort-work.js";
-import { resolveExecutionGate } from "../../src/features/issues/lib/outline-planning-launch.js";
-import type { ConversationMeta } from "../schemas.js";
+import {
+  redecomposeAnchorId,
+  rootsCountedForDecompose,
+} from "../../src/features/issues/lib/effort-work.js";
+import type { ConversationMeta, Issue } from "../schemas.js";
+import type { Effort } from "../schemas/effort.js";
 import type { PlacementChain } from "../schemas/placement-chain.js";
+import type { ShapeGate } from "../schemas/work-root-proposal.js";
 import { effortRoots } from "../scope.js";
 import type { ConversationMessageSessions } from "./conversation-message.js";
 import { derive } from "./derive.js";
+import { startEffortDecomposition, type DecompositionPlan } from "./effort-decomposition.js";
 import { latestOutlineVersion } from "./effort-outline.js";
 import {
   decomposerSessionFromEffort,
   effortPlacementHost,
-  startEffortPlacementSession,
+  type EffortDecomposeSession,
+  type PlacementRequest,
 } from "./effort-placement-session.js";
-import { readEffort } from "./effort-store.js";
 import { IssueError } from "./errors.js";
 import { readAll } from "./issues.js";
 import { startPlacementChain } from "./placement-chain.js";
-import { requireNoPlacement } from "./placement-host.js";
 import { refuseSupersededWorkRoot } from "./superseded-work-root.js";
 import {
   rootCoveredVersion,
@@ -32,13 +32,14 @@ import { requireEffortRoot } from "./work-roots.js";
 
 /**
  * The chain for Update or Reconcile only. The root must be open, not
- * superseded, and behind.
+ * superseded, and behind. An Update's chain carries its shape gate.
  */
 function behindRootChain(
   effortId: string,
   rootId: string,
-  action: PlacementAction,
+  request: Exclude<PlacementRequest, { action: "redecompose" }>,
 ): PlacementChain {
+  const { action } = request;
   const version = latestOutlineVersion(effortId);
   const { issues } = readAll();
   const root = requireEffortRoot(issues, effortId, rootId);
@@ -57,115 +58,135 @@ function behindRootChain(
     action,
     ...(from !== undefined ? { from } : {}),
     version,
+    ...(request.action === "update" ? { shapeGate: request.shapeGate } : {}),
     step: PLACEMENT_FIRST_STEP[action],
   };
 }
 
+/** The work roots of `effort` that ready to decompose weighs. */
+function effortRootsCountedForDecompose(issues: Issue[], effort: Effort) {
+  return rootsCountedForDecompose(effortRoots(issues, effort.id), issues);
+}
+
 /**
- * Redecompose from `rootId`: no work root of the Effort is active, and the
- * latest outline version is newer than each one covers. The decomposer mints
- * a new root in the Effort.
+ * The decomposer a Redecompose of `effort` from `rootId` starts: none of
+ * `roots`, the work roots ready to decompose weighs, is active, and the
+ * latest outline version is newer than each one covers.
  */
-function startRedecompose(
-  effortId: string,
+function redecomposeSession(
+  effort: Effort,
   rootId: string,
-  sessions: ConversationMessageSessions,
-): Promise<ConversationMeta> {
-  const effort = readEffort(effortId);
-  requireNoPlacement(effort.id, effort.placementChain);
-  const version = latestOutlineVersion(effortId);
-  const { issues } = readAll();
-  requireEffortRoot(issues, effortId, rootId);
+  shapeGate: ShapeGate,
+  issues: Issue[],
+  roots: ReturnType<typeof effortRootsCountedForDecompose>,
+): EffortDecomposeSession {
+  const version = latestOutlineVersion(effort.id);
+  requireEffortRoot(issues, effort.id, rootId);
   const derived = derive(issues).byId;
   let from: number | undefined;
-  for (const root of effortRoots(issues, effortId)) {
+  for (const root of roots) {
     if (workRootIsActive(root, derived[root.id])) {
       throw new IssueError(
         "validation",
-        `work root "${root.id}" of effort "${effortId}" is not merged, archived, or superseded`,
+        `work root "${root.id}" of effort "${effort.id}" is not merged, archived, or superseded`,
       );
     }
     const rootVersion = rootCoveredVersion(storiesInWorkRoot(issues, root.id));
     if (rootVersion !== undefined && rootVersion >= version) {
       throw new IssueError(
         "validation",
-        `work root "${root.id}" already covers outline version ${version} of effort "${effortId}"`,
+        `work root "${root.id}" already covers outline version ${version} of effort "${effort.id}"`,
       );
     }
-    if (rootVersion !== undefined) from = Math.max(from ?? rootVersion, rootVersion);
+    if (rootVersion !== undefined) {
+      from = from === undefined ? rootVersion : Math.max(from, rootVersion);
+    }
   }
-  return startEffortPlacementSession(
-    effortId,
-    {
-      role: "decomposer",
-      mode: "redecompose",
-      version,
-      ...(from !== undefined ? { from } : {}),
-      previousRootId: rootId,
-      executionGate: resolveExecutionGate(effort.executionGate, effort.codeApprovalRequired),
-    },
-    sessions,
-  );
+  return {
+    ...decomposerSessionFromEffort(effort, version, shapeGate),
+    ...(from !== undefined ? { from } : {}),
+    previousRootId: rootId,
+  };
+}
+
+/**
+ * The decomposer `POST /outline/decompose` starts. With no work root that
+ * ready to decompose weighs, it is the first decompose; otherwise it
+ * redecomposes once none is active. `from`, when sent, must be a saved
+ * version before the latest body.
+ */
+function outlineDecomposePlan(request: {
+  from?: number;
+  shapeGate: ShapeGate;
+}): DecompositionPlan {
+  const { from, shapeGate } = request;
+  return (effort, issues) => {
+    const version = latestOutlineVersion(effort.id);
+    if (from !== undefined && from >= version) {
+      throw new IssueError(
+        "validation",
+        `from ${from} is not before version ${version} of effort "${effort.id}"`,
+      );
+    }
+    const roots = effortRootsCountedForDecompose(issues, effort);
+    if (roots.length > 0) {
+      return redecomposeSession(effort, redecomposeAnchorId(roots), shapeGate, issues, roots);
+    }
+    if (from !== undefined) {
+      throw new IssueError(
+        "validation",
+        `effort "${effort.id}" has no work root for a decompose from version ${from}`,
+      );
+    }
+    return decomposerSessionFromEffort(effort, version, shapeGate);
+  };
 }
 
 /**
  * Place the Effort's latest outline version on its work from one work root.
  * Update and Reconcile only need that root open, not superseded, and behind,
- * and run the placement chain through polish and release. Redecompose needs
+ * and run the placement chain through polish and release; Update's
+ * decomposer proposes the Stories it adds with `shapeGate`. Redecompose needs
  * every root merged, archived, or superseded with the outline ahead of each,
- * and mints a new root.
+ * and creates a new root for its decomposer to shape with `shapeGate`.
  * A placement already in progress or a busy decomposition channel is `409`.
  */
 export async function placeOutline(
   effortId: string,
   rootId: string,
-  request: { action: EffortPlacementAction },
+  request: PlacementRequest,
   sessions: ConversationMessageSessions,
 ): Promise<{ sessionId: string }> {
-  const { action } = request;
   const meta =
-    action === "redecompose"
-      ? await startRedecompose(effortId, rootId, sessions)
+    request.action === "redecompose"
+      ? await startEffortDecomposition(
+          effortId,
+          (effort, issues) =>
+            redecomposeSession(
+              effort,
+              rootId,
+              request.shapeGate,
+              issues,
+              effortRootsCountedForDecompose(issues, effort),
+            ),
+          sessions,
+        )
       : await startPlacementChain(
           effortPlacementHost(effortId),
-          () => behindRootChain(effortId, rootId, action),
+          () => behindRootChain(effortId, rootId, request),
           sessions,
         );
   return { sessionId: meta.id };
 }
 
 /**
- * Start the decomposer `POST /outline/decompose` starts for an outline, on
- * an Effort. No work roots mints the first root. Existing roots redecompose
- * once none is active. `from`, when sent, must be a saved
- * version before the latest body.
+ * Start the decomposition `POST /outline/decompose` starts on an Effort,
+ * shaping a new root with `shapeGate`, as `outlineDecomposePlan` says.
  */
 export function startEffortOutlineDecompose(
   effortId: string,
-  from: number | undefined,
+  request: { from?: number; shapeGate: ShapeGate },
   sessions: ConversationMessageSessions,
 ): Promise<ConversationMeta> {
-  const effort = readEffort(effortId);
-  const version = latestOutlineVersion(effortId);
-  if (from !== undefined && from >= version) {
-    throw new IssueError(
-      "validation",
-      `from ${from} is not before version ${version} of effort "${effortId}"`,
-    );
-  }
-  const roots = effortRoots(readAll().issues, effortId);
-  if (roots.length === 0) {
-    if (from !== undefined) {
-      throw new IssueError(
-        "validation",
-        `effort "${effortId}" has no work root for a decompose from version ${from}`,
-      );
-    }
-    return startEffortPlacementSession(
-      effortId,
-      decomposerSessionFromEffort(effort, version),
-      sessions,
-    );
-  }
-  return startRedecompose(effortId, redecomposeAnchorId(roots), sessions);
+  return startEffortDecomposition(effortId, outlineDecomposePlan(request), sessions);
 }

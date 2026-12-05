@@ -127,6 +127,26 @@ export function stampedWorkRoot(
 }
 
 /**
+ * The empty work root a decomposition of `effort` creates, recording that
+ * the decomposition created it, and the work root count to store on the
+ * Effort with it. Its id is the Effort's next work root name with `family`,
+ * and it is derived from `source` when one is given.
+ */
+export function decompositionRoot(
+  effort: Effort,
+  issues: Issue[],
+  family: string,
+  now: string,
+  source?: RootIssue,
+): { root: RootIssue; workRootCount: number } {
+  const { id, workRootCount } = nextWorkRootName(effort, issues, family);
+  return {
+    root: { ...stampedWorkRoot(effort, id, issues, now, source), createdByDecomposition: true },
+    workRootCount,
+  };
+}
+
+/**
  * Mint a work root in an Effort. Its merge base and merge policy are the
  * Effort's at this moment; later Effort edits do not reach the root.
  */
