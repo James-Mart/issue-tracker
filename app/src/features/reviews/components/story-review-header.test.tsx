@@ -38,6 +38,7 @@ vi.mock("@/features/issues/api/queries", async (importOriginal) => {
     useIssueDetailQuery: () => ({ data: undefined }),
     useIssuesQuery: () => ({ data: undefined }),
     useProjectEffortsQuery: () => ({ data: undefined }),
+    useProjectWorktreesQuery: () => ({ data: undefined }),
   };
 });
 
@@ -65,6 +66,12 @@ vi.mock("@/features/issues/api/mutations", () => ({
       state.updateIssue(input);
     },
     isPending: false,
+  }),
+  usePushStory: () => ({
+    mutate: vi.fn(),
+    isPending: false,
+    variables: undefined,
+    error: null,
   }),
 }));
 

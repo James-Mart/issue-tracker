@@ -6,6 +6,12 @@ import { ShellInlineFault } from "@/app/shell-state";
 import type { CommentThread } from "@/features/issues/lib/comment-threads";
 import { Badge } from "@/components/ui/badge";
 import { CommentGitHubIcon } from "@/features/issues/components/comments/comment-github-icon";
+import { useProjectWorktreesQuery } from "@/features/issues/api/queries";
+import {
+  StoryPushButton,
+  StoryPushError,
+  useStoryPush,
+} from "@/features/issues/components/story-push-control";
 import { useReviewCommentThreads } from "../hooks/use-review-comments";
 import { useOpenReviewRunInWorkbench } from "../hooks/use-review-run-search";
 import { issuePath } from "@/features/issues/lib/links";
@@ -15,6 +21,7 @@ import { codeReviewChipLabel } from "../lib/code-review";
 import { partitionSubmissionCommentThreads } from "../lib/review-submittable";
 import {
   acknowledgedSubmissions,
+  countLabel,
   reviewSubmitHeader,
 } from "../lib/review-submission-ui";
 import { ReviewOpenThreads } from "./review-open-threads";
@@ -24,6 +31,32 @@ import { ReviewTipSyncNotice } from "./review-tip-sync-notice";
 import { REVIEW_TRANSCRIPT_LINK_CLASS } from "./review-transcript-link";
 
 const sourceLinkClass = "inline-flex items-center gap-1 hover:underline";
+
+function useReviewHeaderPush({
+  projectId,
+  storyId,
+  merged,
+}: {
+  projectId: string;
+  storyId: string;
+  merged: boolean;
+}): { trailing: ReactNode; error: ReactNode } {
+  const worktrees = useProjectWorktreesQuery(projectId);
+  const worktree = storyId ? worktrees.data?.worktrees[storyId] : undefined;
+  const push = useStoryPush({ projectId, storyId, merged, worktree });
+  const count = worktree?.unpushedCommitCount ?? 0;
+  return {
+    trailing: (
+      <StoryPushButton
+        storyId={storyId}
+        push={push}
+        label={`Push ${countLabel(count, "commit", "commits")}`}
+        className="shrink-0"
+      />
+    ),
+    error: <StoryPushError storyId={storyId} error={push.error} className="mt-2" />,
+  };
+}
 
 function ReviewStorySourceLink({
   projectId,
@@ -156,6 +189,7 @@ export function ReviewHeaderBody({
   const openCodeReviewRun = useOpenReviewRunInWorkbench();
   const codeReview = review?.codeReview;
   const codeReviewChip = codeReviewChipLabel(codeReview);
+  const push = useReviewHeaderPush({ projectId, storyId, merged });
 
   return (
     <>
@@ -177,6 +211,7 @@ export function ReviewHeaderBody({
             onRetryStart={setRetryingIds}
             onRetryEnd={() => setRetryingIds(undefined)}
             onOpenCodeReviewRun={openCodeReviewRun}
+            trailing={push.trailing}
           />
         ) : null}
       </div>
@@ -213,6 +248,7 @@ export function ReviewHeaderBody({
           </button>
         ) : null}
       </div>
+      {push.error}
       {review ? <ReviewRuntimePanel projectId={projectId} reviewId={review.id} /> : null}
       {review?.worktreeSync ? (
         <ReviewTipSyncNotice

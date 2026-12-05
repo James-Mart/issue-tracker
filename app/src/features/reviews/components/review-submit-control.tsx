@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Loader2, RefreshCw, ScanSearch } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { ReviewView } from "@server/schemas";
@@ -227,6 +227,7 @@ export function ReviewSubmitActions({
   onRetryStart,
   onRetryEnd,
   onOpenCodeReviewRun,
+  trailing,
 }: {
   projectId: string;
   review: ReviewView;
@@ -242,6 +243,7 @@ export function ReviewSubmitActions({
   onRetryStart: (submissionIds: readonly string[]) => void;
   onRetryEnd: () => void;
   onOpenCodeReviewRun: (conversationId: string) => void;
+  trailing?: ReactNode;
 }) {
   const submit = useSubmitReview(projectId);
   const postToGitHub = usePostGitHubReview(projectId, review.id);
@@ -299,6 +301,7 @@ export function ReviewSubmitActions({
             onOpenRun={onOpenCodeReviewRun}
           />
         )}
+        {trailing}
       </div>
       {header.submit && submissionThreads ? (
         <SubmitReviewDialog
