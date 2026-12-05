@@ -310,6 +310,12 @@ export type CreateIssueChannelSessionInput = {
   outlineRole?: OutlineSessionRole;
   /** When set, the first prompt event is persisted in the same write turn. */
   message?: string;
+  /**
+   * An open session on the same issue and channel that this one runs
+   * beside: it may be busy and it stays open. A second shaping decomposer
+   * names the first.
+   */
+  beside?: string;
 };
 
 /**
@@ -445,7 +451,8 @@ export async function clearWorkQueueFields(issueId: string): Promise<void> {
  * prompt event and claim its start — one `serialize()` turn so concurrent
  * POSTs cannot leave two active sessions, and refused requests write nothing.
  * A busy predecessor refuses the creation, as does a busy session on an
- * outline channel sharing this one's live run. An implementing session is
+ * outline channel sharing this one's live run; `input.beside` names the one
+ * predecessor exempt from both. An implementing session is
  * refused on a superseded work root, and needs a free slot in its Project
  * unless the root already holds one. Queue fields
  * stay until the caller clears them: the launcher does that only after the
@@ -471,14 +478,16 @@ export async function createIssueChannelSession(
     validateAnchor(issueId, input.channel);
     const roleError = outlineRoleChannelError(input.channel, input.outlineRole);
     if (roleError) throw new IssueError("validation", roleError);
-    refuseIfChannelBusy(issueId, input.channel, sessions);
+    refuseIfChannelBusy(issueId, input.channel, {
+      isBusy: (id) => id !== input.beside && sessions.isBusy(id),
+    });
     if (input.channel === "implementing") {
       const snapshot = list();
       refuseSupersededWorkRoot(issueId, snapshot.derived);
       refuseIfNoFreeSlot(projectId, issueId, snapshot);
     }
     for (const existing of channelPredecessors(issueId, input.channel)) {
-      archiveIdleConversation(existing, sessions);
+      if (existing.id !== input.beside) archiveIdleConversation(existing, sessions);
     }
 
     const meta = persistNewConversation(

@@ -130,12 +130,13 @@ export function stampedWorkRoot(
  * The empty work root a decomposition of `effort` creates, recording that
  * the decomposition created it, and the work root count to store on the
  * Effort with it. Its id is the Effort's next work root name with `family`,
- * and it is derived from `source` when one is given.
+ * or with none while the decomposer whose proposal Approve applies is not
+ * known, and it is derived from `source` when one is given.
  */
 export function decompositionRoot(
   effort: Effort,
   issues: Issue[],
-  family: string,
+  family: string | undefined,
   now: string,
   source?: RootIssue,
 ): { root: RootIssue; workRootCount: number } {

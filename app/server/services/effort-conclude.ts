@@ -44,7 +44,10 @@ type DecomposerStart = {
 
 /** Conclude's decomposer shapes the latest outline version with the shape gate off. */
 const concludeDecompositionPlan: DecompositionPlan = (effort) =>
-  decomposerSessionFromEffort(effort, latestOutlineVersion(effort.id), "off");
+  decomposerSessionFromEffort(effort, latestOutlineVersion(effort.id), {
+    shapeGate: "off",
+    secondProposal: false,
+  });
 
 /**
  * Record the code-gate verdict on an Effort and start a decomposer when the

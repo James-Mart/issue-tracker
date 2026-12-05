@@ -52,10 +52,10 @@ export function outlinePlanningSessionModel(
 
 export function outlinePlacementSessionModel(
   session:
-    | { role: "decomposer"; decomposerPrimary: string }
+    | { role: "decomposer"; decomposerModel: string }
     | { role: "reconciler" | "polish"; stakeholder: string | undefined },
 ): string {
-  if (session.role === "decomposer") return session.decomposerPrimary;
+  if (session.role === "decomposer") return session.decomposerModel;
   return outlinePlanningSessionModel(session.stakeholder);
 }
 

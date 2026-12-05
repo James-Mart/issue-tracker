@@ -14,7 +14,7 @@ import {
   type OutlineExecutionGate,
   type OutlinePlacementStep,
 } from "../../src/features/issues/lib/outline-planning-launch.js";
-import { DECOMPOSITION_SLOT } from "../decomposer-slots.js";
+import type { DecomposerSlot } from "../decomposer-slots.js";
 import type { Effort } from "../schemas/effort.js";
 import { shapeGateSchema, type ShapeGate } from "../schemas/work-root-proposal.js";
 import {
@@ -39,7 +39,18 @@ const shapingRequestSchema = z
   .object({ shapeGate: shapeGateSchema.default("off") })
   .strict();
 
-const decomposeRequestSchema = shapingRequestSchema
+/**
+ * How a decomposition that creates a work root shapes it: the shape gate,
+ * and whether the secondary decomposer shapes a second proposal beside the
+ * primary's.
+ */
+export type NewRootShaping = { shapeGate: ShapeGate; secondProposal: boolean };
+
+const newRootShapingRequestSchema = shapingRequestSchema
+  .extend({ secondProposal: z.boolean().default(false) })
+  .strict();
+
+const decomposeRequestSchema = newRootShapingRequestSchema
   .extend({ from: z.number().int().positive().optional() })
   .strict();
 
@@ -51,55 +62,74 @@ function parseRequest<T>(schema: z.ZodType<T>, body: unknown, label: string): T 
   return parsed.data;
 }
 
+/** A second proposal waits for Approve beside the first, so it is refused with the shape gate off. */
+function parseNewRootShaping<T extends NewRootShaping>(
+  schema: z.ZodType<T>,
+  body: unknown,
+  label: string,
+): T {
+  const request = parseRequest(schema, body, label);
+  if (request.secondProposal && request.shapeGate === "off") {
+    throw new IssueError("validation", `${label}: secondProposal needs shapeGate "on"`);
+  }
+  return request;
+}
+
 /**
  * Body of `POST /outline/decompose`. Optional `from` is a saved version the
- * new root starts after, and `shapeGate` defaults to `off`. The Effort
- * stores `executionGate` and `mergePolicy`, so a body that carries either is
- * refused.
+ * new root starts after, `shapeGate` defaults to `off`, and `secondProposal`
+ * defaults to false and needs the gate on. The Effort stores `executionGate`
+ * and `mergePolicy`, so a body that carries either is refused.
  */
-export function parseDecomposeRequest(body: unknown): { from?: number; shapeGate: ShapeGate } {
-  return parseRequest(decomposeRequestSchema, body, "invalid decompose body");
+export function parseDecomposeRequest(body: unknown): NewRootShaping & { from?: number } {
+  return parseNewRootShaping(decomposeRequestSchema, body, "invalid decompose body");
 }
 
 /** What `POST /roots/:rootId/<action>` asks `placeOutline` for. */
 export type PlacementRequest =
-  | { action: "redecompose"; shapeGate: ShapeGate }
+  | ({ action: "redecompose" } & NewRootShaping)
   | { action: "update"; shapeGate: ShapeGate }
   | { action: Exclude<PlacementAction, "update"> };
 
 /**
  * Body of `POST /roots/:rootId/update`, `/reconcile`, and `/redecompose`.
- * Update and Redecompose take `shapeGate`, default `off`; any other field is
- * refused.
+ * Update and Redecompose take `shapeGate`, default `off`. Redecompose also
+ * takes `secondProposal`, as `parseDecomposeRequest` does; an Update has one
+ * proposal. Any other field is refused.
  */
 export function parsePlacementRequest(
   action: EffortPlacementAction,
   body: unknown,
 ): PlacementRequest {
-  if (action === "redecompose" || action === "update") {
-    return { action, ...parseRequest(shapingRequestSchema, body, "invalid placement body") };
+  const label = "invalid placement body";
+  if (action === "redecompose") {
+    return { action, ...parseNewRootShaping(newRootShapingRequestSchema, body, label) };
   }
-  assertEmptyRequestBody(body, "invalid placement body");
+  if (action === "update") {
+    return { action, ...parseRequest(shapingRequestSchema, body, label) };
+  }
+  assertEmptyRequestBody(body, label);
   return { action };
 }
 
 /**
  * Decomposer shaping, then filling, the work root its start creates, from
  * one outline version. A Redecompose names `previousRootId`, the root it was
- * started from, and `from`, the newest version a previous root covers.
+ * started from, and `from`, the newest version a previous root covers. With
+ * `secondProposal`, the secondary decomposer shapes the same work root
+ * beside the primary.
  */
-export type EffortDecomposeSession = {
+export type EffortDecomposeSession = NewRootShaping & {
   role: "decomposer";
   mode: "decompose";
   version: number;
   from?: number;
   previousRootId?: string;
   executionGate: OutlineExecutionGate;
-  shapeGate: ShapeGate;
 };
 
-/** A decompose session's first turn: the work root it shapes, in `DECOMPOSITION_SLOT`. */
-type EffortShapingSession = EffortDecomposeSession & { rootId: string };
+/** A decompose session's first turn: the work root it shapes, and the proposal slot it saves to. */
+type EffortShapingSession = EffortDecomposeSession & { rootId: string; slot: DecomposerSlot };
 
 /** A session on an Effort's decomposition channel that places outline work on its roots. */
 type EffortPlacementSession = OutlinePlacementStep | EffortShapingSession;
@@ -108,7 +138,7 @@ type EffortPlacementSession = OutlinePlacementStep | EffortShapingSession;
 export function decomposerSessionFromEffort(
   effort: Effort,
   version: number,
-  shapeGate: ShapeGate,
+  shaping: NewRootShaping,
 ): EffortDecomposeSession {
   return {
     role: "decomposer",
@@ -118,7 +148,8 @@ export function decomposerSessionFromEffort(
       effort.executionGate,
       effort.codeApprovalRequired,
     ),
-    shapeGate,
+    shapeGate: shaping.shapeGate,
+    secondProposal: shaping.secondProposal,
   };
 }
 
@@ -131,7 +162,7 @@ function placementMessage(effortId: string, input: EffortPlacementSession): stri
       previousRootId: input.previousRootId,
       rootId: input.rootId,
       shapeGate: input.shapeGate,
-      slot: DECOMPOSITION_SLOT,
+      slot: input.slot,
       executionGate: input.executionGate,
     });
   }
@@ -149,10 +180,7 @@ function placementSessionInput(effort: Effort, input: EffortPlacementSession) {
     ),
     model: outlinePlacementSessionModel(
       input.role === "decomposer"
-        ? {
-            role: input.role,
-            decomposerPrimary: decomposerModels().primary,
-          }
+        ? { role: input.role, decomposerModel: decomposerModels()[input.slot] }
         : { role: input.role, stakeholder: effort.stakeholder },
     ),
     issueId: effort.id,
@@ -171,13 +199,17 @@ export function startEffortPlacementSession(
   return startIssueChannelSession(placementSessionInput(readEffort(effortId), input), sessions);
 }
 
-/** The session input of a decomposer whose first turn shapes work root `rootId`. */
+/**
+ * The session input of a decomposer whose first turn shapes work root
+ * `rootId` in `slot`, on that slot's decomposer model.
+ */
 export function decomposerSessionInput(
   effort: Effort,
   session: EffortDecomposeSession,
   rootId: string,
+  slot: DecomposerSlot,
 ): CreateIssueChannelSessionInput {
-  return placementSessionInput(effort, { ...session, rootId });
+  return placementSessionInput(effort, { ...session, rootId, slot });
 }
 
 /** The Effort's placement chain lives in its `effort.json`. */

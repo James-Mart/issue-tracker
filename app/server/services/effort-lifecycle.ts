@@ -24,6 +24,7 @@ import {
 } from "../../src/features/issues/lib/effort-lifecycle.js";
 import { effortChannelDecompose } from "../../src/features/issues/lib/effort-work.js";
 import type { PullRequestMerge } from "../../src/features/issues/lib/pull-request-summary.js";
+import type { DecomposerSlot } from "../decomposer-slots.js";
 import { isHumanLandMergePolicy } from "../fields.js";
 import type {
   ConversationChannel,
@@ -85,9 +86,15 @@ type ShapingStatus = {
   running: boolean;
   /**
    * Shaping (shape or fill) stopped without a ready proposal or live shaping
-   * run: the decomposer session that ended failed or cancelled.
+   * run. It is `failed` only when every shaping decomposer ended failed, and
+   * `cancelled` otherwise; `session` is the decomposer that stopped last.
    */
   stopped?: { outcome: "failed" | "cancelled"; session: LifecycleSession };
+  /**
+   * A Retry for each decomposer that stopped without a ready proposal. Each
+   * continues that decomposer alone.
+   */
+  retries: LifecycleAction[];
   /** True while active proposal slots have at least one ready or live slot. */
   suppressesStageFailure: boolean;
 };
@@ -95,6 +102,7 @@ type ShapingStatus = {
 const NO_SHAPING: ShapingStatus = {
   ready: false,
   running: false,
+  retries: [],
   suppressesStageFailure: false,
 };
 
@@ -235,10 +243,14 @@ function openSession(session: LifecycleSession): LifecycleAction {
   };
 }
 
-function continueRun(label: "Retry" | "Resume", session: LifecycleSession): LifecycleAction {
+function continueRun(
+  label: "Retry" | "Resume" | `Retry ${DecomposerSlot}`,
+  session: LifecycleSession,
+  tone: LifecycleAction["tone"] = "primary",
+): LifecycleAction {
   return {
     label,
-    tone: "primary",
+    tone,
     destination: { kind: "immediate", effect: "continue-run", sessionId: session.id },
   };
 }
@@ -327,11 +339,13 @@ function openDecomposer(
 function stoppedShaping(
   outcome: "failed" | "cancelled",
   session: LifecycleSession,
+  retries: LifecycleAction[] = [continueRun("Retry", session)],
 ): ShapingStatus {
   return {
     ready: false,
     running: false,
     stopped: { outcome, session },
+    retries,
     suppressesStageFailure: false,
   };
 }
@@ -341,18 +355,34 @@ function shapingStatusFromSlots(
   sessions: readonly LifecycleSession[],
 ): ShapingStatus {
   const ready = slots.some((slot) => slot.ready);
-  const slotSessions = slots
-    .map((slot) => openDecomposer(sessions, slot.conversationId))
-    .filter((s): s is LifecycleSession => s !== undefined);
-  const running = slotSessions.some((s) => s.live !== undefined);
+  const running = slots.some(
+    (slot) => openDecomposer(sessions, slot.conversationId)?.live !== undefined,
+  );
+  // A ready slot's proposal stands however its decomposer's last run ended.
+  const unready = slots.flatMap((slot) => {
+    const session = slot.ready ? undefined : openDecomposer(sessions, slot.conversationId);
+    return session ? [{ slot: slot.slot, session }] : [];
+  });
+  const stopped = unready.filter(
+    ({ session }) => endedAs(session, "failed") || endedAs(session, "cancelled"),
+  );
+  // With two proposals, each Retry names the slot whose decomposer it continues.
+  // One Retry is the stage's emphasised action, and only once shaping has
+  // stopped: a ready or running slot leaves every Retry quiet.
+  const retries = stopped.map(({ slot, session }, index) =>
+    continueRun(
+      slots.length > 1 ? `Retry ${slot}` : "Retry",
+      session,
+      ready || running || index > 0 ? "quiet" : "primary",
+    ),
+  );
   if (ready || running) {
-    return { ready, running, suppressesStageFailure: true };
+    return { ready, running, retries, suppressesStageFailure: true };
   }
-  const failed = lastRunOf(slotSessions.filter((s) => endedAs(s, "failed")));
-  if (failed) return stoppedShaping("failed", failed);
-  const cancelled = lastRunOf(slotSessions.filter((s) => endedAs(s, "cancelled")));
-  if (cancelled) return stoppedShaping("cancelled", cancelled);
-  return NO_SHAPING;
+  const last = lastRunOf(stopped.map(({ session }) => session));
+  if (!last) return NO_SHAPING;
+  const everyFailed = unready.every(({ session }) => endedAs(session, "failed"));
+  return stoppedShaping(everyFailed ? "failed" : "cancelled", last, retries);
 }
 
 function shapingStatusFromFill(
@@ -363,7 +393,7 @@ function shapingStatusFromFill(
   const fill = openDecomposer(sessions, fillConversationId);
   if (!fill) return NO_SHAPING;
   if (fill.live !== undefined) {
-    return { ready: false, running: true, suppressesStageFailure: false };
+    return { ready: false, running: true, retries: [], suppressesStageFailure: false };
   }
   if (lastRunOf(workRootOwned) !== fill) return NO_SHAPING;
   if (endedAs(fill, "failed")) return stoppedShaping("failed", fill);
@@ -590,8 +620,8 @@ function workRootAgentWaits(ctx: Context, owned: LifecycleSession[]): WaitCandid
   const { effort, openRoot, coordinator, rootState } = ctx;
   if (effort.placementChain !== undefined || !openRoot) return [];
   const candidates: WaitCandidate[] = [];
-  const decomposer = newestOpen(owned, (s) => s.outlineRole === "decomposer");
-  if (rootState === "plan-not-final" && !ctx.shaping.ready && waitsOnHuman(decomposer)) {
+  const decomposer = newestOpen(owned, (s) => s.outlineRole === "decomposer" && waitsOnHuman(s));
+  if (rootState === "plan-not-final" && !ctx.shaping.ready && decomposer) {
     candidates.push(agentWait("workRoot", decomposer, effort.id));
   }
   for (const story of storiesOf(ctx, openRoot)) {
@@ -718,9 +748,9 @@ function workRootStageActions(
 ): LifecycleAction[] {
   const { openRoot, shaping } = ctx;
   if (shaping.stopped && openRoot) {
-    return [continueRun("Retry", shaping.stopped.session), discardProposalsAction(openRoot.id)];
+    return [...shaping.retries, discardProposalsAction(openRoot.id)];
   }
-  if (shaping.suppressesStageFailure) return [];
+  if (shaping.suppressesStageFailure) return shaping.retries;
   const ending = runEndingActions(last, (s) => s.outlineRole === "decomposer");
   return [...ending.retry, ...ending.resume, ...(allArchived ? refine(ctx) : [])];
 }
