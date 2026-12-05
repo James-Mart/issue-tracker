@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   outlineCheckSessionMessage,
   outlineDecomposerSessionMessage,
+  outlinePlacementSessionModel,
   outlinePlacementStepMessage,
   outlinePlanningSessionModel,
   outlinePlanningSessionTitle,
@@ -21,6 +22,7 @@ import {
   startIssueChannelSession,
   type FirstPrompt,
 } from "./conversations.js";
+import { decomposerModels } from "./decomposer-models.js";
 import { assertEmptyRequestBody } from "./empty-request-body.js";
 import { IssueError } from "./errors.js";
 import { readEffort, writeEffort } from "./effort-store.js";
@@ -140,7 +142,14 @@ export function startEffortPlacementSession(
         effort.title,
         update ? "update" : undefined,
       ),
-      model: outlinePlanningSessionModel(effort.stakeholder),
+      model: outlinePlacementSessionModel(
+        input.role === "decomposer"
+          ? {
+              role: input.role,
+              decomposerPrimary: decomposerModels().primary,
+            }
+          : { role: input.role, stakeholder: effort.stakeholder },
+      ),
       issueId: effort.id,
       channel: outlineChannelForRole(input.role),
       outlineRole: input.role,

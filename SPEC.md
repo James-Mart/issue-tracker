@@ -1248,7 +1248,7 @@ An Effort offers three channels under its Effort id: `planning` for planner sess
 
 An Effort allows one live run across its three channels. A start on any of them while a session on another is busy is refused with the same `409` `conflict` as a busy predecessor. Its `error` names the busy channel, and the body carries `holderIssueId` and `holderIssueTitle` (the Effort's title). A prompt that would start a turn on an idle outline session is refused the same way. That check and the start claim happen in one write step, so a start on another channel sees this turn as busy. A prompt to a session with a live run steers it as usual.
 
-Unless a planning start names a `model`, the planner model is `claude-opus-5-5-thinking-high` when the Effort's `stakeholder` contains `opus`, and `cursor-grok-4.7` otherwise (including an Effort with no `stakeholder`).
+Unless a planning start names a `model`, the planner model is `claude-opus-5-5-thinking-high` when the Effort's `stakeholder` contains `opus`, and `cursor-grok-4.7` otherwise (including an Effort with no `stakeholder`). Reconciler, polish, and describer sessions use that rule. Decompose, Redecompose, Update, and Derive use `decomposerModels().primary` (`app/server/services/decomposer-models.ts`): the stored primary decomposer model, or `claude-opus-5-5-thinking-high` when that slot is unset.
 
 ### Effort planning sessions
 
