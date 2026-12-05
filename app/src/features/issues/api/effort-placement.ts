@@ -6,8 +6,8 @@ import { issuesKeys } from "./keys";
 
 type EffortPlacement = { rootId: string; action: EffortPlacementAction };
 
-/** Error toast and refetches shared by every start on an Effort's decomposition channel. */
-function decompositionStartHandlers(qc: QueryClient, effortId: string) {
+/** Error toast and refetches shared by mutations on an Effort's decomposition channel. */
+export function decompositionMutationHandlers(qc: QueryClient, effortId: string) {
   return {
     onError: (err: unknown) =>
       toast.error(err instanceof Error ? err.message : "Request failed"),
@@ -33,7 +33,7 @@ export function usePlaceEffortWork(effortId: string) {
         `/api/issues/${encodeURIComponent(effortId)}/roots/${encodeURIComponent(rootId)}/${action}`,
         { method: "POST", body: {} },
       ),
-    ...decompositionStartHandlers(qc, effortId),
+    ...decompositionMutationHandlers(qc, effortId),
   });
 }
 
@@ -49,6 +49,6 @@ export function useStartDescriber(effortId: string) {
         `/api/issues/${encodeURIComponent(effortId)}/outline/describe`,
         { method: "POST", body: {} },
       ),
-    ...decompositionStartHandlers(qc, effortId),
+    ...decompositionMutationHandlers(qc, effortId),
   });
 }

@@ -50,6 +50,14 @@ export const proposalSlotRecordSchema = z.union([
 
 export type ProposalSlotRecord = z.infer<typeof proposalSlotRecordSchema>;
 
+/**
+ * `<effortId>/roots/<rootId>/proposals/fill.json`: the decomposer conversation
+ * filling the work root after a proposal was applied.
+ */
+export const fillSessionRecordSchema = z.object({ conversationId }).strict();
+
+export type FillSessionRecord = z.infer<typeof fillSessionRecordSchema>;
+
 /** Body of `POST /api/issues/:rootId/proposals/approve`. */
 export const approveProposalBodySchema = z
   .object({ slot: decomposerSlotSchema.optional() })

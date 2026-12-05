@@ -70,7 +70,7 @@ export const EFFORT_TRANSITIONS: readonly Transition<EffortPhase>[] = [
     on: "Decompose… or Redecompose…",
     actions: ["decompose", "redecompose"],
   },
-  { from: "Decomposing", to: "Outlined", on: "cancelled or failed before minting a root" },
+  { from: "Decomposing", to: "Outlined", on: "Discard (archives the decomposition's work root)" },
   {
     from: "Decomposing",
     to: "Working",
@@ -112,6 +112,8 @@ export const EFFORT_TRANSITIONS: readonly Transition<EffortPhase>[] = [
 
 /** Diagram state id for each root state. */
 export const ROOT_STATE_IDS: Record<RootState, string> = {
+  shaping: "Shaping",
+  "shape-ready": "ShapeReady",
   "plan-not-final": "Drafting",
   ready: "Ready",
   queued: "Queued",
@@ -124,12 +126,17 @@ export const ROOT_STATE_IDS: Record<RootState, string> = {
 };
 
 export const ROOT_TRANSITIONS: readonly Transition<RootState>[] = [
+  { from: TERMINAL, to: "shaping", on: "shaping starts" },
   { from: TERMINAL, to: "plan-not-final", on: "decomposer mints the root" },
   {
     from: TERMINAL,
     to: "finished",
     on: "created from a PR link (its Story is ready to land)",
   },
+  { from: "shaping", to: "shape-ready", on: "proposal saved, shape gate on" },
+  { from: "shape-ready", to: "shaping", on: "Approve (starts the fill)" },
+  { from: "shaping", to: "plan-not-final", on: "shape or fill run ends before plan release" },
+  { from: "plan-not-final", to: "shaping", on: "Retry (continues shaping)" },
   { from: "plan-not-final", to: "ready", on: "plan final, execution gate on" },
   { from: "plan-not-final", to: "queued", on: "plan final, execution gate off", auto: true },
   { from: "ready", to: "queued", on: "Queue", actions: ["queue"] },

@@ -12,6 +12,7 @@ import { STAGE_PARAM, selectedStage, writeStageParam } from "../lib/effort-stage
 import { readStageRunParam, writeStageRunParam } from "../lib/stage-runs";
 import { ArchiveToggleButton } from "./archive-issue-button";
 import { CopyTextButton } from "./copy-text-button";
+import { useDiscardProposalsConfirm } from "./discard-proposals-confirm-dialog";
 import {
   EffortConversationsButton,
   EffortConversationsSheet,
@@ -134,6 +135,7 @@ export function EffortPage({
   });
   const reviews = useOpenOrCreateStoryReview(effort.partOf);
   const merge = useStoryMergeConfirm(effort.partOf);
+  const discard = useDiscardProposalsConfirm(effort.id);
   const action = useLifecycleAction(effort, {
     onDialog: (dialog) =>
       dialog === "plan"
@@ -143,6 +145,7 @@ export function EffortPage({
       setConversations({ stage: selected, sessionId, focusComposer }),
     onOpenReview: reviews.openReview,
     onMergeStory: merge.requestMerge,
+    onDiscardProposals: discard.requestDiscard,
   });
   const outlineDisabled = outline.settings?.disabled ?? [];
 
@@ -251,6 +254,7 @@ export function EffortPage({
         onOpenChange={(open) => setPlan((prev) => ({ ...prev, open }))}
       />
       {merge.dialog}
+      {discard.dialog}
       <EffortWorkDialog
         effort={effort}
         dialog={work.dialog}

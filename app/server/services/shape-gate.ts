@@ -17,9 +17,12 @@ import {
 } from "./guest-agent-launch.js";
 import { commitIssueBatch, ensureMigrations, readAll, serialize, update } from "./issues.js";
 import {
+  clearFillSession,
   clearSlotRecords,
+  readFillSession,
   readSlotRecord,
   readySlots,
+  writeFillSession,
   type ReadySlot,
 } from "./proposal-slot-store.js";
 import {
@@ -70,17 +73,18 @@ function slotToApprove(root: RootIssue, slot: DecomposerSlot | undefined): Ready
   return ready[0];
 }
 
+function openConversation(conversationId: string | undefined): ConversationMeta[] {
+  if (conversationId === undefined || !conversationExists(conversationId)) return [];
+  const meta = readConversationMeta(conversationId);
+  return meta.archived ? [] : [meta];
+}
+
 /**
  * The open decomposer conversations `slots` of `root` record. A conversation
  * deleted or archived since has no run to end and nothing to archive.
  */
 function slotSessions(root: RootIssue, slots: readonly DecomposerSlot[]): ConversationMeta[] {
-  return slots.flatMap((slot) => {
-    const conversationId = readSlotRecord(root, slot)?.conversationId;
-    if (conversationId === undefined || !conversationExists(conversationId)) return [];
-    const meta = readConversationMeta(conversationId);
-    return meta.archived ? [] : [meta];
-  });
+  return slots.flatMap((slot) => openConversation(readSlotRecord(root, slot)?.conversationId));
 }
 
 /** Cancel each session's run this process holds, and wait until it has settled. */
@@ -204,6 +208,9 @@ export async function approveProposal(
     if (rename) commitWorkRootRename(rename);
     commitIssueBatch(writes, []);
     clearSlotRecords(target);
+    if (approved.record.conversationId !== undefined) {
+      writeFillSession(target, approved.record.conversationId);
+    }
     return { rootId: target.id, conversationId: approved.record.conversationId };
   });
 
@@ -225,10 +232,17 @@ export async function approveProposal(
   return applied.rootId;
 }
 
-/** The work root a Discard of `rootId` empties, and the slot sessions it drops. */
+/** The work root a Discard of `rootId` empties, and the slot and fill sessions it drops. */
 function discardOf(rootId: string, issues: Issue[]) {
   const root = requireWorkRoot(issues, rootId);
-  return { root, dropped: slotSessions(root, DECOMPOSER_SLOTS) };
+  const byId = new Map<string, ConversationMeta>();
+  for (const meta of slotSessions(root, DECOMPOSER_SLOTS)) {
+    byId.set(meta.id, meta);
+  }
+  for (const meta of openConversation(readFillSession(root))) {
+    byId.set(meta.id, meta);
+  }
+  return { root, dropped: [...byId.values()] };
 }
 
 /**
@@ -252,6 +266,7 @@ export async function discardProposals(
     const { root, dropped } = discardOf(rootId, readAll().issues);
     archiveDroppedSessions(dropped, sessions);
     clearSlotRecords(root);
+    clearFillSession(root);
     const placement = effortPlacementHost(root.effort);
     if (placement.readChain()?.root === root.id) placement.writeChain(undefined);
     return root.createdByDecomposition === true && !root.archived;

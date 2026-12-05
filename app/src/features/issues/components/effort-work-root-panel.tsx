@@ -53,6 +53,8 @@ const ROOT_STATE_CHIPS: Record<
   Exclude<RootState, "ready">,
   { label: string; variant: NonNullable<BadgeProps["variant"]> }
 > = {
+  shaping: { label: "Shaping", variant: "inProgress" },
+  "shape-ready": { label: "Shape ready", variant: "warn" },
   "plan-not-final": { label: "Plan not final", variant: "secondary" },
   queued: { label: "Queued", variant: "secondary" },
   implementing: { label: "Implementing", variant: "inProgress" },

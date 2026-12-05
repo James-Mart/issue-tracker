@@ -20,7 +20,7 @@ import {
 import { readEffort } from "./effort-store.js";
 import { readAuthorRunState } from "./outline-mockup-store.js";
 import { readPrFactsCache } from "./pr-facts-cache.js";
-import { hasReadyProposal } from "./proposal-slot-store.js";
+import { readRootShapeFacts } from "./proposal-slot-store.js";
 import { readLiveRun } from "./run-live.js";
 import { lastTurnFromTranscriptFile, readTranscriptPage } from "./transcript-page.js";
 
@@ -108,7 +108,7 @@ function lifecycleFacts(
     latestOutline: latestOutlineVersionIfAny(effort.id),
     sessions: lifecycleSessions(effort, board.metas, contents),
     mockupDraftOpen: readAuthorRunState(effort.id) === "running",
-    proposalReady: hasReadyProposal,
+    shapeOf: readRootShapeFacts,
     storyMerge: (story) => {
       const facts = prFacts[story.id];
       if (facts === undefined || "reason" in facts) return undefined;

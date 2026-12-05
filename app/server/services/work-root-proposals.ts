@@ -23,9 +23,11 @@ import {
   type IssueWrite,
 } from "./issues.js";
 import {
+  clearFillSession,
   clearSlotRecord,
   isReadySlotRecord,
   readSlotRecord,
+  writeFillSession,
   writeSlotRecord,
 } from "./proposal-slot-store.js";
 import { isRunLive } from "./run-live.js";
@@ -172,20 +174,17 @@ export function saveProposal(
     requireShapeableRoot(root, issues);
     const proposal = parseProposalFor(raw, root, issues);
     const savedAt = new Date().toISOString();
+    const conversationId = readSlotRecord(root, slot)?.conversationId;
 
     if (shapeGate === "off") {
       const writes = proposedStoryWrites(root, proposal, issues, savedAt);
       commitIssueBatch(writes, []);
       clearSlotRecord(root, slot);
+      if (conversationId !== undefined) writeFillSession(root, conversationId);
       return { shapeGate, created: writes.map(({ issue }) => issue.id) };
     }
 
-    const conversationId = readSlotRecord(root, slot)?.conversationId;
-    const record = {
-      ...(conversationId !== undefined ? { conversationId } : {}),
-      proposal,
-      savedAt,
-    };
+    const record = { conversationId, proposal, savedAt };
     writeSlotRecord(root, slot, record);
     return { shapeGate, slot: { slot, state: "ready", ...record } };
   });
@@ -203,6 +202,7 @@ export function assignShapingSession(
   return serialize(() => {
     assertStoreWritable();
     const root = requireWorkRoot(readAll().issues, rootId);
+    clearFillSession(root);
     writeSlotRecord(root, slot, { conversationId });
   });
 }
