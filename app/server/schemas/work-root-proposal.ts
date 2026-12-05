@@ -2,7 +2,7 @@ import { z } from "zod";
 import { decomposerSlotSchema } from "./app-config.js";
 import { kebabId } from "./issue.js";
 
-const proposedStorySchema = z
+const shapedStorySchema = z
   .object({
     kind: z.literal("story"),
     id: kebabId,
@@ -12,15 +12,56 @@ const proposedStorySchema = z
   })
   .strict();
 
-export type ProposedStory = z.infer<typeof proposedStorySchema>;
+export type ShapedStory = z.infer<typeof shapedStorySchema>;
 
 /**
- * A shape proposal: the Stories of work root `root`, flat and in stack order,
- * with no Tasks. A Story's `stackedOn` names its fork point.
+ * The lowest Story `copyOf` of an unfinished chain in the source work root.
+ * Apply copies that chain, and its copy is stacked on `stackedOn`.
+ */
+const copiedChainSchema = z
+  .object({
+    kind: z.literal("story"),
+    copyOf: kebabId,
+    stackedOn: kebabId,
+  })
+  .strict();
+
+export type CopiedChain = z.infer<typeof copiedChainSchema>;
+
+export type ProposedStory = ShapedStory | CopiedChain;
+
+export function isCopiedChain(story: ProposedStory): story is CopiedChain {
+  return "copyOf" in story;
+}
+
+/**
+ * An entry naming `copyOf` is parsed as a copied chain and any other as a
+ * shaped Story, so an error points at the intended entry's fields.
+ */
+const proposedStorySchema = z.unknown().transform((value, ctx): ProposedStory => {
+  const schema =
+    value !== null && typeof value === "object" && "copyOf" in value
+      ? copiedChainSchema
+      : shapedStorySchema;
+  const parsed = schema.safeParse(value);
+  if (parsed.success) return parsed.data;
+  for (const { message, path } of parsed.error.issues) {
+    ctx.addIssue({ code: "custom", message, path });
+  }
+  return z.NEVER;
+});
+
+/**
+ * A shape proposal: the Stories of work root `root`, flat and in stack order.
+ * A shaped Story has no Tasks; a copied chain brings the source Stories it
+ * copies with their Tasks. An entry's `stackedOn` names its fork point.
+ * `leftOut`, when present, names what a derived work root leaves out of its
+ * source's change; without it, the proposal carries the whole change.
  */
 export const proposalDocSchema = z
   .object({
     root: kebabId,
+    leftOut: z.string().min(1, "leftOut must not be empty").optional(),
     children: z.array(proposedStorySchema).min(1, "a proposal holds at least one Story"),
   })
   .strict();

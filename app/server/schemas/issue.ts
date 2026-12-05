@@ -566,6 +566,10 @@ export const rootSchema = z.object({
   releasedAt: nonEmpty.optional(),
   // The work root this one was derived from. Written at derive, never changed.
   source: nonEmpty.optional(),
+  // What this derived work root leaves out of its source's change. Written
+  // when a proposal that carries it is applied; absent when none has.
+  // Patches are refused.
+  leftOut: nonEmpty.optional(),
   // Set while the work root is the one its decomposition created; `issue
   // release` clears it. Patches are refused.
   createdByDecomposition: z.literal(true).optional(),
@@ -602,6 +606,9 @@ export const storySchema = z.object({
   needsRebase: z.string().optional(),
   retro: z.enum(RETRO_STATUSES).optional(),
   labels: assignmentLabelsSchema,
+  // The source work root's Story this one was copied from. Written when a
+  // proposal is applied, never changed.
+  copiedFrom: nonEmpty.optional(),
   ...mutableCommon,
   ...orderField,
   ...timestamps,

@@ -26,7 +26,10 @@ export function registerRootProposalCommands(kindCmd: Command, run: Run): void {
     .command("set")
     .argument("<rootId>", "work root id")
     .addOption(slotOption().makeOptionMandatory())
-    .requiredOption("--file <path>", "YAML proposal { root, children } (use - for stdin)")
+    .requiredOption(
+      "--file <path>",
+      "YAML proposal { root, children, leftOut? } (use - for stdin)",
+    )
     .addOption(
       new Option("--shape-gate <gate>", "on stores the proposal; off creates its Stories now")
         .choices(SHAPE_GATES)

@@ -162,7 +162,8 @@ function familyRename(
 /**
  * Approve a ready shape proposal of work root `rootId`: `slot`'s, or the one
  * ready slot's when none is named. One write creates the proposal's Stories,
- * with no Tasks, and empties every slot; each other slot's decomposer run is
+ * with no Tasks, stores `leftOut` on the work root when the proposal carries
+ * it, and empties every slot; each other slot's decomposer run is
  * cancelled first and its conversation archived. A work root still named
  * `<effortId>-<X>` that holds no Stories is renamed in that write, before the
  * proposal is applied, to `<effortId>-<X>-<Y>` with the family of the model
