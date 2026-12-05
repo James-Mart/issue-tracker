@@ -3,6 +3,8 @@ import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { readCliFileArg } from "./cli-io.js";
 import { DECOMPOSER_SLOTS, type DecomposerSlot } from "./server/decomposer-slots.js";
 import { SHAPE_GATES, type ShapeGate } from "./server/schemas/work-root-proposal.js";
+import { agentSessions } from "./server/services/agent-sessions.js";
+import { approveProposal, discardProposals } from "./server/services/shape-gate.js";
 import {
   saveProposal,
   viewProposal,
@@ -14,7 +16,7 @@ type Run = (action: () => unknown) => Promise<void>;
 const slotOption = (): Option =>
   new Option("--slot <slot>", "proposal slot").choices(DECOMPOSER_SLOTS);
 
-/** `issue root proposal set|view <rootId> …`. */
+/** `issue root proposal set|approve|discard|view <rootId> …`. */
 export function registerRootProposalCommands(kindCmd: Command, run: Run): void {
   const proposal = kindCmd
     .command("proposal")
@@ -48,6 +50,32 @@ export function registerRootProposalCommands(kindCmd: Command, run: Run): void {
             console.log(`created: ${result.created.length} (${result.created.join(", ")})`);
           }
         }),
+    );
+
+  proposal
+    .command("approve")
+    .argument("<rootId>", "work root id")
+    .addOption(slotOption())
+    .description(
+      "apply a ready proposal: create its Stories and send its decomposer the fill turn; prints the work root's id. --slot is required when two slots are ready",
+    )
+    .action((rootId: string, opts: { slot?: DecomposerSlot }) =>
+      run(async () => {
+        console.log(await approveProposal(rootId, opts.slot, agentSessions));
+      }),
+    );
+
+  proposal
+    .command("discard")
+    .argument("<rootId>", "work root id")
+    .description(
+      "drop every proposal; archive the work root when its decomposition created it and its plan is not released",
+    )
+    .action((rootId: string) =>
+      run(async () => {
+        const { archived } = await discardProposals(rootId, agentSessions);
+        console.log(archived ? `archived: ${rootId}` : `discarded: ${rootId}`);
+      }),
     );
 
   proposal

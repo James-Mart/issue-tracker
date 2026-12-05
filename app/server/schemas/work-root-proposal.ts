@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { decomposerSlotSchema } from "./app-config.js";
 import { kebabId } from "./issue.js";
 
 const proposedStorySchema = z
@@ -48,6 +49,11 @@ export const proposalSlotRecordSchema = z.union([
 ]);
 
 export type ProposalSlotRecord = z.infer<typeof proposalSlotRecordSchema>;
+
+/** Body of `POST /api/issues/:rootId/proposals/approve`. */
+export const approveProposalBodySchema = z
+  .object({ slot: decomposerSlotSchema.optional() })
+  .strict();
 
 /** Body of `PUT /api/issues/:rootId/proposals/:slot`. */
 export const saveProposalBodySchema = z

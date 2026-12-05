@@ -6,6 +6,7 @@ import {
 import {
   EFFORT_ASK_KINDS,
   effortAsk,
+  shapeGateAsk,
   type EffortAsk,
 } from "../../src/features/issues/lib/effort-asks.js";
 import {
@@ -70,6 +71,8 @@ export type LifecycleFacts = EffortContents & {
   sessions: LifecycleSession[];
   /** The mockup author's recorded author run is still `running`. */
   mockupDraftOpen: boolean;
+  /** A shape proposal on this work root waits for Approve. */
+  proposalReady: (root: Root) => boolean;
   /** The merge button the Story page shows for this Story's pull request, if any. */
   storyMerge: (story: Story) => PullRequestMerge | undefined;
 };
@@ -82,6 +85,8 @@ type Context = LifecycleFacts & {
   /** The open root, or the latest merged root when none is open. */
   currentRoot?: Root;
   rootState?: RootState;
+  /** A shape proposal on the open root waits for Approve. */
+  shapeReady: boolean;
   /** The newest unarchived implementing session on the current root. */
   coordinator?: LifecycleSession;
   phase: EffortPhase;
@@ -245,6 +250,12 @@ function flagWait(
   ];
 }
 
+/** The shape gate: a proposal on `root` waits for Approve. The step carries the ask's label, not a button. */
+function shapeGateStep(root: Root): WaitCandidate {
+  const ask = shapeGateAsk(root.id);
+  return { wait: { stage: "workRoot", kind: "step", issueId: root.id, reason: ask.label }, ask };
+}
+
 function planQueued(effort: Effort): boolean {
   return effort.planQueuedAt !== undefined && effort.stakeholder !== undefined;
 }
@@ -308,7 +319,16 @@ function contextOf(facts: LifecycleFacts): Context {
     currentRoot &&
     newestOpen(facts.sessions, (s) => s.channel === "implementing" && s.issueId === currentRoot.id);
   const rootState = currentRoot && rootStateOf(facts, currentRoot, coordinator);
-  const base = { ...facts, countedRoots, openRoot, currentRoot, coordinator, rootState };
+  const shapeReady = openRoot !== undefined && facts.proposalReady(openRoot);
+  const base = {
+    ...facts,
+    countedRoots,
+    openRoot,
+    currentRoot,
+    coordinator,
+    rootState,
+    shapeReady,
+  };
   return { ...base, phase: effortPhaseOf(base) };
 }
 
@@ -428,13 +448,17 @@ function storyReviewWait(story: Story): WaitCandidate {
   };
 }
 
-/** While a placement chain is stored its agents have no wait; the chain is running. */
+/**
+ * While a placement chain is stored its agents have no wait; the chain is
+ * running. A proposal waiting for Approve is the shape gate's step, not the
+ * idle decomposer's wait.
+ */
 function workRootAgentWaits(ctx: Context, owned: LifecycleSession[]): WaitCandidate[] {
   const { effort, openRoot, coordinator, rootState } = ctx;
   if (effort.placementChain !== undefined || !openRoot) return [];
   const candidates: WaitCandidate[] = [];
   const decomposer = newestOpen(owned, (s) => s.outlineRole === "decomposer");
-  if (rootState === "plan-not-final" && waitsOnHuman(decomposer)) {
+  if (rootState === "plan-not-final" && !ctx.shapeReady && waitsOnHuman(decomposer)) {
     candidates.push(agentWait("workRoot", decomposer, effort.id));
   }
   for (const story of storiesOf(ctx, openRoot)) {
@@ -452,6 +476,7 @@ function workRootSteps(ctx: Context): WaitCandidate[] {
     .filter((id) => id === "decompose" || id === "redecompose")
     .map((id) => nextStep("workRoot", effort.id, ACTIONS[id], effortAsk("work", effort.id)));
   if (!openRoot) return steps;
+  if (ctx.shapeReady) steps.unshift(shapeGateStep(openRoot));
   if (ctx.phase === "Behind") {
     steps.push(nextStep("workRoot", openRoot.id, ACTIONS.update, effortAsk("work", openRoot.id)));
   }

@@ -22,7 +22,12 @@ import {
   serialize,
   type IssueWrite,
 } from "./issues.js";
-import { clearSlotRecord, readSlotRecord, writeSlotRecord } from "./proposal-slot-store.js";
+import {
+  clearSlotRecord,
+  isReadySlotRecord,
+  readSlotRecord,
+  writeSlotRecord,
+} from "./proposal-slot-store.js";
 import { isRunLive } from "./run-live.js";
 import { assertStoreWritable } from "./store-read-only.js";
 import { refuseSupersededWorkRoot } from "./superseded-work-root.js";
@@ -50,7 +55,8 @@ export type ProposalSaveResult =
   | { shapeGate: "on"; slot: ProposalSlotView }
   | { shapeGate: "off"; created: string[] };
 
-function requireWorkRoot(issues: Issue[], id: string): RootIssue {
+/** Work root `id`. Any other kind is refused. */
+export function requireWorkRoot(issues: Issue[], id: string): RootIssue {
   const issue = issues.find((candidate) => candidate.id === id) ?? readIssueOrThrow(id);
   if (!isWorkRootKind(issue)) {
     throw new IssueError("validation", `"${id}" is a ${issue.kind}, not a work root`);
@@ -58,8 +64,8 @@ function requireWorkRoot(issues: Issue[], id: string): RootIssue {
   return issue;
 }
 
-/** A proposal can be saved only on an unarchived work root that is not superseded. */
-function requireShapeableRoot(root: RootIssue, issues: Issue[]): void {
+/** A proposal can be saved or approved only on an unarchived work root that is not superseded. */
+export function requireShapeableRoot(root: RootIssue, issues: Issue[]): void {
   if (root.archived) {
     refuseConflict("archived", `work root "${root.id}" is archived`);
   }
@@ -72,7 +78,7 @@ function requireShapeableRoot(root: RootIssue, issues: Issue[]): void {
  * `stackedOn` names an earlier Story of the proposal or a Story already in
  * the work root.
  */
-function parseProposalFor(raw: unknown, root: RootIssue, issues: Issue[]): ProposalDoc {
+export function parseProposalFor(raw: unknown, root: RootIssue, issues: Issue[]): ProposalDoc {
   const parsed = proposalDocSchema.safeParse(raw);
   if (!parsed.success) {
     throw new IssueError("validation", formatZodError(parsed.error, "invalid proposal"));
@@ -110,10 +116,11 @@ function parseProposalFor(raw: unknown, root: RootIssue, issues: Issue[]): Propo
 }
 
 /**
- * Writes that create the proposal's Stories, and no Tasks, under `root`. Each
- * new Story covers the Effort's latest outline version.
+ * Writes that create the proposal's Stories, and no Tasks, under `root`,
+ * refused when they would leave `issues` with an integrity problem. Each new
+ * Story covers the Effort's latest outline version.
  */
-function proposedStoryWrites(
+export function proposedStoryWrites(
   root: RootIssue,
   doc: ProposalDoc,
   issues: Issue[],
@@ -121,7 +128,7 @@ function proposedStoryWrites(
 ): IssueWrite[] {
   const coversOutlineVersion = latestOutlineVersionIfAny(root.effort);
   const prospective = [...issues];
-  return doc.children.map((story) => {
+  const writes = doc.children.map((story) => {
     const parsed = parseIssue({
       id: story.id,
       kind: "story",
@@ -137,6 +144,8 @@ function proposedStoryWrites(
     prospective.push(parsed.issue);
     return { issue: parsed.issue, description: story.description };
   });
+  assertWritesKeepIntegrity(writes, issues);
+  return writes;
 }
 
 /**
@@ -166,7 +175,6 @@ export function saveProposal(
 
     if (shapeGate === "off") {
       const writes = proposedStoryWrites(root, proposal, issues, savedAt);
-      assertWritesKeepIntegrity(writes, issues);
       commitIssueBatch(writes, []);
       clearSlotRecord(root, slot);
       return { shapeGate, created: writes.map(({ issue }) => issue.id) };
@@ -216,7 +224,7 @@ function shapingSessionView(
 function slotView(root: RootIssue, slot: DecomposerSlot): ProposalSlotView {
   const record = readSlotRecord(root, slot);
   if (!record) return { slot, state: "empty" };
-  if ("proposal" in record) return { slot, state: "ready", ...record };
+  if (isReadySlotRecord(record)) return { slot, state: "ready", ...record };
   return shapingSessionView(slot, record.conversationId);
 }
 

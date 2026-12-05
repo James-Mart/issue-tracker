@@ -68,9 +68,21 @@ export function nextWorkRootName(
   let id: string;
   do {
     number += 1;
-    id = family === undefined ? `${effort.id}-${number}` : `${effort.id}-${number}-${family}`;
+    const numbered = `${effort.id}-${number}`;
+    id = family === undefined ? numbered : withModelFamily(numbered, family);
   } while (taken.has(id));
   return { id, workRootCount: number };
+}
+
+/** Whether `rootId` is `<effortId>-<X>`: a work root id still waiting for its model family. */
+export function awaitsModelFamily(effortId: string, rootId: string): boolean {
+  const prefix = `${effortId}-`;
+  return rootId.startsWith(prefix) && /^\d+$/.test(rootId.slice(prefix.length));
+}
+
+/** `<effortId>-<X>-<family>`, the full id of the work root numbered `<effortId>-<X>`. */
+export function withModelFamily(numberedId: string, family: string): string {
+  return `${numberedId}-${family}`;
 }
 
 /**

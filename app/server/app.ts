@@ -93,7 +93,7 @@ export function createApp(
   }
 
   app.use("/api/issues", createOutlineMockupsRouter());
-  app.use("/api/issues", createWorkRootProposalsRouter());
+  app.use("/api/issues", createWorkRootProposalsRouter(sessions));
   app.use("/api/issues", createIssuesRouter(sessions));
   app.use("/api/cockpit", createCockpitRouter());
   app.use("/api/channel-sessions", createChannelSessionsRouter(sessions));

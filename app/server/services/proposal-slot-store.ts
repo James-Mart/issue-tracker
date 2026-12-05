@@ -1,9 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, rmSync } from "fs";
 import { dirname, join } from "path";
-import type { DecomposerSlot } from "../decomposer-slots.js";
+import { DECOMPOSER_SLOTS, type DecomposerSlot } from "../decomposer-slots.js";
 import { formatZodError } from "../schemas/issue.js";
 import {
   proposalSlotRecordSchema,
+  type ProposalDoc,
   type ProposalSlotRecord,
 } from "../schemas/work-root-proposal.js";
 import { effortRootsDir } from "./effort-store.js";
@@ -37,6 +38,31 @@ export function readSlotRecord(
   return parsed.data;
 }
 
+/** A slot record that stores a proposal. */
+export type ReadySlotRecord = Extract<ProposalSlotRecord, { proposal: ProposalDoc }>;
+
+/** A slot is ready when its record stores a proposal. */
+export function isReadySlotRecord(
+  record: ProposalSlotRecord | undefined,
+): record is ReadySlotRecord {
+  return record !== undefined && "proposal" in record;
+}
+
+export type ReadySlot = { slot: DecomposerSlot; record: ReadySlotRecord };
+
+/** The slots of `root` whose proposal waits for Approve, primary first. */
+export function readySlots(root: RootIssue): ReadySlot[] {
+  return DECOMPOSER_SLOTS.flatMap((slot): ReadySlot[] => {
+    const record = readSlotRecord(root, slot);
+    return isReadySlotRecord(record) ? [{ slot, record }] : [];
+  });
+}
+
+/** Whether a proposal on `root` waits for Approve. */
+export function hasReadyProposal(root: RootIssue): boolean {
+  return DECOMPOSER_SLOTS.some((slot) => isReadySlotRecord(readSlotRecord(root, slot)));
+}
+
 export function writeSlotRecord(
   root: RootIssue,
   slot: DecomposerSlot,
@@ -49,4 +75,9 @@ export function writeSlotRecord(
 
 export function clearSlotRecord(root: RootIssue, slot: DecomposerSlot): void {
   rmSync(slotRecordPath(root, slot), { force: true });
+}
+
+/** Empty every slot of `root`. */
+export function clearSlotRecords(root: RootIssue): void {
+  for (const slot of DECOMPOSER_SLOTS) clearSlotRecord(root, slot);
 }

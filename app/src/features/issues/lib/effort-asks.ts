@@ -35,3 +35,8 @@ export function effortAsk(
 ): EffortAsk {
   return { kind, label, action: ASK_TEXT[kind].action, issueId };
 }
+
+/** The shape gate's ask: a shape proposal on work root `rootId` waits for Approve. */
+export function shapeGateAsk(rootId: string): EffortAsk {
+  return { ...effortAsk("gate", rootId, "Approve work root shape"), action: "Review shape" };
+}
