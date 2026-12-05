@@ -11,6 +11,7 @@ import { writeWorkRoot } from "./effort-store.test-helpers.js";
 import type { AgentSessions } from "./agent-sessions.js";
 import {
   GUEST_REFUSED_MERGE,
+  GUEST_REFUSED_PUSH,
   GUEST_REFUSED_WORKTREE_REMOVE,
   GUEST_REFUSED_WORKTREE_SETUP,
 } from "./guest-outward-effects.js";
@@ -168,5 +169,14 @@ describe("guest outward-effect refusals", () => {
     expect(prs.status).toBe(200);
     expect(await prs.json()).toEqual({ prs: {}, sync: {} });
     expect(ghCalls).toEqual([]);
+  });
+
+  it("refuses push before git", async () => {
+    await expectGuest(
+      await send("POST", "/api/issues/story/push", {}),
+      GUEST_REFUSED_PUSH,
+    );
+    expect(gitWrites).toEqual([]);
+    expect(readIssue(issuesDir, "story").needsAttention).toBeUndefined();
   });
 });

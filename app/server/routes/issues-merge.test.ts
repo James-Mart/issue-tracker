@@ -1,5 +1,3 @@
-import { ChildProcess, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { PassThrough } from "node:stream";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
 import type { Server } from "http";
 import { tmpdir } from "os";
@@ -7,28 +5,24 @@ import { join } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GhSpawner } from "../services/delivery.js";
 import { writeWorkRoot } from "../services/effort-store.test-helpers.js";
+import {
+  installGhStub,
+  mockGhChild,
+  type RecordedGhCall,
+} from "../services/gh-spawner.test-helpers.js";
+import {
+  createBranchCommits,
+  createGitWorkspaceWithOrigin,
+  type GitWorkspaceWithOrigin,
+} from "../services/git-origin.test-helpers.js";
 
 const AT = "2026-07-09T14:00:00.000Z";
 let dir: string;
 let workspace: string;
 let server: Server;
 let baseUrl: string;
-let ghCalls: { args: string[]; cwd: string }[] = [];
+let ghCalls: RecordedGhCall[] = [];
 let setGhSpawnerForTests: (next: GhSpawner | null) => void;
-
-function fakeChildProcess(): ChildProcessWithoutNullStreams {
-  const stdin = new PassThrough();
-  const stdout = new PassThrough();
-  const stderr = new PassThrough();
-  const stdio: ChildProcessWithoutNullStreams["stdio"] = [
-    stdin,
-    stdout,
-    stderr,
-    undefined,
-    undefined,
-  ];
-  return Object.assign(new ChildProcess(), { stdin, stdout, stderr, stdio });
-}
 
 function writeIssue(id: string, body: Record<string, unknown>): void {
   mkdirSync(join(dir, id), { recursive: true });
@@ -37,41 +31,6 @@ function writeIssue(id: string, body: Record<string, unknown>): void {
 
 function readStoryJson(id: string): Record<string, unknown> {
   return JSON.parse(readFileSync(join(dir, id, "issue.json"), "utf8"));
-}
-
-function mockGhChild(opts: {
-  code?: number | null;
-  stdout?: string;
-  stderr?: string;
-}) {
-  const child = fakeChildProcess();
-
-  setImmediate(() => {
-    if (opts.stdout) child.stdout.emit("data", opts.stdout);
-    if (opts.stderr) child.stderr.emit("data", opts.stderr);
-    child.emit("close", opts.code ?? 0);
-  });
-
-  return child;
-}
-
-function stubGh(
-  handler?: (args: string[], cwd: string) => ReturnType<typeof mockGhChild>,
-): void {
-  ghCalls = [];
-  const spawner: GhSpawner = (_command, args, options) => {
-    ghCalls.push({ args, cwd: options.cwd });
-    return (
-      handler ??
-      ((next: string[]) =>
-        mockGhChild(
-          next[0] === "api" && next[1] === "graphql"
-            ? { stdout: JSON.stringify({ data: { repository: null } }) }
-            : {},
-        ))
-    )(args, options.cwd);
-  };
-  setGhSpawnerForTests(spawner);
 }
 
 async function postMerge(
@@ -143,7 +102,7 @@ afterEach(async () => {
 
 describe("POST /api/issues/:id/merge", () => {
   it("forwards auto and matchHeadCommit to the merge service", async () => {
-    stubGh();
+    ghCalls = installGhStub(setGhSpawnerForTests);
 
     const { status } = await postMerge("a", {
       auto: true,
@@ -164,7 +123,7 @@ describe("POST /api/issues/:id/merge", () => {
   });
 
   it("surfaces a gh failure as an error body", async () => {
-    stubGh(() =>
+    ghCalls = installGhStub(setGhSpawnerForTests, () =>
       mockGhChild({
         code: 1,
         stderr: "merge not allowed: repository rule violations\n",
@@ -178,5 +137,42 @@ describe("POST /api/issues/:id/merge", () => {
       code: "gh-failed",
     });
     expect(readStoryJson("a").merged).toBe(false);
+  });
+
+  describe("unpushed-commits guard", () => {
+    let gitFixture: GitWorkspaceWithOrigin;
+
+    beforeEach(() => {
+      gitFixture = createGitWorkspaceWithOrigin("issue-tracker-merge-unpushed-");
+      writeIssue("p", {
+        kind: "project",
+        title: "P",
+        order: 0,
+        workspace: gitFixture.workspace,
+        createdAt: AT,
+        updatedAt: AT,
+      });
+    });
+
+    afterEach(() => {
+      gitFixture.cleanup();
+    });
+
+    it("refuses with 409 unpushed-commits before any gh call", async () => {
+      createBranchCommits(gitFixture.workspace, "feat/a", { count: 1 });
+      ghCalls = installGhStub(setGhSpawnerForTests);
+
+      const { status, json } = await postMerge("a", {});
+      expect(status).toBe(409);
+      expect(json).toEqual({
+        code: "conflict",
+        error: "1 unpushed commit",
+        reason: "unpushed-commits",
+        unpushedCommitCount: 1,
+      });
+      expect(ghCalls).toEqual([]);
+      expect(readStoryJson("a").merged).toBe(false);
+      expect(readStoryJson("a").needsAttention).toBeUndefined();
+    });
   });
 });

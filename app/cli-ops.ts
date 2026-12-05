@@ -7,7 +7,6 @@ import {
   isWorkRootKind,
   kindHas,
   KIND_LABEL,
-  storyVerbKindRefusal,
 } from "./server/kind.js";
 import { questionKindFields } from "./server/question-kind.js";
 import {
@@ -357,7 +356,11 @@ function registerPushCommand(
     );
 }
 
-function registerMergeCommand(parent: Command, run: Run, kind: IssueKind): void {
+function registerMergeCommand(
+  parent: Command,
+  run: Run,
+  kind?: IssueKind,
+): void {
   parent
     .command("merge")
     .argument("<id>", "story id")
@@ -376,7 +379,7 @@ function registerMergeCommand(parent: Command, run: Run, kind: IssueKind): void 
         opts: { auto?: boolean; matchHeadCommit?: string },
       ) =>
         run(async () => {
-          assertKind(kind, id);
+          if (kind) assertKind(kind, id);
           await mergeStory(id, opts);
         }),
     );
@@ -830,30 +833,5 @@ export function registerBareIdOps(program: Command, run: Run): void {
     );
 
   registerPushCommand(program, run);
-
-  program
-    .command("merge")
-    .argument("<id>", "story id")
-    .description("merge a Story's GitHub pull request (merge commit)")
-    .option(
-      "--auto",
-      "enable auto-merge when checks are the only remaining requirement",
-    )
-    .option(
-      "--match-head-commit <sha>",
-      "merge only when the PR head matches this commit",
-    )
-    .action(
-      (
-        id: string,
-        opts: { auto?: boolean; matchHeadCommit?: string },
-      ) =>
-        run(async () => {
-          const kind = resolveIssueKind(id);
-          if (kind !== "story") {
-            throw new Error(storyVerbKindRefusal("merge", kind, id));
-          }
-          await mergeStory(id, opts);
-        }),
-    );
+  registerMergeCommand(program, run);
 }

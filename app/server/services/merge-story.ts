@@ -1,15 +1,12 @@
-import { storyVerbKindRefusal } from "../kind.js";
-import { indexIssues } from "../resolve-merge-base.js";
 import { parsePrUrl, runGh } from "./delivery.js";
-import { assertIssueNotEffort } from "./effort-store.js";
 import { IssueError, refuseConflict } from "./errors.js";
 import {
   assertGuestAllowsOutwardEffect,
   GUEST_REFUSED_MERGE,
 } from "./guest-outward-effects.js";
-import { readAll, update } from "./issues.js";
+import { update } from "./issues.js";
 import { refreshRecordedPrFacts } from "./pr-facts-read.js";
-import { projectContaining } from "./subtree.js";
+import { resolveStoryProjectWorkspace } from "./story-delivery-workspace.js";
 import {
   deriveStoryUnpushedCommits,
   UnpushedWorkspaceCache,
@@ -27,46 +24,33 @@ export async function mergeStory(
   opts: MergeStoryOptions = {},
 ): Promise<void> {
   assertGuestAllowsOutwardEffect(GUEST_REFUSED_MERGE);
-  assertIssueNotEffort(id);
 
-  const { issues, problems } = readAll();
-  const { byId, storiesById } = indexIssues(issues);
-  const issue = byId.get(id);
-  if (!issue) {
-    const problem = problems.find((entry) => entry.id === id);
-    if (problem) {
-      throw new IssueError("validation", problem.message);
-    }
-    throw new IssueError("not_found", `unknown issue "${id}"`);
-  }
-  if (issue.kind !== "story") {
-    throw new IssueError(
-      "validation",
-      storyVerbKindRefusal("merge", issue.kind, id),
-    );
-  }
-  if (!issue.prUrl) {
-    throw new IssueError("validation", `story "${id}" has no prUrl`);
-  }
-
-  const { owner, repo, number } = parsePrUrl(issue.prUrl);
-  const projectId = projectContaining(issue, byId);
-  const project = projectId ? byId.get(projectId) : undefined;
-  if (project?.kind !== "project") {
-    throw new IssueError("validation", `story "${id}" has no containing Project`);
-  }
-  const workspace = project.workspace;
-  if (!workspace) {
-    throw new IssueError("validation", "Project workspace is not set");
-  }
-
-  const cache = new UnpushedWorkspaceCache();
-  const { unpushedCommitCount } = await deriveStoryUnpushedCommits(issue, issues, {
+  const {
+    story,
+    validated: { owner, repo, number },
+    projectId,
+    workspace,
+    issues,
     byId,
     storiesById,
-    workspace,
-    cache,
+  } = resolveStoryProjectWorkspace(id, "merge", (issue) => {
+    if (!issue.prUrl) {
+      throw new IssueError("validation", `story "${id}" has no prUrl`);
+    }
+    return parsePrUrl(issue.prUrl);
   });
+
+  const cache = new UnpushedWorkspaceCache();
+  const { unpushedCommitCount } = await deriveStoryUnpushedCommits(
+    story,
+    issues,
+    {
+      byId,
+      storiesById,
+      workspace,
+      cache,
+    },
+  );
   if (unpushedCommitCount > 0) {
     refuseConflict(
       "unpushed-commits",
@@ -90,5 +74,5 @@ export async function mergeStory(
 
   await runGh(args, workspace);
   await update(id, { merged: true });
-  await refreshRecordedPrFacts(project.id);
+  await refreshRecordedPrFacts(projectId);
 }

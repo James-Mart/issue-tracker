@@ -1,7 +1,4 @@
 import { existsSync } from "node:fs";
-import { storyVerbKindRefusal } from "../kind.js";
-import { indexIssues } from "../resolve-merge-base.js";
-import { assertIssueNotEffort } from "./effort-store.js";
 import { assertEmptyRequestBody } from "./empty-request-body.js";
 import { IssueError, refuseConflict } from "./errors.js";
 import { pushBranchToOrigin } from "./git-write.js";
@@ -9,9 +6,8 @@ import {
   assertGuestAllowsOutwardEffect,
   GUEST_REFUSED_PUSH,
 } from "./guest-outward-effects.js";
-import { readAll } from "./issues.js";
 import { refreshRecordedPrFacts } from "./pr-facts-read.js";
-import { projectContaining } from "./subtree.js";
+import { resolveStoryProjectWorkspace } from "./story-delivery-workspace.js";
 import {
   deriveStoryUnpushedCommits,
   UnpushedWorkspaceCache,
@@ -30,10 +26,11 @@ export function assertEmptyPushBody(body: unknown): void {
 
 // Git prints `(non-fast-forward)` when the remote tip is already present
 // locally and `(fetch first)` when the remote carries commits not yet fetched.
+const REMOTE_BRANCH_DIVERGED =
+  /\(non-fast-forward\)|\(fetch first\)|\bnon-fast-forward\b/i;
+
 function remoteBranchDiverged(errorMessage: string): boolean {
-  return /\(non-fast-forward\)|\(fetch first\)|\bnon-fast-forward\b/i.test(
-    errorMessage,
-  );
+  return REMOTE_BRANCH_DIVERGED.test(errorMessage);
 }
 
 // `deriveStoryUnpushedCommits` treats missing workspace, branch, or `origin`
@@ -66,50 +63,36 @@ async function assertPushWorkspaceReady(
 /** Push a Story's local branch to `origin` (`git push -u origin <branchName>`). */
 export async function pushStory(storyId: string): Promise<PushStoryResult> {
   assertGuestAllowsOutwardEffect(GUEST_REFUSED_PUSH);
-  assertIssueNotEffort(storyId);
 
-  const { issues, problems } = readAll();
-  const { byId, storiesById } = indexIssues(issues);
-  const issue = byId.get(storyId);
-  if (!issue) {
-    const problem = problems.find((p) => p.id === storyId);
-    if (problem) {
-      throw new IssueError("validation", problem.message);
+  const {
+    story,
+    validated: branchName,
+    projectId,
+    workspace,
+    issues,
+    byId,
+    storiesById,
+  } = resolveStoryProjectWorkspace(storyId, "push", (issue) => {
+    if (issue.merged) {
+      throw new IssueError(
+        "validation",
+        `story "${storyId}" is already merged`,
+      );
     }
-    throw new IssueError("not_found", `unknown issue "${storyId}"`);
-  }
-  if (issue.kind !== "story") {
-    throw new IssueError(
-      "validation",
-      storyVerbKindRefusal("push", issue.kind, storyId),
-    );
-  }
-  if (issue.merged) {
-    throw new IssueError("validation", `story "${storyId}" is already merged`);
-  }
-  if (!issue.branchName) {
-    throw new IssueError("validation", `story "${storyId}" has no branchName`);
-  }
+    if (!issue.branchName) {
+      throw new IssueError(
+        "validation",
+        `story "${storyId}" has no branchName`,
+      );
+    }
+    return issue.branchName;
+  });
 
-  const projectId = projectContaining(issue, byId);
-  const project = projectId ? byId.get(projectId) : undefined;
-  if (project?.kind !== "project") {
-    throw new IssueError(
-      "validation",
-      `story "${storyId}" has no containing Project`,
-    );
-  }
-  const workspace = project.workspace;
-  if (!workspace) {
-    throw new IssueError("validation", "Project workspace is not set");
-  }
-
-  const branchName = issue.branchName;
   const cache = new UnpushedWorkspaceCache();
   await assertPushWorkspaceReady(workspace, branchName, cache);
 
   const { unpushedCommitCount, pushBlockedByStoryId } =
-    await deriveStoryUnpushedCommits(issue, issues, {
+    await deriveStoryUnpushedCommits(story, issues, {
       byId,
       storiesById,
       workspace,
@@ -140,8 +123,8 @@ export async function pushStory(storyId: string): Promise<PushStoryResult> {
     throw err;
   }
 
-  if (issue.prUrl) {
-    await refreshRecordedPrFacts(project.id);
+  if (story.prUrl) {
+    await refreshRecordedPrFacts(projectId);
   }
 
   return {
