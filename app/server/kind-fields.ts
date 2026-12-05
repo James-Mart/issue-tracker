@@ -1,4 +1,8 @@
-import { CLEARABLE_KEYS, NULL_CLEARABLE_OBJECT_KEYS } from "./fields.js";
+import {
+  CLEARABLE_KEYS,
+  NULL_CLEARABLE_NUMBER_KEYS,
+  NULL_CLEARABLE_OBJECT_KEYS,
+} from "./fields.js";
 import { implementLevels } from "./discriminator-levels.js";
 import { MERGE_POLICIES } from "./issue-constants.js";
 import {
@@ -270,6 +274,7 @@ export const KIND_GET_FIELDS = {
 const clearableSet = new Set<string>([
   ...CLEARABLE_KEYS,
   ...NULL_CLEARABLE_OBJECT_KEYS,
+  ...NULL_CLEARABLE_NUMBER_KEYS,
 ]);
 
 export function isClearableSetField(field: string): boolean {
