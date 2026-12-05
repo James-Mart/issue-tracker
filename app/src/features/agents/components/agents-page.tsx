@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import {
   tabTitleEntityName,
   useTabTitle,
@@ -7,6 +7,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { PageShell } from "@/components/page-shell";
 import { ShellInlineFault, ShellState } from "@/app/shell-state";
 import { ApiError } from "@/lib/api/errors";
+import { useFillViewportBelow } from "@/hooks/use-fill-viewport-below";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils/cn";
 import { useParkedRootResume } from "@/features/issues/hooks/use-parked-root-resume";
@@ -24,18 +25,6 @@ import { ConversationListSidebar } from "./conversation-list-sidebar";
 import { ConversationThread } from "./conversation-thread";
 import { CreateConversationDialog } from "./create-conversation-dialog";
 import { DeleteConversationDialog } from "./delete-conversation-dialog";
-
-const CHAT_PAGE_SHELL_CLASS = "max-w-6xl gap-4 py-6";
-
-function ChatHeader() {
-  return (
-    <header>
-      <p className="font-display text-[11px] font-semibold uppercase tracking-[0.22em] text-[hsl(var(--current))]">
-        Chat
-      </p>
-    </header>
-  );
-}
 
 function AgentsPane({
   title,
@@ -96,6 +85,8 @@ export function AgentsPage() {
     offRoster.data?.meta.issueId,
     offRoster.data?.meta.channel,
   );
+  const frameRef = useRef<HTMLDivElement>(null);
+  useFillViewportBelow(frameRef);
   const selectedConversationId =
     conversations === undefined ? (conversationId ?? null) : held.selectedId;
   const selectedTitle =
@@ -171,29 +162,24 @@ export function AgentsPage() {
   );
 
   return (
-    <PageShell
-      className={cn(
-        CHAT_PAGE_SHELL_CLASS,
-        // Bound height so the thread scrolls and the composer stays pinned.
-        "h-[calc(100svh-3rem)] min-h-0 overflow-hidden",
-      )}
-    >
-      <ChatHeader />
-      <div
-        className="flex min-h-0 flex-1 overflow-hidden rounded-lg border border-border"
-        data-region="agents-window"
-      >
-        {isMobile ? (
-          selectedConversationId ? threadPane : conversationsPane
-        ) : (
-          <>
-            {conversationsPane}
-            {threadPane}
-          </>
-        )}
-      </div>
-      <CreateConversationDialog />
-      <DeleteConversationDialog />
-    </PageShell>
+    <div ref={frameRef} className="flex min-h-0 flex-col overflow-hidden">
+      <PageShell className="min-h-0 max-w-6xl flex-1 gap-0 overflow-hidden py-0">
+        <div
+          className="flex min-h-0 flex-1 overflow-hidden rounded-lg border border-border"
+          data-region="agents-window"
+        >
+          {isMobile ? (
+            selectedConversationId ? threadPane : conversationsPane
+          ) : (
+            <>
+              {conversationsPane}
+              {threadPane}
+            </>
+          )}
+        </div>
+        <CreateConversationDialog />
+        <DeleteConversationDialog />
+      </PageShell>
+    </div>
   );
 }
