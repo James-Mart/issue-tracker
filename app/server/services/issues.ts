@@ -23,7 +23,7 @@ import { IssueError } from "./errors.js";
 import { nextSiblingOrder, siblingGroupKey } from "../order.js";
 import { derive } from "./derive.js";
 import { mergeImplementingOverlay } from "./implementing-status.js";
-import { checkIntegrity, problemsFor } from "./integrity.js";
+import { checkIntegrity, problemsFor, problemsForIds } from "./integrity.js";
 import { mergeIssue } from "./merge.js";
 import { branchNameRenameError } from "./merge-base.js";
 import {
@@ -277,6 +277,22 @@ export function commitIssueBatch(writes: IssueWrite[], deletes: string[]): void 
   }
   for (const id of deletes) {
     rmSync(issueDir(id), { recursive: true, force: true });
+  }
+}
+
+/**
+ * Refuse `writes` when any issue they write would have an integrity problem
+ * once they replace or join `issues`.
+ */
+export function assertWritesKeepIntegrity(writes: IssueWrite[], issues: Issue[]): void {
+  const prospective = new Map(issues.map((issue) => [issue.id, issue]));
+  for (const { issue } of writes) prospective.set(issue.id, issue);
+  const problems = problemsForIds(
+    new Set(writes.map(({ issue }) => issue.id)),
+    [...prospective.values()],
+  );
+  if (problems.length > 0) {
+    throw new IssueError("validation", problems.map((p) => p.message).join("; "));
   }
 }
 

@@ -212,6 +212,7 @@ async function printIssueView(id: string, opts: ViewOptions = {}): Promise<void>
     if (detail.workParkedAt) lines.push(`workParkedAt: ${detail.workParkedAt}`);
     if (detail.workResumeNote) lines.push(`workResumeNote: ${detail.workResumeNote}`);
     if (detail.releasedAt) lines.push(`releasedAt: ${detail.releasedAt}`);
+    if (detail.source) lines.push(`source: ${detail.source}`);
   }
   if (
     (detail.kind === "story" || detail.kind === "task") &&

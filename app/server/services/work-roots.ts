@@ -3,6 +3,7 @@ import { join } from "path";
 import { nextSiblingOrder } from "../order.js";
 import { parseIssue, type Issue, type MergePolicy } from "../schemas.js";
 import type { Effort } from "../schemas/effort.js";
+import { effortRoots } from "../scope.js";
 import { SLUG_RE } from "../slug.js";
 import { effortRootsDir, idsOccupyingStore, readEffort } from "./effort-store.js";
 import { IssueError } from "./errors.js";
@@ -17,15 +18,72 @@ export interface CreatedWorkRoot {
   mergePolicy?: MergePolicy;
 }
 
+/** The Effort's work root `rootId`. Any other id is refused. */
+export function requireEffortRoot(
+  issues: Issue[],
+  effortId: string,
+  rootId: string,
+): RootIssue {
+  const root = effortRoots(issues, effortId).find((candidate) => candidate.id === rootId);
+  if (!root) {
+    throw new IssueError(
+      "validation",
+      `"${rootId}" is not a work root of effort "${effortId}"`,
+    );
+  }
+  return root;
+}
+
+/**
+ * The family a model id names: its first hyphen-separated word, or the second
+ * when the id starts with `claude`. `claude-opus-5-5` gives `opus` and
+ * `gemini-4-neon` gives `gemini`.
+ */
+export function modelFamily(modelId: string): string {
+  const words = modelId.split("-");
+  const family = words[0] === "claude" ? words[1] : words[0];
+  if (!family) {
+    throw new IssueError("validation", `model id "${modelId}" names no model family`);
+  }
+  return family;
+}
+
+/**
+ * The id the tracker assigns the Effort's next work root, and the work root
+ * count to store on the Effort with it. The id is `<effortId>-<X>-<family>`,
+ * or `<effortId>-<X>` while the model that shapes the work root is not known
+ * yet. X follows the Effort's count of every work root it has had, so a
+ * number is never used twice, and a number whose id is taken in the store is
+ * skipped.
+ */
+export function nextWorkRootName(
+  effort: Effort,
+  issues: Issue[],
+  family: string | undefined,
+): { id: string; workRootCount: number } {
+  const taken = idsOccupyingStore(issues.map((issue) => issue.id));
+  // `apply` and a pull request review write a work root without counting it,
+  // so the work roots the Effort holds are a floor under the stored count.
+  let number = Math.max(effort.workRootCount ?? 0, effortRoots(issues, effort.id).length);
+  let id: string;
+  do {
+    number += 1;
+    id = family === undefined ? `${effort.id}-${number}` : `${effort.id}-${number}-${family}`;
+  } while (taken.has(id));
+  return { id, workRootCount: number };
+}
+
 /**
  * Graph record for a new work root. Merge base and merge policy are the
- * Effort's at this moment; later Effort edits do not reach a root once stored.
+ * Effort's at this moment, or those of `source` when the work root is derived
+ * from it; later edits to either do not reach a root once stored.
  */
 export function stampedWorkRoot(
   effort: Effort,
   id: string,
   issues: Issue[],
   now: string,
+  source?: RootIssue,
 ): RootIssue {
   if (!SLUG_RE.test(id)) {
     throw new IssueError(
@@ -36,6 +94,8 @@ export function stampedWorkRoot(
   if (idsOccupyingStore(issues.map((issue) => issue.id)).has(id)) {
     throw new IssueError("validation", `issue id "${id}" is already in the store`);
   }
+  const mergeBase = source ? source.mergeBaseOverride : effort.mergeBase;
+  const mergePolicy = source ? source.mergePolicy : effort.mergePolicy;
   const parsed = parseIssue({
     id,
     kind: "root",
@@ -46,8 +106,9 @@ export function stampedWorkRoot(
     order: nextSiblingOrder(issues, "root", effort.partOf, undefined),
     createdAt: now,
     updatedAt: now,
-    ...(effort.mergeBase !== undefined ? { mergeBaseOverride: effort.mergeBase } : {}),
-    ...(effort.mergePolicy !== undefined ? { mergePolicy: effort.mergePolicy } : {}),
+    ...(mergeBase !== undefined ? { mergeBaseOverride: mergeBase } : {}),
+    ...(mergePolicy !== undefined ? { mergePolicy } : {}),
+    ...(source ? { source: source.id } : {}),
   });
   if (!parsed.ok) throw new IssueError("validation", parsed.message);
   return parsed.issue as RootIssue;

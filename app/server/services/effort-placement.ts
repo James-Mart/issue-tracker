@@ -5,7 +5,7 @@ import {
 } from "../../src/features/issues/lib/placement-actions.js";
 import { redecomposeAnchorId } from "../../src/features/issues/lib/effort-work.js";
 import { resolveExecutionGate } from "../../src/features/issues/lib/outline-planning-launch.js";
-import type { ConversationMeta, Issue } from "../schemas.js";
+import type { ConversationMeta } from "../schemas.js";
 import type { PlacementChain } from "../schemas/placement-chain.js";
 import { effortRoots } from "../scope.js";
 import type { ConversationMessageSessions } from "./conversation-message.js";
@@ -26,19 +26,7 @@ import {
   rootOpenCoverageFloor,
   storiesInWorkRoot,
 } from "./work-root-coverage.js";
-
-type Root = Extract<Issue, { kind: "root" }>;
-
-function requireEffortRoot(issues: Issue[], effortId: string, rootId: string): Root {
-  const root = effortRoots(issues, effortId).find((candidate) => candidate.id === rootId);
-  if (!root) {
-    throw new IssueError(
-      "validation",
-      `"${rootId}" is not a work root of effort "${effortId}"`,
-    );
-  }
-  return root;
-}
+import { requireEffortRoot } from "./work-roots.js";
 
 /** The chain for Update or Reconcile only. The root must be open and behind. */
 function behindRootChain(

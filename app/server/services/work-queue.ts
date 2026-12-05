@@ -8,9 +8,12 @@ import {
   workRootPlanIsFinal,
 } from "../../src/features/issues/lib/derived.js";
 import { derive } from "./derive.js";
+import type { IssueWrite } from "./issues.js";
+import { mergeIssue } from "./merge.js";
 import { forEachOnDiskIssue } from "./scan-disk.js";
 import { projectContaining } from "./subtree.js";
 import { IssueError, refuseConflict } from "./errors.js";
+import { storiesInWorkRoot } from "./work-root-coverage.js";
 import { slotHoldingRootIds, type SlotSnapshot, type WorkRoot } from "./work-slots.js";
 import { isWorkRootKind } from "../kind.js";
 
@@ -39,6 +42,33 @@ export function queueDeparturePatch(): IssuePatch {
     workParkedAt: null,
     workResumeNote: null,
   };
+}
+
+/**
+ * The writes that take `root` out of its Project queue: its queue fields
+ * cleared, and `startRequestedAt` dropped on its `not-started` Stories.
+ */
+export function queueDepartureWrites(
+  root: WorkRoot,
+  issues: Issue[],
+  derivedById: Record<string, DerivedState>,
+  now: string,
+): IssueWrite[] {
+  const clearedRoot: Issue = {
+    ...mergeIssue(root, queueDeparturePatch()),
+    updatedAt: now,
+  };
+  const clearedStories = storiesInWorkRoot(issues, root.id)
+    .filter(
+      (story) =>
+        story.startRequestedAt !== undefined &&
+        derivedById[story.id].storyStatus === "not-started",
+    )
+    .map((story): Issue => {
+      const { startRequestedAt: _cleared, ...rest } = story;
+      return { ...rest, updatedAt: now };
+    });
+  return [clearedRoot, ...clearedStories].map((issue) => ({ issue }));
 }
 
 export function nextQueuePosition(

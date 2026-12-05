@@ -13,6 +13,8 @@ import { appendTasks } from "./server/services/append.js";
 import { appendUpdateFromMergeBase } from "./server/services/merge-base-task.js";
 import { syncTasksFromCommits } from "./server/services/story-commit-sync.js";
 import { startStackedStory } from "./server/services/start-stacked-story.js";
+import { agentSessions } from "./server/services/agent-sessions.js";
+import { deriveWorkRoot } from "./server/services/derive-work-root.js";
 import {
   attachStoryWorktree,
   createStoryWorktree,
@@ -360,6 +362,20 @@ function createIssueProgram(run: Run): Command {
     if (kind === "review") {
       registerReviewStandardsCommands(kindCmd, run);
       registerReviewOutlineCheckCommands(kindCmd, run);
+    }
+    if (kind === "root") {
+      kindCmd
+        .command("derive")
+        .argument("<sourceRootId>", "the Effort's active work root")
+        .description(
+          "create an empty derived work root from its Effort's active work root and supersede that source; prints the derived work root's id",
+        )
+        .action((sourceRootId: string) =>
+          run(async () => {
+            const source = assertKind("root", sourceRootId);
+            console.log(await deriveWorkRoot(source.effort, source.id, agentSessions));
+          }),
+        );
     }
     if (kind === "task") {
       kindCmd

@@ -16,7 +16,7 @@ export function validateNonClearablePatch(
 
 /**
  * Refuse patches to system-written fields. Queue fields may still be cleared
- * with `null`; `releasedAt` and `startRequestedAt` refuse all patches.
+ * with `null`; the rest refuse all patches.
  */
 export function validateSystemWrittenPatch(patch: IssuePatch): void {
   for (const field of [
@@ -30,7 +30,12 @@ export function validateSystemWrittenPatch(patch: IssuePatch): void {
       throw new IssueError("validation", `${field} is system-written`);
     }
   }
-  for (const field of ["releasedAt", "startRequestedAt"] as const) {
+  for (const field of [
+    "releasedAt",
+    "startRequestedAt",
+    "source",
+    "createdByDecomposition",
+  ] as const) {
     if (patch[field] !== undefined) {
       throw new IssueError("validation", `${field} is system-written`);
     }

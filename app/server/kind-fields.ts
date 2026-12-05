@@ -160,6 +160,8 @@ export const ROOT_GET_FIELDS = {
   behind: DERIVED,
   hasRunnableStory: DERIVED,
   releasedAt: STORED,
+  source: STORED,
+  createdByDecomposition: STORED,
   workQueuedAt: STORED,
   workQueuePosition: STORED,
   workParkedAt: STORED,

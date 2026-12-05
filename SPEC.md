@@ -45,7 +45,8 @@ Every issue has a `kind`, one of:
   `needsAttention`, and the plan settings —
   `decompositionGate`, `executionGate`, `codeApprovalRequired`, `outOfBand`,
   `mergeBase`, and `mergePolicy` — plus the system-written `planQueuedAt`,
-  `concludedAt`, and `placementChain`. Its idea text and idea files are what
+  `concludedAt`, `placementChain`, and `workRootCount`. Its idea text and
+  idea files are what
   agents and humans mine into work; its outline is a versioned feature
   description (each saved body whose text differs from the latest creates the
   next integer version, starting at 1, and every prior body is kept). An
@@ -104,7 +105,28 @@ Every issue has a `kind`, one of:
   it holds a Story and every Story it holds is merged; derived `rootStatus`
   rolls up its Stories (see [Derived state](#derived-state)). Kind-scoped
   `add` does not create one; a decomposer mints it by applying a tree into the
-  Effort. `title` and `partOf` are fixed.
+  Effort, or [derive](#derive) mints it from another work root. `title` and
+  `partOf` are fixed.
+
+  A work root that derive mints stores `source`, the id of the work root it
+  was derived from, written once at derive and never changed. Its `mergeBase`
+  and `mergePolicy` are copied from that source as stored, not stamped from
+  the Effort. It also stores `createdByDecomposition` (`true`), the record
+  that its decomposition created it, until [release](#plan-release) clears
+  that record.
+
+  The tracker assigns the id of a work root derive mints:
+  `<effortId>-<X>-<Y>`, e.g. `delivery-work-roots-2-opus`. X is the work
+  root's number in its Effort. The Effort stores `workRootCount`, a count of
+  every work root it has had, archived and deleted ones included, and X is
+  the next number, so a number is never used twice. An Effort that already
+  holds work roots starts that count at how many it holds, and a number whose
+  id is already taken in the store is skipped. Y is the model family of the
+  primary decomposer model (`decomposerModels().primary`): the first
+  hyphen-separated word of the model id, or the second word when the id
+  starts with `claude`. That gives `opus` for `claude-opus-5-5` and `gemini`
+  for `gemini-4-neon`. A work root that already exists keeps its id, and the
+  work root of a pull request review Effort keeps its `pr-<number>` id.
 
 ### Relationships
 
@@ -523,6 +545,9 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
   or when the resolved key is neither an app pin name nor a current
   agent-model catalog id (the message names the pin, or the cell and its
   stored value).
+- **`derive`** (root only) — `issue root derive <sourceRootId>` creates an
+  empty derived work root from its Effort's active work root, supersedes
+  that source, and prints the new id. See [Derive](#derive).
 - **`append`** (story only) — `issue story append <storyId> <file>`; upserts
   Tasks from a story-form apply doc onto an existing Story without pruning
   omitted Tasks. The Story must belong to a work root in an Effort; any other
@@ -773,8 +798,9 @@ Prefer `issue <kind> get <id> <field>` for scalar reads — do not parse
 | root | `needsAttention`, `archived`, `mergeBase`, `mergePolicy` |
 
 `issue root get <id>` reads `mergeBase` (the stored override), `mergePolicy`
-(effective), `merged`, `releasedAt`, `effort`, `mergeSettingsLock`, and the
-work-queue fields. An Effort's fields are set with `issue effort set` (see
+(effective), `merged`, `releasedAt`, `effort`, `source`,
+`createdByDecomposition`, `mergeSettingsLock`, and the work-queue fields. An
+Effort's fields are set with `issue effort set` (see
 [CLI surface](#kind-scoped-ops)).
 
 `issue task add-commit <taskId> <sha>` appends one full sha to Task `commits`
@@ -860,7 +886,9 @@ issues/<id>/
   - the declarative [`apply`](#apply-doc-format) doc requires an
     **author-chosen** id on every node (kebab, unique, slug-safe, and
     title-independent, so it survives retitles and lets `issue:<id>` cross-links
-    be authored before anything exists).
+    be authored before anything exists);
+  - [derive](#derive) **assigns** the work root it mints the id
+    `<effortId>-<X>-<Y>` (see **Work root** under [Kinds](#kinds)).
 
   An id is never *only* a title-slug: once written it is a stable handle
   decoupled from the title, whatever produced it.
@@ -1279,6 +1307,30 @@ A decomposer in `update` mode takes `Mode` (`update`), `Effort`, `Version`, and 
 
 **Roles.** The review tasker creates review-driven Tasks with thread links and stamps those Tasks at the settled outline version; it edits nothing. A decomposer in `decompose` mode mints one new work root in the Effort and stamps its Stories and Tasks at its Version; it edits nothing. When the prompt names `From`, that root covers the diff from that version through Version; otherwise it covers the outline version. A decomposer in `update` mode creates new Stories and Tasks under an existing root, archives obsolete unstarted work, flags obsolete in-progress work, and stamps that new work at its Version. The reconciler creates nothing; it edits open Story descriptions and restamps the issues it refreshes at its Version. An issue already stamped at a run's Version covers its part of the outline diff. No run hands another a list of Tasks it already created. When an amended review submission becomes `done`, review-driven draft publish starts the reconciler on the Effort's `decomposition` channel at the settled version with that review's Story; plan polish does not run.
 
+<a id="derive"></a>
+
+### Derive
+
+`issue root derive <sourceRootId>` creates an empty derived work root from its Effort's active work root and supersedes that source. `POST /api/issues/:effortId/roots/:rootId/derive` with `{}` is the same write (`deriveWorkRoot` in `app/server/services/derive-work-root.ts`) and answers `201` `{ id }`. The CLI prints the new id. A body with any field, or a root that is not a work root of that Effort, is an error; an id that is not an Effort is `404`.
+
+The refusals are the same on both, each a `409` `conflict` whose error names the reason:
+
+- The source must be active: unarchived (`reason` `archived`), unmerged (`merged`), and not the source of an unarchived work root (`superseded`; the error names that work root).
+- The source must hold at least one finished unmerged Story (`no-finished-story`). A Story is finished when it has Tasks and every one is done, whatever its pull request or review state.
+- The source's coordinator run is live or starting (`coordinator-running`).
+- Any of the Effort's outline channels is busy. The error names the busy channel.
+- A placement chain is stored on the Effort.
+
+A run counts as live when its run-live marker is live, so the CLI refuses a run the server holds.
+
+One serialized write does all of this:
+
+- The new work root is stored with `source` set to the source's id, `createdByDecomposition`, the source's stored `mergeBase` and `mergePolicy`, and the id the tracker assigns (see **Work root** under [Kinds](#kinds)). The Effort's `workRootCount` is stored at that id's number.
+- The source leaves the work queue: its work-queue fields are cleared, and `startRequestedAt` is dropped on its `not-started` Stories.
+- The source's idle coordinator sessions are archived. With its queue fields cleared, the source holds no implementing slot.
+
+The tracker leaves the source's branches, worktrees, and pull requests as they are.
+
 <a id="conclude"></a>
 
 ### Conclude
@@ -1291,7 +1343,7 @@ When the Effort's `outOfBand` is true or its `decompositionGate` is true, conclu
 
 ### Plan release
 
-`issue release <rootId>` marks a work root's plan final. Plan-polish runs it as its last step, so it runs when decompose finishes. The decomposer does not queue the root itself. One serialized write sets the root's `releasedAt` and reads `executionGate` and `codeApprovalRequired` from the root's Effort:
+`issue release <rootId>` marks a work root's plan final. Plan-polish runs it as its last step, so it runs when decompose finishes. The decomposer does not queue the root itself. One serialized write sets the root's `releasedAt`, clears its `createdByDecomposition`, and reads `executionGate` and `codeApprovalRequired` from the root's Effort:
 
 - When `codeApprovalRequired` is true, the root and any Story whose effective merge policy ranks above `manual` are lowered to `manual` (see [Code-gate lowering](#code-gate-lowering)). This holds whatever the execution gate says.
 - When the execution gate says start (`false`, or `auto` with `codeApprovalRequired` not true), the root joins the back of its Project's [work queue](#work-queue). A root that manual enqueue would still refuse once the plan is final (archived, finished, already queued or parked, or holding a slot) is released and left unqueued, with no `needsAttention`. `true`, or `auto` with `codeApprovalRequired` true, leaves the root unqueued for a human start.
@@ -1515,6 +1567,8 @@ and the graph's `mergeBaseOverride` is stored as `mergeBase`.
 | `workQueuePosition` | positive integer? | this root's place in its Project's queue; system writer; get only; `apply` preserves (see [Work queue](#work-queue)) |
 | `workParkedAt` | ISO string? | set while this root is parked; system writer; get only; `apply` preserves (see [Work queue](#work-queue)) |
 | `releasedAt` | ISO string? | when this root's plan was released; system writer; get only; `apply` preserves (see [Plan release](#plan-release)) |
+| `source` | string? | the work root this one was derived from; written once at [derive](#derive) and never changed; get only; `apply` preserves |
+| `createdByDecomposition` | `true`? | set while this root is the one its decomposition created; written at [derive](#derive), cleared by [release](#plan-release); get only; `apply` preserves |
 
 No description, `blockedBy`, comments, or attachments.
 
@@ -2741,6 +2795,7 @@ writes a Project or an Effort.
 | `retro` (Story) | imperative only (kind [`set`](#kind-scoped-get--set)); `apply` preserves |
 | `workQueuedAt`, `workQueuePosition`, `workParkedAt` (work root) | system writer; kind [`get`](#kind-scoped-get--set) only; `apply` preserves |
 | `releasedAt` (work root) | system writer (`issue release`); kind [`get`](#kind-scoped-get--set) only; `apply` preserves |
+| `source`, `createdByDecomposition` (work root) | system writer ([derive](#derive); `issue release` clears `createdByDecomposition`); kind [`get`](#kind-scoped-get--set) only; `apply` preserves |
 | `mergePolicy` (work root) | stamped from the Effort when `apply` mints the root; afterwards imperative only via `setRootMergeSettings` (kind [`set`](#kind-scoped-get--set) field `mergePolicy`, or PATCH); `inherit` / `--clear` / JSON `null` clears the override; `apply` preserves; effective value derived on get |
 | `mergeBaseOverride` (work root) | stamped from the Effort's `mergeBase` when `apply` mints the root; afterwards imperative only via `setRootMergeSettings` (kind [`set`](#kind-scoped-get--set) field `mergeBase`, or PATCH); null / `""` / `--clear` clears it; `apply` preserves |
 | `labels` (Story assignments) | imperative only (kind [`set`](#kind-scoped-get--set)); `apply` preserves |
