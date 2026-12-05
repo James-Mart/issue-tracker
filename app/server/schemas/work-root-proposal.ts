@@ -55,10 +55,13 @@ const proposedStorySchema = z.unknown().transform((value, ctx): ProposedStory =>
  * A shape proposal: the Stories of work root `root`, flat and in stack order.
  * A shaped Story has no Tasks; a copied chain brings the source Stories it
  * copies with their Tasks. An entry's `stackedOn` names its fork point.
+ * `leftOut`, when present, names what a derived work root leaves out of its
+ * source's change; without it, the proposal carries the whole change.
  */
 export const proposalDocSchema = z
   .object({
     root: kebabId,
+    leftOut: z.string().min(1, "leftOut must not be empty").optional(),
     children: z.array(proposedStorySchema).min(1, "a proposal holds at least one Story"),
   })
   .strict();

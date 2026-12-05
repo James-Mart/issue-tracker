@@ -82,7 +82,8 @@ export function requireShapeableRoot(root: RootIssue, issues: Issue[]): void {
  * work root, its Story ids are new to the store and unique, each copied
  * chain is one `requireCopyableChain` accepts and is named once, and each
  * `stackedOn` names an earlier shaped Story of the proposal or a Story
- * already in the work root.
+ * already in the work root. `leftOut` is refused when the work root has no
+ * source.
  */
 export function parseProposalFor(raw: unknown, root: RootIssue, issues: Issue[]): ProposalDoc {
   const parsed = proposalDocSchema.safeParse(raw);
@@ -95,6 +96,9 @@ export function parseProposalFor(raw: unknown, root: RootIssue, issues: Issue[])
       "validation",
       `proposal names work root "${doc.root}", not "${root.id}"`,
     );
+  }
+  if (doc.leftOut !== undefined && root.source === undefined) {
+    throw new IssueError("validation", `leftOut: work root "${root.id}" has no source`);
   }
   const taken = idsOccupyingStore(issues.map((issue) => issue.id));
   const rootStories = new Set(
@@ -159,7 +163,9 @@ function shapedStoryWrite(
  * Writes that create the proposal's Stories under `root`, refused when they
  * would leave `issues` with an integrity problem. A shaped Story has no
  * Tasks and covers the Effort's latest outline version; a copied chain is
- * written as `copiedChainWrites` says.
+ * written as `copiedChainWrites` says. When the proposal carries `leftOut`
+ * and the work root does not already store that statement, the work root is
+ * in the batch with it stored.
  */
 export function proposedStoryWrites(
   root: RootIssue,
@@ -173,20 +179,28 @@ export function proposedStoryWrites(
     .filter((story): story is ShapedStory => !isCopiedChain(story))
     .map((story) => story.id);
   const taken = idsOccupyingStore([...issues.map((issue) => issue.id), ...shapedIds]);
-  const writes = doc.children.flatMap((story) => {
-    const storyWrites = isCopiedChain(story)
+  const storyWrites = doc.children.flatMap((story) => {
+    const chainOrStory = isCopiedChain(story)
       ? copiedChainWrites(story, root, prospective, taken, now)
       : [shapedStoryWrite(story, root, prospective, coversOutlineVersion, now)];
-    prospective.push(...storyWrites.map(({ issue }) => issue));
-    return storyWrites;
+    prospective.push(...chainOrStory.map(({ issue }) => issue));
+    return chainOrStory;
   });
+  const leftOutWrites: IssueWrite[] = [];
+  if (doc.leftOut !== undefined && doc.leftOut !== root.leftOut) {
+    const parsed = parseIssue({ ...root, leftOut: doc.leftOut, updatedAt: now });
+    if (!parsed.ok) throw new IssueError("validation", parsed.message);
+    leftOutWrites.push({ issue: parsed.issue });
+  }
+  const writes = [...leftOutWrites, ...storyWrites];
   assertWritesKeepIntegrity(writes, issues);
   return writes;
 }
 
 /**
  * Save `raw` as the proposal in `slot` of work root `rootId`. With the shape
- * gate off, the proposal's Stories are created in the same write and the slot
+ * gate off, the proposal's Stories are created in the same write, `leftOut`
+ * is stored on the work root when the proposal carries it, and the slot
  * is left empty. With it on, the proposal replaces whatever the slot stored
  * and keeps the slot's decomposer conversation.
  *
