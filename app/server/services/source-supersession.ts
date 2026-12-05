@@ -1,4 +1,5 @@
 import type { ConversationMeta, DerivedState, Issue } from "../schemas.js";
+import { planArchivedCascade, type ArchivedCascadePatch } from "./archived.js";
 import {
   archiveIdleConversation,
   channelPredecessors,
@@ -7,6 +8,7 @@ import {
 import { derive } from "./derive.js";
 import { IssueError, refuseConflict } from "./errors.js";
 import type { IssueWrite } from "./issues.js";
+import { isStoryMergeFlip } from "./merge-consequences.js";
 import { isRunLive } from "./run-live.js";
 import { refuseSupersededWorkRoot } from "./superseded-work-root.js";
 import { queueDepartureWrites } from "./work-queue.js";
@@ -125,4 +127,45 @@ export function planDerivedRootUnarchiveSupersession(
   const derived = derive(issues).byId;
   requireActiveSource(source, derived);
   return planSourceDeparture(source, issues, derived, now, busyInAnyProcess(sessions));
+}
+
+/**
+ * When `before` -> `after` merges a Story and that merge lands its work root
+ * (every Story in it merged), plan archiving every superseded work root along
+ * the landed work root's `source` chain, each with its Stories and Tasks. The
+ * landed work root's own derived work root is left alone. Empty for any other
+ * transition.
+ */
+export function planLandedSourceChainArchive(
+  before: Issue,
+  after: Issue,
+  byId: ReadonlyMap<string, Issue>,
+): ArchivedCascadePatch[] {
+  if (!isStoryMergeFlip(before, after)) return [];
+  const prospectiveById = new Map(byId).set(after.id, after);
+  const prospective = [...prospectiveById.values()];
+  const derived = derive(prospective).byId;
+  if (!derived[after.partOf]?.merged) return [];
+
+  const sourceRootOf = (issue: Issue): Issue | undefined =>
+    issue.kind === "root" && issue.source !== undefined
+      ? prospectiveById.get(issue.source)
+      : undefined;
+  const patches: ArchivedCascadePatch[] = [];
+  // Integrity reports a source cycle; the walk stops before it revisits a
+  // work root.
+  const seen = new Set([after.partOf]);
+  for (
+    let root = sourceRootOf(prospectiveById.get(after.partOf)!);
+    root !== undefined && !seen.has(root.id);
+    root = sourceRootOf(root)
+  ) {
+    seen.add(root.id);
+    if (!derived[root.id]?.superseded) continue;
+    patches.push(
+      { id: root.id, archived: true },
+      ...planArchivedCascade(root, { archived: true }, prospective),
+    );
+  }
+  return patches;
 }

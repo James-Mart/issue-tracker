@@ -90,6 +90,7 @@ import type { BusyLookup } from "./conversations.js";
 import {
   archiveSupersededCoordinators,
   planDerivedRootUnarchiveSupersession,
+  planLandedSourceChainArchive,
 } from "./source-supersession.js";
 
 export { commentsJsonPath as commentsPathOf } from "./issues-file.js";
@@ -572,11 +573,10 @@ export function update(
       next.order = nextSiblingOrder(issues, next.kind, partOf, stackedOn, id);
     }
 
-    const archivedCascadePatches = planArchivedCascade(
-      existing,
-      jsonPatch,
-      issues,
-    );
+    const archivedCascadePatches = [
+      ...planArchivedCascade(existing, jsonPatch, issues),
+      ...planLandedSourceChainArchive(existing, parsed.issue, byId),
+    ];
     const catalogRename =
       existing.kind === "project" && next.kind === "project"
         ? singleCatalogIdRename(existing, next)
