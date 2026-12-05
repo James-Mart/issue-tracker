@@ -113,9 +113,11 @@ describe("POST /api/issues/:id/outline/decompose", () => {
       title: string;
       model: string;
     };
+    const { decomposerModels } = await import("../services/decomposer-models.js");
+    const expectedModel = decomposerModels().primary;
     expect(body).toMatchObject({
       title: "Decompose Feature",
-      model: "cursor-grok-4.7",
+      model: expectedModel,
     });
 
     const { listConversations } = await import("../services/conversations.js");
@@ -125,7 +127,7 @@ describe("POST /api/issues/:id/outline/decompose", () => {
       issueId: "spec",
       channel: "decomposition",
       outlineRole: "decomposer",
-      model: "cursor-grok-4.7",
+      model: expectedModel,
       title: "Decompose Feature",
     });
     await expectDecomposeTranscript(meta!.id, {

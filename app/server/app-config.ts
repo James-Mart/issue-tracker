@@ -11,6 +11,7 @@ import {
   parseAppConfig,
   type AppConfig,
   type BackupConfig,
+  type DecomposerSlot,
 } from "./schemas.js";
 
 export type { AppConfig, BackupConfig };
@@ -47,6 +48,16 @@ export function readAppConfig(
   return parseAppConfigFile(raw, path);
 }
 
+function persistAppConfig(path: string, merged: AppConfig): AppConfig {
+  const validated = appConfigSchema.safeParse(merged);
+  if (!validated.success) {
+    throw new Error(formatZodError(validated.error, "invalid app-config.json"));
+  }
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, `${JSON.stringify(validated.data, null, 2)}\n`);
+  return validated.data;
+}
+
 /** Replace only the backup section, preserving every other top-level key. */
 export function writeBackupConfig(
   backup: BackupConfig,
@@ -54,14 +65,19 @@ export function writeBackupConfig(
 ): void {
   assertGuestAllowsOutwardEffect(GUEST_REFUSED_BACKUP_CONFIG);
   const path = options.configPath ?? appConfigPath;
-  const existing = existsSync(path)
-    ? parseAppConfigFile(readFileSync(path, "utf8"), path)
-    : {};
-  const merged = { ...existing, backup };
-  const validated = appConfigSchema.safeParse(merged);
-  if (!validated.success) {
-    throw new Error(formatZodError(validated.error, "invalid app-config.json"));
-  }
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${JSON.stringify(validated.data, null, 2)}\n`);
+  persistAppConfig(path, { ...readAppConfig({ configPath: path }), backup });
+}
+
+/** Replace one decomposer slot, preserving the other slot and every other top-level key. */
+export function writeDecomposerModelSlot(
+  slot: DecomposerSlot,
+  modelId: string,
+  options: ReadAppConfigOptions = {},
+): AppConfig {
+  const path = options.configPath ?? appConfigPath;
+  const existing = readAppConfig({ configPath: path });
+  return persistAppConfig(path, {
+    ...existing,
+    decomposer: { ...existing.decomposer, [slot]: modelId },
+  });
 }

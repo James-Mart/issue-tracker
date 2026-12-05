@@ -48,6 +48,15 @@ export function outlinePlanningSessionModel(
   return OUTLINE_PLANNING_GROK_MODEL;
 }
 
+export function outlinePlacementSessionModel(
+  session:
+    | { role: "decomposer"; decomposerPrimary: string }
+    | { role: "reconciler" | "polish"; stakeholder: string | undefined },
+): string {
+  if (session.role === "decomposer") return session.decomposerPrimary;
+  return outlinePlanningSessionModel(session.stakeholder);
+}
+
 /** Prompt text for one optional plan field. An omitted field is `unset`. */
 function planSettingPromptLabel(value: string | boolean | undefined): string {
   if (value === undefined) return "unset";

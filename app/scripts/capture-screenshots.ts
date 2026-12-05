@@ -247,6 +247,19 @@ async function waitForIssueDetailReady(page: Page, path: string): Promise<void> 
   await settle(page);
 }
 
+/** `/settings` screenshots wait until the decomposer settings card has mounted. */
+async function waitForSettingsReady(page: Page, path: string): Promise<void> {
+  const pathname = path.split("?")[0] ?? path;
+  if (pathname !== "/settings") return;
+  await page.waitForFunction(
+    () =>
+      document.querySelector('[data-testid="decomposer-model-settings"]') !=
+      null,
+    { timeout: 20_000 },
+  );
+  await settle(page);
+}
+
 // Chromium needs its system shared libraries, not just its own build. Surface
 // the remedy here instead of leaving a raw loader error from the browser.
 async function launchBrowser() {
@@ -538,6 +551,7 @@ async function captureTarget(
 
   await gotoPath(page, baseUrl, target);
   await waitForIssueDetailReady(page, target);
+  await waitForSettingsReady(page, target);
   await writeScreenshot(page, outDir, pathFilename(target));
   let count = 1;
 

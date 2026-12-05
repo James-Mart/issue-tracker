@@ -6,14 +6,35 @@ import type {
   DiscriminatorMatrixReset,
   DiscriminatorView,
 } from "@server/discriminator";
-import type { BackupPutBody } from "@server/schemas";
-import { backupKeys, discriminatorKeys } from "./keys";
+import type {
+  BackupPutBody,
+  DecomposerModels,
+  DecomposerSlot,
+} from "@server/schemas";
+import { backupKeys, decomposerModelKeys, discriminatorKeys } from "./keys";
 import type { BackupResponse } from "./queries";
 
 type SetDiscriminatorCellInput = Omit<DiscriminatorCellWrite, "filePath">;
 
 function messageOf(err: unknown): string {
   return err instanceof Error ? err.message : "Request failed";
+}
+
+export function useSetDecomposerModel() {
+  const qc = useQueryClient();
+  return useMutation<
+    DecomposerModels,
+    Error,
+    { slot: DecomposerSlot; modelId: string }
+  >({
+    mutationFn: ({ slot, modelId }) =>
+      request<DecomposerModels>(
+        `/api/decomposer-models/${encodeURIComponent(slot)}`,
+        { method: "PUT", body: { modelId } },
+      ),
+    onError: (err) => toast.error(messageOf(err)),
+    onSuccess: (data) => qc.setQueryData(decomposerModelKeys.current(), data),
+  });
 }
 
 export function useUpdateBackup() {

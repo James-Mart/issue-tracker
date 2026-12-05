@@ -11,6 +11,7 @@ import { errorHandler } from "./errors.js";
 import { agentCapabilitiesRouter } from "./routes/agent-capabilities.js";
 import { agentModelsRouter } from "./routes/agent-models.js";
 import { createBackupRouter } from "./routes/backup.js";
+import { createDecomposerModelsRouter } from "./routes/decomposer-models.js";
 import { discriminatorRouter } from "./routes/discriminator.js";
 import { createConversationsRouter } from "./routes/conversations.js";
 import { createChannelSessionsRouter } from "./routes/channel-sessions.js";
@@ -105,6 +106,7 @@ export function createApp(
   app.use("/api/health", createHealthRouter());
   app.use("/api/restart", createRestartRouter(sessions, initiateRestart));
   app.use("/api/backup", createBackupRouter());
+  app.use("/api/decomposer-models", createDecomposerModelsRouter());
   app.use("/api/transcriptions", transcriptionsRouter);
   app.use("/mockups/:conversationId", mockupStackMiddleware);
   app.use("/outline-mockups/:effortId", mockupStackMiddleware);

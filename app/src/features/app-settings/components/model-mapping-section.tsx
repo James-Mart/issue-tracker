@@ -1,6 +1,5 @@
 import { AlertTriangle } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { ShellInlineFault, ShellLoadingState } from "@/app/shell-state";
 import { Button } from "@/components/ui/button";
 import { formControlSurface } from "@/components/ui/form-surfaces";
 import {
@@ -33,6 +32,7 @@ import {
 import { useResetDiscriminatorMatrix, useSetDiscriminatorCell } from "../api/mutations";
 import { useDiscriminatorQuery } from "../api/queries";
 import { ModelMappingResetDialog } from "./model-mapping-reset-dialog";
+import { settingsQueryPlaceholder } from "./settings-query-placeholder";
 
 type MatrixId = "implement" | "plan";
 
@@ -156,30 +156,9 @@ export function ModelMappingSection() {
     matrix: "implement" | "plan";
     title: string;
   } | null>(null);
+  const placeholder = settingsQueryPlaceholder(query, "Loading model mapping…");
+  if (placeholder || !query.data) return placeholder;
   const data = query.data;
-
-  if (!data) {
-    if (query.error) {
-      return (
-        <ShellInlineFault
-          message={query.error.message}
-          hint="Check the server, then reload."
-          action={
-            <Button
-              variant="primary"
-              disabled={query.isFetching}
-              onClick={() => {
-                void query.refetch();
-              }}
-            >
-              Reload
-            </Button>
-          }
-        />
-      );
-    }
-    return <ShellLoadingState label="Loading model mapping…" />;
-  }
 
   const pending = pendingCell(setCell.isPending ? setCell.variables : undefined);
   const resetLocked = resetMatrix.isPending;
