@@ -9,6 +9,7 @@ import type { Effort } from "../schemas/effort.js";
 import type { PlacementChain } from "../schemas/placement-chain.js";
 import { effortRoots } from "../scope.js";
 import type { ConversationMessageSessions } from "./conversation-message.js";
+import type { BusyLookup } from "./conversations.js";
 import { derive } from "./derive.js";
 import { startEffortDecomposition, type DecompositionPlan } from "./effort-decomposition.js";
 import { latestOutlineVersion } from "./effort-outline.js";
@@ -22,6 +23,7 @@ import {
 import { IssueError } from "./errors.js";
 import { readAll } from "./issues.js";
 import { startPlacementChain } from "./placement-chain.js";
+import { busyInAnyProcess, refuseRunningCoordinator } from "./source-supersession.js";
 import { refuseSupersededWorkRoot } from "./superseded-work-root.js";
 import {
   rootCoveredVersion,
@@ -32,12 +34,14 @@ import { requireEffortRoot } from "./work-roots.js";
 
 /**
  * The chain for Update or Reconcile only. The root must be open, not
- * superseded, and behind. An Update's chain carries its shape gate.
+ * superseded, without a live or starting coordinator run in any process, and
+ * behind. An Update's chain carries its shape gate.
  */
 function behindRootChain(
   effortId: string,
   rootId: string,
   request: Exclude<PlacementRequest, { action: "redecompose" }>,
+  busy: BusyLookup,
 ): PlacementChain {
   const { action } = request;
   const version = latestOutlineVersion(effortId);
@@ -45,6 +49,7 @@ function behindRootChain(
   const root = requireEffortRoot(issues, effortId, rootId);
   const derivedById = derive(issues).byId;
   refuseSupersededWorkRoot(root.id, derivedById);
+  refuseRunningCoordinator(root.id, busy);
   const derived = derivedById[root.id];
   if (root.archived || derived?.merged || !derived?.behind) {
     throw new IssueError(
@@ -142,7 +147,8 @@ function outlineDecomposePlan(request: NewRootShaping & { from?: number }): Deco
 /**
  * Place the Effort's latest outline version on its work from one work root.
  * Update and Reconcile only need that root open, not superseded, and behind,
- * and run the placement chain through polish and release; Update's
+ * refuse it with `coordinator-running` while it has a live or starting
+ * coordinator run, and run the placement chain through polish and release; Update's
  * decomposer proposes the Stories it adds with `shapeGate`. Redecompose needs
  * every root merged, archived, or superseded with the outline ahead of each,
  * and creates a new root for its decomposer to shape with `shapeGate`, beside
@@ -171,7 +177,7 @@ export async function placeOutline(
         )
       : await startPlacementChain(
           effortPlacementHost(effortId),
-          () => behindRootChain(effortId, rootId, request),
+          () => behindRootChain(effortId, rootId, request, busyInAnyProcess(sessions)),
           sessions,
         );
   return { sessionId: meta.id };

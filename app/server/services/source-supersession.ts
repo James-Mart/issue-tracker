@@ -52,6 +52,24 @@ export function requireActiveSource(
 }
 
 /**
+ * Refuse with `coordinator-running` when work root `rootId` has a live or
+ * starting coordinator run; otherwise return its idle coordinator sessions.
+ */
+export function refuseRunningCoordinator(
+  rootId: string,
+  busy: BusyLookup,
+): ConversationMeta[] {
+  const coordinatorSessions = channelPredecessors(rootId, "implementing");
+  if (coordinatorSessions.some((meta) => busy.isBusy(meta.id))) {
+    refuseConflict(
+      "coordinator-running",
+      `work root "${rootId}" has a live or starting coordinator run`,
+    );
+  }
+  return coordinatorSessions;
+}
+
+/**
  * Refuse when `source` has a live or starting coordinator run, and otherwise
  * return the queue-departure writes and idle coordinator sessions to archive
  * once integrity checks pass.
@@ -63,13 +81,7 @@ export function planSourceDeparture(
   now: string,
   busy: BusyLookup,
 ): SourceSupersessionPlan {
-  const coordinatorSessions = channelPredecessors(source.id, "implementing");
-  if (coordinatorSessions.some((meta) => busy.isBusy(meta.id))) {
-    refuseConflict(
-      "coordinator-running",
-      `work root "${source.id}" has a live or starting coordinator run`,
-    );
-  }
+  const coordinatorSessions = refuseRunningCoordinator(source.id, busy);
   return {
     writes: queueDepartureWrites(source, issues, derived, now),
     coordinatorSessions,

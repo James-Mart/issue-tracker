@@ -28,9 +28,9 @@ Every existing Story description stays as it is.
 2. **Shape.** Decide where each change in the diff that no issue covers
    belongs: Tasks for an existing open Story, or a new Story. A Story whose
    `issue story get <id> locked` prints `true` receives no Tasks; its work
-   goes in a new Story in the same root. A change step 4 archives as
-   unstarted gets its replacement here when the diff changes that scope
-   rather than removing it.
+   goes in a new Story in the same root. A change to the scope of an open
+   Task is step 4's. A change to, or removal of, what a `done` Task built
+   is a new Task in that Task's Story, unless step 5 archives that Story.
    - No new Story: go on to step 3 in this run.
    - New Stories: write one proposal doc holding only them:
      `root: <rootId>` and `children:`, the new Stories flat in stack order,
@@ -51,21 +51,33 @@ Every existing Story description stays as it is.
    Stories the save or Approve created and the existing open Stories that
    receive Tasks. Show each command's stdout. Then follow the authoring
    skill **Tasks with no diff (noDiff)** on the created Tasks.
-4. **Obsolete work.** For each open issue whose scope the diff removes or
-   changes (a Task whose `status` is not `done`, or a Story whose `merged`
-   is `false`):
-   - **Unstarted** — a Task whose `status` is `todo`, or a Story whose
-     `issue story get <id> branchName` prints nothing:
-     `issue <kind> set <id> archived true`.
-   - **In progress** — every other such Task or Story:
-     `issue <kind> set <id> needsAttention true --reason "<reason>"`, where
-     `<reason>` names the outline version and the removed or changed `##`
-     section, e.g. `outline v5 removes ## Migration`.
-5. **Captures.** When the save or Approve created a Story, **Read**
+4. **Changed work.** For each Task whose `status` is not `done` and whose
+   scope the diff changes, rewrite it in place to match Version:
+   `issue task set <id> title <title>` and
+   `issue task set <id> description --file <path>`. Then clear its scores:
+   `issue task set <id> judgment --clear` and
+   `issue task set <id> verificationDifficulty --clear`.
+5. **Removed work.** For scope the diff removes:
+   - An unmerged Story whose whole scope is removed, with no Story that
+     has a `branchName` stacked on it: set each Story stacked on it to
+     follow the Story it followed,
+     `issue story set <child> stackedOn <parent>`, or
+     `issue story set <child> stackedOn --clear` when it followed none.
+     Then `issue story set <id> archived true`.
+   - A `todo` Task in a Story that stays:
+     `issue task set <id> archived true`.
+   - An `in-progress` Task in a Story that stays: rewrite it as step 4
+     does. Its description asks for a working tree that holds none of the
+     removed scope.
+6. **Flags.** For each open Task or Story whose `needsAttention` is `true`
+   and whose reason Version answers:
+   `issue <kind> set <id> needsAttention false`.
+7. **Captures.** When the save or Approve created a Story, **Read**
    `/root/.cursor/plugins/local/issue-tracker/skills/issue-tracker-plan/references/migrate.md`
    and follow **Promoted mockup artifacts** for this Effort, attaching
    only to the Stories the save or Approve created.
-6. **Stamps.** Follow **Decomposer update** in the authoring skill section
+8. **Stamps.** Follow **Decomposer update** in the authoring skill section
    **Covered outline version (coversOutlineVersion)** with Version.
-7. Your final message lists each issue this run created, archived, or
-   flagged, one `<created|archived|flagged> <id>` line each, or `none`.
+9. Your final message lists each issue this run created, rewrote,
+   archived, or unflagged, one `<created|rewrote|archived|unflagged> <id>`
+   line each, or `none`.
