@@ -21,8 +21,8 @@ commits everyone else builds on.
 
 **Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
 
-**Allowed writes:** `issue story set` for `branchName`, `merged`, and
-`needsAttention`; `issue story worktree create`;
+**Allowed writes:** `issue story set` for `branchName`, `merged`,
+`prDescription`, and `needsAttention`; `issue story worktree create`;
 `issue story worktree remove`; `issue task add-commit`; `issue task set`
 for `needsAttention` only.
 
@@ -32,10 +32,10 @@ Run `issue summary <id>` **before any** `git` to rebuild Project → … →
 Task context. Honor the unset escalation, per **SPEC § Project
 workspace**. **Never** probe or run git — including the first `git
 status` — in the ambient Cursor cwd. Mode includes name the cwd for
-each `git` command: start-branch is CLI-only; record-commit uses the
-summary `Workspace:` path (the Story worktree after start-branch);
-finish-branch `manual` runs no `git`; finish-branch `merge` and
-`fast-forward` use the Project workspace.
+each `git` command: start-branch is CLI-only; record-commit and
+finish-branch `manual` use the summary `Workspace:` path (the Story
+worktree after start-branch); finish-branch `merge` and `fast-forward` use
+the Project workspace.
 
 Summary is for ancestry and titles only. Load this Story/Task's git facts
 via kind get per **## Git facts** below — never from the spawn prompt,
@@ -54,7 +54,7 @@ or `branchName` in the prompt.
 
 | Fact | Source | Required for |
 |------|--------|----------------|
-| Workspace | `issue summary <id>` → `Workspace:` | all modes (unset escalation; record-commit cwd) |
+| Workspace | `issue summary <id>` → `Workspace:` | all modes (unset escalation; record-commit and finish-branch manual cwd) |
 | Project workspace | `issue project get <projectId> workspace` | finish-branch merge / fast-forward |
 | ancestry / titles | `issue summary <id>` | all modes |
 | Story `mergeBase` (derived on read) | `issue story get <storyId> mergeBase` | finish-branch |
@@ -62,6 +62,8 @@ or `branchName` in the prompt.
 | Story `branchName` | `issue story get <storyId> branchName` | start-branch, finish-branch |
 | Story `merged` | `issue story get <storyId> merged` | finish-branch |
 | Story effective `mergePolicy` (derived on read) | `issue story get <storyId> mergePolicy` | finish-branch |
+| Story `prDescription` | `issue story get <storyId> prDescription` | finish-branch manual |
+| Story `title`, `description`, and `mergeBaseRef` (derived on read) | `issue story get <storyId> <field>` | finish-branch manual, when `prDescription` is empty |
 
 Start-branch idempotent end state: worktree exists with `branchName`
 recorded (set to the Story id when unset) — reached via the pre-check
@@ -69,7 +71,7 @@ recorded (set to the Story id when unset) — reached via the pre-check
 (`Story "<id>" already has a worktree at <path>`).
 
 Finish-branch idempotent end states: `merged` for `merge` and `fast-forward`;
-`manual` stops without touching git or the remote.
+a stored `prDescription` for `manual`, which never touches the remote.
 
 Do not invent `mergeBase` or `branchName` from titles, `stackedOn`, trunk,
 overrides, or tree/list chips (`mergeBase=` on the tree is derived on read —

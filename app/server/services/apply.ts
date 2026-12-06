@@ -46,10 +46,9 @@ export interface ApplySummary {
 }
 
 // Build the on-disk issue for a desired doc node. Doc-owned fields (title,
-// partOf, stackedOn) come from the doc. Imperative/progress fields (retro,
-// status, commits, noDiff, appended, branchName, worktreePath,
-// worktreeBlockedReason, worktreeSetupFailed, prUrl, merged, review,
-// needsAttention, attentionReason, archived, labels) and `createdAt` are
+// partOf, stackedOn) come from the doc. Imperative/progress fields (Story
+// `merged`, Task `status`, `needsAttention`, `attentionReason`, `archived`, and
+// the STORY_RUNTIME_OPTIONAL_KEYS / TASK_RUNTIME_OPTIONAL_KEYS) and `createdAt` are
 // preserved from a same-kind existing issue; for a brand-new issue they are left
 // off the draft entirely so `parseIssue` fills them from the schema `.default()`s — except
 // `archived`, which is seeded true when any ancestor is archived (matching `create`).
