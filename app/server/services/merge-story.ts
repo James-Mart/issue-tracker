@@ -1,6 +1,5 @@
 import { parsePrUrl, runGh } from "./delivery.js";
-import { derive } from "./derive.js";
-import { IssueError, refuseConflict } from "./errors.js";
+import { IssueError } from "./errors.js";
 import {
   assertGuestAllowsOutwardEffect,
   GUEST_REFUSED_MERGE,
@@ -8,12 +7,7 @@ import {
 import { update } from "./issues.js";
 import { refreshRecordedPrFacts } from "./pr-facts-read.js";
 import { resolveStoryProjectWorkspace } from "./story-delivery-workspace.js";
-import { refuseSupersededWorkRoot } from "./superseded-work-root.js";
-import {
-  deriveStoryUnpushedCommits,
-  UnpushedWorkspaceCache,
-  unpushedCommitsRefusalMessage,
-} from "./unpushed-commits.js";
+import { refuseStoryRemotePrBlocked } from "./unpushed-commits.js";
 
 export type MergeStoryOptions = {
   auto?: boolean;
@@ -44,26 +38,11 @@ export async function mergeStory(
     }
     return parsePrUrl(issue.prUrl);
   });
-  refuseSupersededWorkRoot(story.partOf, derive(issues).byId);
-
-  const cache = new UnpushedWorkspaceCache();
-  const { unpushedCommitCount } = await deriveStoryUnpushedCommits(
-    story,
-    issues,
-    {
-      byId,
-      storiesById,
-      workspace,
-      cache,
-    },
-  );
-  if (unpushedCommitCount > 0) {
-    refuseConflict(
-      "unpushed-commits",
-      unpushedCommitsRefusalMessage(unpushedCommitCount),
-      { unpushedCommitCount },
-    );
-  }
+  await refuseStoryRemotePrBlocked(story, issues, {
+    byId,
+    storiesById,
+    workspace,
+  });
 
   const args = [
     "pr",

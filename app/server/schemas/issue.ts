@@ -401,6 +401,11 @@ export const mergeStoryBodySchema = z.object({
 
 export type MergeStoryBody = z.infer<typeof mergeStoryBodySchema>;
 
+/** Body of `POST /api/issues/:id/pull-request`. `description` is the pull request body. */
+export const openPullRequestBodySchema = z.object({
+  description: z.string(),
+});
+
 export interface CommentsResponse {
   messages: CommentMessage[];
   threads: CommentThreadView[];

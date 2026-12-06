@@ -119,6 +119,21 @@ export function parsePrUrl(prUrl: string): {
   return parsed;
 }
 
+/** Parse `url` as a GitHub pull request, or throw `gh-failed` with `failure`. */
+export function requireGitHubPullRequestUrl(
+  url: string,
+  failure: string,
+): { owner: string; repo: string; number: number } {
+  try {
+    return parsePrUrl(url);
+  } catch (err) {
+    if (err instanceof IssueError && err.code === "not-github-pr-url") {
+      throw new IssueError("gh-failed", failure);
+    }
+    throw err;
+  }
+}
+
 const prCommentSchema = z.object({
   author: z.string().nullable(),
   body: z.string(),

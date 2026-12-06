@@ -6,8 +6,10 @@ import {
   resolveMergeBase,
   unmergedStackAncestors,
 } from "../resolve-merge-base.js";
-import type { Issue } from "../schemas.js";
-import { IssueError } from "./errors.js";
+import type { DerivedState, Issue } from "../schemas.js";
+import { derive } from "./derive.js";
+import { IssueError, refuseConflict } from "./errors.js";
+import { refuseSupersededWorkRoot } from "./superseded-work-root.js";
 import {
   branchUpstreamRef,
   getOriginRemoteUrl,
@@ -275,6 +277,36 @@ async function findPushBlocker(
 /** `unpushed-commits` refusal copy. Singular when `count` is 1. */
 export function unpushedCommitsRefusalMessage(count: number): string {
   return count === 1 ? "1 unpushed commit" : `${count} unpushed commits`;
+}
+
+/**
+ * Refuse a GitHub pull-request operation while `story`'s work root is
+ * superseded or the Story has unpushed commits. Returns that derived map
+ * so the caller can read `mergeBase` without deriving again.
+ */
+export async function refuseStoryRemotePrBlocked(
+  story: Story,
+  issues: Issue[],
+  scope: {
+    byId: Map<string, Issue>;
+    storiesById: Map<string, Story>;
+    workspace: string;
+  },
+): Promise<Record<string, DerivedState>> {
+  const derivedById = derive(issues).byId;
+  refuseSupersededWorkRoot(story.partOf, derivedById);
+  const { unpushedCommitCount } = await deriveStoryUnpushedCommits(story, issues, {
+    ...scope,
+    cache: new UnpushedWorkspaceCache(),
+  });
+  if (unpushedCommitCount > 0) {
+    refuseConflict(
+      "unpushed-commits",
+      unpushedCommitsRefusalMessage(unpushedCommitCount),
+      { unpushedCommitCount },
+    );
+  }
+  return derivedById;
 }
 
 /**

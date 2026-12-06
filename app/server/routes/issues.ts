@@ -1,6 +1,7 @@
 import { Router, type RequestHandler } from "express";
 import { basename } from "path";
 import { mergeStory } from "../services/merge-story.js";
+import { openStoryPullRequest } from "../services/open-story-pull-request.js";
 import {
   CONVERSATION_CHANNELS,
   type CommentInput,
@@ -9,6 +10,7 @@ import {
   formatZodError,
   type IssuePatch,
   mergeStoryBodySchema,
+  openPullRequestBodySchema,
   isInclusionThreadEvent,
   threadEventRequestSchema,
 } from "../schemas.js";
@@ -821,6 +823,22 @@ export function createIssuesRouter(
       }
       await mergeStory(req.params.id, parsed.data);
       res.status(204).end();
+    }),
+  );
+
+  router.post(
+    "/:id/pull-request",
+    asyncRoute(async (req, res) => {
+      const parsed = openPullRequestBodySchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        throw new IssueError(
+          "validation",
+          formatZodError(parsed.error, "invalid pull request body"),
+        );
+      }
+      res.json(
+        await openStoryPullRequest(req.params.id, parsed.data.description),
+      );
     }),
   );
 

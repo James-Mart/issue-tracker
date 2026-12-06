@@ -162,6 +162,15 @@ export function storyVerbKindRefusal(
   return `"${id}" is a ${KIND_LABEL[kind]}; ${verb} is only valid on a Story (issue ${verb} <storyId>)`;
 }
 
+/** Kind refusal for a Story operation that has no CLI verb. */
+export function storyActionKindRefusal(
+  action: string,
+  kind: IssueKind,
+  id: string,
+): string {
+  return `"${id}" is a ${KIND_LABEL[kind]}; ${action} is only valid on a Story`;
+}
+
 export function hasAttention(issue: Issue): issue is AttentionIssue {
   return KIND_CAPABILITIES[issue.kind].attention;
 }
