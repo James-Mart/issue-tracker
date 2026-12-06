@@ -220,6 +220,7 @@ export function EffortPage({
         {selected === "workRoot" ? (
           shapeGate.openRootId !== undefined ? (
             <EffortShapeGate
+              key={shapeGate.openRootId}
               effortId={effort.id}
               rootId={shapeGate.openRootId}
               onRefine={(sessionId) =>

@@ -75,19 +75,34 @@ function Strip({
   );
 }
 
-function RunningCard({ running }: { running: NonNullable<LifecycleStage["running"]> }) {
-  const [now, setNow] = useState(() => Date.now());
+/** Live run card: role, status, compact elapsed time, and current activity line. */
+export function StageRunningCard({
+  running,
+  statusLabel = "running",
+  now: externalNow,
+  testId = "stage-running",
+}: {
+  running: NonNullable<LifecycleStage["running"]>;
+  statusLabel?: string;
+  /** Caller-owned clock tick (ms) when multiple elements share one timer. */
+  now?: number;
+  testId?: string;
+}) {
+  const [internalNow, setInternalNow] = useState(() => Date.now());
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    if (externalNow !== undefined) return;
+    const timer = setInterval(() => setInternalNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [externalNow]);
+  const elapsed = formatElapsedCompact(running.startedAt, externalNow ?? internalNow);
   return (
     <div
       className="flex flex-col gap-1 rounded-lg border border-border bg-card px-3 py-2.5"
-      data-testid="stage-running"
+      data-testid={testId}
     >
       <span className="font-mono text-[11px] tabular-nums [color:hsl(var(--current))]">
-        {running.role} · running · {formatElapsedCompact(running.startedAt, now)}
+        {running.role} · {statusLabel}
+        {elapsed ? ` · ${elapsed}` : ""}
       </span>
       <span className="min-w-0 truncate text-sm text-foreground">{running.activity}</span>
     </div>
@@ -299,7 +314,7 @@ export function StageStrip({
     );
   }
   if (stage.state === "running" && stage.running) {
-    return <RunningCard running={stage.running} />;
+    return <StageRunningCard running={stage.running} />;
   }
   return null;
 }

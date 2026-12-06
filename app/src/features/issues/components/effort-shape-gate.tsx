@@ -1,15 +1,30 @@
-import { useState } from "react";
+import { useEffect, useId, useState } from "react";
+import type { DecomposerSlot } from "@server/decomposer-slots";
 import type { ProposedStackStory } from "@server/services/work-root-proposals";
 import { ShellInlineFault } from "@/app/shell-state";
 import { Button } from "@/components/ui/button";
 import { Rail, RailNode } from "@/components/ui/rail";
 import { useIssuesQuery } from "../api/queries";
-import { useApproveProposal, useWorkRootProposalsQuery } from "../api/work-root-proposals";
+import {
+  isProposalSlotLive,
+  useApproveProposal,
+  useRetryProposalSlot,
+  useWorkRootProposalsQuery,
+} from "../api/work-root-proposals";
 import { issuesById } from "../lib/build-tree";
 import type { LifecycleWait } from "../lib/effort-lifecycle";
 import { issueRailNodeState } from "../lib/rail-state";
 import { storyRailIndexes } from "../lib/tree-row-indexes";
 import { DetailEyebrow } from "./detail-section";
+import {
+  approveButtonLabel,
+  ApproveWhileShapingDialog,
+  FailedProposalSlot,
+  ProposalSlotToggle,
+  resolveApproveConfirm,
+  resolveShapeGateSlots,
+  ShapingProposalSlot,
+} from "./effort-shape-gate-slots";
 import { IssueLink } from "./issue-link";
 import { Markdown } from "./markdown";
 
@@ -23,6 +38,18 @@ export function useShapeGateReview(wait: LifecycleWait | undefined) {
   const openRootId =
     gate?.kind === "shape-gate" && gate.issueId === chosenRootId ? gate.issueId : undefined;
   return { openRootId, onReviewShape: setChosenRootId };
+}
+
+/** Shared 1s clock while at least one slot is live so elapsed times stay in sync. */
+function useShapingClock(active: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [active]);
+  return now;
 }
 
 function LoadingProposal() {
@@ -98,9 +125,10 @@ function ProposedStack({ stack }: { stack: ProposedStackStory[] }) {
 }
 
 /**
- * The open shape gate: a work root's ready proposal as the read-only Story
- * stack Approve would create, with Refine, Approve, and Discard. On a phone
- * the buttons stay pinned while the stack scrolls.
+ * The open shape gate: a work root's proposal(s) as the read-only Story stack
+ * Approve would create, with a side-by-side slot toggle when two proposals
+ * exist, plus Refine, Approve, and Discard. On a phone the action bar stays
+ * pinned while the stack scrolls.
  */
 export function EffortShapeGate({
   effortId,
@@ -116,18 +144,75 @@ export function EffortShapeGate({
 }) {
   const proposals = useWorkRootProposalsQuery(rootId);
   const approve = useApproveProposal(effortId, rootId);
-  const ready = proposals.data?.slots.find((slot) => slot.state === "ready");
-  const decomposerId = ready?.conversationId;
+  const retry = useRetryProposalSlot(effortId, rootId);
+  const [chosenSlot, setChosenSlot] = useState<DecomposerSlot | undefined>();
+  const [confirmApproveSlot, setConfirmApproveSlot] = useState<DecomposerSlot | undefined>();
+  const panelId = useId();
+
+  const { activeSlots, isDual, visibleSlot, otherSlot, anySlotLive } = resolveShapeGateSlots(
+    proposals.data?.slots,
+    chosenSlot,
+  );
+  const now = useShapingClock(anySlotLive);
+  const confirmPair = resolveApproveConfirm(activeSlots, confirmApproveSlot);
+
+  const decomposerId = visibleSlot?.conversationId;
+  const canApprove = visibleSlot?.state === "ready" && !approve.isPending;
+  const approveLabel = approveButtonLabel(visibleSlot?.slot, isDual);
+
+  const handleApproveClick = () => {
+    if (!visibleSlot || visibleSlot.state !== "ready") return;
+    if (isProposalSlotLive(otherSlot)) {
+      setConfirmApproveSlot(visibleSlot.slot);
+      return;
+    }
+    approve.mutate(visibleSlot.slot);
+  };
 
   return (
     <section className="flex flex-col gap-3" data-testid="effort-shape-gate">
       <DetailEyebrow>Proposed Story stack</DetailEyebrow>
       {proposals.error ? (
-        <ShellInlineFault message={proposals.error.message} hint="Reload the page or try again in a moment." />
+        <ShellInlineFault
+          message={proposals.error.message}
+          hint="Reload the page or try again in a moment."
+        />
       ) : null}
       {proposals.isPending ? <LoadingProposal /> : null}
-      {ready?.proposal?.leftOut ? <LeftOut statement={ready.proposal.leftOut} /> : null}
-      {ready?.stack ? <ProposedStack stack={ready.stack} /> : null}
+      {isDual && visibleSlot ? (
+        <ProposalSlotToggle
+          slots={activeSlots}
+          selectedSlot={visibleSlot.slot}
+          now={now}
+          panelId={panelId}
+          onSelect={setChosenSlot}
+        />
+      ) : null}
+      {visibleSlot ? (
+        <div
+          id={panelId}
+          role={isDual ? "tabpanel" : undefined}
+          aria-labelledby={isDual ? `shape-gate-tab-${visibleSlot.slot}` : undefined}
+          className="flex flex-col gap-3"
+        >
+          {visibleSlot.state === "shaping" ? (
+            <ShapingProposalSlot slot={visibleSlot} now={now} />
+          ) : visibleSlot.state === "failed" ? (
+            <FailedProposalSlot
+              slot={visibleSlot}
+              retrying={retry.isPending}
+              onRetry={(conversationId) => retry.mutate(conversationId)}
+            />
+          ) : (
+            <>
+              {visibleSlot.proposal?.leftOut ? (
+                <LeftOut statement={visibleSlot.proposal.leftOut} />
+              ) : null}
+              {visibleSlot.stack ? <ProposedStack stack={visibleSlot.stack} /> : null}
+            </>
+          )}
+        </div>
+      ) : null}
       <div
         className="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 border-t border-border bg-background pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shell:static shell:border-t-0 shell:bg-transparent shell:p-0"
         data-testid="shape-gate-actions"
@@ -146,12 +231,12 @@ export function EffortShapeGate({
           type="button"
           size="sm"
           variant="primary"
-          disabled={ready === undefined || approve.isPending}
+          disabled={!canApprove}
           aria-busy={approve.isPending || undefined}
           data-testid="shape-gate-approve"
-          onClick={ready === undefined ? undefined : () => approve.mutate(ready.slot)}
+          onClick={handleApproveClick}
         >
-          Approve
+          {approveLabel}
         </Button>
         <Button
           type="button"
@@ -163,6 +248,22 @@ export function EffortShapeGate({
           Discard
         </Button>
       </div>
+      {confirmPair ? (
+        <ApproveWhileShapingDialog
+          open
+          approveLabel={confirmPair.approveLabel}
+          otherDecomposer={confirmPair.otherDecomposer}
+          approving={approve.isPending}
+          onOpenChange={(open) => {
+            if (!open) setConfirmApproveSlot(undefined);
+          }}
+          onConfirm={() => {
+            approve.mutate(confirmPair.slot, {
+              onSuccess: () => setConfirmApproveSlot(undefined),
+            });
+          }}
+        />
+      ) : null}
     </section>
   );
 }

@@ -1455,7 +1455,7 @@ The refusals are the same on both. An invalid document or body is `400`. An arch
 - `ready` — a proposal is stored. The view carries `proposal` and `savedAt`.
 - `failed` — the slot's decomposer run ended without a ready proposal. The view carries that run's `lastTurn`.
 
-On `GET /api/issues/:rootId/proposals`, each `ready` slot also carries `stack`: the work root's unarchived Stories once that proposal is applied, in stack order, worked out from the writes Approve would commit (`viewProposalStacks`). Each entry has `id` and `title`, and `origin` `existing` for a Story the work root already holds or `proposed` for one the proposal creates. A `proposed` entry carries `description`, and a copy carries `copiedFrom` with the description its source Story has. A proposal those writes refuse fails the read the same way.
+On `GET /api/issues/:rootId/proposals`, each non-`empty` slot also carries `model` (its decomposer conversation's model, or that slot's configured decomposer model when no conversation is recorded) and `modelLabel` (its display name from the model catalog, resolving model pins to their base catalog entry), each `ready` slot carries `stack` (the work root's unarchived Stories once that proposal is applied, in stack order, worked out from the writes Approve would commit, via `viewProposalStacks`), and any slot whose decomposer is `shaping` or has a live run carries `running` (`role`, `startedAt`, `activity`). Each `stack` entry has `id` and `title`, and `origin` `existing` for a Story the work root already holds or `proposed` for one the proposal creates. A `proposed` entry carries `description`, and a copy carries `copiedFrom` with the description its source Story has. A proposal those writes refuse fails the read the same way.
 
 A superseded work root's slots stay readable.
 
@@ -3483,10 +3483,17 @@ the panel.
   dot on its title's line. A copy is marked "Copied from" with a link to its
   source Story. An Update's added Stories sit in place among the work root's
   own, which show only their linked titles. A left-out statement sits above
-  the stack, headed "Left out of this shape". **Refine** opens the
-  proposal's decomposer in Conversations with the composer focused,
-  **Approve** applies the proposal, and **Discard** asks for the Discard
-  confirmation. On a phone the three stay pinned while the stack scrolls.
+  the stack, headed "Left out of this shape". With two proposals, a toggle
+  labels each slot with its decomposer and model and shows it as ready,
+  shaping with elapsed time, or failed; selecting a shaping slot shows the
+  decomposer's running line and current activity, and selecting a failed
+  slot shows its reason and **Retry**. **Refine** opens the visible slot's
+  decomposer in Conversations with the composer focused, **Approve** (or
+  **Approve primary** / **Approve secondary** with two proposals) applies
+  the visible ready proposal — asking for confirmation naming the other
+  decomposer when it is still running — and **Discard** stays visible on
+  every side and asks for the Discard confirmation. On a phone the three
+  stay pinned while the stack scrolls.
 
 The Project Structure tab's **New** menu offers New effort, New story, and
 New code review. **New code review** opens a picker that loads a GitHub pull

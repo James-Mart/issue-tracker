@@ -6,6 +6,7 @@ import {
   type TopicMessage,
 } from "@/lib/ws/transport";
 import { issuesKeys } from "../api/keys";
+import { isWorkRootProposalsQueryKey } from "../api/work-root-proposals";
 
 // Cascade writes (e.g. archived) emit one event per issue.json. Coalesce
 // list refetches so a deep subtree does not slam the list query N times.
@@ -80,6 +81,10 @@ export function useIssueEvents(): void {
         qc.invalidateQueries({ queryKey: issuesKeys.agentRuns(event.id) });
         // A question's researcher state is derived from its run.
         qc.invalidateQueries({ queryKey: issuesKeys.comments(event.id) });
+        // Decomposer sessions live on the Effort, while open shape-gate proposals are keyed by work root.
+        qc.invalidateQueries({
+          predicate: (query) => isWorkRootProposalsQueryKey(query.queryKey),
+        });
         return;
       }
       scheduleListInvalidate();
