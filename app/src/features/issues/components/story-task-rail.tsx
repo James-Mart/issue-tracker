@@ -74,7 +74,7 @@ function StoryTaskRailView({
 }) {
   const { projectId = "" } = useParams();
   const tasks = useMemo(
-    () => storyTasksForRail(issue.id, issues),
+    () => storyTasksForRail(issue.id, issues).filter((task) => !task.archived),
     [issue.id, issues],
   );
   const appendedBoundaryId = useMemo(
