@@ -15,6 +15,9 @@ Absolute path for this file (Read this exact path):
    the same way.
    Implement what the Task's `description.md` specifies. Also do anything
    that obviously belongs with it for internal consistency.
+   Uncommitted changes the working tree holds when this pass starts are an
+   earlier pass at this Task. Bring them to what the description specifies
+   now.
    When `issue task get <id> appended` prints `true`, read
    `issue story get <storyId> mergeBaseRef` (`<storyId>` is the parent Story
    from bootstrap). Leave the Story's diff from that ref reading as one

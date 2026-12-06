@@ -164,25 +164,25 @@ new Story in the same work root.
 
 The reconciler rewrites each open Story description in scope so it matches
 Version. Scope is every Story in the root, or that Story when the prompt
-names a Story. It creates no Stories or Tasks. It skips any Story whose
-`needsAttention` is true.
+names a Story. It creates no Stories or Tasks.
 
 - Set each rewritten description with
   `issue story set <id> description --file <path>`, following the linking
   rule above.
 - Stamp Version on each Story this run rewrote and on that Story's open
-  Tasks: `issue <kind> set <id> coversOutlineVersion <n>`. A Story this run
-  skipped stays behind until a later run stamps it. Stamp the prompt's
-  Version, including when the outline's latest version is newer.
+  Tasks: `issue <kind> set <id> coversOutlineVersion <n>`. Stamp the
+  prompt's Version, including when the outline's latest version is newer.
 
 ### Decomposer update
 
 The decomposer in update mode places new Stories and Tasks under one open
-work root and leaves every existing Story description as it is.
+work root, rewrites the open Tasks the outline change alters, and leaves
+every existing Story description as it is.
 
-- Stamp Version on each Story and Task this run created:
-  `issue <kind> set <id> coversOutlineVersion <n>`. Existing issues keep their
-  stamps; the reconciler run that follows stamps the issues it rewrites.
+- Stamp Version on each Story and Task this run created and each Task it
+  rewrote: `issue <kind> set <id> coversOutlineVersion <n>`. Other existing
+  issues keep their stamps; the reconciler run that follows stamps the
+  issues it rewrites.
 
 ### Decomposer derive
 

@@ -41,8 +41,7 @@ outline it implements.
 1. **Scope.** `issue tree <rootId>`. When Story is set, the Story in scope
    is that Story. When Story is unset, every Story the tree lists is in
    scope.
-2. **Skip.** Leave out a Story whose `issue story get <id> needsAttention`
-   prints `true`, and a Story whose `issue story get <id> merged` prints
+2. **Skip.** Leave out a Story whose `issue story get <id> merged` prints
    `true`.
 3. **Rewrite.** For each Story still in scope, write the description so it
    matches Version and set it with

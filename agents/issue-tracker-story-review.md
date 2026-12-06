@@ -170,7 +170,9 @@ when they say to.
    summary comment.
 
    **Intent.** Ask whether the Story achieved what it was for. The Story's
-   purpose is what its Tasks were for. A deviation from the written spec
+   purpose is what its Tasks were for. Where a human-directed change
+   (## Human-directed changes) and the Story description disagree, the
+   human-directed change is the spec. A deviation from the written spec
    conforms when its rationale is recorded in the tracker — a comment on
    the Story or on the Task that made the change, or that Task's
    description. An undocumented deviation does not conform. A `noDiff`
