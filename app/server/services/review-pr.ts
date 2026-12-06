@@ -1,6 +1,11 @@
 import { z } from "zod";
 import type { ReviewPrSource } from "../schemas/review-state.js";
-import { parseGitHubOrigin, parsePrUrl, runGh } from "./delivery.js";
+import {
+  parseGitHubOrigin,
+  parsePrUrl,
+  requireGitHubPullRequestUrl,
+  runGh,
+} from "./delivery.js";
 import { IssueError } from "./errors.js";
 import { getOriginRemoteUrl, refExists, runGit } from "./git-read.js";
 import { runGitWrite } from "./git-write.js";
@@ -211,18 +216,10 @@ export async function resolveReviewPr(
     );
   }
 
-  let returned: { owner: string; repo: string; number: number };
-  try {
-    returned = parsePrUrl(view.data.url);
-  } catch (err) {
-    if (err instanceof IssueError) {
-      throw new IssueError(
-        "gh-failed",
-        `gh pr view returned a URL that is not a pull request: ${view.data.url}`,
-      );
-    }
-    throw err;
-  }
+  const returned = requireGitHubPullRequestUrl(
+    view.data.url,
+    `gh pr view returned a URL that is not a pull request: ${view.data.url}`,
+  );
   if (!sameRepo(returned, origin) || returned.number !== parsed.number) {
     throw wrongRepository(label);
   }

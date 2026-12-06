@@ -10,6 +10,7 @@ import {
   useSupplementedById,
   type IssueSupplement,
 } from "../hooks/use-supplemented-by-id";
+import { canOfferOpenPullRequest } from "../lib/derived";
 import {
   storyGitMetaScalars,
   type GitMetaScalar,
@@ -22,6 +23,7 @@ import {
   TaskGitMetaScalars,
 } from "./issue-git-meta-scalars";
 import { PrStatusPanel } from "./pr-status-panel";
+import { StoryOpenPullRequestRow } from "./story-open-pull-request-row";
 import {
   StoryPushButton,
   StoryPushError,
@@ -82,6 +84,8 @@ export function buildStoryGitStackModel(
       story={{ ...issue, prUrl: issue.prUrl }}
       projectId={projectId}
     />
+  ) : canOfferOpenPullRequest(issue, data.derived[issue.id], data.issues) ? (
+    <StoryOpenPullRequestRow story={issue} projectId={projectId} />
   ) : null;
 
   return { mergeBase, storyScalars, beforeStackedOn, pushNode, prNode };

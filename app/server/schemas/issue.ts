@@ -401,6 +401,12 @@ export const mergeStoryBodySchema = z.object({
 
 export type MergeStoryBody = z.infer<typeof mergeStoryBodySchema>;
 
+export const openPullRequestBodySchema = z.object({
+  description: z.string(),
+});
+
+export type OpenPullRequestBody = z.infer<typeof openPullRequestBodySchema>;
+
 export interface CommentsResponse {
   messages: CommentMessage[];
   threads: CommentThreadView[];

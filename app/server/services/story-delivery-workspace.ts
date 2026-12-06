@@ -1,4 +1,4 @@
-import { storyVerbKindRefusal } from "../kind.js";
+import { storyActionKindRefusal, storyVerbKindRefusal } from "../kind.js";
 import { indexIssues } from "../resolve-merge-base.js";
 import type { Issue } from "../schemas.js";
 import { assertIssueNotEffort } from "./effort-store.js";
@@ -21,11 +21,13 @@ export interface LoadedStoryWorkspace<T> {
 /**
  * Load a Story by id, run Story-level validation, and resolve its containing
  * Project's workspace path from the already-loaded issue set.
+ * `kindRefusalAction`, when set, replaces the CLI-shaped kind error.
  */
 export function resolveStoryProjectWorkspace<T>(
   id: string,
   verb: string,
   validateStory: (story: Story) => T,
+  options?: { kindRefusalAction?: string },
 ): LoadedStoryWorkspace<T> {
   assertIssueNotEffort(id);
 
@@ -40,9 +42,12 @@ export function resolveStoryProjectWorkspace<T>(
     throw new IssueError("not_found", `unknown issue "${id}"`);
   }
   if (issue.kind !== "story") {
+    const action = options?.kindRefusalAction;
     throw new IssueError(
       "validation",
-      storyVerbKindRefusal(verb, issue.kind, id),
+      action
+        ? storyActionKindRefusal(action, issue.kind, id)
+        : storyVerbKindRefusal(verb, issue.kind, id),
     );
   }
   const validated = validateStory(issue);

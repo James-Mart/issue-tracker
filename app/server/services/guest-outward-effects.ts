@@ -21,6 +21,8 @@ export const GUEST_REFUSED_UPDATE_FROM_MERGE_BASE =
   "guest refused to update from merge base";
 export const GUEST_REFUSED_PUSH = "guest refused to push a Story branch";
 export const GUEST_REFUSED_MERGE = "guest refused to merge a pull request";
+export const GUEST_REFUSED_OPEN_PULL_REQUEST =
+  "guest refused to open a pull request";
 export const GUEST_REFUSED_BACKUP_CONFIG =
   "guest refused to write backup config";
 export const GUEST_REFUSED_SECRET_WRITE =
