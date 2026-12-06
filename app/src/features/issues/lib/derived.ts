@@ -1,3 +1,4 @@
+import { isHumanLandMergePolicy } from "@server/fields";
 import {
   type StoryStatus,
   type TaskStatus,
@@ -141,6 +142,36 @@ export function leafTasksOf(
     );
   }
   return [];
+}
+
+/**
+ * A Story is finished when it has Tasks and every one is done, whatever its
+ * pull request or review state.
+ */
+export function storyIsFinished(
+  story: Extract<IssueRecord, { kind: "story" }>,
+  issues: IssueRecord[],
+): boolean {
+  const progress = progressOfTasks(
+    leafTasksOf(story, issues),
+    (task) => task.status,
+  );
+  return progress !== undefined && progress.done === progress.total;
+}
+
+/**
+ * True when a Story qualifies for Open pull request: finished, unmerged,
+ * under `manual` merge policy, and with no pull request yet.
+ */
+export function canOfferOpenPullRequest(
+  story: Extract<IssueRecord, { kind: "story" }>,
+  state: DerivedState | undefined,
+  issues: IssueRecord[],
+): boolean {
+  if (story.merged || state?.storyStatus === "merged") return false;
+  if (story.prUrl) return false;
+  if (!isHumanLandMergePolicy(state?.mergePolicy)) return false;
+  return storyIsFinished(story, issues);
 }
 
 /**

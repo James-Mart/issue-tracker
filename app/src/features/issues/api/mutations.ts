@@ -413,6 +413,7 @@ export function useDeleteIssue() {
   });
 }
 
+export { useOpenStoryPullRequest } from "./open-story-pull-request";
 export { usePushStory } from "./push-story";
 
 export function useMergeStory(projectId: string) {
