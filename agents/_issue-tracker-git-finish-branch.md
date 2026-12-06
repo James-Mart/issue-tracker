@@ -12,12 +12,24 @@ commits, including every remote effect — merge and fast-forward always target
 derived `mergeBase` using the stored `branchName`. Apply the Story's effective
 merge policy (`issue story get <storyId> mergePolicy`), per **SPEC § Project
 merge policy** (the authoritative contract — semantics, idempotency, and
-recovery live there). This section is only the concrete `git` steps.
+recovery live there). This section is only the concrete steps.
 
 Run the one block for the effective policy:
 
-- **manual** — run no `git`. The Story's commits stay local; a human pushes
-  `<branchName>` and opens and merges the PR later.
+- **manual** — if `issue story get <storyId> prDescription` stdout is
+  non-empty, leave it as stored and run no `git`. Otherwise, with the summary
+  `Workspace:` path (the Story worktree) as cwd:
+  1. Read the subjects of the Story's local commits:
+     `git log --reverse --format=%s <mergeBaseRef>..<branchName>`.
+  2. Write one or two sentences that say what the change is and why it is
+     needed, from the Story's `title` and `description` and those subjects.
+     When the description is empty and the subjects do not help, one
+     sentence from the title is enough.
+  3. Pass the sentences on stdin to
+     `issue story set <storyId> prDescription --file -`.
+
+  The Story's commits stay local; a human pushes `<branchName>` and opens
+  and merges the PR later.
 - **merge** / **fast-forward** — if `issue story get <storyId> merged`
   stdout is exactly `true`, run no `git`; do not re-merge or re-push the
   base. Otherwise, with the Project workspace

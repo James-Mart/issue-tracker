@@ -859,7 +859,7 @@ Prefer `issue <kind> get <id> <field>` for scalar reads — do not parse
 | kind | settable fields |
 | --- | --- |
 | project | `title`, `workspace`, `setupCommand`, `trunk`, `mergePolicy`, `maxImplementingRuns`, `autonomous`, `labels`, `supportingDocs`, `runtime`, `secrets`, `description` |
-| story | `title`, `needsAttention`, `archived`, `partOf`, `branchName`, `stackedOn`, `coversOutlineVersion`, `locked`, `prUrl`, `merged`, `needsRebase`, `review`, `reviewedTasks`, `retro`, `labels`, `description` |
+| story | `title`, `needsAttention`, `archived`, `partOf`, `branchName`, `stackedOn`, `coversOutlineVersion`, `locked`, `prUrl`, `prDescription`, `merged`, `needsRebase`, `review`, `reviewedTasks`, `retro`, `labels`, `description` |
 | task | `title`, `needsAttention`, `archived`, `partOf`, `status`, `commits`, `noDiff`, `coversOutlineVersion`, `judgment`, `verificationDifficulty`, `model`, `description` |
 | root | `needsAttention`, `archived`, `mergeBase`, `mergePolicy` |
 
@@ -901,7 +901,7 @@ and refuses a sha already present on that Task. Whole-series replace uses
 - `--clear` (mutually exclusive with a positional value / `--add` / `--remove` /
   `--rename`):
   - **Clearable scalars** (`branchName`, `stackedOn`,
-    `prUrl`, `workspace`, `setupCommand`, `review`, `retro`, `mergeBase`,
+    `prUrl`, `prDescription`, `workspace`, `setupCommand`, `review`, `retro`, `mergeBase`,
     Task `judgment`, `verificationDifficulty`, `model`, Story and Task
     `coversOutlineVersion`, Effort `novelty`, `blastRadius`): blanks the
     field (absent / `null`).
@@ -1613,15 +1613,23 @@ The work loop **always** finishes a Story by spawning the git subagent in
 Only the git subagent interprets it, from `issue story get <storyId>
 mergePolicy` (the Story's effective policy), so there is exactly one reader and
 the skill can never contradict the field. `merge` and `fast-forward` run their
-`git` in the Project workspace (same cwd rules as above); `manual` runs none.
+`git` in the Project workspace (same cwd rules as above); `manual` only reads
+the Story's local commits, in the Story worktree.
 `finish-branch` has no shared first step: each policy
 owns its own remote effect, and no policy pushes the Story branch or checks
 whether a PR exists. Once a PR is open, new Story commits reach it only when a
 human pushes them.
 
-- **`manual`** — stop once the Story's commits are recorded locally. It never
-  touches the remote, never opens a PR, and never sets `merged`. A human
-  pushes the Story branch and opens and merges the PR later. (Default.)
+- **`manual`** — store a proposed pull request description in the Story's
+  `prDescription` when it has none, and stop with the Story's commits local.
+  The description is one or two sentences that say what the change is and
+  why it is needed, from the Story's title and description and the subjects
+  of its local commits (`<mergeBaseRef>..<branchName>`). When the
+  description is empty and the subjects do not help, one sentence from the
+  title is enough. A stored description is left alone, including when the
+  Story is finished again. It never touches the remote, never opens a PR,
+  and never sets `merged`. A human pushes the Story branch and opens and
+  merges the PR later. (Default.)
 - **`merge`** — merge the Story's git branch into its derived `mergeBase`
   with `--no-ff`, push that ref to `origin`, and set `merged` via
   `issue story set <storyId> merged true` (Story derives to `merged`). This is
@@ -1637,6 +1645,9 @@ human pushes them.
   with no merge commit. If the base has advanced so a fast-forward is
   impossible, escalate (`needsAttention`) rather than force-merging — see
   **Failure and recovery**. Ranks highest on the merge-policy danger order.
+
+`merge` and `fast-forward` write no `prDescription`, because the Story lands
+in that step with no pull request.
 
 **Unpushed merge guard.** `issue merge` refuses before any `gh` call when
 the Story's `unpushedCommitCount` is above `0`. The refusal is `409 conflict`
@@ -1662,9 +1673,9 @@ a base and never flag.
 twice for the same Story. For `merge` / `fast-forward`, the git subagent reads
 `issue story get <storyId> merged` before acting; when it is already set, it
 does not re-merge / re-push the base, and the finisher's `merged` write is a
-no-op (unchanged JSON), so stale siblings are not re-flagged. **`manual`** has
-no end state to check: it does nothing beyond the recorded local commits, so a
-re-run is a local no-op.
+no-op (unchanged JSON), so stale siblings are not re-flagged. **`manual`**
+reads `prDescription` first; when one is stored, a re-run leaves it as it is
+and does nothing else.
 
 **Failure and recovery.** On failure the git subagent raises attention on the
 Story (`issue story set <storyId> needsAttention true --reason "…"`) and
@@ -1750,6 +1761,7 @@ Story — the work root / Story / Task needs-attention common fields plus:
 | `coversOutlineVersion` | positive integer? | optional; the Effort outline version this Story covers (see [Relationships](#relationships)) |
 | `locked` | boolean? | absent until set (absent reads as unlocked); a locked Story takes no new Tasks — `issue story append` and `apply` refuse them, and placement puts that work in a new Story in the same work root; the Story Overview toggles it; `apply` preserves |
 | `prUrl` | string? | optional |
+| `prDescription` | non-empty string? | absent until set; the proposed pull request description; finish-branch writes it under `manual` when absent and never under `merge` or `fast-forward` (see [Project merge policy](#project-merge-policy)); read with `issue story get`, written with `issue story set`, clear with `--clear`; no page shows it; `apply` preserves |
 | `merged` | boolean | defaults `false` |
 | `mergedAt` | ISO string? | absent until set; stamped when `merged` flips false→true (`issue merge`, local merge / fast-forward delivery, or `issue story set <id> merged true`) with the current time unless the caller supplies one; re-setting `merged` true on an already merged Story leaves it unchanged; readable via kind [`get`](#kind-scoped-get--set); not settable except on that flip; `apply` preserves |
 | `needsRebase` | string? | optional; branch to rebase onto when a base advanced under this Story; set by the finisher Story's `merged` write (via finish-branch, `issue merge`, or any path that flips `merged` false→true) on started, not-yet-merged Stories whose derived `mergeBase` matches the advanced base (see [Project merge policy](#project-merge-policy)); clear with `--clear`; tree chip `needsRebase=<branch>` when set |

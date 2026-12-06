@@ -68,6 +68,7 @@ export const STORY_IMPERATIVE_ONLY_KEYS = [
   "labels",
   "coversOutlineVersion",
   "locked",
+  "prDescription",
 ] as const;
 
 export const STORY_FIELD_KEYS = [
@@ -92,6 +93,7 @@ export const STORY_RUNTIME_OPTIONAL_KEYS = [
   "coversOutlineVersion",
   "locked",
   "copiedFrom",
+  "prDescription",
 ] as const;
 
 // Task mergeable keys that are not imperative-only. Imperative-only keys
@@ -132,6 +134,7 @@ export const CLEARABLE_KEYS = [
   "worktreeBlockedReason",
   "stackedOn",
   "prUrl",
+  "prDescription",
   "needsRebase",
   "workspace",
   "setupCommand",

@@ -597,6 +597,7 @@ export const storySchema = z.object({
   // Absent means unlocked. Placement puts new work in a new Story instead.
   locked: z.boolean().optional(),
   prUrl: z.string().optional(),
+  prDescription: nonEmpty.optional(),
   merged: z.boolean().default(false),
   mergedAt: z.string().optional(),
   // System-written by stacked Story kick-off and cleared on dequeue. Patches are refused.
