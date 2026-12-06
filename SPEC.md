@@ -1455,6 +1455,8 @@ The refusals are the same on both. An invalid document or body is `400`. An arch
 - `ready` — a proposal is stored. The view carries `proposal` and `savedAt`.
 - `failed` — the slot's decomposer run ended without a ready proposal. The view carries that run's `lastTurn`.
 
+On `GET /api/issues/:rootId/proposals`, each `ready` slot also carries `stack`: the work root's unarchived Stories once that proposal is applied, in stack order, worked out from the writes Approve would commit (`viewProposalStacks`). Each entry has `id` and `title`, and `origin` `existing` for a Story the work root already holds or `proposed` for one the proposal creates. A `proposed` entry carries `description`, and a copy carries `copiedFrom` with the description its source Story has. A proposal those writes refuse fails the read the same way.
+
 A superseded work root's slots stay readable.
 
 **Approve.** `issue root proposal approve <rootId> [--slot <slot>]` and `POST /api/issues/:rootId/proposals/approve` with `{ slot? }` apply a ready proposal (`approveProposal` in `app/server/services/shape-gate.ts`). Without a slot, the one ready slot is approved; when two are ready the slot is required (`400`). One serialized write:
@@ -3371,9 +3373,10 @@ root when none is open.
 unarchived and idle and its last turn ended on the agent's side. While a
 placement chain is stored, Work root reads running and its agents have no
 wait. A ready [shape proposal](#shape-proposals) on the open root is the
-shape gate: Work root's first next step, as soon as one slot is ready. It
-has no button; the wait names the work root with the reason "Approve work
-root shape". It replaces the idle decomposer's wait, and it applies while a
+shape gate: Work root's first next step, as soon as one slot is ready. The
+wait names the work root with the reason "Approve work root shape" and the
+button **Review shape**, which opens the gate on the [Effort
+page](#effort-page). It replaces the idle decomposer's wait, and it applies while a
 placement chain is stored, so Work root reads waiting. Work root's other
 next steps are the decompose, update, and queue steps,
 then **Open review** for each unmerged Story whose review has a ready
@@ -3472,6 +3475,18 @@ the panel.
   stay on the Cockpit. **Conversations (n)** sits under Work root as it does
   under Outline, over the Effort's decomposition-channel sessions and the
   shown root's coordinator sessions.
+- **Shape gate.** Closed, the gate is the "Waiting on you" strip with
+  **Review shape**. Open, the strip shows "Approve work root shape" in
+  place of the button, and the proposal's [stack](#shape-proposals) takes
+  the work root's place: a read-only Story rail in stack order, headed
+  Proposed Story stack, each Story's title and description, with each rail
+  dot on its title's line. A copy is marked "Copied from" with a link to its
+  source Story. An Update's added Stories sit in place among the work root's
+  own, which show only their linked titles. A left-out statement sits above
+  the stack, headed "Left out of this shape". **Refine** opens the
+  proposal's decomposer in Conversations with the composer focused,
+  **Approve** applies the proposal, and **Discard** asks for the Discard
+  confirmation. On a phone the three stay pinned while the stack scrolls.
 
 The Project Structure tab's **New** menu offers New effort, New story, and
 New code review. **New code review** opens a picker that loads a GitHub pull

@@ -30,6 +30,7 @@ import { EffortOutlinePanel } from "./effort-outline-panel";
 import { EffortStageRuns } from "./effort-stage-runs";
 import { EffortPlanDialog } from "./effort-plan-dialog";
 import { RootEffectButton, rootEffectOf } from "./effort-root-actions";
+import { EffortShapeGate, useShapeGateReview } from "./effort-shape-gate";
 import { LifecycleActionButton, StageStrip, stripActionOf } from "./effort-stage-strip";
 import { EffortStageTabs } from "./effort-stage-tabs";
 import { EffortWorkDialog, type WorkDialog } from "./effort-work-dialog";
@@ -133,6 +134,7 @@ export function EffortPage({
     open: false,
     reopened: false,
   });
+  const shapeGate = useShapeGateReview(wait);
   const reviews = useOpenOrCreateStoryReview(effort.partOf);
   const merge = useStoryMergeConfirm(effort.partOf);
   const discard = useDiscardProposalsConfirm(effort.id);
@@ -146,6 +148,7 @@ export function EffortPage({
     onOpenReview: reviews.openReview,
     onMergeStory: merge.requestMerge,
     onDiscardProposals: discard.requestDiscard,
+    onReviewShape: shapeGate.onReviewShape,
   });
   const outlineDisabled = outline.settings?.disabled ?? [];
 
@@ -201,6 +204,7 @@ export function EffortPage({
           ownerId={effort.id}
           projectId={effort.partOf}
           rootId={lifecycle.root?.id}
+          waitActionOpen={shapeGate.openRootId !== undefined}
           renderAction={renderAction}
         />
         {selected === "idea" ? (
@@ -214,15 +218,26 @@ export function EffortPage({
           />
         ) : null}
         {selected === "workRoot" ? (
-          <EffortWorkRootPanel
-            effort={effort}
-            {...body}
-            rootActions={offStrip(lifecycle.root?.actions ?? [])}
-            wait={wait}
-            reviews={reviews}
-            onMergeStory={merge.requestMerge}
-            onSettings={(dialog) => setWork({ dialog, open: true, reopened: true })}
-          />
+          shapeGate.openRootId !== undefined ? (
+            <EffortShapeGate
+              effortId={effort.id}
+              rootId={shapeGate.openRootId}
+              onRefine={(sessionId) =>
+                setConversations({ stage: selected, sessionId, focusComposer: true })
+              }
+              onDiscard={discard.requestDiscard}
+            />
+          ) : (
+            <EffortWorkRootPanel
+              effort={effort}
+              {...body}
+              rootActions={offStrip(lifecycle.root?.actions ?? [])}
+              wait={wait}
+              reviews={reviews}
+              onMergeStory={merge.requestMerge}
+              onSettings={(dialog) => setWork({ dialog, open: true, reopened: true })}
+            />
+          )
         ) : null}
         {selected === "outline" || selected === "workRoot" ? (
           <>

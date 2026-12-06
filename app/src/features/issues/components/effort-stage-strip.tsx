@@ -259,6 +259,7 @@ export function StageStrip({
   ownerId,
   projectId,
   rootId,
+  waitActionOpen,
   renderAction,
 }: {
   stage: LifecycleStage;
@@ -267,6 +268,8 @@ export function StageStrip({
   ownerId: string;
   projectId: string;
   rootId: string | undefined;
+  /** The page shows what the wait's button opens, so the strip shows the wait's reason in its place. */
+  waitActionOpen: boolean;
   renderAction: (action: LifecycleAction) => ReactNode;
 }) {
   const pushTarget = useStageStripPushTarget({ projectId, rootId, stage, wait });
@@ -285,7 +288,13 @@ export function StageStrip({
     }
     return (
       <WaitingStrip>
-        {(wait.action && renderAction(wait.action)) ?? <WaitSubject wait={wait} ownerId={ownerId} />}
+        {waitActionOpen ? (
+          <span className="min-w-0 text-sm text-foreground" data-testid="stage-wait-subject">
+            {wait.reason}
+          </span>
+        ) : (
+          (wait.action && renderAction(wait.action)) ?? <WaitSubject wait={wait} ownerId={ownerId} />
+        )}
       </WaitingStrip>
     );
   }

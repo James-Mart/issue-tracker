@@ -16,7 +16,7 @@ import {
 import {
   saveProposal,
   viewProposal,
-  viewProposals,
+  viewProposalStacks,
 } from "../services/work-root-proposals.js";
 
 const asyncRoute =
@@ -39,7 +39,7 @@ export function createWorkRootProposalsRouter(sessions: ShapeGateSessions): Rout
   router.get(
     "/:id/proposals",
     asyncRoute((req, res) => {
-      res.json({ slots: viewProposals(req.params.id) });
+      res.json({ slots: viewProposalStacks(req.params.id) });
     }),
   );
 

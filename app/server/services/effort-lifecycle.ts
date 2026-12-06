@@ -295,10 +295,21 @@ function flagWait(
   ];
 }
 
-/** The shape gate: a proposal on `root` waits for Approve. The step carries the ask's label, not a button. */
+/**
+ * The shape gate: a proposal on `root` waits for Approve. The step's button
+ * opens the gate, and its reason is the ask's label the strip shows while open.
+ */
 function shapeGateStep(root: Root): WaitCandidate {
   const ask = shapeGateAsk(root.id);
-  return { wait: { stage: "workRoot", kind: "step", issueId: root.id, reason: ask.label }, ask };
+  const review: LifecycleAction = {
+    label: ask.action,
+    tone: "primary",
+    destination: { kind: "shape-gate", issueId: root.id },
+  };
+  return {
+    wait: { stage: "workRoot", kind: "step", issueId: root.id, action: review, reason: ask.label },
+    ask,
+  };
 }
 
 function planQueued(effort: Effort): boolean {

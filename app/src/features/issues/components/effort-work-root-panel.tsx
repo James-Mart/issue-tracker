@@ -29,7 +29,7 @@ import type {
 } from "../lib/effort-lifecycle";
 import { rootsOfEffort } from "../lib/effort-work";
 import { issueRailNodeState } from "../lib/rail-state";
-import { buildTreeRowIndexes, type TreeRowIndexes } from "../lib/tree-row-indexes";
+import { storyRailIndexes, type TreeRowIndexes } from "../lib/tree-row-indexes";
 import { ArchiveToggleButton } from "./archive-issue-button";
 import { StoryAxisChips } from "./axis-chips";
 import { StageBody, type StageBodyProps } from "./effort-later-stage-panels";
@@ -328,12 +328,9 @@ function ArchivedRoots({ roots }: { roots: Extract<IssueRecord, { kind: "root" }
 function useRootStories(issues: readonly IssueRecord[] | undefined, rootId: string | undefined) {
   return useMemo(() => {
     const list = issues ?? [];
-    const work = list.filter(
-      (issue) => (issue.kind === "story" || issue.kind === "task") && !issue.archived,
-    );
     return {
       stories: rootId ? storiesOnRoot(list, rootId) : [],
-      indexes: buildTreeRowIndexes(work),
+      indexes: storyRailIndexes(list),
     };
   }, [issues, rootId]);
 }

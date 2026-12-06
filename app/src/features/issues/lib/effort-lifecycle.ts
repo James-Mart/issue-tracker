@@ -40,6 +40,8 @@ export type LifecycleAction = {
     | { kind: "slide-over"; sessionId: string; focusComposer?: true }
     | { kind: "story"; issueId: string }
     | { kind: "review"; issueId: string }
+    /** Opens the shape gate on work root `issueId`'s proposal. */
+    | { kind: "shape-gate"; issueId: string }
     /** Acts at once. A Retry or Resume continues the run `sessionId` names. */
     | { kind: "immediate"; effect: "continue-run"; sessionId: string }
     /** Acts on one issue: merge confirmation, stacked Story kick-off, or discarding shape proposals. */

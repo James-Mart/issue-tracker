@@ -14,6 +14,7 @@ export type LifecycleActionHandlers = {
   onOpenReview: (storyId: string) => void;
   onMergeStory: (storyId: string) => void;
   onDiscardProposals: (rootId: string) => void;
+  onReviewShape: (rootId: string) => void;
 };
 
 /** Runs a lifecycle action at its destination; the page decides nothing about which apply. */
@@ -44,6 +45,8 @@ export function useLifecycleAction(
       navigate(issuePath(effort.partOf, destination.issueId), state ? { state } : undefined);
     } else if (destination.kind === "review") {
       handlers.onOpenReview(destination.issueId);
+    } else if (destination.kind === "shape-gate") {
+      handlers.onReviewShape(destination.issueId);
     } else if (destination.kind === "immediate" && destination.effect === "merge-story") {
       handlers.onMergeStory(destination.issueId);
     } else if (destination.kind === "immediate" && destination.effect === "start-story") {

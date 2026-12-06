@@ -1,3 +1,4 @@
+import { storiesOnRoot } from "../../src/features/issues/lib/build-tree.js";
 import {
   DECOMPOSER_SLOTS,
   DECOMPOSITION_SLOT,
@@ -342,8 +343,58 @@ export function viewProposal(rootId: string, slot: DecomposerSlot): ProposalSlot
   return slotView(requireWorkRoot(readAll().issues, rootId), slot);
 }
 
+function slotViews(root: RootIssue): ProposalSlotView[] {
+  return DECOMPOSER_SLOTS.map((slot) => slotView(root, slot));
+}
+
 /** Every proposal slot of work root `rootId` and its state. */
 export function viewProposals(rootId: string): ProposalSlotView[] {
-  const root = requireWorkRoot(readAll().issues, rootId);
-  return DECOMPOSER_SLOTS.map((slot) => slotView(root, slot));
+  return slotViews(requireWorkRoot(readAll().issues, rootId));
+}
+
+/**
+ * One Story of the stack applying a proposal would leave on its work root:
+ * one the work root already holds, or one the proposal creates. A copy has
+ * the description its source Story has.
+ */
+export type ProposedStackStory =
+  | { origin: "existing"; id: string; title: string }
+  | { origin: "proposed"; id: string; title: string; description?: string; copiedFrom?: string };
+
+/** A slot's view; a ready one also carries the stack its proposal would leave. */
+export type ProposalSlotStackView = ProposalSlotView & { stack?: ProposedStackStory[] };
+
+/**
+ * The unarchived Stories work root `root` would hold once `doc` is applied,
+ * in stack order, worked out from the writes Approve would commit. A
+ * proposal those writes refuse is refused the same way.
+ */
+function proposedStack(root: RootIssue, doc: ProposalDoc, issues: Issue[]): ProposedStackStory[] {
+  const writes = proposedStoryWrites(root, doc, issues, new Date().toISOString());
+  const prospective = new Map(issues.map((issue) => [issue.id, issue]));
+  const written = new Map<string, IssueWrite>();
+  for (const write of writes) {
+    prospective.set(write.issue.id, write.issue);
+    written.set(write.issue.id, write);
+  }
+  return storiesOnRoot([...prospective.values()], root.id).map((story) => {
+    const write = written.get(story.id);
+    if (!write) return { origin: "existing", id: story.id, title: story.title };
+    return {
+      origin: "proposed",
+      id: story.id,
+      title: story.title,
+      description: write.description,
+      ...(story.copiedFrom !== undefined ? { copiedFrom: story.copiedFrom } : {}),
+    };
+  });
+}
+
+/** `viewProposals`, with each ready slot's proposal as the Story stack it would leave. */
+export function viewProposalStacks(rootId: string): ProposalSlotStackView[] {
+  const { issues } = readAll();
+  const root = requireWorkRoot(issues, rootId);
+  return slotViews(root).map((view) =>
+    view.proposal ? { ...view, stack: proposedStack(root, view.proposal, issues) } : view,
+  );
 }
