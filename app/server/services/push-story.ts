@@ -8,6 +8,7 @@ import {
 } from "./guest-outward-effects.js";
 import { refreshRecordedPrFacts } from "./pr-facts-read.js";
 import { resolveStoryProjectWorkspace } from "./story-delivery-workspace.js";
+import { refuseSupersededStoryWorkRoot } from "./superseded-work-root.js";
 import {
   deriveStoryUnpushedCommits,
   UnpushedWorkspaceCache,
@@ -60,7 +61,10 @@ async function assertPushWorkspaceReady(
   }
 }
 
-/** Push a Story's local branch to `origin` (`git push -u origin <branchName>`). */
+/**
+ * Push a Story's local branch to `origin` (`git push -u origin <branchName>`).
+ * Refused while the Story's work root is superseded.
+ */
 export async function pushStory(storyId: string): Promise<PushStoryResult> {
   assertGuestAllowsOutwardEffect(GUEST_REFUSED_PUSH);
 
@@ -87,6 +91,8 @@ export async function pushStory(storyId: string): Promise<PushStoryResult> {
     }
     return issue.branchName;
   });
+
+  refuseSupersededStoryWorkRoot(story, issues);
 
   const cache = new UnpushedWorkspaceCache();
   await assertPushWorkspaceReady(workspace, branchName, cache);

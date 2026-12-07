@@ -536,8 +536,9 @@ issue view|get|comment|attach|attachments|detach|push|merge <id> …
   force-pushes) and prints `storyId`, `branchName`, and `pushedCommitCount`.
   Refuses in guest mode (`guest`), refuses non-Stories, merged Stories,
   Stories without a local `branchName`, missing Project workspace, or missing
-  `origin` remote with a validation error naming what is missing, refuses
-  with `push-ancestor-unpushed` (`Push <ancestorStoryId> first`) when
+  `origin` remote with a validation error naming what is missing, refuses a
+  Story on a superseded work root with the [superseded refusal](#superseded-work-roots),
+  refuses with `push-ancestor-unpushed` (`Push <ancestorStoryId> first`) when
   `pushBlockedByStoryId` is set, and maps non-fast-forward rejections to
   `push-diverged` (instructing local pull or rebase before pushing again);
   other git failures surface as `git-failed`. On success, refreshes recorded
@@ -1497,7 +1498,7 @@ A [superseded](#derived-terms) work root stays readable, and every operation tha
 
 - manual enqueue (`POST /api/issues/:id/queue`);
 - implementing start: `createIssueChannelSession` on the `implementing` channel, which the launcher and the channel route both go through;
-- Story start (`issue story start`, `POST /api/issues/:id/start`) and merge (`issue merge`, `POST /api/issues/:id/merge`) of a Story on that work root;
+- Story start (`issue story start`, `POST /api/issues/:id/start`), push (`issue push`, `POST /api/issues/:id/push`), and merge (`issue merge`, `POST /api/issues/:id/merge`) of a Story on that work root;
 - review start: a new review of such a Story, and a code reviewer run on its review;
 - Update and Reconcile only;
 - [derive](#derive);
@@ -2486,7 +2487,9 @@ no consumer can persist a broken file.
   and refuses non-Stories, merged Stories, Stories without a `branchName`,
   missing Project workspace, missing local `refs/heads/<branchName>`, or
   missing `origin` remote (`400 validation` naming what is missing). Refuses
-  with `409 conflict` (`reason: "push-ancestor-unpushed"`,
+  a Story on a superseded work root with the [superseded refusal](#superseded-work-roots)
+  before any git command. Refuses with `409 conflict`
+  (`reason: "push-ancestor-unpushed"`,
   `ancestorStoryId`, message `Push <ancestorStoryId> first`) when
   `pushBlockedByStoryId` is set. Runs plain `git push -u origin <branchName>`
   in the Project workspace (never force-pushes), maps non-fast-forward
