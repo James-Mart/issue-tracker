@@ -71,12 +71,22 @@ export interface SummaryAttachment {
   size: number;
 }
 
+/** An issue named on a summary line. Title is omitted when the id is not in the graph. */
+export interface SummaryIssueName {
+  id: string;
+  title?: string;
+}
+
 export interface SummaryNode {
   kind: IssueKind | "effort";
   id: string;
   title: string;
   /** Set when a Task intentionally landed no source-controlled file changes. */
   noDiff?: true;
+  /** Set on a derived work root: the work root it was derived from. */
+  source?: SummaryIssueName;
+  /** Set on a copied Story: the Story it was copied from. */
+  copiedFrom?: SummaryIssueName;
   /** Present when the issue has one or more attachments. */
   attachments?: SummaryAttachment[];
 }
@@ -133,6 +143,43 @@ export function formatAttachmentsSection(
   );
 }
 
+const SUMMARY_LINEAGE_FIELDS = [
+  {
+    key: "source",
+    label: "Source",
+    refIdOf: (issue: Issue) => (issue.kind === "root" ? issue.source : undefined),
+  },
+  {
+    key: "copiedFrom",
+    label: "Copied from",
+    refIdOf: (issue: Issue) =>
+      issue.kind === "story" ? issue.copiedFrom : undefined,
+  },
+] as const;
+
+/** Id plus title when `refId` is in `issuesById`; id alone when it is not. */
+function nameForSummary(
+  refId: string,
+  issuesById: ReadonlyMap<string, Issue>,
+): SummaryIssueName {
+  const found = issuesById.get(refId);
+  return found ? { id: found.id, title: found.title } : { id: refId };
+}
+
+function summaryLineageForIssue(
+  issue: Issue,
+  issuesById: ReadonlyMap<string, Issue>,
+): Pick<SummaryNode, "source" | "copiedFrom"> {
+  const lineage: Pick<SummaryNode, "source" | "copiedFrom"> = {};
+  for (const field of SUMMARY_LINEAGE_FIELDS) {
+    const refId = field.refIdOf(issue);
+    if (refId) {
+      lineage[field.key] = nameForSummary(refId, issuesById);
+    }
+  }
+  return lineage;
+}
+
 /**
  * Walk `partOf` from `id`. A review is placed under its Story, so the chain
  * is that Story's chain plus the review.
@@ -164,6 +211,7 @@ export function buildSummary(
   ) => string | undefined = () => undefined,
 ): IssueSummary {
   const chain = chainForSummary(id, issues);
+  const issuesById = new Map(issues.map((issue) => [issue.id, issue]));
   const root = chain[0];
   const projectWorkspace =
     root?.kind === "project" ? root.workspace : undefined;
@@ -202,6 +250,7 @@ export function buildSummary(
         ...(issue.kind === "task" && issue.noDiff
           ? { noDiff: true as const }
           : {}),
+        ...summaryLineageForIssue(issue, issuesById),
         ...(attachments ? { attachments } : {}),
       };
     }),
@@ -261,6 +310,11 @@ function insertReviewEffort(
   };
 }
 
+/** Summary's `id — title` name. Title is omitted when absent. */
+function formatIdTitle(id: string, title?: string): string {
+  return title !== undefined ? `${id} — ${title}` : id;
+}
+
 /** Agent-oriented plain-text rendering of {@link IssueSummary}. */
 export function formatSummary(summary: IssueSummary): string {
   const project = summary.nodes[0];
@@ -273,7 +327,7 @@ export function formatSummary(summary: IssueSummary): string {
   ];
   for (const node of summary.nodes) {
     const label = node.kind === "effort" ? "Effort" : KIND_LABEL[node.kind];
-    lines.push(`${label}: ${node.id} — ${node.title}`);
+    lines.push(`${label}: ${formatIdTitle(node.id, node.title)}`);
     if (node.kind === "project" && summary.workspace) {
       lines.push(`  Workspace: ${summary.workspace}`);
     }
@@ -302,6 +356,12 @@ export function formatSummary(summary: IssueSummary): string {
     }
     if (node.kind === "task" && node.noDiff) {
       lines.push(`  noDiff: true`);
+    }
+    for (const { key, label: refLabel } of SUMMARY_LINEAGE_FIELDS) {
+      const ref = node[key];
+      if (ref) {
+        lines.push(`  ${refLabel}: ${formatIdTitle(ref.id, ref.title)}`);
+      }
     }
     if (node.attachments) {
       lines.push(...formatAttachmentsSection(node.id, node.attachments, "  "));

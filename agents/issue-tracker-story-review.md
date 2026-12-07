@@ -178,7 +178,9 @@ when they say to.
    description. An undocumented deviation does not conform. A `noDiff`
    Task is absent from the aggregate diff: judge it the same way (spec
    plus the implementor's summary comment). A claim only on the Story spec that no
-   Task covers is out of scope.
+   Task covers is out of scope. On a derived work root (`Source:` in the
+   summary), judge each Task against its description, not against the
+   source.
 
    **The change as a whole.** Beyond intent, review the delivered change
    in that surface. Findings are defects visible there.

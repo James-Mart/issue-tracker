@@ -64,7 +64,9 @@ Complete **## Bootstrap** first.
    declaration boots. That list is the scope of this run. The playbook is
    how you carry each check out; run the playbook procedures a listed
    check needs. Standing guidance, when present, shapes which checks you
-   list and how you judge them. Mark each check the latest reply answers,
+   list and how you judge them. On a derived work root (`Source:` in the
+   summary), judge the running product against this Story's stated outcomes,
+   not against the source. Mark each check the latest reply answers,
    per ## Human handoff.
 2. **Boot.** Call `agent_stack_start` with `issueId` set to `<storyId>`.
    When the result has `reused: true`, call `agent_stack_redeploy` so the
