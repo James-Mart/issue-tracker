@@ -4,6 +4,7 @@ import { outlineSessionRoleLabel } from "../../src/features/issues/lib/outline-s
 import { pullRequestSummary } from "../../src/features/issues/lib/pull-request-summary.js";
 import type { ConversationChannel, ConversationMeta } from "../schemas.js";
 import type { Effort } from "../schemas/effort.js";
+import type { BusyLookup } from "./conversations.js";
 import { effortArtifacts } from "./effort-artifacts.js";
 import {
   deriveEffortLifecycle,
@@ -22,6 +23,7 @@ import { readAuthorRunState } from "./outline-mockup-store.js";
 import { readPrFactsCache } from "./pr-facts-cache.js";
 import { readRootShapeFacts } from "./proposal-slot-store.js";
 import { readLiveRun } from "./run-live.js";
+import { busyInAnyProcess, sourceCoordinatorIsBusy } from "./source-supersession.js";
 import {
   lastTurnFromTranscriptFile,
   liveRunActivity,
@@ -90,8 +92,10 @@ function lifecycleFacts(
   effort: Effort,
   board: EffortBoard,
   contents: EffortContents,
+  sessions?: BusyLookup,
 ): LifecycleFacts {
   const prFacts = readPrFactsCache(effort.partOf);
+  const busy = busyInAnyProcess(sessions);
   return {
     ...contents,
     effort,
@@ -107,6 +111,7 @@ function lifecycleFacts(
       if (facts === undefined || "reason" in facts) return undefined;
       return pullRequestSummary(facts, story.merged).merge;
     },
+    sourceHasLiveCoordinator: (sourceId) => sourceCoordinatorIsBusy(sourceId, busy),
   };
 }
 
@@ -121,8 +126,9 @@ export function effortLifecycleOn(
   effort: Effort,
   board: EffortBoard,
   contents: EffortContents = effortContents(board.issues, effort.id),
+  sessions?: BusyLookup,
 ): EffortLifecycle {
-  return deriveEffortLifecycle(lifecycleFacts(effort, board, contents));
+  return deriveEffortLifecycle(lifecycleFacts(effort, board, contents, sessions));
 }
 
 /** The Effort's lifecycle, as its detail and `issue effort get <id> lifecycle` carry it. */

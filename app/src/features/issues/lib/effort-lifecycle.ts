@@ -117,6 +117,10 @@ export type LifecycleRoot = {
   state: RootState;
   behind: boolean;
   landed?: LandedRoot;
+  /** The work root this one was derived from, when it is a derived work root. */
+  source?: string;
+  /** What this derived work root leaves out of its source's change, when it has one. */
+  leftOut?: string;
   /**
    * The open root's finished unmerged Stories, the change Derive work root…
    * reshapes. Present, with Derive work root… among `actions`, when it has one.
@@ -125,12 +129,27 @@ export type LifecycleRoot = {
   actions: LifecycleAction[];
 };
 
+export type LifecycleSupersededRoot = {
+  id: string;
+};
+
+export type LifecycleArchivedRoot = {
+  id: string;
+  source?: string;
+  /** Present when unarchiving this derived work root would be refused, naming why. */
+  unarchiveRefusal?: string;
+};
+
 export type EffortLifecycle = {
   stages: LifecycleStage[];
-  /** The open work root, or the latest merged one when none is open. */
+  /** The active work root, or the latest merged one when none is active. */
   root?: LifecycleRoot;
-  /** Merged unarchived roots before `root`, newest first. */
+  /** Unarchived, unmerged work roots superseded by an unarchived derived work root, newest to oldest. */
+  superseded: LifecycleSupersededRoot[];
+  /** Merged unarchived roots not in the first slot (`root`), newest first. */
   history: Array<{ id: string } & LandedRoot>;
+  /** Archived work roots of the Effort, newest first. */
+  archived: LifecycleArchivedRoot[];
   /** At most one per stage. */
   waits: LifecycleWait[];
   /** Every ask, most urgent kind first. */

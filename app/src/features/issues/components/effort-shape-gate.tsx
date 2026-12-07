@@ -26,6 +26,7 @@ import {
   ShapingProposalSlot,
 } from "./effort-shape-gate-slots";
 import { IssueLink } from "./issue-link";
+import { LeftOutStatement } from "./left-out-statement";
 import { Markdown } from "./markdown";
 
 /**
@@ -57,18 +58,6 @@ function LoadingProposal() {
     <p role="status" className="font-mono text-[11px] text-muted-foreground">
       Loading proposal…
     </p>
-  );
-}
-
-function LeftOut({ statement }: { statement: string }) {
-  return (
-    <div
-      className="flex flex-col gap-1 rounded-lg border border-border bg-card px-3 py-2.5 text-sm"
-      data-testid="shape-gate-left-out"
-    >
-      <span className="font-mono text-[11px] text-muted-foreground">Left out of this shape</span>
-      <Markdown>{statement}</Markdown>
-    </div>
   );
 }
 
@@ -206,7 +195,10 @@ export function EffortShapeGate({
           ) : (
             <>
               {visibleSlot.proposal?.leftOut ? (
-                <LeftOut statement={visibleSlot.proposal.leftOut} />
+                <LeftOutStatement
+                  statement={visibleSlot.proposal.leftOut}
+                  testId="shape-gate-left-out"
+                />
               ) : null}
               {visibleSlot.stack ? <ProposedStack stack={visibleSlot.stack} /> : null}
             </>

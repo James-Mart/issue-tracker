@@ -11,6 +11,7 @@ import {
 import type { Issue } from "../schemas.js";
 import { formatZodError, type ExecutionGate } from "../schemas/issue.js";
 import type { EffortLifecycle } from "../../src/features/issues/lib/effort-lifecycle.js";
+import type { BusyLookup } from "./conversations.js";
 import { effortArtifacts, type EffortArtifacts } from "./effort-artifacts.js";
 import { effortLifecycleOn } from "./effort-lifecycle-facts.js";
 import { loadEffortBoard } from "./effort-board.js";
@@ -71,7 +72,7 @@ export function parsedEffort(raw: unknown): Effort {
   return parsed.effort;
 }
 
-function detailOf(effort: Effort): EffortDetail {
+function detailOf(effort: Effort, sessions?: BusyLookup): EffortDetail {
   const outline = effortOutlineSummary(effort.id);
   const pendingDraft = readOutlineDraft(effort.id);
   return {
@@ -81,12 +82,12 @@ function detailOf(effort: Effort): EffortDetail {
     artifacts: effortArtifacts(effort.id),
     ...(outline !== undefined ? { outline } : {}),
     ...(pendingDraft !== undefined ? { pendingDraft } : {}),
-    lifecycle: effortLifecycleOn(effort, loadEffortBoard()),
+    lifecycle: effortLifecycleOn(effort, loadEffortBoard(), undefined, sessions),
   };
 }
 
-export function readEffortDetail(id: string): EffortDetail {
-  return withIssuesStoreLock(() => detailOf(readEffort(id)));
+export function readEffortDetail(id: string, sessions?: BusyLookup): EffortDetail {
+  return withIssuesStoreLock(() => detailOf(readEffort(id), sessions));
 }
 
 function draftFromCreate(id: string, title: string, projectId: string, input: CreateEffortInput) {
