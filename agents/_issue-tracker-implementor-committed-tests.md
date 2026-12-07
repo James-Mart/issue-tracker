@@ -10,10 +10,9 @@ Absolute path for this file (Read this exact path):
 
 A new test is committed only when tests have been asked for.
 
-- **Asked for.** You judge whether tests have been asked for. A Task
-  description that says nothing about tests has not asked. A review comment
-  or review finding that says to add tests has asked. Every test that was
-  asked for may be committed.
+- **Asked for.** Tests are asked for when the Task description asks for
+  them. A Task description that says nothing about tests has not asked.
+  Every test that was asked for may be committed.
 - **New test.** A behavior the existing tests do not already assert is a new
   test, including when its assertion is added to a file that already holds
   tests.
