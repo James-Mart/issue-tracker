@@ -84,9 +84,12 @@ function StoryCodeReviewReady({
 export function StoryCodeReviewRow({
   projectId,
   story,
+  allowStart = true,
 }: {
   projectId: string;
   story: StoryDetail;
+  /** When false, a Story with no review shows no row instead of a Start review action. */
+  allowStart?: boolean;
 }) {
   const { data: issues } = useIssuesWithArchived(true);
   const hasCommits = storyHasTaskCommits(story.id, issues?.issues ?? []);
@@ -123,6 +126,8 @@ export function StoryCodeReviewRow({
     value = (
       <StoryCodeReviewReady projectId={projectId} merged={story.merged} review={review} />
     );
+  } else if (!allowStart) {
+    return null;
   } else {
     value = (
       <Button

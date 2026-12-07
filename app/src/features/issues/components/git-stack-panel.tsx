@@ -79,8 +79,8 @@ export function buildStoryGitStackModel(
   const mergeBase = data.derived[issue.id]?.mergeBase;
   const superseded = isStoryOnSupersededWorkRoot(issue, data.derived);
   const storyScalars = storyGitMetaScalars(issue, mergeBase);
-  const beforeStackedOn = superseded ? null : (
-    <StoryCodeReviewRow projectId={projectId} story={issue} />
+  const beforeStackedOn = (
+    <StoryCodeReviewRow projectId={projectId} story={issue} allowStart={!superseded} />
   );
   const pushNode = superseded ? null : (
     <StoryGitPushRow issue={issue} projectId={projectId} />
