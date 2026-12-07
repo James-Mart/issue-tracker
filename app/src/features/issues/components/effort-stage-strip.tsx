@@ -127,10 +127,11 @@ function WaitSubject({ wait, ownerId }: { wait: LifecycleWait; ownerId: string }
   );
 }
 
-function isMergeLifecycleAction(action: LifecycleAction | undefined): boolean {
+function isLandingLifecycleAction(action: LifecycleAction | undefined): boolean {
   return (
     action?.destination.kind === "immediate" &&
-    action.destination.effect === "merge-story"
+    (action.destination.effect === "merge-story" ||
+      action.destination.effect === "open-pull-request")
   );
 }
 
@@ -141,7 +142,7 @@ function stripPushEligible(
   return (
     stage.stage === "workRoot" &&
     stage.state === "waiting" &&
-    isMergeLifecycleAction(wait?.action)
+    isLandingLifecycleAction(wait?.action)
   );
 }
 
@@ -152,9 +153,9 @@ type StageStripPushTarget = {
 };
 
 /**
- * When the waiting work-root stage strip would offer Merge, pick the first
- * unarchived Story in tree order with unpushed commits that is not blocked on a
- * stacked ancestor.
+ * When the waiting work-root stage strip would offer Merge or Open pull
+ * request, pick the first unarchived Story in tree order with unpushed commits
+ * that is not blocked on a stacked ancestor.
  */
 function stageStripPushTarget(
   stage: LifecycleStage,

@@ -34,6 +34,7 @@ import { issueRailNodeState } from "../lib/rail-state";
 import { storyRailIndexes, type TreeRowIndexes } from "../lib/tree-row-indexes";
 import { ArchiveToggleButton } from "./archive-issue-button";
 import { StoryAxisChips } from "./axis-chips";
+import { CopiedFromStoryLink } from "./copied-from-story-link";
 import { StageBody, type StageBodyProps } from "./effort-later-stage-panels";
 import {
   resolveStoryLanding,
@@ -177,7 +178,18 @@ function StoryRailNode({
         <IssueIdentity
           id={story.id}
           title={story.title}
-          chips={<StoryAxisChips storyStatus={state?.storyStatus} />}
+          chips={
+            <>
+              <StoryAxisChips storyStatus={state?.storyStatus} />
+              {story.copiedFrom !== undefined ? (
+                <CopiedFromStoryLink
+                  sourceId={story.copiedFrom}
+                  dimmed={dimmed}
+                  testId={`effort-story-copied-from-${story.id}`}
+                />
+              ) : null}
+            </>
+          }
           dimmed={dimmed}
         />
         {children}
@@ -196,6 +208,7 @@ function StoryRailRow({
   prs,
   worktree,
   reviews,
+  onOpenPullRequest,
   onMergeStory,
 }: {
   story: StoryRecord;
@@ -207,6 +220,7 @@ function StoryRailRow({
   prs: StoryPullRequests;
   worktree: ProjectStoryWorktree | undefined;
   reviews: StoryReviewActions;
+  onOpenPullRequest: (storyId: string) => void;
   onMergeStory: (storyId: string) => void;
 }) {
   const push = useStoryPush({
@@ -221,6 +235,7 @@ function StoryRailRow({
   const landing = resolveStoryLanding({
     story,
     derived: state,
+    issues,
     prs,
     worktree,
     hasCommits,
@@ -242,6 +257,7 @@ function StoryRailRow({
             reviews={reviews}
             push={push}
             mergeGuard={mergeGuard}
+            onOpenPullRequest={onOpenPullRequest}
             onMerge={onMergeStory}
           />
         </div>
@@ -259,6 +275,7 @@ function StoryRail({
   neededOn,
   projectId,
   reviews,
+  onOpenPullRequest,
   onMergeStory,
 }: {
   stories: StoryRecord[];
@@ -269,6 +286,7 @@ function StoryRail({
   neededOn: string | undefined;
   projectId: string;
   reviews: StoryReviewActions;
+  onOpenPullRequest: (storyId: string) => void;
   onMergeStory: (storyId: string) => void;
 }) {
   const prs = useProjectPullRequestsQuery(projectId);
@@ -292,6 +310,7 @@ function StoryRail({
           prs={prs}
           worktree={worktrees.data?.worktrees[story.id]}
           reviews={reviews}
+          onOpenPullRequest={onOpenPullRequest}
           onMergeStory={onMergeStory}
         />
       ))}
@@ -560,6 +579,7 @@ export function EffortWorkRootPanel({
   rootActions,
   wait,
   reviews,
+  onOpenPullRequest,
   onMergeStory,
   onSettings,
 }: StageBodyProps & {
@@ -568,6 +588,7 @@ export function EffortWorkRootPanel({
   rootActions: ReactNode[];
   wait: LifecycleWait | undefined;
   reviews: StoryReviewActions;
+  onOpenPullRequest: (storyId: string) => void;
   onMergeStory: (storyId: string) => void;
   onSettings: (dialog: WorkDialog) => void;
 }) {
@@ -615,6 +636,7 @@ export function EffortWorkRootPanel({
               neededOn={waitedStoryId(wait, byId)}
               projectId={effort.partOf}
               reviews={reviews}
+              onOpenPullRequest={onOpenPullRequest}
               onMergeStory={onMergeStory}
             />
           ) : (

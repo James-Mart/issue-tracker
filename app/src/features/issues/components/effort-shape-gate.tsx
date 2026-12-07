@@ -25,6 +25,7 @@ import {
   resolveShapeGateSlots,
   ShapingProposalSlot,
 } from "./effort-shape-gate-slots";
+import { CopiedFromStoryLink } from "./copied-from-story-link";
 import { IssueLink } from "./issue-link";
 import { LeftOutStatement } from "./left-out-statement";
 import { Markdown } from "./markdown";
@@ -98,12 +99,7 @@ function ProposedStack({ stack }: { stack: ProposedStackStory[] }) {
             data-testid={`shape-gate-story-${story.id}`}
           >
             {story.copiedFrom !== undefined ? (
-              <IssueLink
-                id={story.copiedFrom}
-                className="w-fit text-xs text-primary hover:underline"
-              >
-                Copied from {story.copiedFrom}
-              </IssueLink>
+              <CopiedFromStoryLink sourceId={story.copiedFrom} />
             ) : null}
             {story.description ? <Markdown issueId={story.copiedFrom}>{story.description}</Markdown> : null}
           </RailNode>

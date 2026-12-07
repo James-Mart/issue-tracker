@@ -20,7 +20,10 @@ import {
 } from "./effort-conversations";
 import { EffortHeaderLabelRow } from "./effort-header-labels";
 import { EffortIdeaPanel } from "./effort-idea-panel";
-import { useStoryMergeConfirm } from "./effort-story-landing";
+import {
+  useStoryMergeConfirm,
+  useStoryOpenPullRequestDialog,
+} from "./effort-story-landing";
 import {
   EffortHeaderOverflowMenu,
   EffortNeedsAttentionBanner,
@@ -136,6 +139,7 @@ export function EffortPage({
   });
   const shapeGate = useShapeGateReview(wait);
   const reviews = useOpenOrCreateStoryReview(effort.partOf);
+  const openPr = useStoryOpenPullRequestDialog(effort.partOf);
   const merge = useStoryMergeConfirm(effort.partOf);
   const discard = useDiscardProposalsConfirm(effort.id);
   const action = useLifecycleAction(effort, {
@@ -146,6 +150,7 @@ export function EffortPage({
     onSlideOver: (sessionId, focusComposer) =>
       setConversations({ stage: selected, sessionId, focusComposer }),
     onOpenReview: reviews.openReview,
+    onOpenPullRequest: openPr.requestOpenPullRequest,
     onMergeStory: merge.requestMerge,
     onDiscardProposals: discard.requestDiscard,
     onReviewShape: shapeGate.onReviewShape,
@@ -235,6 +240,7 @@ export function EffortPage({
               rootActions={offStrip(lifecycle.root?.actions ?? [])}
               wait={wait}
               reviews={reviews}
+              onOpenPullRequest={openPr.requestOpenPullRequest}
               onMergeStory={merge.requestMerge}
               onSettings={(dialog) => setWork({ dialog, open: true, reopened: true })}
             />
@@ -269,6 +275,7 @@ export function EffortPage({
         disabled={outlineDisabled}
         onOpenChange={(open) => setPlan((prev) => ({ ...prev, open }))}
       />
+      {openPr.dialog}
       {merge.dialog}
       {discard.dialog}
       <EffortWorkDialog

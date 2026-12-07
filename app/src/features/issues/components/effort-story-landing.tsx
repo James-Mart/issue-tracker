@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { isHumanLandMergePolicy } from "@server/fields";
@@ -9,13 +9,15 @@ import { Button } from "@/components/ui/button";
 import type { StoryReviewActions } from "@/features/reviews/hooks/use-open-or-create-story-review";
 import { reviewIssuePath } from "@/features/reviews/lib/links";
 import { useMergeStory } from "../api/mutations";
-import { useProjectPullRequestsQuery } from "../api/queries";
+import { useIssueDetailQuery, useProjectPullRequestsQuery } from "../api/queries";
+import { canOfferOpenPullRequest } from "../lib/derived";
+import { isEffortDetail } from "../lib/effort-detail";
 import { mergeControlFor } from "../lib/merge-control";
 import type { StoryMergeGuard } from "../lib/merge-guard";
 import { isPrUnavailable } from "../lib/pr-facts";
 import { pullRequestSummary } from "../lib/pull-request-summary";
-import { IssueLink } from "./issue-link";
 import { MergePrDialog } from "./merge-pr-dialog";
+import { OpenPullRequestDialog } from "./open-pull-request-dialog";
 import { ActionWithDisabledReason, QUIET_LINK } from "./quiet-row-action";
 import {
   StoryPushButton,
@@ -26,31 +28,32 @@ import {
 
 type StoryRecord = Extract<IssueRecord, { kind: "story" }>;
 
-/** `none` hides the landing action: merged, still loading, or no pull request to judge. */
-type LandingOffer = "merge" | "auto" | "open-story" | "none";
+/** `none` hides the landing action: merged, still loading, or no eligible action. */
+type LandingOffer = "merge" | "auto" | "open-pr" | "none";
 
 /**
- * The Story page's merge button when GitHub would show it, otherwise Open
- * Story for a manual Story with no pull request or a pull request GitHub
- * will not merge yet. A failed pull-request read also withholds Merge, as
- * the Story page does when facts are missing, and offers Open Story so the
- * human can land from that page.
+ * The Story page's Open pull request or merge button when that page would show
+ * it; otherwise `none` (the Story title links to the Story page).
  */
 function landingOffer(
   story: StoryRecord,
-  policy: DerivedState["mergePolicy"],
+  derived: DerivedState | undefined,
+  issues: readonly IssueRecord[],
   entry: PrFacts | PrUnavailable | undefined,
   prsPending: boolean,
   prsFailed: boolean,
 ): LandingOffer {
-  if (story.merged || !isHumanLandMergePolicy(policy)) return "none";
-  if (!story.prUrl) return "open-story";
-  if (prsPending) return "none";
-  if (prsFailed || entry === undefined || isPrUnavailable(entry)) return "open-story";
+  if (story.merged || !isHumanLandMergePolicy(derived?.mergePolicy)) return "none";
+  if (!story.prUrl) {
+    return canOfferOpenPullRequest(story, derived, issues) ? "open-pr" : "none";
+  }
+  if (prsPending || prsFailed || entry === undefined || isPrUnavailable(entry)) {
+    return "none";
+  }
   const merge = pullRequestSummary(entry, story.merged).merge;
   if (merge === "auto") return "auto";
   if (merge === "merge") return "merge";
-  return "open-story";
+  return "none";
 }
 
 export interface ResolvedStoryLanding {
@@ -66,6 +69,7 @@ export interface ResolvedStoryLanding {
 export function resolveStoryLanding({
   story,
   derived,
+  issues,
   prs,
   worktree,
   hasCommits,
@@ -73,13 +77,14 @@ export function resolveStoryLanding({
 }: {
   story: StoryRecord;
   derived: DerivedState | undefined;
+  issues: readonly IssueRecord[];
   prs: StoryPullRequests;
   worktree: StoryPushWorktree | undefined;
   hasCommits: boolean;
   reviews: StoryReviewActions;
 }): ResolvedStoryLanding {
   const entry = prs.data?.prs[story.id];
-  const offer = landingOffer(story, derived?.mergePolicy, entry, prs.isPending, prs.isError);
+  const offer = landingOffer(story, derived, issues, entry, prs.isPending, prs.isError);
   const facts = entry && !isPrUnavailable(entry) ? entry : undefined;
   const reviewId = reviews.reviewFor(story.id)?.id;
   const showReview = Boolean(reviewId || (!story.merged && hasCommits));
@@ -142,50 +147,40 @@ function OpenReviewAction({
   );
 }
 
-function QuietMergeButton({
-  storyId,
-  auto,
+function QuietGuardedActionButton({
+  label,
+  testId,
+  reasonTestId,
   disabledReason,
-  onMerge,
+  onClick,
 }: {
-  storyId: string;
-  auto: boolean;
+  label: string;
+  testId: string;
+  reasonTestId: string;
   disabledReason?: string;
-  onMerge: (storyId: string) => void;
+  onClick: () => void;
 }) {
-  const reasonId = disabledReason
-    ? `effort-story-merge-reason-${storyId}`
-    : undefined;
+  const reasonId = disabledReason ? reasonTestId : undefined;
   return (
     <ActionWithDisabledReason
       reason={disabledReason}
       reasonId={reasonId}
-      reasonTestId={`effort-story-merge-reason-${storyId}`}
+      reasonTestId={reasonTestId}
     >
       <Button
         type="button"
         variant="link"
         size="sm"
         className={QUIET_LINK}
-        data-testid={`effort-story-merge-${storyId}`}
+        data-testid={testId}
         disabled={Boolean(disabledReason)}
         title={disabledReason}
         aria-describedby={reasonId}
-        onClick={() => onMerge(storyId)}
+        onClick={onClick}
       >
-        {auto ? "Enable auto-merge" : "Merge"}
+        {label}
       </Button>
     </ActionWithDisabledReason>
-  );
-}
-
-function OpenStoryAction({ storyId }: { storyId: string }) {
-  return (
-    <span data-testid={`effort-open-story-${storyId}`}>
-      <IssueLink id={storyId} className="text-sm font-normal text-primary hover:underline">
-        Open Story
-      </IssueLink>
-    </span>
   );
 }
 
@@ -207,9 +202,9 @@ function PrLink({ url, number, storyId }: { url: string; number: number | undefi
 /**
  * A Work root rail Story's quiet review, push, and landing actions: Open review
  * or Start review, Push changes when unpushed commits remain, the Story page's
- * merge button (guarded when unpushed commits remain) for a Story a human
- * merges, and its pull request link. A merged Story offers only its existing
- * review, and Start review waits for the Story's first Task commit.
+ * Open pull request or merge button (guarded when unpushed commits remain) for
+ * a Story a human lands, and its pull request link. A merged Story offers only
+ * its existing review, and Start review waits for the Story's first Task commit.
  */
 export function StoryLandingActions({
   storyId,
@@ -218,6 +213,7 @@ export function StoryLandingActions({
   reviews,
   push,
   mergeGuard,
+  onOpenPullRequest,
   onMerge,
 }: {
   storyId: string;
@@ -226,8 +222,26 @@ export function StoryLandingActions({
   reviews: StoryReviewActions;
   push: StoryPushController;
   mergeGuard: StoryMergeGuard;
+  onOpenPullRequest: (storyId: string) => void;
   onMerge: (storyId: string) => void;
 }) {
+  const guardedAction =
+    landing.offer === "merge" || landing.offer === "auto"
+      ? {
+          label: landing.offer === "auto" ? "Enable auto-merge" : "Merge",
+          testId: `effort-story-merge-${storyId}`,
+          reasonTestId: `effort-story-merge-reason-${storyId}`,
+          onClick: () => onMerge(storyId),
+        }
+      : landing.offer === "open-pr"
+        ? {
+            label: "Open pull request",
+            testId: `effort-story-open-pr-${storyId}`,
+            reasonTestId: `effort-story-open-pr-reason-${storyId}`,
+            onClick: () => onOpenPullRequest(storyId),
+          }
+        : undefined;
+
   return (
     <>
       {landing.showReview ? (
@@ -240,15 +254,15 @@ export function StoryLandingActions({
         />
       ) : null}
       {landing.showPush ? <StoryPushButton storyId={storyId} push={push} quiet /> : null}
-      {landing.offer === "merge" || landing.offer === "auto" ? (
-        <QuietMergeButton
-          storyId={storyId}
-          auto={landing.offer === "auto"}
+      {guardedAction ? (
+        <QuietGuardedActionButton
+          label={guardedAction.label}
+          testId={guardedAction.testId}
+          reasonTestId={guardedAction.reasonTestId}
           disabledReason={mergeGuard.reason}
-          onMerge={onMerge}
+          onClick={guardedAction.onClick}
         />
       ) : null}
-      {landing.offer === "open-story" ? <OpenStoryAction storyId={storyId} /> : null}
       {landing.pr ? (
         <PrLink url={landing.pr.url} number={landing.pr.number} storyId={storyId} />
       ) : null}
@@ -316,12 +330,69 @@ export function StoryMergeConfirm({
   );
 }
 
-/** One confirmation for Merge from the strip or any Story rail row. */
-export function useStoryMergeConfirm(projectId: string) {
+function useStoryScopedDialog(
+  renderDialog: (storyId: string, onClose: () => void) => ReactNode,
+) {
   const [storyId, setStoryId] = useState<string | undefined>();
   const close = useCallback(() => setStoryId(undefined), []);
-  const dialog = storyId ? (
-    <StoryMergeConfirm storyId={storyId} projectId={projectId} onClose={close} />
-  ) : null;
-  return { requestMerge: setStoryId, dialog };
+  const dialog = storyId ? renderDialog(storyId, close) : null;
+  return { openFor: setStoryId, dialog };
+}
+
+/** One confirmation for Merge from the strip or any Story rail row. */
+export function useStoryMergeConfirm(projectId: string) {
+  const { openFor, dialog } = useStoryScopedDialog((storyId, onClose) => (
+    <StoryMergeConfirm storyId={storyId} projectId={projectId} onClose={onClose} />
+  ));
+  return { requestMerge: openFor, dialog };
+}
+
+function StoryOpenPullRequestModal({
+  storyId,
+  projectId,
+  onClose,
+}: {
+  storyId: string;
+  projectId: string;
+  onClose: () => void;
+}) {
+  const detail = useIssueDetailQuery(storyId);
+  const story =
+    detail.data && !isEffortDetail(detail.data) && detail.data.kind === "story"
+      ? detail.data
+      : undefined;
+  const missing = detail.isSuccess && story === undefined;
+
+  useEffect(() => {
+    if (!detail.isError) return;
+    const err = detail.error;
+    toast.error(err instanceof Error ? err.message : "Could not load the Story");
+    onClose();
+  }, [detail.isError, detail.error, onClose]);
+
+  useEffect(() => {
+    if (!missing) return;
+    toast.error("Could not find the Story");
+    onClose();
+  }, [missing, onClose]);
+
+  if (!story) return null;
+  return (
+    <OpenPullRequestDialog
+      open
+      story={story}
+      projectId={projectId}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    />
+  );
+}
+
+/** One Open pull request dialog for the strip or any Story rail row. */
+export function useStoryOpenPullRequestDialog(projectId: string) {
+  const { openFor, dialog } = useStoryScopedDialog((storyId, onClose) => (
+    <StoryOpenPullRequestModal storyId={storyId} projectId={projectId} onClose={onClose} />
+  ));
+  return { requestOpenPullRequest: openFor, dialog };
 }

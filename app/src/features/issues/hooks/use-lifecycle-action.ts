@@ -12,6 +12,7 @@ export type LifecycleActionHandlers = {
   onDialog: (dialog: LifecycleDialog) => void;
   onSlideOver: (sessionId: string, focusComposer: boolean) => void;
   onOpenReview: (storyId: string) => void;
+  onOpenPullRequest: (storyId: string) => void;
   onMergeStory: (storyId: string) => void;
   onDiscardProposals: (rootId: string) => void;
   onReviewShape: (rootId: string) => void;
@@ -47,22 +48,35 @@ export function useLifecycleAction(
       handlers.onOpenReview(destination.issueId);
     } else if (destination.kind === "shape-gate") {
       handlers.onReviewShape(destination.issueId);
-    } else if (destination.kind === "immediate" && destination.effect === "merge-story") {
-      handlers.onMergeStory(destination.issueId);
-    } else if (destination.kind === "immediate" && destination.effect === "start-story") {
-      setPendingLabel(action.label);
-      startStory.mutate(destination.issueId, settle);
-    } else if (destination.kind === "immediate" && destination.effect === "discard-proposals") {
-      handlers.onDiscardProposals(destination.issueId);
-    } else if (destination.kind === "immediate" && destination.effect === "continue-run") {
-      setPendingLabel(action.label);
-      send.mutate(
-        { id: destination.sessionId, body: { prompt: CONTINUE_RUN_PROMPT } },
-        settle,
-      );
-    } else if (destination.kind === "immediate" && destination.effect === "write-outline-from-code") {
-      setPendingLabel(action.label);
-      describe.mutate(undefined, settle);
+    } else if (destination.kind === "immediate") {
+      switch (destination.effect) {
+        case "open-pull-request":
+          handlers.onOpenPullRequest(destination.issueId);
+          break;
+        case "merge-story":
+          handlers.onMergeStory(destination.issueId);
+          break;
+        case "start-story":
+          setPendingLabel(action.label);
+          startStory.mutate(destination.issueId, settle);
+          break;
+        case "discard-proposals":
+          handlers.onDiscardProposals(destination.issueId);
+          break;
+        case "continue-run":
+          setPendingLabel(action.label);
+          send.mutate(
+            { id: destination.sessionId, body: { prompt: CONTINUE_RUN_PROMPT } },
+            settle,
+          );
+          break;
+        case "write-outline-from-code":
+          setPendingLabel(action.label);
+          describe.mutate(undefined, settle);
+          break;
+        default:
+          throw new Error(`No handler for the lifecycle action "${action.label}" on this page`);
+      }
     } else {
       throw new Error(`No handler for the lifecycle action "${action.label}" on this page`);
     }

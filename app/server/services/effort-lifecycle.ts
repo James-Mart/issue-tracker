@@ -712,8 +712,15 @@ function workRootSettings(ctx: Context): LifecycleStage["settings"] {
   return { dialog: "decompose", disabled: ctx.openRoot ? ["Target branch", "Merge policy"] : [] };
 }
 
-/** The Story page's merge button when it would show one, else the Story itself. */
+/** Open pull request before a PR exists, else the Story page's merge button or the Story itself. */
 function landAction(ctx: Context, story: Story): LifecycleAction {
+  if (!story.prUrl) {
+    return {
+      label: "Open pull request",
+      tone: "primary",
+      destination: { kind: "immediate", effect: "open-pull-request", issueId: story.id },
+    };
+  }
   const merge = ctx.storyMerge(story);
   if (merge === undefined) {
     return { label: "Open Story", tone: "primary", destination: { kind: "story", issueId: story.id } };

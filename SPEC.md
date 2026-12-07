@@ -3380,9 +3380,11 @@ page](#effort-page). It replaces the idle decomposer's wait, and it applies whil
 placement chain is stored, so Work root reads waiting. Work root's other
 next steps are the decompose, update, and queue steps,
 then **Open review** for each unmerged Story whose review has a ready
-standards assessment, then **Merge**, **Enable auto-merge**, or **Open
-Story** for each Story on the current root that is ready to land and whose
-effective merge policy is `manual`, then **Start** for
+standards assessment, then **Open pull request** (when it has no pull
+request), **Merge**, **Enable auto-merge**, or **Open Story** (when its
+pull request cannot be merged yet or cannot be read) for each Story on the
+current root that is ready to land and whose effective merge policy is
+`manual`, then **Start** for
 each Story on the current root that is `awaitingStart`. Neither a Story
 ready to land nor a Story awaiting start raises an ask. Work root reads
 done once every counted root is merged; with its root Finished and no
@@ -3470,17 +3472,21 @@ the panel.
   settings list are disabled, so a root keeps the target branch and merge
   policy it was minted with. A root whose plan is not final
   reads Plan not final. The Story rail lists the root's Stories in stack
-  order, each with its rail dot, title link, id, Story status chip, and
+  order, each with its rail dot, title link, id, Story status chip, a
+  "Copied from" link on a copied Story, and
   quiet actions: **Start** while `awaitingStart` (or **Queued** while
   `startRequested`), **Open review** when the Story has a review, else **Start
   review** (not offered on a merged Story or one with no Task commits),
   which creates the review and
-  opens the workbench; **Merge** or **Enable auto-merge** where the Story
-  page would show that button, opening that page's confirmation, for a
+  opens the workbench; **Push changes** while unpushed commits remain;
+  **Open pull request**, **Merge**, or **Enable auto-merge** where the Story
+  page would show that button — disabled with the reason while unpushed
+  commits remain — opening that page's dialog or confirmation, for a
   Story whose effective merge policy is `manual`; and a
-  plain `PR #n` link when the Story has a pull request. A `manual` Story
-  with no pull request, or a pull request GitHub will not merge yet, offers
-  **Open Story** instead of the merge button. A blocked Story has a dashed
+  plain `PR #n` link when the Story has a pull request. While a Story of the
+  work root has unpushed commits and can be pushed, the "Waiting on you"
+  strip offers **Push** for that Story ahead of **Merge** and **Open pull
+  request**. A blocked Story has a dashed
   edge, and the Story a wait is about carries the amber dot. A merged root
   shows what landed: its PR or merge commit and
   date. **Earlier merged roots** is collapsed under it and shows the same
