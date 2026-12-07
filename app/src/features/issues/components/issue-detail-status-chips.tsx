@@ -6,6 +6,10 @@ import {
   overlayCockpitLaunchAck,
 } from "../lib/cockpit-launch-sync";
 import { useCockpitLaunchStore } from "../store/use-cockpit-launch-store";
+import {
+  isStoryOnSupersededWorkRoot,
+  isWorkRootSuperseded,
+} from "../lib/derived";
 import { RootAxisChips, StoryAxisChips } from "./axis-chips";
 import { TaskStatusChips } from "./task-status-chips";
 
@@ -49,6 +53,7 @@ export function IssueDetailStatusChips({
         reviewStale={reviewStale}
         needsRebase={issue.needsRebase}
         retro={issue.retro}
+        superseded={isStoryOnSupersededWorkRoot(issue, derived)}
         behind={state?.behind === true}
         className={className}
       />
@@ -61,6 +66,7 @@ export function IssueDetailStatusChips({
       <RootAxisChips
         rootStatus={state?.rootStatus}
         behind={state?.behind === true}
+        superseded={isWorkRootSuperseded(state)}
         className={className}
       />
     );

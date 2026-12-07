@@ -2,7 +2,12 @@ import type { ReactNode } from "react";
 import { useMemo } from "react";
 import { useParams } from "react-router-dom";
 import { CHIP_UNSET, FIELD_LABELS } from "@server/fields";
-import type { IssueDetail, IssuesResponse, ProjectLabel } from "@server/schemas";
+import type {
+  DerivedState,
+  IssueDetail,
+  IssuesResponse,
+  ProjectLabel,
+} from "@server/schemas";
 import { isArchived } from "@server/services/archived-visibility";
 import { type LabelAssignableIssue } from "../lib/project-labels";
 import {
@@ -18,6 +23,7 @@ import {
   IssueNeedsAttentionField,
 } from "./issue-attention-fields";
 import { IssueLockedField } from "./issue-locked-field";
+import { IssueLink } from "./issue-link";
 import { IssueAssignmentLabelsField } from "./issue-assignment-labels-field";
 import { IssuePartOfField } from "./issue-part-of-field";
 import { CompactMetaBlock, CompactMetaDivider } from "./compact-meta";
@@ -46,11 +52,36 @@ type MergeSettingsBundle = NonNullable<
 
 type RowRenderContext = {
   mergeSettingsBundle?: MergeSettingsBundle;
+  rootDerived?: DerivedState;
   gitData?: IssuesResponse;
   storyGitSupplement?: IssueSupplement;
   storyGitModel?: StoryGitStackModel;
   projectId?: string;
 };
+
+function renderIssueLinkRow(
+  key: string,
+  label: string,
+  issueId: string,
+  testId: string,
+): ReactNode {
+  return (
+    <MetaRow
+      key={key}
+      label={label}
+      value={
+        <span data-testid={testId}>
+          <IssueLink
+            id={issueId}
+            className="font-mono text-[13px] tabular-nums text-primary hover:underline"
+          >
+            {issueId}
+          </IssueLink>
+        </span>
+      }
+    />
+  );
+}
 
 function renderOverviewPropertyRow(
   id: OverviewPropertyRowId,
@@ -139,6 +170,30 @@ function renderOverviewPropertyRow(
             />
           }
         />
+      );
+    case "copiedFrom":
+      if (issue.kind !== "story" || !issue.copiedFrom) return null;
+      return renderIssueLinkRow(
+        "copiedFrom",
+        FIELD_LABELS.copiedFrom,
+        issue.copiedFrom,
+        "story-copied-from",
+      );
+    case "source":
+      if (issue.kind !== "root" || !issue.source) return null;
+      return renderIssueLinkRow(
+        "source",
+        FIELD_LABELS.source,
+        issue.source,
+        "root-source",
+      );
+    case "supersededBy":
+      if (issue.kind !== "root" || !ctx.rootDerived?.supersededBy) return null;
+      return renderIssueLinkRow(
+        "supersededBy",
+        FIELD_LABELS.supersededBy,
+        ctx.rootDerived.supersededBy,
+        "root-superseded-by",
       );
     case "mergeSettings": {
       const bundle = ctx.mergeSettingsBundle;
@@ -253,9 +308,11 @@ function RootIssueMetaPanelLoaded({
     };
   }, [issue, data]);
 
+  const rootDerived = data.derived[issue.id];
   const { editable: editableIds, fixed: fixedIds } = overviewPropertyRows(
     issue,
     rootMerge,
+    rootDerived,
   );
 
   return (
@@ -264,7 +321,7 @@ function RootIssueMetaPanelLoaded({
       catalog={catalog}
       editableIds={editableIds}
       fixedIds={fixedIds}
-      ctx={{ mergeSettingsBundle }}
+      ctx={{ mergeSettingsBundle, rootDerived }}
     />
   );
 }

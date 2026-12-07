@@ -1,4 +1,5 @@
 import { ListEnd, Loader2, Play } from "lucide-react";
+import type { ReactNode } from "react";
 import type { ChannelSessionListItem, IssueRecord } from "@server/schemas";
 import { ShellState } from "@/app/shell-state";
 import { Button } from "@/components/ui/button";
@@ -16,7 +17,12 @@ import {
   type ImplementingWorkRoot,
 } from "@server/services/implementing-launch";
 import { issuesById } from "../lib/build-tree";
-import { isWorkRootFinished, workRootPlanIsFinal } from "../lib/derived";
+import {
+  isWorkRootFinished,
+  isWorkRootSuperseded,
+  workRootPlanIsFinal,
+} from "../lib/derived";
+import { IssueLink } from "./issue-link";
 import {
   resolveImplementingOverviewWorkLoop,
   type WorkRootLaunchFactsForOverview,
@@ -175,9 +181,12 @@ export function useWorkRootLaunchFacts(issueId: string): WorkRootLaunchFactsForO
     const finished = record
       ? isWorkRootFinished(record, issues, derived)
       : false;
+    const rootDerived = derived[issueId];
+    const superseded = isWorkRootSuperseded(rootDerived);
     const holdsSlot =
       record !== undefined &&
       !record.archived &&
+      !superseded &&
       !finished &&
       currentSession !== undefined;
     const queued = Boolean(record?.workQueuedAt);
@@ -188,10 +197,12 @@ export function useWorkRootLaunchFacts(issueId: string): WorkRootLaunchFactsForO
       sessionsLoading,
       currentSession,
       finished,
+      superseded,
+      supersededBy: rootDerived?.supersededBy,
       holdsSlot,
       queued,
       parked,
-      liveRun: derived[issueId]?.liveRun ?? false,
+      liveRun: rootDerived?.liveRun ?? false,
     };
   }, [issueId, list, sessions]);
 }
@@ -230,13 +241,54 @@ function queueControlHidden(
   const root = facts.record ?? issue;
   return (
     facts.sessionsLoading ||
+    !facts.list ||
     facts.finished ||
+    facts.superseded ||
     Boolean(root.workQueuedAt) ||
     facts.holdsSlot ||
     Boolean(root.archived) ||
     // Enqueue refuses a root whose plan is not final.
     !workRootPlanIsFinal(root)
   );
+}
+
+function implementingEmptyStateCopy(input: {
+  superseded: boolean;
+  supersededBy?: string;
+  queued: boolean;
+  planFinal: boolean;
+}): { title: string; detail?: ReactNode } {
+  if (input.superseded) {
+    return {
+      title: "Superseded.",
+      detail: input.supersededBy ? (
+        <>
+          Superseded by{" "}
+          <IssueLink
+            id={input.supersededBy}
+            className="font-mono text-[13px] tabular-nums text-primary hover:underline"
+          >
+            {input.supersededBy}
+          </IssueLink>
+          .
+        </>
+      ) : undefined,
+    };
+  }
+  if (input.queued) {
+    return {
+      title: "Waiting in the queue.",
+      detail: "It starts when it is next and a slot is free.",
+    };
+  }
+  if (!input.planFinal) {
+    return {
+      title: "Plan is not final.",
+      detail: "Release the plan before this work can join the queue.",
+    };
+  }
+  const copy = implementingLaunchCopy();
+  return { title: copy.title, detail: copy.detail };
 }
 
 /** Empty-state queue control for a work root. */
@@ -246,30 +298,21 @@ export function ImplementingChannelEmptyState({
   issue: ImplementingWorkRoot;
 }) {
   const facts = useWorkRootLaunchFacts(issue.id);
-  const copy = implementingLaunchCopy();
   const root = facts.record ?? issue;
-  const planFinal = workRootPlanIsFinal(root);
-  const queued = Boolean(root.workQueuedAt);
+  const { title, detail } = implementingEmptyStateCopy({
+    superseded: facts.superseded,
+    supersededBy: facts.supersededBy,
+    queued: Boolean(root.workQueuedAt),
+    planFinal: workRootPlanIsFinal(root),
+  });
   const canQueue = !queueControlHidden(facts, issue);
 
   return (
     <ShellState
       className="border-0 bg-transparent px-4 py-8 shadow-none"
       eyebrow="Implementing"
-      title={
-        queued
-          ? "Waiting in the queue."
-          : planFinal
-            ? copy.title
-            : "Plan is not final."
-      }
-      detail={
-        queued
-          ? "It starts when it is next and a slot is free."
-          : planFinal
-            ? copy.detail
-            : "Release the plan before this work can join the queue."
-      }
+      title={title}
+      detail={detail}
       action={
         canQueue ? (
           <QueueWorkButton

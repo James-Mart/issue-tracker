@@ -222,9 +222,11 @@ function PullRequestRow({
 export function PrStatusPanel({
   story,
   projectId,
+  allowMerge = true,
 }: {
   story: StoryWithPr;
   projectId: string;
+  allowMerge?: boolean;
 }) {
   const { data, isLoading, isFetching } =
     useProjectPullRequestsQuery(projectId);
@@ -248,7 +250,7 @@ export function PrStatusPanel({
         summary={summary}
         fallbackUrl={story.prUrl}
         merge={
-          facts && summary?.merge ? (
+          allowMerge && facts && summary?.merge ? (
             <MergeAction
               storyId={story.id}
               projectId={projectId}

@@ -10,7 +10,7 @@ export function isArchived(issue: Issue): boolean {
 /**
  * Archive visibility for list and full-graph reads. Projects are never
  * archived; archived rows are omitted unless `showArchived` is true.
- * Structure, cockpit, and the default `issue tree` use `outlineIssues`.
+ * The cockpit and `issue tree` use `outlineIssues`.
  */
 export function visibleIssues<T extends Issue>(
   issues: readonly T[],
@@ -21,8 +21,7 @@ export function visibleIssues<T extends Issue>(
 }
 
 /**
- * Structure-lens issues for the cockpit and the default `issue tree`
- * (every visible issue except reviews).
+ * Visible non-review issues for the cockpit and `issue tree`.
  */
 export function outlineIssues<T extends Issue>(
   issues: T[],

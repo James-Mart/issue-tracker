@@ -793,7 +793,8 @@ issue apply|tree|summary|list|discriminator
   Effort prints an
   `effort <id>  <title>  [chips]` line (`archived`, `labels=`), then each of
   its work roots in `order` as `root <id>  [chips]` (`mergeBase`,
-  `mergePolicy`, `merged`, `behind`, `released`, `queued`) with its Stories
+  `mergePolicy`, `source`, `merged`, `superseded`, `behind`,
+  `hasRunnableStory`, `released`, `queued`) with its Stories
   and Tasks beneath (stacked Stories nest under their fork point). Archived
   Efforts print only with `--show-archived`.
 - **`list [kind] [--in <containerId>]`** — optional kind positional filters
@@ -1867,11 +1868,12 @@ true or false on a node applies the same value to everything it contains
 Creating a child under any archived ancestor starts the child
 `archived: true`. Archiving a child while its parent stays unarchived remains
 allowed. `issue tree` and `issue list` omit archived rows by default; pass
-`--show-archived` to include them. The web UI tree uses the same filter rule:
-archived rows are hidden unless the client "Show archived" preference is on
-(default off; fills the former Ready view-control slot next to search). Detail
-header and tree-row hover expose Archive / Unarchive actions that PATCH
-`archived` through the same cascade path as CLI `set`.
+`--show-archived` to include them. In the web UI, the Project Structure tab
+hides archived Efforts unless the client "Show archived" toggle is on (default
+off, beside the artifact filters); archived work roots under an Effort appear
+on its [Effort page](#effort-page) Work root stage. Issue detail headers
+(overflow menu) and Effort settings expose Archive / Unarchive actions that
+PATCH `archived` through the same cascade path as CLI `set`.
 
 ## `comments.jsonl` message shape
 

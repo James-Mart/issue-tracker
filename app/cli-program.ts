@@ -150,7 +150,9 @@ function rootChips(root: RootRecord, derived: Record<string, DerivedState>): str
   const d = derived[root.id];
   const chips = [`mergeBase=${root.mergeBaseOverride ?? CHIP_UNSET}`];
   if (d?.mergePolicy) chips.push(`mergePolicy=${d.mergePolicy}`);
+  if (root.source) chips.push(`source=${root.source}`);
   if (d?.merged) chips.push("merged");
+  if (d?.superseded) chips.push("superseded");
   if (d?.behind) chips.push("behind");
   if (d?.hasRunnableStory) chips.push("hasRunnableStory");
   if (root.releasedAt) chips.push("released");
@@ -663,7 +665,7 @@ function createIssueProgram(run: Run): Command {
       `
 Output shape:
   issues    array of stored issue records (each carries kind)
-  derived   object keyed by issue id (not an array); values hold blocked, storyStatus, rootStatus, reviewCurrent, mergeBase, mergePolicy, behind, top, awaitingStart, startRequested, hasRunnableStory
+  derived   object keyed by issue id (not an array); values hold blocked, storyStatus, rootStatus, merged, superseded, supersededBy, activeWorkRoot, reviewCurrent, mergeBase, mergePolicy, behind, top, awaitingStart, startRequested, hasRunnableStory
   problems  array of { id, message }
 `,
     )
