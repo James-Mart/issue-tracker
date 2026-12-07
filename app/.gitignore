@@ -1,6 +1,7 @@
 node_modules
 .asr-models/
 dist/
+*.tsbuildinfo
 .agent-state-test/
 .agent-state-test-*/
 .agent-state-debug/
