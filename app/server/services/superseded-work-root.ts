@@ -1,4 +1,5 @@
-import type { DerivedState } from "../schemas.js";
+import type { DerivedState, Issue } from "../schemas.js";
+import { derive } from "./derive.js";
 import { refuseConflict } from "./errors.js";
 
 /**
@@ -28,4 +29,18 @@ export function refuseSupersededWorkRoot(
 ): void {
   const refusal = supersededRefusal(rootId, derivedById);
   if (refusal) refuseConflict(refusal.reason, refusal.message);
+}
+
+/**
+ * Refuse an operation on `story` while its work root is superseded.
+ * Returns the derived map so the caller can read other derived fields
+ * without deriving again.
+ */
+export function refuseSupersededStoryWorkRoot(
+  story: { partOf: string },
+  issues: Issue[],
+): Record<string, DerivedState> {
+  const derivedById = derive(issues).byId;
+  refuseSupersededWorkRoot(story.partOf, derivedById);
+  return derivedById;
 }

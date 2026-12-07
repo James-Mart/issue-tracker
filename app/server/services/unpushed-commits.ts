@@ -7,9 +7,8 @@ import {
   unmergedStackAncestors,
 } from "../resolve-merge-base.js";
 import type { DerivedState, Issue } from "../schemas.js";
-import { derive } from "./derive.js";
 import { IssueError, refuseConflict } from "./errors.js";
-import { refuseSupersededWorkRoot } from "./superseded-work-root.js";
+import { refuseSupersededStoryWorkRoot } from "./superseded-work-root.js";
 import {
   branchUpstreamRef,
   getOriginRemoteUrl,
@@ -293,8 +292,7 @@ export async function refuseStoryRemotePrBlocked(
     workspace: string;
   },
 ): Promise<Record<string, DerivedState>> {
-  const derivedById = derive(issues).byId;
-  refuseSupersededWorkRoot(story.partOf, derivedById);
+  const derivedById = refuseSupersededStoryWorkRoot(story, issues);
   const { unpushedCommitCount } = await deriveStoryUnpushedCommits(story, issues, {
     ...scope,
     cache: new UnpushedWorkspaceCache(),
