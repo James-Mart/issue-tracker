@@ -116,7 +116,8 @@ Stories merge into their merge base (stacked children after their fork-point
 Story, in stack order), and only Stories merge — Tasks are internal steps that
 ship together as one Story. Keep one shippable unit in a single Story as one
 or more Tasks so merging one Story leaves the merge base buildable (a schema
-change and the code that consumes it stay together). See the stacked merge
+change and the code that consumes it stay together). Work that makes a
+Story's own behavior correct is a Task in that Story. See the stacked merge
 model in
 `/root/.cursor/plugins/local/issue-tracker/SPEC.md#the-stacked-pr-merge-model`.
 To target an existing non-trunk branch, set a merge-base override after
