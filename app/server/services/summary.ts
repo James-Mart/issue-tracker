@@ -71,12 +71,22 @@ export interface SummaryAttachment {
   size: number;
 }
 
+/** An issue named on a summary line. Title is omitted when the id is not in the graph. */
+export interface SummaryIssueName {
+  id: string;
+  title?: string;
+}
+
 export interface SummaryNode {
   kind: IssueKind | "effort";
   id: string;
   title: string;
   /** Set when a Task intentionally landed no source-controlled file changes. */
   noDiff?: true;
+  /** Set on a derived work root: the work root it was derived from. */
+  source?: SummaryIssueName;
+  /** Set on a copied Story: the Story it was copied from. */
+  copiedFrom?: SummaryIssueName;
   /** Present when the issue has one or more attachments. */
   attachments?: SummaryAttachment[];
 }
@@ -131,6 +141,32 @@ export function formatAttachmentsSection(
     })),
     indent,
   );
+}
+
+/** Id plus title when `refId` is in `issues`; id alone when it is not. */
+function nameForSummary(
+  refId: string,
+  issues: readonly Issue[],
+): SummaryIssueName {
+  const found = issues.find((issue) => issue.id === refId);
+  return found ? { id: found.id, title: found.title } : { id: refId };
+}
+
+/**
+ * Lineage names on a summary node: a derived work root's source, and a
+ * copied Story's source Story.
+ */
+function issueNamedRefs(
+  issue: Issue,
+  issues: readonly Issue[],
+): Pick<SummaryNode, "source" | "copiedFrom"> {
+  if (issue.kind === "root" && issue.source) {
+    return { source: nameForSummary(issue.source, issues) };
+  }
+  if (issue.kind === "story" && issue.copiedFrom) {
+    return { copiedFrom: nameForSummary(issue.copiedFrom, issues) };
+  }
+  return {};
 }
 
 /**
@@ -202,6 +238,7 @@ export function buildSummary(
         ...(issue.kind === "task" && issue.noDiff
           ? { noDiff: true as const }
           : {}),
+        ...issueNamedRefs(issue, issues),
         ...(attachments ? { attachments } : {}),
       };
     }),
@@ -261,6 +298,20 @@ function insertReviewEffort(
   };
 }
 
+/** Summary's `id — title` name. Title is omitted when absent. */
+function formatIdTitle(id: string, title?: string): string {
+  return title !== undefined ? `${id} — ${title}` : id;
+}
+
+const SUMMARY_NAMED_REFS = [
+  ["source", "Source"],
+  ["copiedFrom", "Copied from"],
+] as const;
+
+function formatSummaryRef(label: string, ref: SummaryIssueName): string {
+  return `  ${label}: ${formatIdTitle(ref.id, ref.title)}`;
+}
+
 /** Agent-oriented plain-text rendering of {@link IssueSummary}. */
 export function formatSummary(summary: IssueSummary): string {
   const project = summary.nodes[0];
@@ -273,7 +324,7 @@ export function formatSummary(summary: IssueSummary): string {
   ];
   for (const node of summary.nodes) {
     const label = node.kind === "effort" ? "Effort" : KIND_LABEL[node.kind];
-    lines.push(`${label}: ${node.id} — ${node.title}`);
+    lines.push(`${label}: ${formatIdTitle(node.id, node.title)}`);
     if (node.kind === "project" && summary.workspace) {
       lines.push(`  Workspace: ${summary.workspace}`);
     }
@@ -302,6 +353,12 @@ export function formatSummary(summary: IssueSummary): string {
     }
     if (node.kind === "task" && node.noDiff) {
       lines.push(`  noDiff: true`);
+    }
+    for (const [key, refLabel] of SUMMARY_NAMED_REFS) {
+      const ref = node[key];
+      if (ref) {
+        lines.push(formatSummaryRef(refLabel, ref));
+      }
     }
     if (node.attachments) {
       lines.push(...formatAttachmentsSection(node.id, node.attachments, "  "));

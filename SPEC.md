@@ -787,6 +787,12 @@ issue apply|tree|summary|list|discriminator
   (Project → Effort, or Project → root → Story → Task).
   (`summary`'s `Workspace:` line remains the bootstrap contract for
   [Project workspace](#project-workspace) resolution.)
+  A work root that stores `source` prints `Source: <id> — <title>` under its
+  line, naming that source work root. A Story that stores `copiedFrom` prints
+  `Copied from: <id> — <title>` under its line, naming the Story it was copied
+  from. The title is omitted when that id is not in the store. A Task on a
+  derived work root therefore names the source work root, and a Task in a
+  copied Story also names the source Story.
 - **`tree [id]`** — optional positional `[id]` scopes the subtree (no title
   lookup). Omitted = all projects; project / Effort / work root / story scopes
   the subtree; task refused. Under a Project, `tree` prints its Efforts. An
