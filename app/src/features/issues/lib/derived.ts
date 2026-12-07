@@ -122,7 +122,7 @@ type TaskRecord = Extract<IssueRecord, { kind: "task" }>;
 /** Leaf tasks under a Story or work root; empty for other kinds. */
 export function leafTasksOf(
   issue: IssueRecord,
-  issues: IssueRecord[],
+  issues: readonly IssueRecord[],
 ): TaskRecord[] {
   if (issue.kind === "story") {
     return issues.filter(
@@ -150,7 +150,7 @@ export function leafTasksOf(
  */
 export function storyIsFinished(
   story: Extract<IssueRecord, { kind: "story" }>,
-  issues: IssueRecord[],
+  issues: readonly IssueRecord[],
 ): boolean {
   const progress = progressOfTasks(
     leafTasksOf(story, issues),
@@ -166,7 +166,7 @@ export function storyIsFinished(
 export function canOfferOpenPullRequest(
   story: Extract<IssueRecord, { kind: "story" }>,
   state: DerivedState | undefined,
-  issues: IssueRecord[],
+  issues: readonly IssueRecord[],
 ): boolean {
   if (story.merged || state?.storyStatus === "merged") return false;
   if (story.prUrl) return false;
@@ -182,7 +182,7 @@ export function canOfferOpenPullRequest(
 export function isReadyToLandStory(
   issue: IssueRecord,
   state: DerivedState | undefined,
-  issues: IssueRecord[],
+  issues: readonly IssueRecord[],
 ): boolean {
   return isReadyToLandWithProgress(
     issue,

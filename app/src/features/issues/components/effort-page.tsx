@@ -20,7 +20,10 @@ import {
 } from "./effort-conversations";
 import { EffortHeaderLabelRow } from "./effort-header-labels";
 import { EffortIdeaPanel } from "./effort-idea-panel";
-import { useStoryMergeConfirm } from "./effort-story-landing";
+import {
+  useStoryMergeConfirm,
+  useStoryOpenPullRequestDialog,
+} from "./effort-story-landing";
 import {
   EffortHeaderOverflowMenu,
   EffortNeedsAttentionBanner,
@@ -30,6 +33,7 @@ import { EffortOutlinePanel } from "./effort-outline-panel";
 import { EffortStageRuns } from "./effort-stage-runs";
 import { EffortPlanDialog } from "./effort-plan-dialog";
 import { RootEffectButton, rootEffectOf } from "./effort-root-actions";
+import { EffortShapeGate, useShapeGateReview } from "./effort-shape-gate";
 import { LifecycleActionButton, StageStrip, stripActionOf } from "./effort-stage-strip";
 import { EffortStageTabs } from "./effort-stage-tabs";
 import { EffortWorkDialog, type WorkDialog } from "./effort-work-dialog";
@@ -133,7 +137,9 @@ export function EffortPage({
     open: false,
     reopened: false,
   });
+  const shapeGate = useShapeGateReview(wait);
   const reviews = useOpenOrCreateStoryReview(effort.partOf);
+  const openPr = useStoryOpenPullRequestDialog(effort.partOf);
   const merge = useStoryMergeConfirm(effort.partOf);
   const discard = useDiscardProposalsConfirm(effort.id);
   const action = useLifecycleAction(effort, {
@@ -144,8 +150,10 @@ export function EffortPage({
     onSlideOver: (sessionId, focusComposer) =>
       setConversations({ stage: selected, sessionId, focusComposer }),
     onOpenReview: reviews.openReview,
+    onOpenPullRequest: openPr.requestOpenPullRequest,
     onMergeStory: merge.requestMerge,
     onDiscardProposals: discard.requestDiscard,
+    onReviewShape: shapeGate.onReviewShape,
   });
   const outlineDisabled = outline.settings?.disabled ?? [];
 
@@ -201,6 +209,7 @@ export function EffortPage({
           ownerId={effort.id}
           projectId={effort.partOf}
           rootId={lifecycle.root?.id}
+          waitActionOpen={shapeGate.openRootId !== undefined}
           renderAction={renderAction}
         />
         {selected === "idea" ? (
@@ -214,15 +223,28 @@ export function EffortPage({
           />
         ) : null}
         {selected === "workRoot" ? (
-          <EffortWorkRootPanel
-            effort={effort}
-            {...body}
-            rootActions={offStrip(lifecycle.root?.actions ?? [])}
-            wait={wait}
-            reviews={reviews}
-            onMergeStory={merge.requestMerge}
-            onSettings={(dialog) => setWork({ dialog, open: true, reopened: true })}
-          />
+          shapeGate.openRootId !== undefined ? (
+            <EffortShapeGate
+              key={shapeGate.openRootId}
+              effortId={effort.id}
+              rootId={shapeGate.openRootId}
+              onRefine={(sessionId) =>
+                setConversations({ stage: selected, sessionId, focusComposer: true })
+              }
+              onDiscard={discard.requestDiscard}
+            />
+          ) : (
+            <EffortWorkRootPanel
+              effort={effort}
+              {...body}
+              rootActions={offStrip(lifecycle.root?.actions ?? [])}
+              wait={wait}
+              reviews={reviews}
+              onOpenPullRequest={openPr.requestOpenPullRequest}
+              onMergeStory={merge.requestMerge}
+              onSettings={(dialog) => setWork({ dialog, open: true, reopened: true })}
+            />
+          )
         ) : null}
         {selected === "outline" || selected === "workRoot" ? (
           <>
@@ -253,6 +275,7 @@ export function EffortPage({
         disabled={outlineDisabled}
         onOpenChange={(open) => setPlan((prev) => ({ ...prev, open }))}
       />
+      {openPr.dialog}
       {merge.dialog}
       {discard.dialog}
       <EffortWorkDialog

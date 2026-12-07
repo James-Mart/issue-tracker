@@ -1,7 +1,6 @@
 import {
   isReadyToLandStory,
   isWorkRootFinished,
-  workRootIsActive,
 } from "../../src/features/issues/lib/derived.js";
 import {
   EFFORT_ASK_KINDS,
@@ -15,8 +14,10 @@ import {
   type EffortLifecycle,
   type LandedRoot,
   type LifecycleAction,
+  type LifecycleArchivedRoot,
   type LifecycleSettingsField,
   type LifecycleStage,
+  type LifecycleSupersededRoot,
   type LifecycleWait,
   type RootState,
   type StageId,
@@ -42,8 +43,12 @@ import {
   type LifecycleActionId,
 } from "./effort-lifecycle-machine.js";
 import type { EffortContents } from "./effort-board.js";
+import {
+  partitionEffortWorkRoots,
+  projectArchivedWorkRoots,
+} from "./effort-work-root-groups.js";
 import type { RootShapeFacts } from "./proposal-slot-store.js";
-import { storyIsOpen } from "./work-root-coverage.js";
+import { finishedOpenStories, storyIsOpen } from "./work-root-coverage.js";
 
 type Root = EffortContents["roots"][number];
 type Story = EffortContents["stories"][number];
@@ -77,6 +82,8 @@ export type LifecycleFacts = EffortContents & {
   shapeOf: (root: Root) => RootShapeFacts;
   /** The merge button the Story page shows for this Story's pull request, if any. */
   storyMerge: (story: Story) => PullRequestMerge | undefined;
+  /** Whether a source work root currently has a live or starting coordinator run. */
+  sourceHasLiveCoordinator: (sourceId: string) => boolean;
 };
 
 type ShapingStatus = {
@@ -113,6 +120,14 @@ type Context = LifecycleFacts & {
   openRoot?: Root;
   /** The open root, or the latest merged root when none is open. */
   currentRoot?: Root;
+  /** Landing facts for `currentRoot` when it is merged. */
+  currentLanded?: LandedRoot;
+  /** Superseded unarchived unmerged work roots, newest to oldest. */
+  supersededRoots: LifecycleSupersededRoot[];
+  /** Merged unarchived work roots other than `currentRoot`, newest first. */
+  history: EffortLifecycle["history"];
+  /** Archived work roots of the Effort, newest first. */
+  archivedRoots: LifecycleArchivedRoot[];
   /** Sessions owned by the Work root stage. */
   workRootOwned: LifecycleSession[];
   /** Shaping and fill state of the open work root. */
@@ -159,6 +174,11 @@ const ACTIONS: Record<LifecycleActionId, LifecycleAction> = {
     label: "Reconcile only…",
     tone: "quiet",
     destination: { kind: "dialog", dialog: "reconcile" },
+  },
+  derive: {
+    label: "Derive work root…",
+    tone: "quiet",
+    destination: { kind: "dialog", dialog: "derive" },
   },
   queue: {
     label: "Queue",
@@ -295,10 +315,21 @@ function flagWait(
   ];
 }
 
-/** The shape gate: a proposal on `root` waits for Approve. The step carries the ask's label, not a button. */
+/**
+ * The shape gate: a proposal on `root` waits for Approve. The step's button
+ * opens the gate, and its reason is the ask's label the strip shows while open.
+ */
 function shapeGateStep(root: Root): WaitCandidate {
   const ask = shapeGateAsk(root.id);
-  return { wait: { stage: "workRoot", kind: "step", issueId: root.id, reason: ask.label }, ask };
+  const review: LifecycleAction = {
+    label: ask.action,
+    tone: "primary",
+    destination: { kind: "shape-gate", issueId: root.id },
+  };
+  return {
+    wait: { stage: "workRoot", kind: "step", issueId: root.id, action: review, reason: ask.label },
+    ask,
+  };
 }
 
 function planQueued(effort: Effort): boolean {
@@ -466,11 +497,14 @@ function effortPhaseOf(ctx: Omit<Context, "phase">): EffortPhase {
 }
 
 function contextOf(facts: LifecycleFacts): Context {
-  const countedRoots = facts.roots.filter(
-    (root) => !root.archived && facts.derived[root.id]?.superseded !== true,
+  const groups = partitionEffortWorkRoots(facts);
+  const { countedRoots, openRoot, currentRoot, currentLanded } = groups;
+  const archivedRoots = projectArchivedWorkRoots(
+    groups.archivedRoots,
+    groups.byId,
+    facts.derived,
+    facts.sourceHasLiveCoordinator,
   );
-  const openRoot = countedRoots.find((root) => workRootIsActive(root, facts.derived[root.id]));
-  const currentRoot = openRoot ?? countedRoots.at(-1);
   const workRootOwned = workRootOwnedSessions(facts.sessions, currentRoot);
   const shaping = shapingStatusOf(facts, openRoot, workRootOwned);
   const coordinator =
@@ -484,6 +518,10 @@ function contextOf(facts: LifecycleFacts): Context {
     countedRoots,
     openRoot,
     currentRoot,
+    currentLanded,
+    supersededRoots: groups.superseded,
+    history: groups.history,
+    archivedRoots,
     workRootOwned,
     shaping,
     coordinator,
@@ -674,8 +712,15 @@ function workRootSettings(ctx: Context): LifecycleStage["settings"] {
   return { dialog: "decompose", disabled: ctx.openRoot ? ["Target branch", "Merge policy"] : [] };
 }
 
-/** The Story page's merge button when it would show one, else the Story itself. */
+/** Open pull request before a PR exists, else the Story page's merge button or the Story itself. */
 function landAction(ctx: Context, story: Story): LifecycleAction {
+  if (!story.prUrl) {
+    return {
+      label: "Open pull request",
+      tone: "primary",
+      destination: { kind: "immediate", effect: "open-pull-request", issueId: story.id },
+    };
+  }
   const merge = ctx.storyMerge(story);
   if (merge === undefined) {
     return { label: "Open Story", tone: "primary", destination: { kind: "story", issueId: story.id } };
@@ -847,30 +892,25 @@ function newestLiveRun(owned: readonly LifecycleSession[]): LiveSession | undefi
     );
 }
 
-function landedOf(ctx: LifecycleFacts, root: Root): LandedRoot {
-  const latest = storiesOf(ctx, root)
-    .filter((story): story is Story & { mergedAt: string } => story.mergedAt !== undefined)
-    .reduce<(Story & { mergedAt: string }) | undefined>(
-      (newest, story) =>
-        newest === undefined || story.mergedAt > newest.mergedAt ? story : newest,
-      undefined,
-    );
-  // Stories merged before `mergedAt` was recorded leave only the root's own stamp.
-  if (!latest) return { mergedAt: root.updatedAt };
-  return { mergedAt: latest.mergedAt, ...(latest.prUrl ? { pr: latest.prUrl } : {}) };
-}
-
 function rootOf(ctx: Context): EffortLifecycle["root"] {
-  const { currentRoot, rootState } = ctx;
+  const { currentRoot, currentLanded, openRoot, rootState } = ctx;
   if (!currentRoot || !rootState) return undefined;
+  const reshaped = openRoot
+    ? finishedOpenStories(ctx.issues, openRoot.id).map(({ id, title }) => ({ id, title }))
+    : [];
+  const derivable = reshaped.length > 0;
   return {
     id: currentRoot.id,
     state: rootState,
     behind: ctx.derived[currentRoot.id]?.behind === true,
-    ...(rootState === "merged" ? { landed: landedOf(ctx, currentRoot) } : {}),
+    ...(rootState === "merged" && currentLanded ? { landed: currentLanded } : {}),
+    ...(currentRoot.source !== undefined ? { source: currentRoot.source } : {}),
+    ...(currentRoot.leftOut !== undefined ? { leftOut: currentRoot.leftOut } : {}),
+    ...(derivable ? { reshaped } : {}),
     actions: [
       ...machineActions(ctx, "root").map((id) => ACTIONS[id]),
       ...(ctx.phase === "Behind" ? [ACTIONS.update, ACTIONS.reconcile] : []),
+      ...(derivable ? [ACTIONS.derive] : []),
     ],
   };
 }
@@ -915,10 +955,9 @@ export function deriveEffortLifecycle(facts: LifecycleFacts): EffortLifecycle {
   const lifecycle: EffortLifecycle = {
     stages,
     ...(root ? { root } : {}),
-    history: ctx.countedRoots
-      .filter((other) => other !== ctx.currentRoot && isMerged(ctx, other))
-      .map((other) => ({ id: other.id, ...landedOf(ctx, other) }))
-      .sort((a, b) => b.mergedAt.localeCompare(a.mergedAt)),
+    superseded: ctx.supersededRoots,
+    history: ctx.history,
+    archived: ctx.archivedRoots,
     waits: Object.values(parts).flatMap((part) => part.candidates.slice(0, 1).map((c) => c.wait)),
     asks,
     activity: asks.length > 0 ? "needsYou" : stages.some((s) => s.state === "running") ? "running" : "idle",

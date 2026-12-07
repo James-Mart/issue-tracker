@@ -344,7 +344,19 @@ export interface RailNodeProps extends React.HTMLAttributes<HTMLDivElement> {
   label?: React.ReactNode;
   /** When true, apply the current-hue live glow/pulse. */
   glow?: boolean;
+  /**
+   * Where the port sits: centered on the row, or on its first line of text,
+   * for a row whose label heads a longer body. `first-line` reads the line
+   * height the row sets, so the row's text size must be its first line's.
+   */
+  portAlign?: "row" | "first-line";
 }
+
+const PORT_ALIGN_CLASSES: Record<NonNullable<RailNodeProps["portAlign"]>, string> = {
+  row: "top-1/2",
+  // The row's top padding, then half its first line.
+  "first-line": "top-[calc(var(--rail-node-pad-y)+0.5lh)]",
+};
 
 /** A node on the Rail: a state-encoded port, the edge that feeds it, and its label. */
 export function RailNode({
@@ -352,6 +364,7 @@ export function RailNode({
   edge,
   label,
   glow,
+  portAlign = "row",
   className,
   children,
   ...props
@@ -359,7 +372,10 @@ export function RailNode({
   return (
     <div
       role="listitem"
-      className={cn("relative flex items-baseline gap-3 py-[9px]", className)}
+      className={cn(
+        "relative flex items-baseline gap-3 py-[var(--rail-node-pad-y)] [--rail-node-pad-y:9px]",
+        className,
+      )}
       {...props}
     >
       {edge === "dashed" && (
@@ -373,7 +389,7 @@ export function RailNode({
         label={label}
         glow={glow ?? state === "in-flight"}
         className="contents"
-        portClassName="absolute left-[-24px] top-1/2 -translate-y-1/2"
+        portClassName={cn("absolute left-[-24px] -translate-y-1/2", PORT_ALIGN_CLASSES[portAlign])}
       />
       {children}
     </div>

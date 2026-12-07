@@ -1,3 +1,6 @@
+import { storiesOnRoot } from "../../src/features/issues/lib/build-tree.js";
+import { outlineSessionRoleLabel } from "../../src/features/issues/lib/outline-session-role.js";
+import { listedAgentModels } from "../agent-model-slugs.js";
 import {
   DECOMPOSER_SLOTS,
   DECOMPOSITION_SLOT,
@@ -14,8 +17,10 @@ import {
   type ShapedStory,
   type ShapeGate,
 } from "../schemas/work-root-proposal.js";
+import { conversationExists } from "./conversation-ids.js";
 import { readConversationMeta, type FirstPrompt } from "./conversations.js";
 import { copiedChainWrites, requireCopyableChain } from "./copied-stories.js";
+import { decomposerModels } from "./decomposer-models.js";
 import { derive } from "./derive.js";
 import { idsOccupyingStore, readEffort } from "./effort-store.js";
 import { latestOutlineVersionIfAny } from "./effort-outline.js";
@@ -29,6 +34,7 @@ import {
   serialize,
   type IssueWrite,
 } from "./issues.js";
+import { isModelPin, toModelSelection } from "./model-selection.js";
 import {
   clearFillSession,
   clearSlotRecord,
@@ -37,10 +43,13 @@ import {
   writeFillSession,
   writeSlotRecord,
 } from "./proposal-slot-store.js";
-import { isRunLive } from "./run-live.js";
+import { isRunLive, readLiveRun } from "./run-live.js";
 import { assertStoreWritable } from "./store-read-only.js";
 import { refuseSupersededWorkRoot } from "./superseded-work-root.js";
-import { lastTurnFromTranscriptFile } from "./transcript-page.js";
+import {
+  lastTurnFromTranscriptFile,
+  liveRunActivity,
+} from "./transcript-page.js";
 import { derivedShapeCoverage, finishedOpenStories } from "./work-root-coverage.js";
 import type { RootIssue } from "./work-root-record.js";
 
@@ -342,8 +351,125 @@ export function viewProposal(rootId: string, slot: DecomposerSlot): ProposalSlot
   return slotView(requireWorkRoot(readAll().issues, rootId), slot);
 }
 
+function slotViews(root: RootIssue): ProposalSlotView[] {
+  return DECOMPOSER_SLOTS.map((slot) => slotView(root, slot));
+}
+
 /** Every proposal slot of work root `rootId` and its state. */
 export function viewProposals(rootId: string): ProposalSlotView[] {
-  const root = requireWorkRoot(readAll().issues, rootId);
-  return DECOMPOSER_SLOTS.map((slot) => slotView(root, slot));
+  return slotViews(requireWorkRoot(readAll().issues, rootId));
+}
+
+/**
+ * One Story of the stack applying a proposal would leave on its work root:
+ * one the work root already holds, or one the proposal creates. A copy has
+ * the description its source Story has.
+ */
+export type ProposedStackStory =
+  | { origin: "existing"; id: string; title: string }
+  | { origin: "proposed"; id: string; title: string; description?: string; copiedFrom?: string };
+
+/** Running line and current activity for a slot whose decomposer is running. */
+export type ProposalSlotRunning = {
+  role: string;
+  startedAt: string;
+  activity: string;
+};
+
+/**
+ * A slot's view for the open shape gate: its model and display name, any ready
+ * proposal as the Story stack it would leave, and live run info while its
+ * decomposer runs.
+ */
+export type ProposalSlotStackView = ProposalSlotView & {
+  model?: string;
+  modelLabel?: string;
+  stack?: ProposedStackStory[];
+  running?: ProposalSlotRunning;
+};
+
+function slotModelLabel(
+  model: string,
+  displayNameById: ReadonlyMap<string, string>,
+): string {
+  const baseId = isModelPin(model) ? toModelSelection(model).id : model;
+  // A stored model id can outlive the catalog; keeping the id as its label lets the gate still open.
+  return displayNameById.get(baseId) ?? model;
+}
+
+/**
+ * The unarchived Stories work root `root` would hold once `doc` is applied,
+ * in stack order, worked out from the writes Approve would commit. A
+ * proposal those writes refuse is refused the same way.
+ */
+function proposedStack(root: RootIssue, doc: ProposalDoc, issues: Issue[]): ProposedStackStory[] {
+  const writes = proposedStoryWrites(root, doc, issues, new Date().toISOString());
+  const prospective = new Map(issues.map((issue) => [issue.id, issue]));
+  const written = new Map<string, IssueWrite>();
+  for (const write of writes) {
+    prospective.set(write.issue.id, write.issue);
+    written.set(write.issue.id, write);
+  }
+  return storiesOnRoot([...prospective.values()], root.id).map((story) => {
+    const write = written.get(story.id);
+    if (!write) return { origin: "existing", id: story.id, title: story.title };
+    return {
+      origin: "proposed",
+      id: story.id,
+      title: story.title,
+      description: write.description,
+      ...(story.copiedFrom !== undefined ? { copiedFrom: story.copiedFrom } : {}),
+    };
+  });
+}
+
+function slotRunningInfo(
+  view: ProposalSlotView,
+  meta: ReturnType<typeof readConversationMeta> | undefined,
+): ProposalSlotRunning | undefined {
+  if (view.conversationId === undefined) return undefined;
+  const live = readLiveRun(view.conversationId);
+  if (view.state !== "shaping" && live === undefined) return undefined;
+  const startedAt = live?.startedAt ?? meta?.updatedAt;
+  if (startedAt === undefined) return undefined;
+  return {
+    role:
+      meta?.outlineRole !== undefined
+        ? outlineSessionRoleLabel(meta.outlineRole)
+        : "Decomposer",
+    startedAt,
+    activity: liveRunActivity(view.conversationId),
+  };
+}
+
+function slotStackView(
+  root: RootIssue,
+  view: ProposalSlotView,
+  issues: Issue[],
+  displayNameById: ReadonlyMap<string, string>,
+): ProposalSlotStackView {
+  if (view.state === "empty") return view;
+  const meta =
+    view.conversationId !== undefined && conversationExists(view.conversationId)
+      ? readConversationMeta(view.conversationId)
+      : undefined;
+  const model = meta?.model ?? decomposerModels()[view.slot];
+  const running = slotRunningInfo(view, meta);
+  return {
+    ...view,
+    model,
+    modelLabel: slotModelLabel(model, displayNameById),
+    ...(view.proposal ? { stack: proposedStack(root, view.proposal, issues) } : {}),
+    ...(running ? { running } : {}),
+  };
+}
+
+/** `viewProposals`, with each ready slot's stack and each non-empty slot's model and live run. */
+export function viewProposalStacks(rootId: string): ProposalSlotStackView[] {
+  const { issues } = readAll();
+  const root = requireWorkRoot(issues, rootId);
+  const displayNameById = new Map(
+    listedAgentModels().map((entry) => [entry.id, entry.displayName]),
+  );
+  return slotViews(root).map((view) => slotStackView(root, view, issues, displayNameById));
 }

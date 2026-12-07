@@ -1455,6 +1455,8 @@ The refusals are the same on both. An invalid document or body is `400`. An arch
 - `ready` — a proposal is stored. The view carries `proposal` and `savedAt`.
 - `failed` — the slot's decomposer run ended without a ready proposal. The view carries that run's `lastTurn`.
 
+On `GET /api/issues/:rootId/proposals`, each non-`empty` slot also carries `model` (its decomposer conversation's model, or that slot's configured decomposer model when no conversation is recorded) and `modelLabel` (its display name from the model catalog, resolving model pins to their base catalog entry), each `ready` slot carries `stack` (the work root's unarchived Stories once that proposal is applied, in stack order, worked out from the writes Approve would commit, via `viewProposalStacks`), and any slot whose decomposer is `shaping` or has a live run carries `running` (`role`, `startedAt`, `activity`). Each `stack` entry has `id` and `title`, and `origin` `existing` for a Story the work root already holds or `proposed` for one the proposal creates. A `proposed` entry carries `description`, and a copy carries `copiedFrom` with the description its source Story has. A proposal those writes refuse fails the read the same way.
+
 A superseded work root's slots stay readable.
 
 **Approve.** `issue root proposal approve <rootId> [--slot <slot>]` and `POST /api/issues/:rootId/proposals/approve` with `{ slot? }` apply a ready proposal (`approveProposal` in `app/server/services/shape-gate.ts`). Without a slot, the one ready slot is approved; when two are ready the slot is required (`400`). One serialized write:
@@ -3371,15 +3373,18 @@ root when none is open.
 unarchived and idle and its last turn ended on the agent's side. While a
 placement chain is stored, Work root reads running and its agents have no
 wait. A ready [shape proposal](#shape-proposals) on the open root is the
-shape gate: Work root's first next step, as soon as one slot is ready. It
-has no button; the wait names the work root with the reason "Approve work
-root shape". It replaces the idle decomposer's wait, and it applies while a
+shape gate: Work root's first next step, as soon as one slot is ready. The
+wait names the work root with the reason "Approve work root shape" and the
+button **Review shape**, which opens the gate on the [Effort
+page](#effort-page). It replaces the idle decomposer's wait, and it applies while a
 placement chain is stored, so Work root reads waiting. Work root's other
 next steps are the decompose, update, and queue steps,
 then **Open review** for each unmerged Story whose review has a ready
-standards assessment, then **Merge**, **Enable auto-merge**, or **Open
-Story** for each Story on the current root that is ready to land and whose
-effective merge policy is `manual`, then **Start** for
+standards assessment, then **Open pull request** (when it has no pull
+request), **Merge**, **Enable auto-merge**, or **Open Story** (when its
+pull request cannot be merged yet or cannot be read) for each Story on the
+current root that is ready to land and whose effective merge policy is
+`manual`, then **Start** for
 each Story on the current root that is `awaitingStart`. Neither a Story
 ready to land nor a Story awaiting start raises an ask. Work root reads
 done once every counted root is merged; with its root Finished and no
@@ -3441,28 +3446,47 @@ the panel.
   (Shaping, Shape ready, Plan not final, Queued, Implementing, Waiting on
   kick-off, Paused, Parked, Finished, or Merged; Ready for implementation is
   said on the wait strip instead), then the
-  root's Queue, Pause, Resume, Update…, and Reconcile only… as the lifecycle
-  lists them. **Decompose…** and **Redecompose…** open a dialog of "Start
-  implementation automatically", Target branch, and Merge policy (stored as
-  `executionGate`, `mergeBase`, and `mergePolicy`); **Update…** and
-  **Reconcile only…** offer only the first. Submit saves the changed fields
-  and starts the action. While the stage's `settings` name `decompose` or
-  `update`, a quiet **Decompose settings…** or **Update settings…** after the
-  heading reopens that dialog; Save stores the fields, starts nothing, and
-  the fields the settings list are disabled, so a root keeps the target
-  branch and merge policy it was minted with. A root whose plan is not final
+  root's Queue, Pause, Resume, Update…, Reconcile only…, and Derive work
+  root… as the lifecycle lists them; the action a wait carries sits on the
+  "Waiting on you" strip instead. Once the open root holds a finished
+  unmerged Story, the lifecycle root carries those Stories as `reshaped`
+  and lists a quiet **Derive work root…** last.
+  **Decompose…** and **Redecompose…** open a dialog of "Review the shape
+  before Tasks are added" (off), "Second proposal from the secondary
+  decomposer" (off), "Start implementation automatically", Target branch,
+  and Merge policy (stored as `executionGate`, `mergeBase`, and
+  `mergePolicy`); **Update…** offers only the shape-gate checkbox and "Start
+  implementation automatically", and **Reconcile only…** only the latter.
+  The second-proposal checkbox is disabled while the shape gate is off.
+  **Derive work root…** opens a dialog titled Derive work root: "These will
+  be reshaped:" over the titles in `reshaped`, the
+  banner "The source is behind the outline. The derived work root will be
+  too." when the source is behind, the shape-gate checkbox (on), the
+  second-proposal checkbox (off), and "Start implementation automatically";
+  the derived work root keeps the source's merge base and merge policy.
+  Submit saves the changed fields and starts the action with the shaping
+  choices it asked for ([Derive](#derive) for derive). While the stage's
+  `settings` name `decompose` or `update`, a quiet **Decompose settings…**
+  or **Update settings…** after the heading reopens that dialog without the
+  checkboxes; Save stores the fields, starts nothing, and the fields the
+  settings list are disabled, so a root keeps the target branch and merge
+  policy it was minted with. A root whose plan is not final
   reads Plan not final. The Story rail lists the root's Stories in stack
-  order, each with its rail dot, title link, id, Story status chip, and
+  order, each with its rail dot, title link, id, Story status chip, a
+  "Copied from" link on a copied Story, and
   quiet actions: **Start** while `awaitingStart` (or **Queued** while
   `startRequested`), **Open review** when the Story has a review, else **Start
   review** (not offered on a merged Story or one with no Task commits),
   which creates the review and
-  opens the workbench; **Merge** or **Enable auto-merge** where the Story
-  page would show that button, opening that page's confirmation, for a
+  opens the workbench; **Push changes** while unpushed commits remain;
+  **Open pull request**, **Merge**, or **Enable auto-merge** where the Story
+  page would show that button — disabled with the reason while unpushed
+  commits remain — opening that page's dialog or confirmation, for a
   Story whose effective merge policy is `manual`; and a
-  plain `PR #n` link when the Story has a pull request. A `manual` Story
-  with no pull request, or a pull request GitHub will not merge yet, offers
-  **Open Story** instead of the merge button. A blocked Story has a dashed
+  plain `PR #n` link when the Story has a pull request. While a Story of the
+  work root has unpushed commits and can be pushed, the "Waiting on you"
+  strip offers **Push** for that Story ahead of **Merge** and **Open pull
+  request**. A blocked Story has a dashed
   edge, and the Story a wait is about carries the amber dot. A merged root
   shows what landed: its PR or merge commit and
   date. **Earlier merged roots** is collapsed under it and shows the same
@@ -3472,6 +3496,25 @@ the panel.
   stay on the Cockpit. **Conversations (n)** sits under Work root as it does
   under Outline, over the Effort's decomposition-channel sessions and the
   shown root's coordinator sessions.
+- **Shape gate.** Closed, the gate is the "Waiting on you" strip with
+  **Review shape**. Open, the strip shows "Approve work root shape" in
+  place of the button, and the proposal's [stack](#shape-proposals) takes
+  the work root's place: a read-only Story rail in stack order, headed
+  Proposed Story stack, each Story's title and description, with each rail
+  dot on its title's line. A copy is marked "Copied from" with a link to its
+  source Story. An Update's added Stories sit in place among the work root's
+  own, which show only their linked titles. A left-out statement sits above
+  the stack, headed "Left out of this shape". With two proposals, a toggle
+  labels each slot with its decomposer and model and shows it as ready,
+  shaping with elapsed time, or failed; selecting a shaping slot shows the
+  decomposer's running line and current activity, and selecting a failed
+  slot shows its reason and **Retry**. **Refine** opens the visible slot's
+  decomposer in Conversations with the composer focused, **Approve** (or
+  **Approve primary** / **Approve secondary** with two proposals) applies
+  the visible ready proposal — asking for confirmation naming the other
+  decomposer when it is still running — and **Discard** stays visible on
+  every side and asks for the Discard confirmation. On a phone the three
+  stay pinned while the stack scrolls.
 
 The Project Structure tab's **New** menu offers New effort, New story, and
 New code review. **New code review** opens a picker that loads a GitHub pull

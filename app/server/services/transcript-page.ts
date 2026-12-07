@@ -257,6 +257,21 @@ export function lastTurnFromTranscriptFile(
   );
 }
 
+/** What a live run is doing, from the newest event of its current turn. */
+export function liveRunActivity(conversationId: string): string {
+  const { events } = readTranscriptPage(conversationId, { limit: 20 });
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i];
+    if (event.type === "tool_call") return event.name ?? "Running a tool";
+    if (event.type === "thinking") return "Thinking";
+    if (event.type === "assistant" && event.text.trim() !== "") {
+      return event.text.trim().split("\n")[0];
+    }
+    if (event.type === "prompt") break;
+  }
+  return "Working";
+}
+
 /** Events from the newest turn boundary `isBoundary` names to the end, in order. */
 function scanTailToBoundary(
   conversationId: string,

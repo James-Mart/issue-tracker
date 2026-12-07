@@ -81,6 +81,15 @@ export function leafTaskProgressOf(
   );
 }
 
+/** {@link TreeRowIndexes} over the unarchived Stories and Tasks, the rows a Story rail reads. */
+export function storyRailIndexes(issues: readonly IssueRecord[]): TreeRowIndexes {
+  return buildTreeRowIndexes(
+    issues.filter(
+      (issue) => (issue.kind === "story" || issue.kind === "task") && !issue.archived,
+    ),
+  );
+}
+
 /** One pass over `issues` into {@link TreeRowIndexes}. */
 export function buildTreeRowIndexes(
   issues: readonly IssueRecord[],

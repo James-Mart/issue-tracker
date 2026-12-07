@@ -4,6 +4,7 @@ import { outlineSessionRoleLabel } from "../../src/features/issues/lib/outline-s
 import { pullRequestSummary } from "../../src/features/issues/lib/pull-request-summary.js";
 import type { ConversationChannel, ConversationMeta } from "../schemas.js";
 import type { Effort } from "../schemas/effort.js";
+import type { BusyLookup } from "./conversations.js";
 import { effortArtifacts } from "./effort-artifacts.js";
 import {
   deriveEffortLifecycle,
@@ -22,7 +23,11 @@ import { readAuthorRunState } from "./outline-mockup-store.js";
 import { readPrFactsCache } from "./pr-facts-cache.js";
 import { readRootShapeFacts } from "./proposal-slot-store.js";
 import { readLiveRun } from "./run-live.js";
-import { lastTurnFromTranscriptFile, readTranscriptPage } from "./transcript-page.js";
+import { busyInAnyProcess, sourceCoordinatorIsBusy } from "./source-supersession.js";
+import {
+  lastTurnFromTranscriptFile,
+  liveRunActivity,
+} from "./transcript-page.js";
 
 const EFFORT_CHANNELS: ReadonlySet<ConversationChannel | undefined> = new Set([
   "planning",
@@ -36,21 +41,6 @@ const CHANNEL_ROLES: Partial<Record<ConversationChannel, string>> = {
   mockups: "Mockup author",
   implementing: "Coordinator",
 };
-
-/** What the live run is doing, from the newest event of its current turn. */
-function liveActivity(conversationId: string): string {
-  const { events } = readTranscriptPage(conversationId, { limit: 20 });
-  for (let i = events.length - 1; i >= 0; i--) {
-    const event = events[i];
-    if (event.type === "tool_call") return event.name ?? "Running a tool";
-    if (event.type === "thinking") return "Thinking";
-    if (event.type === "assistant" && event.text.trim() !== "") {
-      return event.text.trim().split("\n")[0];
-    }
-    if (event.type === "prompt") break;
-  }
-  return "Working";
-}
 
 function sessionOf(meta: ConversationMeta & { issueId: string; channel: ConversationChannel }) {
   const live = readLiveRun(meta.id);
@@ -69,7 +59,12 @@ function sessionOf(meta: ConversationMeta & { issueId: string; channel: Conversa
     ...(lastTurn ? { lastTurn } : {}),
     // Markers written before runs recorded their start carry no `startedAt`.
     ...(live
-      ? { live: { startedAt: live.startedAt ?? meta.updatedAt, activity: liveActivity(meta.id) } }
+      ? {
+          live: {
+            startedAt: live.startedAt ?? meta.updatedAt,
+            activity: liveRunActivity(meta.id),
+          },
+        }
       : {}),
   };
   return session;
@@ -97,8 +92,10 @@ function lifecycleFacts(
   effort: Effort,
   board: EffortBoard,
   contents: EffortContents,
+  sessions?: BusyLookup,
 ): LifecycleFacts {
   const prFacts = readPrFactsCache(effort.partOf);
+  const busy = busyInAnyProcess(sessions);
   return {
     ...contents,
     effort,
@@ -114,6 +111,7 @@ function lifecycleFacts(
       if (facts === undefined || "reason" in facts) return undefined;
       return pullRequestSummary(facts, story.merged).merge;
     },
+    sourceHasLiveCoordinator: (sourceId) => sourceCoordinatorIsBusy(sourceId, busy),
   };
 }
 
@@ -128,8 +126,9 @@ export function effortLifecycleOn(
   effort: Effort,
   board: EffortBoard,
   contents: EffortContents = effortContents(board.issues, effort.id),
+  sessions?: BusyLookup,
 ): EffortLifecycle {
-  return deriveEffortLifecycle(lifecycleFacts(effort, board, contents));
+  return deriveEffortLifecycle(lifecycleFacts(effort, board, contents, sessions));
 }
 
 /** The Effort's lifecycle, as its detail and `issue effort get <id> lifecycle` carry it. */

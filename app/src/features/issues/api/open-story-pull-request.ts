@@ -32,7 +32,8 @@ export function useOpenStoryPullRequest(projectId: string) {
         queryKey: issuesKeys.projectPullRequests(projectId),
       });
       void qc.invalidateQueries({ queryKey: issuesKeys.list() });
-      void qc.invalidateQueries({ queryKey: issuesKeys.detail(vars.id) });
+      // Opening a Story's PR also changes its parent Effort's derived lifecycle detail.
+      void qc.invalidateQueries({ queryKey: issuesKeys.details() });
     },
   });
 }

@@ -212,7 +212,7 @@ export function createIssuesRouter(
     "/:id",
     asyncRoute((req, res) => {
       if (isEffortDirectory(req.params.id)) {
-        res.json(readEffortDetail(req.params.id));
+        res.json(readEffortDetail(req.params.id, sessions));
         return;
       }
       res.json(read(req.params.id));

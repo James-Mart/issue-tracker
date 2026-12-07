@@ -10,7 +10,7 @@ import { IssueError, refuseConflict } from "./errors.js";
 import type { IssueWrite } from "./issues.js";
 import { isStoryMergeFlip } from "./merge-consequences.js";
 import { isRunLive } from "./run-live.js";
-import { refuseSupersededWorkRoot } from "./superseded-work-root.js";
+import { supersededRefusal } from "./superseded-work-root.js";
 import { queueDepartureWrites } from "./work-queue.js";
 import type { RootIssue } from "./work-root-record.js";
 
@@ -34,6 +34,53 @@ export function busyInAnyProcess(sessions?: BusyLookup): BusyLookup {
   };
 }
 
+export type InactiveSourceRefusal = {
+  kind: "conflict";
+  reason: "archived" | "merged" | "superseded";
+  sourceId: string;
+  supersededBy?: string;
+  activeWorkRoot?: string;
+  message: string;
+};
+
+/**
+ * Why `source` is not currently active (archived, merged, or already
+ * superseded), or `undefined` when it is active.
+ */
+export function inactiveSourceRefusal(
+  source: RootIssue,
+  derived: Record<string, DerivedState>,
+): InactiveSourceRefusal | undefined {
+  if (source.archived) {
+    return {
+      kind: "conflict",
+      reason: "archived",
+      sourceId: source.id,
+      message: `work root "${source.id}" is archived`,
+    };
+  }
+  if (derived[source.id]?.merged) {
+    return {
+      kind: "conflict",
+      reason: "merged",
+      sourceId: source.id,
+      message: `work root "${source.id}" is merged`,
+    };
+  }
+  const superseded = supersededRefusal(source.id, derived);
+  if (superseded) {
+    return {
+      kind: "conflict",
+      reason: "superseded",
+      sourceId: source.id,
+      supersededBy: derived[source.id]?.supersededBy,
+      activeWorkRoot: derived[source.id]?.activeWorkRoot,
+      message: superseded.message,
+    };
+  }
+  return undefined;
+}
+
 /**
  * Refuse a source work root that is archived, merged, or already superseded by
  * an unarchived derived work root.
@@ -42,13 +89,13 @@ export function requireActiveSource(
   source: RootIssue,
   derived: Record<string, DerivedState>,
 ): void {
-  if (source.archived) {
-    refuseConflict("archived", `work root "${source.id}" is archived`);
-  }
-  if (derived[source.id]?.merged) {
-    refuseConflict("merged", `work root "${source.id}" is merged`);
-  }
-  refuseSupersededWorkRoot(source.id, derived);
+  const refusal = inactiveSourceRefusal(source, derived);
+  if (refusal) refuseConflict(refusal.reason, refusal.message);
+}
+
+/** Whether work root `rootId` currently has a live or starting coordinator run. */
+export function sourceCoordinatorIsBusy(rootId: string, busy: BusyLookup): boolean {
+  return channelPredecessors(rootId, "implementing").some((meta) => busy.isBusy(meta.id));
 }
 
 /**
@@ -59,14 +106,13 @@ export function refuseRunningCoordinator(
   rootId: string,
   busy: BusyLookup,
 ): ConversationMeta[] {
-  const coordinatorSessions = channelPredecessors(rootId, "implementing");
-  if (coordinatorSessions.some((meta) => busy.isBusy(meta.id))) {
+  if (sourceCoordinatorIsBusy(rootId, busy)) {
     refuseConflict(
       "coordinator-running",
       `work root "${rootId}" has a live or starting coordinator run`,
     );
   }
-  return coordinatorSessions;
+  return channelPredecessors(rootId, "implementing");
 }
 
 /**
@@ -108,6 +154,58 @@ function isDerivedWorkRootUnarchive(before: Issue, after: Issue): before is Root
   );
 }
 
+export type DerivedUnarchiveRefusal =
+  | { kind: "validation"; reason: "missing" | "not-root"; sourceId: string; message: string }
+  | InactiveSourceRefusal
+  | {
+      kind: "conflict";
+      reason: "coordinator-running";
+      sourceId: string;
+      message: string;
+    };
+
+/**
+ * Why unarchiving `root` (an archived derived work root) would be refused, or
+ * `undefined` when unarchive is allowed. Used both to validate the write and
+ * to project the disabled reason in the UI.
+ */
+export function derivedRootUnarchiveRefusal(
+  root: RootIssue,
+  byId: ReadonlyMap<string, Issue>,
+  derived: Record<string, DerivedState>,
+  sourceHasLiveCoordinator: (sourceId: string) => boolean,
+): DerivedUnarchiveRefusal | undefined {
+  if (!root.archived || root.source === undefined) return undefined;
+  const source = byId.get(root.source);
+  if (!source) {
+    return {
+      kind: "validation",
+      reason: "missing",
+      sourceId: root.source,
+      message: `source work root "${root.source}" is missing`,
+    };
+  }
+  if (source.kind !== "root") {
+    return {
+      kind: "validation",
+      reason: "not-root",
+      sourceId: root.source,
+      message: `source "${root.source}" is not a work root`,
+    };
+  }
+  const inactive = inactiveSourceRefusal(source, derived);
+  if (inactive) return inactive;
+  if (sourceHasLiveCoordinator(source.id)) {
+    return {
+      kind: "conflict",
+      reason: "coordinator-running",
+      sourceId: source.id,
+      message: `work root "${source.id}" has a live or starting coordinator run`,
+    };
+  }
+  return undefined;
+}
+
 /**
  * When `before` -> `after` unarchives a derived work root, validate and plan
  * superseding its source again: the source must exist, be active (unarchived,
@@ -123,22 +221,22 @@ export function planDerivedRootUnarchiveSupersession(
   sessions?: BusyLookup,
 ): SourceSupersessionPlan | undefined {
   if (!isDerivedWorkRootUnarchive(before, after)) return undefined;
-  const source = byId.get(before.source);
-  if (!source) {
-    throw new IssueError(
-      "validation",
-      `source work root "${before.source}" is missing`,
-    );
-  }
-  if (source.kind !== "root") {
-    throw new IssueError(
-      "validation",
-      `source "${before.source}" is not a work root`,
-    );
-  }
   const derived = derive(issues).byId;
-  requireActiveSource(source, derived);
-  return planSourceDeparture(source, issues, derived, now, busyInAnyProcess(sessions));
+  const busy = busyInAnyProcess(sessions);
+  const refusal = derivedRootUnarchiveRefusal(before, byId, derived, (sourceId) =>
+    sourceCoordinatorIsBusy(sourceId, busy),
+  );
+  if (refusal) {
+    if (refusal.kind === "validation") {
+      throw new IssueError("validation", refusal.message);
+    }
+    refuseConflict(refusal.reason, refusal.message);
+  }
+  const source = byId.get(before.source);
+  if (!source || source.kind !== "root") {
+    throw new IssueError("validation", `source work root "${before.source}" is missing`);
+  }
+  return planSourceDeparture(source, issues, derived, now, busy);
 }
 
 /**

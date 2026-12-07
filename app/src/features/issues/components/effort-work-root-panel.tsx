@@ -1,5 +1,5 @@
-import { useMemo, useState, type ReactNode } from "react";
-import { ChevronRight } from "lucide-react";
+import { useMemo, type ReactNode } from "react";
+import { ArchiveRestore, ChevronRight } from "lucide-react";
 import type { DerivedState, IssueRecord, ProjectStoryWorktree } from "@server/schemas";
 import type { EffortDetail } from "@server/services/efforts";
 import { githubPullRequestUrl } from "@server/services/github-pr-url";
@@ -7,6 +7,7 @@ import { ShellInlineFault } from "@/app/shell-state";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Rail, RailNode } from "@/components/ui/rail";
+import { cn } from "@/lib/utils/cn";
 import { shortSha } from "@/lib/utils/short-sha";
 import type { StoryReviewActions } from "@/features/reviews/hooks/use-open-or-create-story-review";
 import { storyHasTaskCommits } from "@/features/reviews/lib/story-review-entry";
@@ -23,15 +24,17 @@ import { waitedStoryId } from "../lib/waited-story";
 import type {
   EffortLifecycle,
   LandedRoot,
+  LifecycleArchivedRoot,
   LifecycleRoot,
+  LifecycleSupersededRoot,
   LifecycleWait,
   RootState,
 } from "../lib/effort-lifecycle";
-import { rootsOfEffort } from "../lib/effort-work";
 import { issueRailNodeState } from "../lib/rail-state";
-import { buildTreeRowIndexes, type TreeRowIndexes } from "../lib/tree-row-indexes";
+import { storyRailIndexes, type TreeRowIndexes } from "../lib/tree-row-indexes";
 import { ArchiveToggleButton } from "./archive-issue-button";
 import { StoryAxisChips } from "./axis-chips";
+import { CopiedFromStoryLink } from "./copied-from-story-link";
 import { StageBody, type StageBodyProps } from "./effort-later-stage-panels";
 import {
   resolveStoryLanding,
@@ -40,11 +43,17 @@ import {
 } from "./effort-story-landing";
 import { workSettingsTitle, type WorkDialog } from "./effort-work-dialog";
 import { IssueLink } from "./issue-link";
+import { LeftOutStatement } from "./left-out-statement";
+import { ActionWithDisabledReason } from "./quiet-row-action";
 import {
   StackedStoryStartAction,
   stackedStoryStartVisible,
 } from "./stacked-story-start-action";
 import { StoryPushError, useStoryPush } from "./story-push-control";
+import {
+  useUnarchiveDerivedRootConfirm,
+  type DerivedUnarchiveTarget,
+} from "./unarchive-derived-root-dialog";
 
 type StoryRecord = Extract<IssueRecord, { kind: "story" }>;
 
@@ -96,18 +105,96 @@ function LandedLine({ landed }: { landed: LandedRoot }) {
   );
 }
 
-/** An issue's title, linking to its page, with any chips beside it, over its id. */
-function IssueIdentity({ id, title, chips }: { id: string; title: string; chips?: ReactNode }) {
+function WorkRootName({ id, dimmed }: { id: string; dimmed?: boolean }) {
+  return (
+    <IssueLink
+      id={id}
+      className={cn(
+        "w-fit font-mono text-sm font-medium hover:underline",
+        dimmed ? "text-muted-foreground hover:text-foreground" : "text-foreground",
+      )}
+    >
+      {id}
+    </IssueLink>
+  );
+}
+
+/** A Story's title, linking to its page, with any chips beside it, over its id. */
+function IssueIdentity({
+  id,
+  title,
+  chips,
+  dimmed,
+}: {
+  id: string;
+  title: string;
+  chips?: ReactNode;
+  dimmed?: boolean;
+}) {
   return (
     <span className="flex min-w-0 flex-col">
       <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <IssueLink id={id} className="truncate text-sm font-medium text-foreground hover:underline">
+        <IssueLink
+          id={id}
+          className={cn(
+            "truncate text-sm font-medium hover:underline",
+            dimmed ? "text-muted-foreground hover:text-foreground" : "text-foreground",
+          )}
+        >
           {title}
         </IssueLink>
         {chips}
       </span>
       <span className="font-mono text-[11px] text-muted-foreground">{id}</span>
     </span>
+  );
+}
+
+function StoryRailNode({
+  story,
+  state,
+  indexes,
+  neededOn,
+  dimmed,
+  children,
+}: {
+  story: StoryRecord;
+  state: DerivedState | undefined;
+  indexes: TreeRowIndexes;
+  neededOn?: string;
+  dimmed?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <RailNode
+      state={
+        story.id === neededOn ? "needs-attention" : issueRailNodeState(story, state, indexes)
+      }
+      edge={state?.blocked ? "dashed" : "solid"}
+      className="items-center"
+      data-testid={`effort-story-${story.id}`}
+    >
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <IssueIdentity
+          id={story.id}
+          title={story.title}
+          chips={
+            <>
+              <StoryAxisChips storyStatus={state?.storyStatus} />
+              {story.copiedFrom !== undefined ? (
+                <CopiedFromStoryLink
+                  sourceId={story.copiedFrom}
+                  dimmed={dimmed}
+                  testId={`effort-story-copied-from-${story.id}`}
+                />
+              ) : null}
+            </>
+          }
+          dimmed={dimmed}
+        />
+        {children}
+      </div>
+    </RailNode>
   );
 }
 
@@ -121,6 +208,7 @@ function StoryRailRow({
   prs,
   worktree,
   reviews,
+  onOpenPullRequest,
   onMergeStory,
 }: {
   story: StoryRecord;
@@ -132,6 +220,7 @@ function StoryRailRow({
   prs: StoryPullRequests;
   worktree: ProjectStoryWorktree | undefined;
   reviews: StoryReviewActions;
+  onOpenPullRequest: (storyId: string) => void;
   onMergeStory: (storyId: string) => void;
 }) {
   const push = useStoryPush({
@@ -146,6 +235,7 @@ function StoryRailRow({
   const landing = resolveStoryLanding({
     story,
     derived: state,
+    issues,
     prs,
     worktree,
     hasCommits,
@@ -153,40 +243,27 @@ function StoryRailRow({
   });
 
   return (
-    <RailNode
-      state={
-        story.id === neededOn ? "needs-attention" : issueRailNodeState(story, state, indexes)
-      }
-      edge={state?.blocked ? "dashed" : "solid"}
-      className="items-center"
-      data-testid={`effort-story-${story.id}`}
-    >
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <IssueIdentity
-          id={story.id}
-          title={story.title}
-          chips={<StoryAxisChips storyStatus={state?.storyStatus} />}
-        />
-        {showStart || landing.hasActions ? (
-          <div
-            className="flex flex-wrap items-center gap-x-3 gap-y-1"
-            data-testid={`effort-story-actions-${story.id}`}
-          >
-            <StackedStoryStartAction story={story} state={state} quiet />
-            <StoryLandingActions
-              storyId={story.id}
-              projectId={projectId}
-              landing={landing}
-              reviews={reviews}
-              push={push}
-              mergeGuard={mergeGuard}
-              onMerge={onMergeStory}
-            />
-          </div>
-        ) : null}
-        <StoryPushError storyId={story.id} error={push.error} className="mt-1" />
-      </div>
-    </RailNode>
+    <StoryRailNode story={story} state={state} indexes={indexes} neededOn={neededOn}>
+      {showStart || landing.hasActions ? (
+        <div
+          className="flex flex-wrap items-center gap-x-3 gap-y-1"
+          data-testid={`effort-story-actions-${story.id}`}
+        >
+          <StackedStoryStartAction story={story} state={state} quiet />
+          <StoryLandingActions
+            storyId={story.id}
+            projectId={projectId}
+            landing={landing}
+            reviews={reviews}
+            push={push}
+            mergeGuard={mergeGuard}
+            onOpenPullRequest={onOpenPullRequest}
+            onMerge={onMergeStory}
+          />
+        </div>
+      ) : null}
+      <StoryPushError storyId={story.id} error={push.error} className="mt-1" />
+    </StoryRailNode>
   );
 }
 
@@ -198,6 +275,7 @@ function StoryRail({
   neededOn,
   projectId,
   reviews,
+  onOpenPullRequest,
   onMergeStory,
 }: {
   stories: StoryRecord[];
@@ -208,6 +286,7 @@ function StoryRail({
   neededOn: string | undefined;
   projectId: string;
   reviews: StoryReviewActions;
+  onOpenPullRequest: (storyId: string) => void;
   onMergeStory: (storyId: string) => void;
 }) {
   const prs = useProjectPullRequestsQuery(projectId);
@@ -231,7 +310,36 @@ function StoryRail({
           prs={prs}
           worktree={worktrees.data?.worktrees[story.id]}
           reviews={reviews}
+          onOpenPullRequest={onOpenPullRequest}
           onMergeStory={onMergeStory}
+        />
+      ))}
+    </Rail>
+  );
+}
+
+/** Read-only Story rail for a superseded work root: state and links, no work actions. */
+function SupersededStoryRail({
+  rootId,
+  stories,
+  derived,
+  indexes,
+}: {
+  rootId: string;
+  stories: StoryRecord[];
+  derived: Record<string, DerivedState>;
+  indexes: TreeRowIndexes;
+}) {
+  if (stories.length === 0) return null;
+  return (
+    <Rail className="mt-1" data-testid={`effort-superseded-story-rail-${rootId}`}>
+      {stories.map((story) => (
+        <StoryRailNode
+          key={story.id}
+          story={story}
+          state={derived[story.id]}
+          indexes={indexes}
+          dimmed
         />
       ))}
     </Rail>
@@ -240,12 +348,10 @@ function StoryRail({
 
 function RootCard({
   root,
-  title,
   actions,
   children,
 }: {
   root: LifecycleRoot;
-  title: string;
   actions: ReactNode[];
   children: ReactNode;
 }) {
@@ -257,7 +363,21 @@ function RootCard({
       data-testid="effort-work-root"
       data-root-state={root.state}
     >
-      <IssueIdentity id={root.id} title={title} />
+      <WorkRootName id={root.id} />
+      {root.source ? (
+        <p
+          className="font-mono text-[11px] text-muted-foreground"
+          data-testid="effort-root-derived-from"
+        >
+          Derived from{" "}
+          <IssueLink id={root.source} className="text-primary hover:underline">
+            {root.source}
+          </IssueLink>
+        </p>
+      ) : null}
+      {root.leftOut ? (
+        <LeftOutStatement statement={root.leftOut} testId="effort-root-left-out" />
+      ) : null}
       {chip || behind || actions.length > 0 ? (
         <div className="flex flex-wrap items-center gap-2">
           {chip ? (
@@ -279,68 +399,178 @@ function RootCard({
   );
 }
 
-function EarlierRoots({
-  history,
-  titleOf,
+function SupersededRoots({
+  superseded,
+  issues,
+  derived,
+  indexes,
 }: {
-  history: EffortLifecycle["history"];
-  titleOf: (id: string) => string;
+  superseded: readonly LifecycleSupersededRoot[];
+  issues: readonly IssueRecord[] | undefined;
+  derived: Record<string, DerivedState> | undefined;
+  indexes: TreeRowIndexes;
 }) {
-  if (history.length === 0) return null;
+  if (superseded.length === 0) return null;
   return (
-    <details className="group rounded-lg border border-border bg-card" data-testid="effort-earlier-roots">
+    <div className="flex flex-col gap-3" data-testid="effort-superseded-roots">
+      <p
+        className="font-mono text-[11px] text-muted-foreground"
+        data-testid="effort-superseded-caption"
+      >
+        Superseded by the active work root
+      </p>
+      {superseded.map((entry) => (
+        <article
+          key={entry.id}
+          className="flex flex-col gap-2 rounded-lg border border-border/60 bg-card/50 px-4 py-3.5"
+          data-testid={`effort-superseded-root-${entry.id}`}
+        >
+          <WorkRootName id={entry.id} dimmed />
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge
+              variant="secondary"
+              className="bg-secondary/50 text-muted-foreground"
+              data-testid={`effort-superseded-badge-${entry.id}`}
+            >
+              Superseded
+            </Badge>
+          </div>
+          {issues && derived ? (
+            <SupersededStoryRail
+              rootId={entry.id}
+              stories={storiesOnRoot(issues, entry.id)}
+              derived={derived}
+              indexes={indexes}
+            />
+          ) : (
+            <p role="status" className="font-mono text-[11px] text-muted-foreground">
+              Loading Stories…
+            </p>
+          )}
+        </article>
+      ))}
+    </div>
+  );
+}
+
+function WorkRootDisclosure({
+  label,
+  count,
+  testId,
+  children,
+}: {
+  label: string;
+  count: number;
+  testId: string;
+  children: ReactNode;
+}) {
+  return (
+    <details className="group rounded-lg border border-border bg-card" data-testid={testId}>
       <summary className="flex min-h-10 cursor-pointer list-none items-center gap-1.5 px-3 text-sm text-muted-foreground marker:content-none hover:text-foreground [&::-webkit-details-marker]:hidden">
         <ChevronRight
           aria-hidden
           className="h-3.5 w-3.5 shrink-0 motion-safe:transition-transform group-open:rotate-90"
         />
-        Earlier merged roots ({history.length})
+        {label} ({count})
       </summary>
-      <ul className="flex flex-col gap-3 border-t border-border px-4 py-3">
-        {history.map((entry) => (
-          <li key={entry.id} className="flex flex-col gap-1">
-            <IssueIdentity id={entry.id} title={titleOf(entry.id)} />
-            <LandedLine landed={entry} />
-          </li>
-        ))}
-      </ul>
+      <ul className="flex flex-col gap-3 border-t border-border px-4 py-3">{children}</ul>
     </details>
   );
 }
 
-function ArchivedRoots({ roots }: { roots: Extract<IssueRecord, { kind: "root" }>[] }) {
+function EarlierRoots({ history }: { history: EffortLifecycle["history"] }) {
+  if (history.length === 0) return null;
   return (
-    <ul className="flex flex-col gap-2" data-testid="effort-archived-roots">
-      {roots.map((root) => (
-        <li
-          key={root.id}
-          className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-4 py-3.5"
-        >
-          <IssueIdentity id={root.id} title={root.title} />
-          <ArchiveToggleButton id={root.id} archived testId={`effort-root-unarchive-${root.id}`} />
+    <WorkRootDisclosure
+      label="Earlier merged work roots"
+      count={history.length}
+      testId="effort-earlier-roots"
+    >
+      {history.map((entry) => (
+        <li key={entry.id} className="flex flex-col gap-1">
+          <WorkRootName id={entry.id} />
+          <LandedLine landed={entry} />
         </li>
       ))}
-    </ul>
+    </WorkRootDisclosure>
   );
 }
 
-/** Unarchived Stories of the root in stack order, with the indexes their rail states read. */
-function useRootStories(issues: readonly IssueRecord[] | undefined, rootId: string | undefined) {
-  return useMemo(() => {
-    const list = issues ?? [];
-    const work = list.filter(
-      (issue) => (issue.kind === "story" || issue.kind === "task") && !issue.archived,
-    );
-    return {
-      stories: rootId ? storiesOnRoot(list, rootId) : [],
-      indexes: buildTreeRowIndexes(work),
-    };
-  }, [issues, rootId]);
+function ArchivedRootUnarchiveControl({
+  entry,
+  onUnarchiveDerived,
+}: {
+  entry: LifecycleArchivedRoot;
+  onUnarchiveDerived: (target: DerivedUnarchiveTarget) => void;
+}) {
+  const testId = `effort-root-unarchive-${entry.id}`;
+  if (!entry.source && !entry.unarchiveRefusal) {
+    return <ArchiveToggleButton id={entry.id} archived testId={testId} />;
+  }
+  const refusal = entry.unarchiveRefusal;
+  const sourceId = entry.source;
+  const reasonId = refusal ? `effort-root-unarchive-reason-${entry.id}` : undefined;
+  const button = (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      disabled={Boolean(refusal)}
+      title={refusal}
+      aria-describedby={reasonId}
+      data-testid={testId}
+      onClick={
+        !refusal && sourceId
+          ? () => onUnarchiveDerived({ rootId: entry.id, sourceId })
+          : undefined
+      }
+    >
+      <ArchiveRestore className="h-4 w-4" />
+      Unarchive
+    </Button>
+  );
+  return (
+    <ActionWithDisabledReason reason={refusal} reasonId={reasonId} reasonTestId={reasonId}>
+      {button}
+    </ActionWithDisabledReason>
+  );
+}
+
+function ArchivedRoots({
+  archived,
+  onUnarchiveDerived,
+}: {
+  archived: readonly LifecycleArchivedRoot[];
+  onUnarchiveDerived: (target: DerivedUnarchiveTarget) => void;
+}) {
+  if (archived.length === 0) return null;
+  return (
+    <WorkRootDisclosure
+      label="Archived work roots"
+      count={archived.length}
+      testId="effort-archived-roots"
+    >
+      {archived.map((entry) => (
+        <li
+          key={entry.id}
+          className="flex flex-wrap items-center gap-x-3 gap-y-1.5"
+          data-testid={`effort-archived-root-${entry.id}`}
+        >
+          <WorkRootName id={entry.id} />
+          <ArchivedRootUnarchiveControl
+            entry={entry}
+            onUnarchiveDerived={onUnarchiveDerived}
+          />
+        </li>
+      ))}
+    </WorkRootDisclosure>
+  );
 }
 
 /**
- * The Work root stage body: the current root with its state, actions, and
- * Story rail, what earlier roots landed, or the archived roots to bring back.
+ * The Work root stage body: the first-slot work root (active, or latest merged
+ * when none is active), any superseded work roots beneath it, earlier merged
+ * work roots, and archived work roots.
  */
 export function EffortWorkRootPanel({
   effort,
@@ -349,6 +579,7 @@ export function EffortWorkRootPanel({
   rootActions,
   wait,
   reviews,
+  onOpenPullRequest,
   onMergeStory,
   onSettings,
 }: StageBodyProps & {
@@ -357,18 +588,20 @@ export function EffortWorkRootPanel({
   rootActions: ReactNode[];
   wait: LifecycleWait | undefined;
   reviews: StoryReviewActions;
+  onOpenPullRequest: (storyId: string) => void;
   onMergeStory: (storyId: string) => void;
   onSettings: (dialog: WorkDialog) => void;
 }) {
-  const { root, history } = effort.lifecycle;
+  const { root, superseded, history, archived } = effort.lifecycle;
   const list = useIssuesQuery("include");
   const issues = list.data?.issues;
-  const [showArchived, setShowArchived] = useState(false);
   const byId = useMemo(() => issuesById(issues ?? []), [issues]);
-  const { stories, indexes } = useRootStories(issues, root?.id);
-  // The lifecycle can name a root before the issues list refetch includes it.
-  const titleOf = (id: string) => byId.get(id)?.title ?? id;
-  const archivedRoots = root ? [] : rootsOfEffort(issues ?? [], effort.id).filter((r) => r.archived);
+  const indexes = useMemo(() => storyRailIndexes(issues ?? []), [issues]);
+  const rootStories = useMemo(
+    () => (root && issues ? storiesOnRoot(issues, root.id) : []),
+    [issues, root],
+  );
+  const unarchiveDerived = useUnarchiveDerivedRootConfirm(effort.id);
 
   const settingsDialog = stage.settings?.dialog;
   const settings =
@@ -383,40 +616,27 @@ export function EffortWorkRootPanel({
         {workSettingsTitle(settingsDialog)}…
       </Button>
     ) : null;
-  const showArchivedButton = (
-    <Button
-      key="show-archived"
-      type="button"
-      variant="ghost"
-      size="sm"
-      aria-pressed={showArchived}
-      data-testid="effort-show-archived-roots"
-      onClick={() => setShowArchived((current) => !current)}
-    >
-      Show archived
-    </Button>
-  );
 
   return (
-    <StageBody
-      stage={stage}
-      actions={archivedRoots.length > 0 ? [showArchivedButton, ...actions] : actions}
-      settings={settings}
-    >
+    <StageBody stage={stage} actions={actions} settings={settings}>
       {list.error ? (
-        <ShellInlineFault message={list.error.message} hint="Reload the page or try again in a moment." />
+        <ShellInlineFault
+          message={list.error.message}
+          hint="Reload the page or try again in a moment."
+        />
       ) : null}
       {root ? (
-        <RootCard root={root} title={titleOf(root.id)} actions={rootActions}>
+        <RootCard root={root} actions={rootActions}>
           {list.data ? (
             <StoryRail
-              stories={stories}
+              stories={rootStories}
               issues={list.data.issues}
               derived={list.data.derived}
               indexes={indexes}
               neededOn={waitedStoryId(wait, byId)}
               projectId={effort.partOf}
               reviews={reviews}
+              onOpenPullRequest={onOpenPullRequest}
               onMergeStory={onMergeStory}
             />
           ) : (
@@ -425,13 +645,26 @@ export function EffortWorkRootPanel({
             </p>
           )}
         </RootCard>
-      ) : archivedRoots.length === 0 && list.data && stage.state !== "skipped" ? (
+      ) : archived.length === 0 &&
+        superseded.length === 0 &&
+        list.data &&
+        stage.state !== "skipped" ? (
         <p className="text-sm text-muted-foreground" data-testid="effort-no-root">
           No open work root yet.
         </p>
       ) : null}
-      {showArchived && archivedRoots.length > 0 ? <ArchivedRoots roots={archivedRoots} /> : null}
-      <EarlierRoots history={history} titleOf={titleOf} />
+      <SupersededRoots
+        superseded={superseded}
+        issues={issues}
+        derived={list.data?.derived}
+        indexes={indexes}
+      />
+      <EarlierRoots history={history} />
+      <ArchivedRoots
+        archived={archived}
+        onUnarchiveDerived={unarchiveDerived.requestUnarchive}
+      />
+      {unarchiveDerived.dialog}
     </StageBody>
   );
 }
