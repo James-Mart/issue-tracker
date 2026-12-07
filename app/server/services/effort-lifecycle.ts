@@ -43,7 +43,7 @@ import {
 } from "./effort-lifecycle-machine.js";
 import type { EffortContents } from "./effort-board.js";
 import type { RootShapeFacts } from "./proposal-slot-store.js";
-import { storyIsOpen } from "./work-root-coverage.js";
+import { finishedOpenStories, storyIsOpen } from "./work-root-coverage.js";
 
 type Root = EffortContents["roots"][number];
 type Story = EffortContents["stories"][number];
@@ -159,6 +159,11 @@ const ACTIONS: Record<LifecycleActionId, LifecycleAction> = {
     label: "Reconcile only…",
     tone: "quiet",
     destination: { kind: "dialog", dialog: "reconcile" },
+  },
+  derive: {
+    label: "Derive work root…",
+    tone: "quiet",
+    destination: { kind: "dialog", dialog: "derive" },
   },
   queue: {
     label: "Queue",
@@ -872,16 +877,22 @@ function landedOf(ctx: LifecycleFacts, root: Root): LandedRoot {
 }
 
 function rootOf(ctx: Context): EffortLifecycle["root"] {
-  const { currentRoot, rootState } = ctx;
+  const { currentRoot, openRoot, rootState } = ctx;
   if (!currentRoot || !rootState) return undefined;
+  const reshaped = openRoot
+    ? finishedOpenStories(ctx.issues, openRoot.id).map(({ id, title }) => ({ id, title }))
+    : [];
+  const derivable = reshaped.length > 0;
   return {
     id: currentRoot.id,
     state: rootState,
     behind: ctx.derived[currentRoot.id]?.behind === true,
     ...(rootState === "merged" ? { landed: landedOf(ctx, currentRoot) } : {}),
+    ...(derivable ? { reshaped } : {}),
     actions: [
       ...machineActions(ctx, "root").map((id) => ACTIONS[id]),
       ...(ctx.phase === "Behind" ? [ACTIONS.update, ACTIONS.reconcile] : []),
+      ...(derivable ? [ACTIONS.derive] : []),
     ],
   };
 }

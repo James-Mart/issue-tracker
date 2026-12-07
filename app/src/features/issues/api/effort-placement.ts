@@ -1,10 +1,13 @@
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import type {
+  NewRootShaping,
+  PlacementRequest,
+} from "@server/services/effort-placement-session";
 import { request } from "@/lib/api/client";
-import type { EffortPlacementAction } from "../lib/placement-actions";
 import { issuesKeys } from "./keys";
 
-type EffortPlacement = { rootId: string; action: EffortPlacementAction };
+type EffortPlacement = PlacementRequest & { rootId: string };
 
 /** Error toast and refetches shared by mutations on an Effort's decomposition channel. */
 export function decompositionMutationHandlers(qc: QueryClient, effortId: string) {
@@ -21,18 +24,39 @@ export function decompositionMutationHandlers(qc: QueryClient, effortId: string)
   };
 }
 
+function rootPath(effortId: string, rootId: string, action: string): string {
+  return `/api/issues/${encodeURIComponent(effortId)}/roots/${encodeURIComponent(rootId)}/${action}`;
+}
+
 /**
- * Start Update, Reconcile only, or Redecompose on an Effort's work.
+ * Start Update, Reconcile only, or Redecompose on an Effort's work, with the
+ * shaping choices the action takes.
  * The route answers `{ sessionId }`; the decomposition channel lists the run.
  */
 export function usePlaceEffortWork(effortId: string) {
   const qc = useQueryClient();
   return useMutation<{ sessionId: string }, Error, EffortPlacement>({
-    mutationFn: ({ rootId, action }) =>
-      request<{ sessionId: string }>(
-        `/api/issues/${encodeURIComponent(effortId)}/roots/${encodeURIComponent(rootId)}/${action}`,
-        { method: "POST", body: {} },
-      ),
+    mutationFn: ({ rootId, action, ...shaping }) =>
+      request<{ sessionId: string }>(rootPath(effortId, rootId, action), {
+        method: "POST",
+        body: shaping,
+      }),
+    ...decompositionMutationHandlers(qc, effortId),
+  });
+}
+
+/**
+ * Derive a work root from `rootId`, the Effort's active work root, and start
+ * the decomposer shaping it. The route answers `{ id }`, the derived work root.
+ */
+export function useDeriveWorkRoot(effortId: string) {
+  const qc = useQueryClient();
+  return useMutation<{ id: string }, Error, NewRootShaping & { rootId: string }>({
+    mutationFn: ({ rootId, ...shaping }) =>
+      request<{ id: string }>(rootPath(effortId, rootId, "derive"), {
+        method: "POST",
+        body: shaping,
+      }),
     ...decompositionMutationHandlers(qc, effortId),
   });
 }

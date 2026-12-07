@@ -20,6 +20,7 @@ export type LifecycleActionId =
   | "redecompose"
   | "update"
   | "reconcile"
+  | "derive"
   | "queue"
   | "pause"
   | "resume";

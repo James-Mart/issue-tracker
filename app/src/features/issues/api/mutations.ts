@@ -38,6 +38,7 @@ import { isInclusionThreadEvent } from "@server/schemas/thread-inclusion";
 import type { EffortDetail, EffortPatchBody } from "@server/services/efforts";
 import type { Attachment } from "@server/services/attachments";
 import type { DeletionResult } from "@server/services/deletion";
+import type { NewRootShaping } from "@server/services/effort-placement-session";
 import type { StartStackedStoryResult } from "@server/services/start-stacked-story";
 import { subtreeIds } from "@server/services/subtree";
 import { attachmentsApiPath, ideaFilesApiPath } from "../lib/attachments";
@@ -763,16 +764,17 @@ export function useStartEffortPlanningSession(effortId: string) {
 
 /**
  * Start a decomposer on the outline's decomposition channel at its latest
- * version. Optional `from` is the saved version the new root's diff begins
+ * version, shaping the new root with the body's shape gate and second
+ * proposal. Optional `from` is the saved version the new root's diff begins
  * at, through that latest body.
  */
 export function useDecomposeOutline(outlineId: string) {
   const qc = useQueryClient();
-  return useMutation<StartedChannelSession, Error, number | undefined>({
-    mutationFn: (from) =>
+  return useMutation<StartedChannelSession, Error, NewRootShaping & { from?: number }>({
+    mutationFn: (body) =>
       request<StartedChannelSession>(
         `/api/issues/${encodeURIComponent(outlineId)}/outline/decompose`,
-        { method: "POST", body: from === undefined ? {} : { from } },
+        { method: "POST", body },
       ),
     onError: (err) => toast.error(messageOf(err)),
     onSuccess: (data) => {

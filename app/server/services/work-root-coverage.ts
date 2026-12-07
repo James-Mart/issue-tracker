@@ -1,3 +1,4 @@
+import { storiesOnRoot } from "../../src/features/issues/lib/build-tree.js";
 import { storyIsFinished } from "../../src/features/issues/lib/derived.js";
 import type { Issue } from "../schemas.js";
 import { latestOutlineVersionIfAny } from "./effort-outline.js";
@@ -72,9 +73,12 @@ export function rootOpenCoverageFloor(stories: readonly Story[]): number | undef
   return Math.min(...(stamps as number[]));
 }
 
-/** The work root's finished unmerged Stories: the change a work root derived from it reshapes. */
+/**
+ * The work root's finished unmerged Stories, in stack order: the change a
+ * work root derived from it reshapes.
+ */
 export function finishedOpenStories(issues: Issue[], rootId: string): Story[] {
-  return storiesInWorkRoot(issues, rootId).filter(
+  return storiesOnRoot(issues, rootId).filter(
     (story) => storyIsOpen(story) && storyIsFinished(story, issues),
   );
 }

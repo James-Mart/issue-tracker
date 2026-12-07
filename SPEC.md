@@ -3444,16 +3444,31 @@ the panel.
   (Shaping, Shape ready, Plan not final, Queued, Implementing, Waiting on
   kick-off, Paused, Parked, Finished, or Merged; Ready for implementation is
   said on the wait strip instead), then the
-  root's Queue, Pause, Resume, Update…, and Reconcile only… as the lifecycle
-  lists them. **Decompose…** and **Redecompose…** open a dialog of "Start
-  implementation automatically", Target branch, and Merge policy (stored as
-  `executionGate`, `mergeBase`, and `mergePolicy`); **Update…** and
-  **Reconcile only…** offer only the first. Submit saves the changed fields
-  and starts the action. While the stage's `settings` name `decompose` or
-  `update`, a quiet **Decompose settings…** or **Update settings…** after the
-  heading reopens that dialog; Save stores the fields, starts nothing, and
-  the fields the settings list are disabled, so a root keeps the target
-  branch and merge policy it was minted with. A root whose plan is not final
+  root's Queue, Pause, Resume, Update…, Reconcile only…, and Derive work
+  root… as the lifecycle lists them; the action a wait carries sits on the
+  "Waiting on you" strip instead. Once the open root holds a finished
+  unmerged Story, the lifecycle root carries those Stories as `reshaped`
+  and lists a quiet **Derive work root…** last.
+  **Decompose…** and **Redecompose…** open a dialog of "Review the shape
+  before Tasks are added" (off), "Second proposal from the secondary
+  decomposer" (off), "Start implementation automatically", Target branch,
+  and Merge policy (stored as `executionGate`, `mergeBase`, and
+  `mergePolicy`); **Update…** offers only the shape-gate checkbox and "Start
+  implementation automatically", and **Reconcile only…** only the latter.
+  The second-proposal checkbox is disabled while the shape gate is off.
+  **Derive work root…** opens a dialog titled Derive work root: "These will
+  be reshaped:" over the titles in `reshaped`, the
+  banner "The source is behind the outline. The derived work root will be
+  too." when the source is behind, the shape-gate checkbox (on), the
+  second-proposal checkbox (off), and "Start implementation automatically";
+  the derived work root keeps the source's merge base and merge policy.
+  Submit saves the changed fields and starts the action with the shaping
+  choices it asked for ([Derive](#derive) for derive). While the stage's
+  `settings` name `decompose` or `update`, a quiet **Decompose settings…**
+  or **Update settings…** after the heading reopens that dialog without the
+  checkboxes; Save stores the fields, starts nothing, and the fields the
+  settings list are disabled, so a root keeps the target branch and merge
+  policy it was minted with. A root whose plan is not final
   reads Plan not final. The Story rail lists the root's Stories in stack
   order, each with its rail dot, title link, id, Story status chip, and
   quiet actions: **Start** while `awaitingStart` (or **Queued** while

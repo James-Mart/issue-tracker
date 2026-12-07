@@ -29,7 +29,13 @@ export type RootState =
   | "finished"
   | "merged";
 
-export type LifecycleDialog = "plan" | "decompose" | "redecompose" | "update" | "reconcile";
+export type LifecycleDialog =
+  | "plan"
+  | "decompose"
+  | "redecompose"
+  | "update"
+  | "reconcile"
+  | "derive";
 
 export type LifecycleAction = {
   label: string;
@@ -111,6 +117,11 @@ export type LifecycleRoot = {
   state: RootState;
   behind: boolean;
   landed?: LandedRoot;
+  /**
+   * The open root's finished unmerged Stories, the change Derive work root…
+   * reshapes. Present, with Derive work root… among `actions`, when it has one.
+   */
+  reshaped?: Array<{ id: string; title: string }>;
   actions: LifecycleAction[];
 };
 
