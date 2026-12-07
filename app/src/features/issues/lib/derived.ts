@@ -103,16 +103,18 @@ export function isInFlight(
   return issue.kind === "task" && issue.status === "in-progress";
 }
 
-/** True when any issue in the set has active in-flight work. */
-export function hasInFlightWork(
+/**
+ * True when an agent conversation on any issue in the set is live. A Task's
+ * stored `in-progress` status does not count; it outlives a stopped run.
+ */
+export function hasLiveAgentRun(
   issues: IssueRecord[],
   derived: Record<string, DerivedState>,
 ): boolean {
-  return issues.some(
-    (issue) =>
-      derived[issue.id]?.liveRun === true ||
-      isInFlight(issue, derived[issue.id]),
-  );
+  return issues.some((issue) => {
+    const state = derived[issue.id];
+    return state?.liveRun === true || state?.implementingLive === true;
+  });
 }
 
 export { isIssueComplete };

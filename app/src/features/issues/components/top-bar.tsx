@@ -5,7 +5,7 @@ import { currentGlow, liveChip } from "@/components/ui/overlay-surfaces";
 import { cn } from "@/lib/utils/cn";
 import { useCockpitEffortsQuery, useIssuesQuery } from "../api/queries";
 import { overlayCockpitLaunchAck } from "../lib/cockpit-launch-sync";
-import { hasInFlightWork } from "../lib/derived";
+import { hasLiveAgentRun } from "../lib/derived";
 import { issuePath } from "../lib/links";
 import { firstEffortWaitingOnYou } from "../lib/run-waiting-on-you";
 import {
@@ -38,7 +38,7 @@ export function TopBar() {
     const derivedForLive = ack
       ? overlayCockpitLaunchAck(derived, issues, ack)
       : derived;
-    return Boolean(pending) || hasInFlightWork(issues, derivedForLive);
+    return Boolean(pending) || hasLiveAgentRun(issues, derivedForLive);
   }, [ack, data?.derived, data?.issues, pending]);
 
   const dot = (
