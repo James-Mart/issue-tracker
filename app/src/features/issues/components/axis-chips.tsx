@@ -40,6 +40,12 @@ export const BEHIND_AXIS_CHIP: AxisChip = {
   label: "behind",
 };
 
+/** Unarchived, unmerged work root with an unarchived derived work root. */
+export const SUPERSEDED_AXIS_CHIP: AxisChip = {
+  variant: "secondary",
+  label: "superseded",
+};
+
 /** Shared status/axis chip row (status, review, retro, …). */
 export function AxisChips({
   chips,
@@ -125,10 +131,12 @@ export function StoryAxisChips({
 export function RootAxisChips({
   rootStatus,
   behind,
+  superseded,
   className,
 }: {
   rootStatus?: RootStatus;
   behind?: boolean;
+  superseded?: boolean;
   className?: string;
 }) {
   const chips: AxisChip[] = [];
@@ -138,6 +146,7 @@ export function RootAxisChips({
       label: ROOT_STATUS_LABEL[rootStatus],
     });
   }
+  if (superseded) chips.push(SUPERSEDED_AXIS_CHIP);
   if (behind) chips.push(BEHIND_AXIS_CHIP);
   return <AxisChips chips={chips} className={className} />;
 }

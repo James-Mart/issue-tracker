@@ -230,6 +230,8 @@ export const FIELD_LABELS = {
   workParkedAt: "Parked",
   workResumeNote: "Resume note",
   planQueuedAt: "Plan queued",
+  source: "Derived from",
+  supersededBy: "Superseded by",
 } as const;
 
 /** Select value for manual planning — unset on disk. */

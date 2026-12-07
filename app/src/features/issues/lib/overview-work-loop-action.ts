@@ -22,9 +22,10 @@ export function overviewWorkLoopAction(input: {
   parked: boolean;
   finished: boolean;
   archived: boolean;
+  superseded: boolean;
   planFinal: boolean;
 }): OverviewWorkLoopAction {
-  if (input.finished || input.archived) {
+  if (input.finished || input.archived || input.superseded) {
     return { action: "hidden" };
   }
   if (input.parked) {

@@ -1,5 +1,5 @@
 import { kindHas, hasAttention } from "@server/kind";
-import type { IssueDetail } from "@server/schemas";
+import type { DerivedState, IssueDetail } from "@server/schemas";
 import { isLabelAssignableIssue } from "./project-labels";
 
 /**
@@ -13,6 +13,8 @@ export type OverviewPropertyRowId =
   | "needsAttention"
   | "attentionReason"
   | "locked"
+  | "source"
+  | "supersededBy"
   | "mergeSettings"
   | "git";
 
@@ -28,6 +30,7 @@ export type RootMergeSettingsPanel = "editable" | "fixed" | "omit";
 export function overviewPropertyRows(
   issue: IssueDetail,
   rootMergeSettings: RootMergeSettingsPanel = "omit",
+  rootDerived?: DerivedState,
 ): { editable: OverviewPropertyRowId[]; fixed: OverviewPropertyRowId[] } {
   const editable: OverviewPropertyRowId[] = [];
   const fixed: OverviewPropertyRowId[] = [];
@@ -58,11 +61,19 @@ export function overviewPropertyRows(
     editable.push("locked");
   }
 
-  if (issue.kind === "root" && rootMergeSettings !== "omit") {
-    if (rootMergeSettings === "editable") {
-      editable.push("mergeSettings");
-    } else {
-      fixed.push("mergeSettings");
+  if (issue.kind === "root") {
+    if (issue.source) {
+      fixed.push("source");
+    }
+    if (rootDerived?.supersededBy) {
+      fixed.push("supersededBy");
+    }
+    if (rootMergeSettings !== "omit") {
+      if (rootMergeSettings === "editable") {
+        editable.push("mergeSettings");
+      } else {
+        fixed.push("mergeSettings");
+      }
     }
   }
 

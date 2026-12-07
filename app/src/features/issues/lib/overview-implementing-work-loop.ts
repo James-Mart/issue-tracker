@@ -26,6 +26,8 @@ export type WorkRootLaunchFactsForOverview = {
   sessionsLoading: boolean;
   currentSession: ChannelSessionListItem | undefined;
   finished: boolean;
+  superseded: boolean;
+  supersededBy?: string;
   holdsSlot: boolean;
   queued: boolean;
   parked: boolean;
@@ -47,6 +49,7 @@ export function resolveImplementingOverviewWorkLoop(
     parked: facts.parked || Boolean(issue.workParkedAt),
     finished: facts.finished,
     archived: Boolean(facts.record.archived),
+    superseded: facts.superseded,
     planFinal: workRootPlanIsFinal(facts.record),
   });
 }

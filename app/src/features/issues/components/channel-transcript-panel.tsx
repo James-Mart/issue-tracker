@@ -19,7 +19,7 @@ import {
   defaultChannelSession,
   type StartedChannelSession,
 } from "../api/channel-sessions";
-import { useChannelSessionsQuery } from "../api/queries";
+import { useChannelSessionsQuery, useIssuesQuery } from "../api/queries";
 import {
   cockpitLaunchOverlayForIssue,
   type CockpitLaunchFault,
@@ -31,6 +31,7 @@ import {
   launchTranscriptSession,
 } from "../lib/detail-launch-sync";
 import { useParkedRootResume } from "../hooks/use-parked-root-resume";
+import { isWorkRootSuperseded } from "../lib/derived";
 import { isImplementingWorkRoot } from "@server/services/implementing-launch";
 import { useCockpitLaunchStore } from "../store/use-cockpit-launch-store";
 import { ChannelSessionOverflowMenu } from "./channel-session-overflow-menu";
@@ -134,6 +135,13 @@ export function ChannelTranscriptPanel({
   const implementingWorkRoot = isImplementingWorkRoot(channel, issue)
     ? issue
     : undefined;
+  const { data: issuesData } = useIssuesQuery(undefined, {
+    enabled: implementingWorkRoot !== undefined,
+  });
+  const implementingControlsBlocked =
+    implementingWorkRoot !== undefined &&
+    (issuesData === undefined ||
+      isWorkRootSuperseded(issuesData.derived[implementingWorkRoot.id]));
 
   const sessions = data ?? [];
   const launchFromList = pendingLaunch
@@ -297,12 +305,13 @@ export function ChannelTranscriptPanel({
   const showSessionSelect = sessions.length >= 2;
   const showSessionControls = sessions.length >= 1;
   const channelNewRun =
-    implementingWorkRoot && projectId ? (
+    implementingWorkRoot && !implementingControlsBlocked && projectId ? (
       <ImplementingNewRunControl issue={implementingWorkRoot} />
     ) : null;
-  const retroControl = implementingWorkRoot ? (
-    <ChannelRetroControl session={selectedSession} workRoot={implementingWorkRoot} />
-  ) : null;
+  const retroControl =
+    implementingWorkRoot && !implementingControlsBlocked ? (
+      <ChannelRetroControl session={selectedSession} workRoot={implementingWorkRoot} />
+    ) : null;
   const channelHeaderActions =
     retroControl || channelNewRun ? (
       <>
@@ -360,7 +369,7 @@ export function ChannelTranscriptPanel({
         key={selectedSession.id}
         conversationId={selectedSession.id}
         meta={{ title: selectedSession.title, model: selectedSession.model }}
-        hideComposer={selectedSession.archived}
+        hideComposer={selectedSession.archived || implementingControlsBlocked}
         pauseCancel={channel === "implementing"}
         parkedResume={parkedResume}
         onBack={mobileBack?.onBack}
