@@ -1424,6 +1424,13 @@ The derived work root covers the source's unmerged Stories on top of what has al
 
 **Shaping.** A decomposer in `derive` mode reads the code of the source's finished unmerged Stories, each Story's diff from its `mergeBaseRef` to its branch, and shapes that change for review and landing by the criteria in `agents/_issue-tracker-decomposer-derive.md`. The shape accounts for all of the finished change, incidental changes included; the tracker applies the proposal as written. With no [left-out](#shape-proposals) statement, the shape carries the whole change; when it deliberately omits something, the proposal's `leftOut` names it in plain words. The proposal places each of the source's unfinished chains as a copied chain and leaves the copies otherwise unchanged. In fill, the decomposer adds Tasks under the shaped Stories, stamped to match them (cleared when the prompt states no `Version`), and deletes each copied Task whose work the source's finished code already contains. With the gate `off`, fill runs in the same pass as the save; with it `on`, fill is Approve's turn. Polish and release follow fill as for a decomposition.
 
+**Implementing from a source.** A derived work root uses its source as prior art under its own effective merge policy:
+
+- **Summary lineage** — `issue summary` names the source work root and any copied-from Story (see [`summary`](#global-ops)).
+- **Implementor** — `agents/_issue-tracker-implementor-from-source.md` (loaded from `agents/_issue-tracker-implementor-implement.md` when `Source:` is present).
+- **Spec review and validation** — `agents/issue-tracker-story-review.md` and `agents/issue-tracker-runtime-validator.md` judge against this Story's and its Tasks' descriptions, not the source.
+- **Merge policy** — the coordinator (`skills/issue-tracker-work/SKILL.md`) works a derived work root under [Project merge policy](#project-merge-policy) like any other work root: under `manual`, it builds the first Story of each stack and waits for Start on the next, review Tasks appended to that Story resume there, and later Stories start from the diverged branch; under `merge` and `fast-forward`, each Story lands before the next one starts.
+
 <a id="shape-proposals"></a>
 
 ### Shape proposals

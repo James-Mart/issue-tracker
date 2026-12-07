@@ -143,30 +143,41 @@ export function formatAttachmentsSection(
   );
 }
 
-/** Id plus title when `refId` is in `issues`; id alone when it is not. */
+const SUMMARY_LINEAGE_FIELDS = [
+  {
+    key: "source",
+    label: "Source",
+    refIdOf: (issue: Issue) => (issue.kind === "root" ? issue.source : undefined),
+  },
+  {
+    key: "copiedFrom",
+    label: "Copied from",
+    refIdOf: (issue: Issue) =>
+      issue.kind === "story" ? issue.copiedFrom : undefined,
+  },
+] as const;
+
+/** Id plus title when `refId` is in `issuesById`; id alone when it is not. */
 function nameForSummary(
   refId: string,
-  issues: readonly Issue[],
+  issuesById: ReadonlyMap<string, Issue>,
 ): SummaryIssueName {
-  const found = issues.find((issue) => issue.id === refId);
+  const found = issuesById.get(refId);
   return found ? { id: found.id, title: found.title } : { id: refId };
 }
 
-/**
- * Lineage names on a summary node: a derived work root's source, and a
- * copied Story's source Story.
- */
-function issueNamedRefs(
+function summaryLineageForIssue(
   issue: Issue,
-  issues: readonly Issue[],
+  issuesById: ReadonlyMap<string, Issue>,
 ): Pick<SummaryNode, "source" | "copiedFrom"> {
-  if (issue.kind === "root" && issue.source) {
-    return { source: nameForSummary(issue.source, issues) };
+  const lineage: Pick<SummaryNode, "source" | "copiedFrom"> = {};
+  for (const field of SUMMARY_LINEAGE_FIELDS) {
+    const refId = field.refIdOf(issue);
+    if (refId) {
+      lineage[field.key] = nameForSummary(refId, issuesById);
+    }
   }
-  if (issue.kind === "story" && issue.copiedFrom) {
-    return { copiedFrom: nameForSummary(issue.copiedFrom, issues) };
-  }
-  return {};
+  return lineage;
 }
 
 /**
@@ -200,6 +211,7 @@ export function buildSummary(
   ) => string | undefined = () => undefined,
 ): IssueSummary {
   const chain = chainForSummary(id, issues);
+  const issuesById = new Map(issues.map((issue) => [issue.id, issue]));
   const root = chain[0];
   const projectWorkspace =
     root?.kind === "project" ? root.workspace : undefined;
@@ -238,7 +250,7 @@ export function buildSummary(
         ...(issue.kind === "task" && issue.noDiff
           ? { noDiff: true as const }
           : {}),
-        ...issueNamedRefs(issue, issues),
+        ...summaryLineageForIssue(issue, issuesById),
         ...(attachments ? { attachments } : {}),
       };
     }),
@@ -303,15 +315,6 @@ function formatIdTitle(id: string, title?: string): string {
   return title !== undefined ? `${id} — ${title}` : id;
 }
 
-const SUMMARY_NAMED_REFS = [
-  ["source", "Source"],
-  ["copiedFrom", "Copied from"],
-] as const;
-
-function formatSummaryRef(label: string, ref: SummaryIssueName): string {
-  return `  ${label}: ${formatIdTitle(ref.id, ref.title)}`;
-}
-
 /** Agent-oriented plain-text rendering of {@link IssueSummary}. */
 export function formatSummary(summary: IssueSummary): string {
   const project = summary.nodes[0];
@@ -354,10 +357,10 @@ export function formatSummary(summary: IssueSummary): string {
     if (node.kind === "task" && node.noDiff) {
       lines.push(`  noDiff: true`);
     }
-    for (const [key, refLabel] of SUMMARY_NAMED_REFS) {
+    for (const { key, label: refLabel } of SUMMARY_LINEAGE_FIELDS) {
       const ref = node[key];
       if (ref) {
-        lines.push(formatSummaryRef(refLabel, ref));
+        lines.push(`  ${refLabel}: ${formatIdTitle(ref.id, ref.title)}`);
       }
     }
     if (node.attachments) {
