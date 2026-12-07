@@ -7,6 +7,7 @@ import type { ImplementingWorkRoot } from "@server/services/implementing-launch"
 import type { StoryCommitSync } from "@server/services/story-commit-sync";
 import { useSyncFromCommits, useUpdateFromMergeBase } from "../api/mutations";
 import { useIssuesQuery, useStoryCommitSyncQuery } from "../api/queries";
+import { isStoryOnSupersededWorkRoot } from "../lib/derived";
 import { useCreateFollowUpEffort } from "../lib/use-create-follow-up-effort";
 import {
   followUpEffortTitle,
@@ -164,6 +165,8 @@ function StoryOverviewIconToolbar({ issue }: { issue: StoryDetail }) {
     ),
   });
   const storyState = data?.derived[issue.id];
+  const superseded = isStoryOnSupersededWorkRoot(issue, data?.derived);
+  const showStart = !superseded && stackedStoryStartVisible(storyState);
   const mergeBase = storyState?.mergeBase;
   const [confirmOpen, setConfirmOpen] = useState(false);
   const showSyncFromCommits = Boolean(
@@ -172,7 +175,7 @@ function StoryOverviewIconToolbar({ issue }: { issue: StoryDetail }) {
   const commitSync = useStoryCommitSyncQuery(issue.id, showSyncFromCommits);
 
   const showToolbar =
-    stackedStoryStartVisible(storyState) ||
+    showStart ||
     append.addEffort ||
     append.updateFromMergeBase ||
     showSyncFromCommits;
@@ -212,12 +215,14 @@ function StoryOverviewIconToolbar({ issue }: { issue: StoryDetail }) {
 
   return (
     <OverviewActionsToolbarShell>
-      <StackedStoryStartAction
-        story={issue}
-        state={storyState}
-        testId="overview-icon-toolbar-start"
-        queuedTestId="overview-icon-toolbar-start-queued"
-      />
+      {showStart ? (
+        <StackedStoryStartAction
+          story={issue}
+          state={storyState}
+          testId="overview-icon-toolbar-start"
+          queuedTestId="overview-icon-toolbar-start-queued"
+        />
+      ) : null}
       {append.addEffort ? (
         <Button
           type="button"

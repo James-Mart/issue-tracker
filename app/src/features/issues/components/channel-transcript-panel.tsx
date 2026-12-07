@@ -123,7 +123,6 @@ export function ChannelTranscriptPanel({
   });
   const listLoading = isLoading && !data;
   const listError = error;
-  const parkedResume = useParkedRootResume(issueId, channel);
   const thisFault =
     fault?.issueId === issueId &&
     launchOverlaysChannel(issueId, channel, fault)
@@ -138,6 +137,12 @@ export function ChannelTranscriptPanel({
   const { data: issuesData } = useIssuesQuery(undefined, {
     enabled: implementingWorkRoot !== undefined,
   });
+  const parkedResume = useParkedRootResume(issueId, channel, {
+    issues: issuesData,
+    queryManaged: true,
+  });
+  // Keep implementing controls hidden while issuesData is in flight so a
+  // superseded work root never flashes live actions before derived state loads.
   const implementingControlsBlocked =
     implementingWorkRoot !== undefined &&
     (issuesData === undefined ||

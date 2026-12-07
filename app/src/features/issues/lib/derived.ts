@@ -264,9 +264,16 @@ export function isWorkRootFinished(
   return rootEveryUnmergedStoryReadyToLand(root.id, issues, derived);
 }
 
-/** True when a work root is superseded by an unarchived derived work root. */
+/** Only explicit `true` counts; absent derived state is not superseded. */
 export function isWorkRootSuperseded(state: DerivedState | undefined): boolean {
   return state?.superseded === true;
+}
+
+export function isStoryOnSupersededWorkRoot(
+  story: { partOf: string },
+  derived: Record<string, DerivedState> | undefined,
+): boolean {
+  return isWorkRootSuperseded(derived?.[story.partOf]);
 }
 
 /**

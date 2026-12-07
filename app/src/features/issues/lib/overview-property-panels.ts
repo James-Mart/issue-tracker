@@ -13,6 +13,7 @@ export type OverviewPropertyRowId =
   | "needsAttention"
   | "attentionReason"
   | "locked"
+  | "copiedFrom"
   | "source"
   | "supersededBy"
   | "mergeSettings"
@@ -59,6 +60,9 @@ export function overviewPropertyRows(
 
   if (issue.kind === "story") {
     editable.push("locked");
+    if (issue.copiedFrom) {
+      fixed.push("copiedFrom");
+    }
   }
 
   if (issue.kind === "root") {

@@ -78,6 +78,7 @@ export function StoryAxisChips({
   reviewStale,
   retro,
   needsRebase,
+  superseded,
   behind,
   className,
 }: {
@@ -86,6 +87,7 @@ export function StoryAxisChips({
   reviewStale?: boolean;
   retro?: RetroStatus;
   needsRebase?: string;
+  superseded?: boolean;
   behind?: boolean;
   className?: string;
 }) {
@@ -96,6 +98,7 @@ export function StoryAxisChips({
       label: STORY_STATUS_LABEL[storyStatus],
     });
   }
+  if (superseded) chips.push(SUPERSEDED_AXIS_CHIP);
   if (review) {
     chips.push({
       variant: REVIEW_BADGE_VARIANT[review],

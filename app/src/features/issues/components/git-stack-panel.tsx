@@ -10,7 +10,10 @@ import {
   useSupplementedById,
   type IssueSupplement,
 } from "../hooks/use-supplemented-by-id";
-import { canOfferOpenPullRequest } from "../lib/derived";
+import {
+  canOfferOpenPullRequest,
+  isStoryOnSupersededWorkRoot,
+} from "../lib/derived";
 import {
   storyGitMetaScalars,
   type GitMetaScalar,
@@ -74,19 +77,29 @@ export function buildStoryGitStackModel(
   projectId: string,
 ): StoryGitStackModel {
   const mergeBase = data.derived[issue.id]?.mergeBase;
+  const superseded = isStoryOnSupersededWorkRoot(issue, data.derived);
   const storyScalars = storyGitMetaScalars(issue, mergeBase);
-  const beforeStackedOn = (
+  const beforeStackedOn = superseded ? null : (
     <StoryCodeReviewRow projectId={projectId} story={issue} />
   );
-  const pushNode = <StoryGitPushRow issue={issue} projectId={projectId} />;
-  const prNode = issue.prUrl ? (
-    <PrStatusPanel
-      story={{ ...issue, prUrl: issue.prUrl }}
-      projectId={projectId}
-    />
-  ) : canOfferOpenPullRequest(issue, data.derived[issue.id], data.issues) ? (
-    <StoryOpenPullRequestRow story={issue} projectId={projectId} />
-  ) : null;
+  const pushNode = superseded ? null : (
+    <StoryGitPushRow issue={issue} projectId={projectId} />
+  );
+  let prNode: ReactNode | null = null;
+  if (issue.prUrl) {
+    prNode = (
+      <PrStatusPanel
+        story={{ ...issue, prUrl: issue.prUrl }}
+        projectId={projectId}
+        allowMerge={!superseded}
+      />
+    );
+  } else if (
+    !superseded &&
+    canOfferOpenPullRequest(issue, data.derived[issue.id], data.issues)
+  ) {
+    prNode = <StoryOpenPullRequestRow story={issue} projectId={projectId} />;
+  }
 
   return { mergeBase, storyScalars, beforeStackedOn, pushNode, prNode };
 }

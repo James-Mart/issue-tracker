@@ -59,7 +59,7 @@ type RowRenderContext = {
   projectId?: string;
 };
 
-function renderRootIssueLinkRow(
+function renderIssueLinkRow(
   key: string,
   label: string,
   issueId: string,
@@ -171,9 +171,17 @@ function renderOverviewPropertyRow(
           }
         />
       );
+    case "copiedFrom":
+      if (issue.kind !== "story" || !issue.copiedFrom) return null;
+      return renderIssueLinkRow(
+        "copiedFrom",
+        FIELD_LABELS.copiedFrom,
+        issue.copiedFrom,
+        "story-copied-from",
+      );
     case "source":
       if (issue.kind !== "root" || !issue.source) return null;
-      return renderRootIssueLinkRow(
+      return renderIssueLinkRow(
         "source",
         FIELD_LABELS.source,
         issue.source,
@@ -181,7 +189,7 @@ function renderOverviewPropertyRow(
       );
     case "supersededBy":
       if (issue.kind !== "root" || !ctx.rootDerived?.supersededBy) return null;
-      return renderRootIssueLinkRow(
+      return renderIssueLinkRow(
         "supersededBy",
         FIELD_LABELS.supersededBy,
         ctx.rootDerived.supersededBy,

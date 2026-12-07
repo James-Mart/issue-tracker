@@ -266,7 +266,7 @@ function implementingEmptyStateCopy(input: {
           Superseded by{" "}
           <IssueLink
             id={input.supersededBy}
-            className="font-mono text-primary hover:underline"
+            className="font-mono text-[13px] tabular-nums text-primary hover:underline"
           >
             {input.supersededBy}
           </IssueLink>
