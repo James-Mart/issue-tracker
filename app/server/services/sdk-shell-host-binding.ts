@@ -13,30 +13,76 @@ import { dirname, join } from "node:path";
  * `f=e.overrideShellExecutor??(e.suppressDefaultShellExecutor===!0?void 0:new Tft(...))`
  *
  * The rewrite constructs that same executor and passes it as the last
- * argument of our `execute`. `sdk-shell-host-binding-boot` and
- * `scripts/ensure-sdk-shell-host.ts` run it before `@cursor/sdk` is
- * evaluated, because a module already loaded from the unpatched file keeps
- * the old function.
+ * argument of our `execute`.
+ *
+ * The Shell tool mostly runs through the shell-stream and background-shell
+ * executors, which `overrideShellExecutor` does not replace. Their
+ * registrations are rewritten to hand the SDK executor to the override's
+ * `executeStream` / `executeBackground` the same way, when the override has
+ * them.
+ *
+ * `sdk-shell-host-binding-boot` and `scripts/ensure-sdk-shell-host.ts` run
+ * the rewrite before `@cursor/sdk` is evaluated, because a module already
+ * loaded from the unpatched file keeps the old functions.
  */
-const SLOT =
+const SHELL_SLOT =
   /([A-Za-z_$][\w$]*)=e\.overrideShellExecutor\?\?\((!0===e\.suppressDefaultShellExecutor|e\.suppressDefaultShellExecutor===!0)\?void 0:new ([A-Za-z_$][\w$]*)\(this\.permissionsService,([A-Za-z_$][\w$]*),this\.ignoreService,this\.pendingDecisionStore\)\)/;
 
+const STREAM_SLOT =
+  "(this.shellStreamExecutor,void 0,this.shellRedeliveryCaches.shellStream)";
+
+const BACKGROUND_SLOT =
+  /(\{execute:async\(([A-Za-z_$][\w$]*),([A-Za-z_$][\w$]*),([A-Za-z_$][\w$]*)\)=>\{try\{return await this\.backgroundShellExecutor\.execute\(\2,\3,\4\)\}finally\{[A-Za-z_$][\w$]*\(\)\}\}\})(,void 0,this\.shellRedeliveryCaches\.backgroundShell\))/;
+
 const MARKER = "function hostShellBound(user,hostShell)";
+
+const ROUTE =
+  'function hostShellRoute(user,method,sdk){return user&&typeof user[method]==="function"?{execute:function(...n){return user[method](...n,sdk)}}:sdk}';
+
+const STREAM_MARKER = 'e.overrideShellExecutor,"executeStream",';
+const BACKGROUND_MARKER = 'e.overrideShellExecutor,"executeBackground",';
 
 const UNRECOGNIZED =
   "@cursor/sdk shell executor slot no longer matches the host-shell binding";
 
-export function rewriteSdkShellBinding(source: string): string | undefined {
-  if (source.includes(MARKER)) return undefined;
-  if (!source.includes("e.overrideShellExecutor??")) return undefined;
-  const next = source.replace(SLOT, (_full, dest, suppress, ctor, core) => {
-    const constructed = `new ${ctor}(this.permissionsService,${core},this.ignoreService,this.pendingDecisionStore)`;
-    return `${dest}=e.overrideShellExecutor?(${MARKER}{return{execute:function(...n){return user.execute(...n,hostShell)}}})(e.overrideShellExecutor,${constructed}):(${suppress}?void 0:${constructed})`;
-  });
-  if (next === source) {
-    throw new Error(UNRECOGNIZED);
-  }
+function routed(method: string, executor: string): string {
+  return `(${ROUTE})(e.overrideShellExecutor,"${method}",${executor})`;
+}
+
+function bindSlot(
+  source: string,
+  marker: string,
+  rewrite: (source: string) => string,
+): string {
+  if (source.includes(marker)) return source;
+  const next = rewrite(source);
+  if (next === source) throw new Error(UNRECOGNIZED);
   return next;
+}
+
+export function rewriteSdkShellBinding(source: string): string | undefined {
+  if (!source.includes("e.overrideShellExecutor")) return undefined;
+  let next = bindSlot(source, MARKER, (s) =>
+    s.replace(SHELL_SLOT, (_full, dest, suppress, ctor, core) => {
+      const constructed = `new ${ctor}(this.permissionsService,${core},this.ignoreService,this.pendingDecisionStore)`;
+      return `${dest}=e.overrideShellExecutor?(${MARKER}{return{execute:function(...n){return user.execute(...n,hostShell)}}})(e.overrideShellExecutor,${constructed}):(${suppress}?void 0:${constructed})`;
+    }),
+  );
+  next = bindSlot(next, STREAM_MARKER, (s) =>
+    s.replace(
+      STREAM_SLOT,
+      () =>
+        `(${routed("executeStream", "this.shellStreamExecutor")},void 0,this.shellRedeliveryCaches.shellStream)`,
+    ),
+  );
+  next = bindSlot(next, BACKGROUND_MARKER, (s) =>
+    s.replace(
+      BACKGROUND_SLOT,
+      (_full, executor: string, _a, _b, _c, rest: string) =>
+        `${routed("executeBackground", executor)}${rest}`,
+    ),
+  );
+  return next === source ? undefined : next;
 }
 
 function javascriptFiles(dir: string): string[] {
@@ -75,12 +121,12 @@ export function ensureSdkShellHostBinding(): { patched: number; already: number 
   let already = 0;
   for (const path of javascriptFiles(dist)) {
     const source = readFileSync(path, "utf8");
-    if (source.includes(MARKER)) {
+    if (!source.includes("e.overrideShellExecutor")) continue;
+    const next = rewriteSdkShellBinding(source);
+    if (next === undefined) {
       already += 1;
       continue;
     }
-    const next = rewriteSdkShellBinding(source);
-    if (next === undefined) continue;
     writeFileSync(path, next);
     patched += 1;
   }
