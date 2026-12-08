@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useMemo } from "react";
 import { useParams } from "react-router-dom";
 import { CHIP_UNSET, FIELD_LABELS } from "@server/fields";
+import { StoredModelIdLabel } from "@/components/stored-model-id-label";
 import type {
   DerivedState,
   IssueDetail,
@@ -110,8 +111,15 @@ function renderOverviewPropertyRow(
           key="model"
           label={FIELD_LABELS.model}
           value={
-            <span className="font-mono text-[13px]" data-testid="task-model">
-              {issue.resolvedModel ?? CHIP_UNSET}
+            <span data-testid="task-model">
+              {issue.resolvedModel ? (
+                <StoredModelIdLabel
+                  id={issue.resolvedModel}
+                  className="text-[13px]"
+                />
+              ) : (
+                CHIP_UNSET
+              )}
             </span>
           }
         />

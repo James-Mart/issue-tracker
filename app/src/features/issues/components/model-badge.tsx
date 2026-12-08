@@ -1,4 +1,5 @@
 import { Bot } from "lucide-react";
+import { StoredModelIdLabel } from "@/components/stored-model-id-label";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils/cn";
 
@@ -16,7 +17,7 @@ export function ModelBadge({
       data-testid="model-badge"
     >
       <Bot className="h-3 w-3" />
-      {model}
+      <StoredModelIdLabel id={model} />
     </Badge>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Archive, ArchiveRestore, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import type { ConversationListItem as ConversationRow } from "@server/schemas";
+import { StoredModelIdLabel } from "@/components/stored-model-id-label";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -152,7 +153,11 @@ export function ConversationListItem({
             <RosterActiveRunIndicator activeRun={conversation.activeRun} />
           </span>
           <span className="block truncate font-mono text-[11px] text-muted-foreground">
-            {projectTitle} · {conversation.model}
+            {projectTitle} ·{" "}
+            <StoredModelIdLabel
+              id={conversation.model}
+              className="text-[11px]"
+            />
             {conversation.archived ? " · archived" : ""}
           </span>
         </button>

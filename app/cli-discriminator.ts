@@ -4,6 +4,7 @@ import {
   type DiscriminatorCell,
   type DiscriminatorView,
 } from "./server/discriminator.js";
+import { labelStoredModelId } from "./server/services/built-in-model-pins.js";
 import { implementLevels, planLevels } from "./server/schemas/discriminator.js";
 
 type Run = (action: () => unknown) => Promise<void>;
@@ -43,7 +44,7 @@ function cellLines<R extends string, C extends string>(
     columns.map((column) => {
       const cell = cells[row][column];
       const mark = cell.unavailable ? " unavailable" : "";
-      return `${matrix} ${row} ${column} ${cell.key}${mark}`;
+      return `${matrix} ${row} ${column} ${labelStoredModelId(cell.key)}${mark}`;
     }),
   );
 }

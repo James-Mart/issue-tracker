@@ -2,6 +2,7 @@ import { useId, useRef, type KeyboardEvent } from "react";
 import type { DecomposerSlot } from "@server/decomposer-slots";
 import type { LastTurn } from "@server/schemas";
 import type { ProposalSlotStackView } from "@server/services/work-root-proposals";
+import { StoredModelIdLabel } from "@/components/stored-model-id-label";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -11,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { labelStoredModelId } from "@/lib/model-pins";
 import { cn } from "@/lib/utils/cn";
 import { isProposalSlotLive } from "../api/work-root-proposals";
 import { formatElapsedCompact } from "../lib/format-relative-updated-at";
@@ -26,7 +28,7 @@ export function approveButtonLabel(slot: DecomposerSlot | undefined, dual: boole
 }
 
 function slotLabelText(slot: ProposalSlotStackView): string | undefined {
-  return slot.modelLabel ?? slot.model;
+  return slot.model ? labelStoredModelId(slot.model) : undefined;
 }
 
 function otherDecomposerName(
@@ -166,7 +168,6 @@ export function ProposalSlotToggle({
       >
         {slots.map((slot) => {
           const selected = slot.slot === selectedSlot;
-          const modelName = slotLabelText(slot);
           return (
             <button
               key={slot.slot}
@@ -189,9 +190,14 @@ export function ProposalSlotToggle({
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
-              <span className="max-w-full break-words text-xs font-medium leading-tight">
-                {SLOT_LABELS[slot.slot]}
-                {modelName ? ` · ${modelName}` : ""}
+              <span className="flex max-w-full flex-wrap items-baseline gap-x-1 text-xs font-medium leading-tight">
+                <span>{SLOT_LABELS[slot.slot]}</span>
+                {slot.model ? (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <StoredModelIdLabel id={slot.model} />
+                  </>
+                ) : null}
               </span>
               <SlotStatusLine slot={slot} now={now} />
             </button>

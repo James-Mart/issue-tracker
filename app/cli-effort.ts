@@ -11,6 +11,7 @@ import { formatGetValue } from "./cli-kind.js";
 import { registerEffortOutlineCommands } from "./cli-effort-outline.js";
 import { readCliFileArg } from "./cli-io.js";
 import { planLevels } from "./server/discriminator-levels.js";
+import { labelStoredModelId } from "./server/services/built-in-model-pins.js";
 import { MERGE_POLICIES } from "./server/issue-constants.js";
 import type { EffortPatchBody, EffortPlanPatch } from "./server/schemas/effort.js";
 import { effortArtifacts } from "./server/services/effort-artifacts.js";
@@ -111,7 +112,9 @@ export function printEffortView(id: string): void {
   if (detail.codeApprovalRequired) lines.push("codeApprovalRequired: true");
   if (detail.mergeBase) lines.push(`mergeBase: ${detail.mergeBase}`);
   if (detail.mergePolicy) lines.push(`mergePolicy: ${detail.mergePolicy}`);
-  if (detail.stakeholder) lines.push(`stakeholder: ${detail.stakeholder}`);
+  if (detail.stakeholder) {
+    lines.push(`stakeholder: ${labelStoredModelId(detail.stakeholder)}`);
+  }
   if (detail.novelty) lines.push(`novelty: ${detail.novelty}`);
   if (detail.blastRadius) lines.push(`blastRadius: ${detail.blastRadius}`);
   if (detail.labels && detail.labels.length > 0) {

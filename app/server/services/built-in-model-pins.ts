@@ -193,6 +193,19 @@ export function resolveRetiredPinId(id: string): string {
   return findRetiredBuiltIn(id)?.resolvesTo ?? id;
 }
 
+export function retiredPinSuccessorMarker(resolvesTo: string): string {
+  return `-> ${resolvesTo}`;
+}
+
+/**
+ * Label for a stored model value. The id is the label. A retired built-in
+ * also shows the pin its chain ends at. A legacy catalog id is returned as stored.
+ */
+export function labelStoredModelId(id: string): string {
+  const resolved = resolveRetiredPinId(id);
+  return resolved === id ? id : `${id} ${retiredPinSuccessorMarker(resolved)}`;
+}
+
 export function validateRetiredBuiltIns(
   declarations?: readonly RetiredBuiltInDeclaration[],
   liveBuiltIns?: readonly Pick<BuiltInPinDefinition, "id">[],

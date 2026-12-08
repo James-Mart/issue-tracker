@@ -1,5 +1,6 @@
 import type { Ref } from "react";
 import { AlertTriangle } from "lucide-react";
+import { StoredModelIdLabel } from "@/components/stored-model-id-label";
 import {
   Select,
   SelectContent,
@@ -74,34 +75,6 @@ export function PinUnavailableMarker({
   );
 }
 
-function PinIdWithResolves({
-  storedId,
-  resolvesTo,
-  idClassName,
-}: {
-  storedId: string;
-  resolvesTo: string | undefined;
-  idClassName: string;
-}) {
-  return (
-    <span className="inline-flex max-w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-left">
-      <span className={cn("min-w-0 truncate", PIN_ID_CLASS, idClassName)}>
-        {storedId}
-      </span>
-      {resolvesTo !== undefined ? (
-        <span
-          className={cn(
-            "min-w-0 truncate text-muted-foreground",
-            PIN_ID_CLASS,
-          )}
-        >
-          {`-> ${resolvesTo}`}
-        </span>
-      ) : null}
-    </span>
-  );
-}
-
 export function StoredPinMarker({
   summary,
   className,
@@ -112,28 +85,26 @@ export function StoredPinMarker({
   const { unavailableReason } = summary;
   if (unavailableReason === null && summary.resolvesTo === undefined) {
     return (
-      <span className={cn("block min-w-0 truncate", PIN_ID_CLASS, className)}>
-        {summary.storedId}
-      </span>
+      <StoredModelIdLabel id={summary.storedId} className={cn("block", className)} />
     );
   }
 
   if (unavailableReason === null) {
     return (
-      <PinIdWithResolves
-        storedId={summary.storedId}
-        resolvesTo={summary.resolvesTo}
-        idClassName={cn("text-foreground", className)}
+      <StoredModelIdLabel
+        id={summary.storedId}
+        className={className}
+        idClassName="text-foreground"
       />
     );
   }
 
   return (
     <span className="flex max-w-full min-w-0 flex-col items-start gap-0.5 text-left">
-      <PinIdWithResolves
-        storedId={summary.storedId}
-        resolvesTo={summary.resolvesTo}
-        idClassName={cn("[color:hsl(var(--warning))]", className)}
+      <StoredModelIdLabel
+        id={summary.storedId}
+        className={className}
+        idClassName="[color:hsl(var(--warning))]"
       />
       <PinUnavailableMarker reason={unavailableReason} />
     </span>

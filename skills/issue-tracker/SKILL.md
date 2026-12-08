@@ -128,8 +128,9 @@ cd app && npm run test:e2e
   Stories, and Tasks).
 - **Tree view** — collapsible Effort > work root > Story > Task tree (scoped
   to the selected Project) with derived status badges, git/stack chips
-  (branch, mergeBase, PR, merged, sha), Task model badges (`resolvedModel`;
-  omitted when unset) and work root/Story/Task
+  (branch, mergeBase, PR, merged, sha), Task model badges (the stored pin id,
+  with `-> <successor>` when that id is a retired built-in; omitted when
+  unset) and work root/Story/Task
   `needsAttention` badges, and blocked rows
   dimmed. Archived work root / Story / Task rows are hidden by default; a "Show
   archived" toggle (client preference, next to search) reveals them. Row hover
@@ -139,7 +140,8 @@ cd app && npm run test:e2e
   (Task `model` read-only, work root/Story/Task `needsAttention`, Task `status`, git
   facts), Archive / Unarchive in the header (work root / Story / Task),
   attachment list/upload/download, a git/stack panel, Task model badges
-  (`resolvedModel`; omitted when unset) and
+  (the stored pin id, with `-> <successor>` when that id is a retired
+  built-in; omitted when unset) and
   work root/Story/Task
   `needsAttention` badges (`attentionReason` when
   set), and (for Stories with `review` set) a review chip (`passed` /
