@@ -14,6 +14,7 @@
     "cli": "tsx cli.ts",
     "postinstall": "tsx scripts/ensure-playwright-browser.ts && tsx scripts/ensure-asr-model.ts && tsx scripts/ensure-sdk-shell-host.ts",
     "lint:boundary": "tsx scripts/check-client-boundary.ts",
+    "lint:catalog-boundary": "tsx scripts/check-catalog-boundary.ts",
     "lint:spawns": "tsx scripts/check-agent-spawns.ts",
     "lint:cli-forms": "tsx scripts/check-instruction-cli.ts",
     "lint:skill-paths": "tsx scripts/check-skill-paths.ts",

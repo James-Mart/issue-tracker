@@ -8,8 +8,8 @@ import { useAgentsUiStore } from "../store/use-agents-ui-store"
 import { COMPOSER_TEST_PIN } from "../lib/pin-test-fixtures"
 import { CreateConversationDialog } from "./create-conversation-dialog"
 
-const { catalog, mutate } = vi.hoisted(() => ({
-  catalog: {
+const { dialogQueries, mutate } = vi.hoisted(() => ({
+  dialogQueries: {
     issuesLoading: false,
     pinsLoading: false,
     issues: [] as Array<Record<string, unknown>>,
@@ -21,11 +21,11 @@ const { catalog, mutate } = vi.hoisted(() => ({
 vi.mock("@/features/app-settings/api/queries", () => ({
   useModelPinsQuery: () => ({
     data: {
-      pins: catalog.pins,
+      pins: dialogQueries.pins,
       retired: [],
       catalogFetchedAt: null,
     } satisfies ModelPinsView,
-    isLoading: catalog.pinsLoading,
+    isLoading: dialogQueries.pinsLoading,
   }),
 }))
 
@@ -38,8 +38,8 @@ vi.mock("../api/mutations", () => ({
 
 vi.mock("@/features/issues/api/queries", () => ({
   useIssuesQuery: () => ({
-    data: { issues: catalog.issues },
-    isLoading: catalog.issuesLoading,
+    data: { issues: dialogQueries.issues },
+    isLoading: dialogQueries.issuesLoading,
   }),
 }))
 
@@ -58,10 +58,10 @@ function project(id: string, workspace?: string) {
 }
 
 function readyDefaults() {
-  catalog.issuesLoading = false
-  catalog.pinsLoading = false
-  catalog.issues = [project(NEW_CONVERSATION_DEFAULT_PROJECT_ID, "/ws")]
-  catalog.pins = [COMPOSER_TEST_PIN]
+  dialogQueries.issuesLoading = false
+  dialogQueries.pinsLoading = false
+  dialogQueries.issues = [project(NEW_CONVERSATION_DEFAULT_PROJECT_ID, "/ws")]
+  dialogQueries.pins = [COMPOSER_TEST_PIN]
 }
 
 function mount(): { container: HTMLDivElement; root: Root } {
@@ -99,16 +99,16 @@ describe("CreateConversationDialog focus", () => {
     useAgentsUiStore.setState({ createDialogOpen: false })
   })
 
-  it("focuses the title once both catalogs are known and both defaults are set", () => {
-    catalog.issuesLoading = true
-    catalog.pinsLoading = true
+  it("focuses the title once projects and pins are loaded and both defaults are set", () => {
+    dialogQueries.issuesLoading = true
+    dialogQueries.pinsLoading = true
     ;({ container, root } = mount())
     openDialog()
 
     expect(document.activeElement?.id).not.toBe("conversation-title")
 
-    catalog.issuesLoading = false
-    catalog.pinsLoading = false
+    dialogQueries.issuesLoading = false
+    dialogQueries.pinsLoading = false
     act(() => {
       root!.render(<CreateConversationDialog />)
     })

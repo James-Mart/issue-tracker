@@ -10,10 +10,8 @@ import {
   getConversationDetail,
   getConversationTranscript,
   getCapabilityCatalog,
-  listAgentModels,
   listConversationAttachments,
   listConversations,
-  type AgentModelsResponse,
   type TranscriptionCapability,
 } from "./client";
 import { agentsKeys } from "./keys";
@@ -59,16 +57,6 @@ export function useConversationTranscriptQuery(
     enabled: Boolean(conversationId),
     // App query defaults retry once; a hang must surface at 10s, not ~20s.
     retry: false,
-  });
-}
-
-export function useAgentModelsQuery(): UseQueryResult<
-  AgentModelsResponse,
-  Error
-> {
-  return useQuery({
-    queryKey: agentsKeys.models(),
-    queryFn: listAgentModels,
   });
 }
 

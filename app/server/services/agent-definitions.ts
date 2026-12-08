@@ -3,7 +3,7 @@ import { join } from "path";
 import type { AgentDefinition } from "@cursor/sdk";
 import { parse as parseYaml } from "yaml";
 import { pluginDir } from "../config.js";
-import { parseModelKey, toModelSelection } from "./model-selection.js";
+import { resolvePin } from "./model-pins.js";
 
 export interface AgentFrontmatter {
   name?: unknown;
@@ -56,7 +56,7 @@ function toAgentDefinition(
     frontmatter.model !== "inherit"
   ) {
     // Same pin → selection mapping as delegate and channel sessions.
-    definition.model = toModelSelection(parseModelKey(frontmatter.model));
+    definition.model = resolvePin(frontmatter.model);
   }
 
   return definition;

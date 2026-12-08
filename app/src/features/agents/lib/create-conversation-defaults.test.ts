@@ -20,8 +20,8 @@ function project(
   } as ProjectRecord;
 }
 
-describe("defaultNewConversationProjectId", () => {
-  it("returns pinned defaults when the workspace and catalog support them", () => {
+describe("create-conversation defaults", () => {
+  it("returns pinned defaults when the workspace and available pins support them", () => {
     expect(
       defaultNewConversationProjectId([
         project(NEW_CONVERSATION_DEFAULT_PROJECT_ID, "/ws"),

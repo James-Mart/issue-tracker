@@ -1086,7 +1086,7 @@ model pins and owns refreshing the on-disk SDK catalog
   `claude-opus-5-5-thinking-high` with `effort=high`, `context=300k`,
   `fast=false`, `claude-fable-5-2-thinking-high-fast`, and
   `gemini-4-neon-high`). The live catalog check
-  (`app/server/services/model-selection.live.test.ts`) iterates every built-in
+  (`app/server/services/built-in-model-pins.live.test.ts`) iterates every built-in
   pin and requires full parameter coverage.
 - **Retired built-ins.** A release retires a built-in in code with a declared
   successor (e.g. `cursor-grok-4.5 -> cursor-grok-4.7`). Chains resolve to a

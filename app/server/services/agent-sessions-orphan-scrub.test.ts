@@ -77,7 +77,7 @@ function sdkThatRejectsActiveRun(inner: FakeAgentSdk): AgentSdk {
     };
   }
   return {
-    listModels: () => inner.listModels(),
+    listModels: inner.listModels.bind(inner),
     async createAgent(options) {
       guard(options.storeDir);
       return wrap(options.storeDir, await inner.createAgent(options));

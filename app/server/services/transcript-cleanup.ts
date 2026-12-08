@@ -10,12 +10,9 @@ import {
   type AgentStreamEvent,
 } from "./agent-sdk.js";
 import { assistantMessageText } from "./assistant-message-text.js";
-import { COMPOSER_25_PIN_ID } from "./model-pins.js";
-import { parseModelKey, toModelSelection } from "./model-selection.js";
+import { COMPOSER_25_PIN_ID, builtInPinSelection } from "./model-pins.js";
 
-export const TRANSCRIPT_CLEANUP_MODEL = toModelSelection(
-  parseModelKey(COMPOSER_25_PIN_ID),
-);
+export const TRANSCRIPT_CLEANUP_MODEL = builtInPinSelection(COMPOSER_25_PIN_ID);
 export const TRANSCRIPT_CLEANUP_TIMEOUT_MS = 5_000;
 
 /** Cleanup is not a role spawn, so it skips the capability manifest. */

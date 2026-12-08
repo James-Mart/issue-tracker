@@ -97,6 +97,15 @@ export const RETIRED_BUILT_IN_DECLARATIONS: readonly RetiredBuiltInDeclaration[]
 export const BUILT_IN_PINS_BY_ID: ReadonlyMap<string, BuiltInPinDefinition> =
   new Map(BUILT_IN_PINS.map((pin) => [pin.id, pin]));
 
+/** SDK `ModelSelection` for a live built-in pin id defined in code. */
+export function builtInPinSelection(id: string): ModelSelection {
+  const pin = BUILT_IN_PINS_BY_ID.get(id);
+  if (!pin) {
+    throw new Error(`"${id}" is not a live built-in model pin`);
+  }
+  return pinToModelSelection(pin);
+}
+
 /**
  * Validate retired built-in declarations and resolve every chain to the live
  * built-in pin it ends at. Throws when a declaration loops, ends at a retired

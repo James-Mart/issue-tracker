@@ -1,10 +1,9 @@
 import { mkdirSync, writeFileSync } from "fs";
 import { dirname } from "path";
 import {
-  markAgentModelSlugCatalogPathLoaded,
+  isUsableAgentModelCatalog,
   readAgentModelSlugCatalog,
   shouldSyncAgentModelSlugsFromSdk,
-  syncAgentModelSlugCatalog,
   type AgentModelCatalogEntry,
   type AgentModelCatalogFile,
 } from "./agent-model-slugs.js";
@@ -17,7 +16,7 @@ export type { AgentModelCatalogEntry, AgentModelCatalogFile };
 /** Story freshness window for the on-disk SDK model catalog. */
 export const MODEL_SLUG_CATALOG_TTL_MS = 60 * 60 * 1000;
 
-export type RefreshAgentModelSlugCatalogOptions = {
+export type EnsureAgentModelSlugCatalogOptions = {
   sdk?: Pick<AgentSdk, "listModels">;
   catalogPath?: string;
   now?: () => number;
@@ -30,12 +29,6 @@ export type SyncedAgentModelCatalog = {
   models: AgentModelCatalogEntry[];
   fetchedAt: string;
 };
-
-function isUsableCatalog(
-  catalog: AgentModelCatalogFile | null,
-): catalog is AgentModelCatalogFile {
-  return catalog !== null && catalog.models.length > 0;
-}
 
 function isFreshCatalog(
   catalog: AgentModelCatalogFile,
@@ -53,18 +46,20 @@ export function writeAgentModelSlugCatalog(
   fetchedAt: string = new Date().toISOString(),
 ): void {
   mkdirSync(dirname(catalogPath), { recursive: true });
-  const body: AgentModelCatalogFile = { fetchedAt, models: [...models] };
-  writeFileSync(catalogPath, `${JSON.stringify(body, null, 2)}\n`);
+  writeFileSync(
+    catalogPath,
+    `${JSON.stringify({ fetchedAt, models }, null, 2)}\n`,
+  );
 }
 
 /**
- * Ensure a fresh on-disk catalog and synced in-memory allowlist, refreshing
- * when the file is missing/stale (or when `force` is true). Keeps a usable
- * stale file when refresh fails; fails loud only when there is no usable
- * on-disk catalog. Returns `null` when sync is skipped via env.
+ * Ensure a fresh on-disk catalog, refreshing when the file is missing/stale
+ * (or when `force` is true). Keeps a usable stale file when refresh fails;
+ * fails loud only when there is no usable on-disk catalog. Returns `null`
+ * when sync is skipped via env.
  */
 export async function ensureAgentModelSlugCatalog(
-  options: RefreshAgentModelSlugCatalogOptions = {},
+  options: EnsureAgentModelSlugCatalogOptions = {},
 ): Promise<SyncedAgentModelCatalog | null> {
   if (!shouldSyncAgentModelSlugsFromSdk()) return null;
 
@@ -76,11 +71,9 @@ export async function ensureAgentModelSlugCatalog(
 
   if (
     !options.force &&
-    isUsableCatalog(disk) &&
+    isUsableAgentModelCatalog(disk) &&
     isFreshCatalog(disk, nowMs, ttlMs)
   ) {
-    syncAgentModelSlugCatalog(disk.models);
-    markAgentModelSlugCatalogPathLoaded(catalogPath);
     return { models: disk.models, fetchedAt: disk.fetchedAt };
   }
 
@@ -92,8 +85,6 @@ export async function ensureAgentModelSlugCatalog(
     if (models.length > 0) {
       const fetchedAt = new Date(nowMs).toISOString();
       writeAgentModelSlugCatalog(catalogPath, models, fetchedAt);
-      syncAgentModelSlugCatalog(models);
-      markAgentModelSlugCatalogPathLoaded(catalogPath);
       return { models, fetchedAt };
     }
   } catch (err) {
@@ -101,9 +92,7 @@ export async function ensureAgentModelSlugCatalog(
     refreshError = err;
   }
 
-  if (isUsableCatalog(disk)) {
-    syncAgentModelSlugCatalog(disk.models);
-    markAgentModelSlugCatalogPathLoaded(catalogPath);
+  if (isUsableAgentModelCatalog(disk)) {
     return { models: disk.models, fetchedAt: disk.fetchedAt };
   }
 
@@ -114,19 +103,4 @@ export async function ensureAgentModelSlugCatalog(
   throw new Error(
     `agent model slug catalog unavailable at ${catalogPath}: listModels failed or returned no models and no usable on-disk catalog`,
   );
-}
-
-/**
- * Load the allowlist from a fresh on-disk catalog, or refresh via `listModels`
- * when the file is missing/stale. Keeps a usable stale file when refresh fails;
- * fails loud only when there is no usable on-disk catalog.
- *
- * Returns the catalog models so HTTP can serve `{ models }` without a second
- * live call. Returns `null` when sync is skipped via env.
- */
-export async function refreshAgentModelSlugCatalog(
-  options: RefreshAgentModelSlugCatalogOptions = {},
-): Promise<AgentModelCatalogEntry[] | null> {
-  const synced = await ensureAgentModelSlugCatalog(options);
-  return synced?.models ?? null;
 }

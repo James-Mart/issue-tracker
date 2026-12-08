@@ -12,7 +12,7 @@ export function projectHasUsableWorkspace(project: ProjectRecord): boolean {
 
 /**
  * Default Project for New conversation when issue-tracker is listed with a
- * workspace; otherwise "" so the select stays unset (catalog may omit it).
+ * workspace; otherwise "" so the select stays unset (the project list may omit it).
  */
 export function defaultNewConversationProjectId(
   projects: readonly ProjectRecord[],
