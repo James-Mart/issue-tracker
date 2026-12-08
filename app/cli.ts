@@ -1,7 +1,10 @@
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { runIssueCli } from "./cli-program.js";
 import { assertGuestBoot } from "./server/services/guest-boot.js";
 
-assertGuestBoot();
+// Esbuild drops an unused module from the bundle unless the entry re-exports it.
+export { cliRuntime, type CliRuntime } from "./cli-runtime.js";
 
 function handleStreamError(err: NodeJS.ErrnoException): void {
   if (err.code === "EPIPE") {
@@ -10,10 +13,25 @@ function handleStreamError(err: NodeJS.ErrnoException): void {
   throw err;
 }
 
-process.stdout.on("error", handleStreamError);
-process.stderr.on("error", handleStreamError);
+export async function runCliMain(
+  argv: string[] = process.argv.slice(2),
+): Promise<void> {
+  assertGuestBoot();
+  process.stdout.on("error", handleStreamError);
+  process.stderr.on("error", handleStreamError);
+  const { stdout, stderr, status } = await runIssueCli(argv);
+  process.stdout.write(stdout);
+  process.stderr.write(stderr);
+  process.exit(status);
+}
 
-const { stdout, stderr, status } = await runIssueCli(process.argv.slice(2));
-process.stdout.write(stdout);
-process.stderr.write(stderr);
-process.exit(status);
+const isDirectEntry =
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+
+if (isDirectEntry) {
+  runCliMain().catch((err: unknown) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

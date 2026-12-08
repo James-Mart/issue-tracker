@@ -4,7 +4,7 @@ import {
   archiveIdleConversation,
   channelPredecessors,
   type BusyLookup,
-} from "./conversations.js";
+} from "./conversation-meta-index.js";
 import { derive } from "./derive.js";
 import { IssueError, refuseConflict } from "./errors.js";
 import type { IssueWrite } from "./issues.js";

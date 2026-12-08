@@ -14,6 +14,9 @@ export type AgentModelCatalogFile = {
   models: AgentModelCatalogEntry[];
 };
 
+/** Story freshness window for the on-disk SDK model catalog. */
+export const MODEL_SLUG_CATALOG_TTL_MS = 60 * 60 * 1000;
+
 /** Test harness: skip live SDK sync in CLI subprocesses. */
 export const SKIP_AGENT_MODEL_SLUG_SYNC_ENV = "ISSUE_TRACKER_SKIP_MODEL_SLUG_SYNC";
 

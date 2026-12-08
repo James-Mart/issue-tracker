@@ -10,7 +10,6 @@ import {
   type IssueKind,
 } from "./server/schemas.js";
 import { create } from "./server/services/issues.js";
-import { startStoryReview } from "./server/services/reviews.js";
 
 type Run = (action: () => unknown) => Promise<void>;
 
@@ -62,7 +61,10 @@ export function registerKindAdd(
       .requiredOption("--story <storyId>", "story to review")
       .description("start a review of a Story")
       .action((opts: { story: string }) =>
-        run(async () => (await startStoryReview(opts.story)).review),
+        run(async () => {
+          const { startStoryReview } = await import("./server/services/reviews.js");
+          return (await startStoryReview(opts.story)).review;
+        }),
       );
     return;
   }

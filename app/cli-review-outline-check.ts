@@ -1,9 +1,5 @@
 import type { Command } from "commander";
-import {
-  formatOutlineCheckVerdict,
-  OUTLINE_CHECK_VERDICTS,
-  recordOutlineCheckVerdict,
-} from "./server/services/review-outline-check.js";
+import { OUTLINE_CHECK_VERDICTS } from "./server/schemas/review.js";
 
 type Run = (action: () => unknown) => Promise<void>;
 
@@ -28,6 +24,8 @@ export function registerReviewOutlineCheckCommands(kindCmd: Command, run: Run): 
       .description(VERDICT_DESCRIPTIONS[verdict])
       .action((reviewId: string, submissionId: string) =>
         run(async () => {
+          const { formatOutlineCheckVerdict, recordOutlineCheckVerdict } =
+            await import("./server/services/review-outline-check.js");
           const check = await recordOutlineCheckVerdict(reviewId, submissionId, verdict);
           process.stdout.write(`${formatOutlineCheckVerdict(check)}\n`);
         }),

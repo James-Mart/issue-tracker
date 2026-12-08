@@ -16,15 +16,14 @@ import type {
 } from "../schemas.js";
 import type { AgentRunResult } from "./agent-sdk.js";
 import {
-  appendErrorEvent,
   conversationExists,
-  readConversation,
   readConversationMeta,
-} from "./conversations.js";
+} from "./conversation-ids.js";
+import { readAllTranscriptEvents } from "./conversation-transcript-seq.js";
 import { deriveAnchoredOutdated } from "./anchor-outdated.js";
 import { commentsFromHost, commentHostFor } from "./comment-host.js";
 import { withEditableFlag } from "./comment-edit.js";
-import { findThreadRoot } from "./thread-events.js";
+import { findThreadRoot } from "./thread-state.js";
 import { readCommentLog } from "./comment-log.js";
 import { isRunLive } from "./run-live.js";
 
@@ -236,6 +235,7 @@ export async function recordResearcherRunFailure(
   result: AgentRunResult,
 ): Promise<void> {
   if (result.status === "finished") return;
+  const { appendErrorEvent } = await import("./conversations.js");
   await appendErrorEvent(
     conversationId,
     result.error?.message || `the run was ${result.status}.`,
@@ -286,7 +286,7 @@ function researcherRunFor(
   if (!researcherRunEndRecorded(conversationId)) {
     return { status: "finishing", startedAt };
   }
-  const { transcript } = readConversation(conversationId);
+  const transcript = readAllTranscriptEvents(conversationId);
   return {
     status: "failed",
     startedAt,
@@ -420,7 +420,10 @@ export function researcherRunsForIssue(issueId: string): AgentRun[] {
     if (!conversationExists(session.conversationId)) return [];
     return [
       researcherAgentRun(
-        readConversation(session.conversationId),
+        {
+          meta: readConversationMeta(session.conversationId),
+          transcript: readAllTranscriptEvents(session.conversationId),
+        },
         issueId,
         session.threadId,
       ),

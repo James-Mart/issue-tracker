@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { chromium, type Browser } from "@playwright/test";
+import type { Browser } from "@playwright/test";
 import { slugify } from "./slug.js";
 import type { StoryState } from "./mockup-story-states.js";
 
@@ -41,6 +41,7 @@ export function captureFilename(stateId: string, viewport: ViewportName): string
 }
 
 async function launchBrowser(): Promise<Browser> {
+  const { chromium } = await import("@playwright/test");
   try {
     return await chromium.launch();
   } catch (err) {

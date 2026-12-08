@@ -1,14 +1,11 @@
 import type { ModelParameterDefinition, ModelSelection } from "@cursor/sdk";
 import {
+  MODEL_SLUG_CATALOG_TTL_MS,
   isUsableAgentModelCatalog,
   readAgentModelSlugCatalog,
   type AgentModelCatalogEntry,
 } from "../agent-model-slugs.js";
-import {
-  MODEL_SLUG_CATALOG_TTL_MS,
-  ensureAgentModelSlugCatalog,
-  type EnsureAgentModelSlugCatalogOptions,
-} from "../agent-model-slugs-sync.js";
+import type { EnsureAgentModelSlugCatalogOptions } from "../agent-model-slugs-sync.js";
 import { modelSlugCatalogPath } from "../config.js";
 import {
   BUILT_IN_PINS,
@@ -231,6 +228,9 @@ export async function readFreshCatalog(
   options: EnsureAgentModelSlugCatalogOptions = {},
 ): Promise<{ models: AgentModelCatalogEntry[]; fetchedAt: string | null }> {
   const catalogPath = options.catalogPath ?? modelSlugCatalogPath;
+  const { ensureAgentModelSlugCatalog } = await import(
+    "../agent-model-slugs-sync.js"
+  );
   const synced = await ensureAgentModelSlugCatalog({
     ...options,
     catalogPath,

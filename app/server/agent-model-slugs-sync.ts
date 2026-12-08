@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from "fs";
 import { dirname } from "path";
 import {
+  MODEL_SLUG_CATALOG_TTL_MS,
   isUsableAgentModelCatalog,
   readAgentModelSlugCatalog,
   shouldSyncAgentModelSlugsFromSdk,
@@ -9,12 +10,9 @@ import {
 } from "./agent-model-slugs.js";
 import { modelSlugCatalogPath } from "./config.js";
 import type { AgentSdk } from "./services/agent-sdk.js";
-import { agentSdk, CursorAgentError } from "./services/agent-sdk.js";
 
+export { MODEL_SLUG_CATALOG_TTL_MS };
 export type { AgentModelCatalogEntry, AgentModelCatalogFile };
-
-/** Story freshness window for the on-disk SDK model catalog. */
-export const MODEL_SLUG_CATALOG_TTL_MS = 60 * 60 * 1000;
 
 export type EnsureAgentModelSlugCatalogOptions = {
   sdk?: Pick<AgentSdk, "listModels">;
@@ -63,7 +61,6 @@ export async function ensureAgentModelSlugCatalog(
 ): Promise<SyncedAgentModelCatalog | null> {
   if (!shouldSyncAgentModelSlugsFromSdk()) return null;
 
-  const sdk = options.sdk ?? agentSdk;
   const catalogPath = options.catalogPath ?? modelSlugCatalogPath;
   const nowMs = (options.now ?? Date.now)();
   const ttlMs = options.ttlMs ?? MODEL_SLUG_CATALOG_TTL_MS;
@@ -75,6 +72,15 @@ export async function ensureAgentModelSlugCatalog(
     isFreshCatalog(disk, nowMs, ttlMs)
   ) {
     return { models: disk.models, fetchedAt: disk.fetchedAt };
+  }
+
+  let sdkModule: typeof import("./services/agent-sdk.js") | undefined;
+  let sdk: Pick<AgentSdk, "listModels">;
+  if (options.sdk) {
+    sdk = options.sdk;
+  } else {
+    sdkModule = await import("./services/agent-sdk.js");
+    sdk = sdkModule.agentSdk;
   }
 
   let refreshError: unknown;
@@ -96,8 +102,12 @@ export async function ensureAgentModelSlugCatalog(
     return { models: disk.models, fetchedAt: disk.fetchedAt };
   }
 
-  if (refreshError instanceof CursorAgentError) {
-    throw refreshError;
+  if (refreshError !== undefined) {
+    const { CursorAgentError } =
+      sdkModule ?? (await import("./services/agent-sdk.js"));
+    if (refreshError instanceof CursorAgentError) {
+      throw refreshError;
+    }
   }
 
   throw new Error(
