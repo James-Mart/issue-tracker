@@ -1105,6 +1105,20 @@ model pins and owns refreshing the on-disk SDK catalog
   settings pin to another base model requires that model's full parameter
   set in the same edit. An edit that leaves the parameters as stored is
   re-checked too, so an unavailable pin is fixed by supplying the new set.
+- **Deleting a settings pin.** A stored model value names a pin in five
+  places, the pin's references: Task `model`, Effort `stakeholder`, model
+  mapping cells, the stored primary and secondary decomposer slots, and
+  conversation models (archived issues and conversations included). A
+  settings pin with no references is removed. A referenced one needs a
+  replacement pin, which must be an available live pin other than the one
+  deleted (a retired built-in id is refused, naming its successor); every
+  reference is rewritten to it, then the pin is removed. Built-in and retired
+  built-in pins cannot be deleted. The rewrite is the shared service operation
+  `rewriteModelReferences(rewrites)` (`app/server/services/model-references.ts`):
+  it points each stored value that is a key of the map at its target without
+  write validation, leaves conversation history untouched, and returns the
+  count it rewrote per reference kind. Task rewrites bump `updatedAt`;
+  conversation rewrites do not.
 - **Derived availability.** Availability is derived from the catalog on every
   read, never stored. A pin is `{ state: "available" }` when its base model is
   in the catalog, every parameter value it sets is advertised, and every
@@ -1140,6 +1154,17 @@ model pins and owns refreshing the on-disk SDK catalog
   - `DELETE /api/model-pins/:id/override` resets a built-in. A built-in
     with no override, or an unknown id, is `404`; a settings pin or retired
     id is `400`.
+  - `DELETE /api/model-pins/:id` with `{ replacement? }` deletes a settings
+    pin and answers `{ id, replacement?, rewritten }`, with `rewritten` the
+    per-kind counts it rewrote (all zero without a replacement). A
+    referenced pin without `replacement` is `409` with `references` (the
+    counts) in the body. A replacement that is the deleted pin, not a live
+    pin, or unavailable is `400` naming why. A built-in or retired id is
+    `400`; an unknown id is `404`.
+  - `GET /api/model-pins/:id/references` answers `{ taskModel,
+    effortStakeholder, mappingCells, decomposerSlots, conversations }`, the
+    count of stored values naming a live or retired pin id; an unknown id
+    is `404`. It reads the store only, without a catalog refresh.
   - `GET /api/model-pins/catalog` refreshes the catalog if stale and
     answers `{ fetchedAt, models: [{ id, displayName, parameters: [{ id,
     values }] }] }` with `values` the advertised value strings, for the pin

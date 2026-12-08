@@ -59,8 +59,16 @@ export const editModelPinBodySchema = z
     { message: "edit names no field (nickname, baseModel, or params)" },
   );
 
+/** Body of `DELETE /api/model-pins/:id`; a referenced pin needs `replacement`. */
+export const deleteModelPinBodySchema = z
+  .object({
+    replacement: z.string().min(1).optional(),
+  })
+  .strict();
+
 export type CreateModelPinBody = z.infer<typeof createModelPinBodySchema>;
 export type EditModelPinBody = z.infer<typeof editModelPinBodySchema>;
+export type DeleteModelPinBody = z.infer<typeof deleteModelPinBodySchema>;
 
 export type ModelPinStoreParseResult =
   | { ok: true; store: ModelPinStore }

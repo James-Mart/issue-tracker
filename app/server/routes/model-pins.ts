@@ -1,6 +1,7 @@
 import { Router, type RequestHandler } from "express";
 import {
   createModelPinBodySchema,
+  deleteModelPinBodySchema,
   editModelPinBodySchema,
   formatZodError,
 } from "../schemas.js";
@@ -8,7 +9,9 @@ import { CursorAgentError } from "../services/agent-sdk.js";
 import { IssueError } from "../services/errors.js";
 import {
   createSettingsPin,
+  deleteSettingsPin,
   editPin,
+  readPinReferences,
   resetBuiltInOverride,
 } from "../services/model-pin-writes.js";
 import {
@@ -86,6 +89,24 @@ export function createModelPinsRouter(
         );
       }
       res.json(await editPin(req.params.id, parsed.data, options));
+    }),
+  );
+
+  router.get("/:id/references", (req, res) => {
+    res.json(readPinReferences(req.params.id, options));
+  });
+
+  router.delete(
+    "/:id",
+    modelPinsRoute(async (req, res) => {
+      const parsed = deleteModelPinBodySchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        throw new IssueError(
+          "validation",
+          formatZodError(parsed.error, "invalid model pin delete"),
+        );
+      }
+      res.json(await deleteSettingsPin(req.params.id, parsed.data, options));
     }),
   );
 
