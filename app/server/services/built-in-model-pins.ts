@@ -97,6 +97,15 @@ export const RETIRED_BUILT_IN_DECLARATIONS: readonly RetiredBuiltInDeclaration[]
 export const BUILT_IN_PINS_BY_ID: ReadonlyMap<string, BuiltInPinDefinition> =
   new Map(BUILT_IN_PINS.map((pin) => [pin.id, pin]));
 
+/** SDK `ModelSelection` for a live built-in pin id defined in code. */
+export function builtInPinSelection(id: string): ModelSelection {
+  const pin = BUILT_IN_PINS_BY_ID.get(id);
+  if (!pin) {
+    throw new Error(`"${id}" is not a live built-in model pin`);
+  }
+  return pinToModelSelection(pin);
+}
+
 /**
  * Validate retired built-in declarations and resolve every chain to the live
  * built-in pin it ends at. Throws when a declaration loops, ends at a retired
@@ -191,6 +200,19 @@ export function findRetiredBuiltIn(id: string): RetiredBuiltIn | undefined {
 /** The live built-in pin id a retired id resolves to, or `id` unchanged. */
 export function resolveRetiredPinId(id: string): string {
   return findRetiredBuiltIn(id)?.resolvesTo ?? id;
+}
+
+export function retiredPinSuccessorMarker(resolvesTo: string): string {
+  return `-> ${resolvesTo}`;
+}
+
+/**
+ * Label for a stored model value. The id is the label. A retired built-in
+ * also shows the pin its chain ends at. A legacy catalog id is returned as stored.
+ */
+export function labelStoredModelId(id: string): string {
+  const resolved = resolveRetiredPinId(id);
+  return resolved === id ? id : `${id} ${retiredPinSuccessorMarker(resolved)}`;
 }
 
 export function validateRetiredBuiltIns(

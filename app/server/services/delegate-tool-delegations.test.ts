@@ -16,9 +16,9 @@ import {
   teardownNestedRunPublishTest,
 } from "./delegate-tool.fixtures.js";
 import {
-  formatEffectiveModel,
-  parseModelKey,
-} from "./model-selection.js";
+  builtInPinSelection,
+  formatModelSelection,
+} from "./model-pins.js";
 
 beforeEach(() => {
   setupDelegateToolTest();
@@ -94,8 +94,8 @@ describe("delegate delegations listing and lifecycle", () => {
       {},
     );
 
-    const expectedModel = formatEffectiveModel(
-      parseModelKey("cursor-grok-4.7"),
+    const expectedModel = formatModelSelection(
+      builtInPinSelection("cursor-grok-4.7"),
     );
     const listedA = delegationsListingOf(
       await toolsA.delegations!.execute({}, {}),

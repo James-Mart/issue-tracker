@@ -1,6 +1,5 @@
 import { storiesOnRoot } from "../../src/features/issues/lib/build-tree.js";
 import { outlineSessionRoleLabel } from "../../src/features/issues/lib/outline-session-role.js";
-import { listedAgentModels } from "../agent-model-slugs.js";
 import {
   DECOMPOSER_SLOTS,
   DECOMPOSITION_SLOT,
@@ -34,7 +33,6 @@ import {
   serialize,
   type IssueWrite,
 } from "./issues.js";
-import { isModelPin, toModelSelection } from "./model-selection.js";
 import {
   clearFillSession,
   clearSlotRecord,
@@ -377,25 +375,15 @@ export type ProposalSlotRunning = {
 };
 
 /**
- * A slot's view for the open shape gate: its model and display name, any ready
- * proposal as the Story stack it would leave, and live run info while its
- * decomposer runs.
+ * A slot's view for the open shape gate: the stored model id that shaped it,
+ * any ready proposal as the Story stack it would leave, and live run info
+ * while its decomposer runs. The gate labels the slot with that id.
  */
 export type ProposalSlotStackView = ProposalSlotView & {
   model?: string;
-  modelLabel?: string;
   stack?: ProposedStackStory[];
   running?: ProposalSlotRunning;
 };
-
-function slotModelLabel(
-  model: string,
-  displayNameById: ReadonlyMap<string, string>,
-): string {
-  const baseId = isModelPin(model) ? toModelSelection(model).id : model;
-  // A stored model id can outlive the catalog; keeping the id as its label lets the gate still open.
-  return displayNameById.get(baseId) ?? model;
-}
 
 /**
  * The unarchived Stories work root `root` would hold once `doc` is applied,
@@ -446,7 +434,6 @@ function slotStackView(
   root: RootIssue,
   view: ProposalSlotView,
   issues: Issue[],
-  displayNameById: ReadonlyMap<string, string>,
 ): ProposalSlotStackView {
   if (view.state === "empty") return view;
   const meta =
@@ -458,7 +445,6 @@ function slotStackView(
   return {
     ...view,
     model,
-    modelLabel: slotModelLabel(model, displayNameById),
     ...(view.proposal ? { stack: proposedStack(root, view.proposal, issues) } : {}),
     ...(running ? { running } : {}),
   };
@@ -468,8 +454,5 @@ function slotStackView(
 export function viewProposalStacks(rootId: string): ProposalSlotStackView[] {
   const { issues } = readAll();
   const root = requireWorkRoot(issues, rootId);
-  const displayNameById = new Map(
-    listedAgentModels().map((entry) => [entry.id, entry.displayName]),
-  );
-  return slotViews(root).map((view) => slotStackView(root, view, issues, displayNameById));
+  return slotViews(root).map((view) => slotStackView(root, view, issues));
 }

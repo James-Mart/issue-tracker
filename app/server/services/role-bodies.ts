@@ -5,8 +5,10 @@ import {
   splitFrontmatter,
   type AgentFrontmatter,
 } from "./agent-definitions.js";
-import { findRetiredBuiltIn } from "./built-in-model-pins.js";
-import { isModelPin, type ModelKey } from "./model-selection.js";
+import {
+  BUILT_IN_PINS_BY_ID,
+  findRetiredBuiltIn,
+} from "./built-in-model-pins.js";
 
 export function defaultAgentsDir(): string {
   return join(pluginDir, "agents");
@@ -25,7 +27,7 @@ function requireFrontmatterModelPin(fileName: string, model: unknown): string {
   return model;
 }
 
-function requireModelPin(fileName: string, model: unknown): ModelKey {
+function requireModelPin(fileName: string, model: unknown): string {
   const pin = requireFrontmatterModelPin(fileName, model);
   const retired = findRetiredBuiltIn(pin);
   if (retired) {
@@ -33,7 +35,7 @@ function requireModelPin(fileName: string, model: unknown): ModelKey {
       `${fileName}: retired model pin "${pin}" (successor: "${retired.resolvesTo}")`,
     );
   }
-  if (!isModelPin(pin)) {
+  if (!BUILT_IN_PINS_BY_ID.has(pin)) {
     throw new Error(`${fileName}: unknown model pin "${pin}"`);
   }
   return pin;
@@ -83,7 +85,7 @@ export function readRoleModelPin(
 export function loadRoleModelPin(
   name: string,
   agentsDir: string = defaultAgentsDir(),
-): ModelKey {
+): string {
   const { fileName, frontmatter } = readRoleFile(name, agentsDir);
   return requireModelPin(fileName, frontmatter.model);
 }

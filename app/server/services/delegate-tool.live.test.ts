@@ -9,7 +9,7 @@ import {
   readConversation,
 } from "./conversations.js";
 import { createDelegateCustomTools } from "./delegate-tool.js";
-import { toModelSelection } from "./model-selection.js";
+import { builtInPinSelection } from "./model-pins.js";
 import { loadRoleModelPin } from "./role-bodies.js";
 
 // Live SDK suite, on the same lane as `agent-sdk.live.test.ts`: authored and
@@ -129,7 +129,7 @@ function recordRunModels(inner: AgentSdk): {
   return {
     runModels,
     sdk: {
-      listModels: () => inner.listModels(),
+      listModels: inner.listModels.bind(inner),
       createAgent: async (options) => record(await inner.createAgent(options)),
       resumeAgent: async (agentId, storeDir, options) =>
         record(await inner.resumeAgent(agentId, storeDir, options)),
@@ -174,10 +174,10 @@ describe.skipIf(!process.env.CURSOR_SDK_LIVE)("delegate tool (live)", () => {
         expect(runModels).toHaveLength(2);
         const [intermediateModel, innermostModel] = runModels;
         expect(intermediateModel).toEqual(
-          toModelSelection(loadRoleModelPin(ROLE)),
+          builtInPinSelection(loadRoleModelPin(ROLE)),
         );
         expect(innermostModel).toEqual(
-          toModelSelection(loadRoleModelPin(NESTED_ROLE)),
+          builtInPinSelection(loadRoleModelPin(NESTED_ROLE)),
         );
         expect(innermostModel).not.toEqual(intermediateModel);
 

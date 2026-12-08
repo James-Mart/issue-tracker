@@ -1,20 +1,21 @@
 import type { ModelParameterDefinition, ModelSelection } from "@cursor/sdk";
 import {
-  markAgentModelSlugCatalogPathLoaded,
+  isUsableAgentModelCatalog,
   readAgentModelSlugCatalog,
-  syncAgentModelSlugCatalog,
   type AgentModelCatalogEntry,
 } from "../agent-model-slugs.js";
 import {
   MODEL_SLUG_CATALOG_TTL_MS,
   ensureAgentModelSlugCatalog,
-  type RefreshAgentModelSlugCatalogOptions,
+  type EnsureAgentModelSlugCatalogOptions,
 } from "../agent-model-slugs-sync.js";
 import { modelSlugCatalogPath } from "../config.js";
 import {
   BUILT_IN_PINS,
+  BUILT_IN_PINS_BY_ID,
   COMPOSER_25_PIN_ID,
   RETIRED_BUILT_IN_DECLARATIONS,
+  builtInPinSelection,
   findRetiredBuiltIn,
   pinToModelSelection,
   resolveRetiredBuiltIns,
@@ -30,23 +31,28 @@ import { IssueError, ModelResolutionError } from "./errors.js";
 import { readModelPinStore, type ModelPinStore } from "./model-pin-store.js";
 import { formatWritablePinHint } from "./writable-pin-hints.js";
 
-export type {
-  BuiltInPinDefinition,
-  PinParam,
-  RetiredBuiltIn,
-  RetiredBuiltInDeclaration,
-};
 export {
   BUILT_IN_PINS,
+  BUILT_IN_PINS_BY_ID,
   COMPOSER_25_PIN_ID,
   RETIRED_BUILT_IN_DECLARATIONS,
+  builtInPinSelection,
   findRetiredBuiltIn,
   pinToModelSelection,
   resolveRetiredBuiltIns,
   resolveRetiredPinId,
   retiredBuiltIns,
   validateRetiredBuiltIns,
+  type BuiltInPinDefinition,
+  type PinParam,
+  type RetiredBuiltIn,
+  type RetiredBuiltInDeclaration,
 };
+
+/** Durable string form of a resolved SDK selection: base id plus its parameters. */
+export function formatModelSelection(selection: ModelSelection): string {
+  return JSON.stringify(selection);
+}
 
 export const MODEL_PIN_CATALOG_TTL_MS = MODEL_SLUG_CATALOG_TTL_MS;
 
@@ -127,7 +133,7 @@ export type ReadPinsOptions = {
 };
 
 export type CatalogRefreshOptions = Omit<
-  RefreshAgentModelSlugCatalogOptions,
+  EnsureAgentModelSlugCatalogOptions,
   "force"
 >;
 
@@ -211,33 +217,26 @@ export function derivePinAvailability(
 
 function readUsableDiskCatalog(
   catalogPath: string,
-  options: { syncAllowlist?: boolean } = {},
 ): { models: AgentModelCatalogEntry[]; fetchedAt: string } | null {
   const disk = readAgentModelSlugCatalog(catalogPath);
-  if (disk === null || disk.models.length === 0) return null;
-  if (options.syncAllowlist) {
-    syncAgentModelSlugCatalog(disk.models);
-    markAgentModelSlugCatalogPathLoaded(catalogPath);
-  }
-  return disk;
+  return isUsableAgentModelCatalog(disk) ? disk : null;
 }
 
 /**
- * The catalog after a refresh — when stale, or always when `force` — falling
- * back to the last good on-disk copy, or to no models when none exists.
+ * The catalog after a refresh — when stale, or always when `options.force` is
+ * true — falling back to the last good on-disk copy, or to no models when none
+ * exists.
  */
 export async function readFreshCatalog(
-  options: CatalogRefreshOptions,
-  force: boolean,
+  options: EnsureAgentModelSlugCatalogOptions = {},
 ): Promise<{ models: AgentModelCatalogEntry[]; fetchedAt: string | null }> {
   const catalogPath = options.catalogPath ?? modelSlugCatalogPath;
   const synced = await ensureAgentModelSlugCatalog({
     ...options,
     catalogPath,
-    force,
   });
   if (synced !== null) return synced;
-  const disk = readUsableDiskCatalog(catalogPath, { syncAllowlist: true });
+  const disk = readUsableDiskCatalog(catalogPath);
   return disk ?? { models: [], fetchedAt: null };
 }
 
@@ -248,7 +247,7 @@ export async function readFreshCatalog(
 export async function refreshCatalogIfStale(
   options: CatalogRefreshOptions = {},
 ): Promise<CatalogRefreshResult> {
-  const { fetchedAt } = await readFreshCatalog(options, false);
+  const { fetchedAt } = await readFreshCatalog(options);
   return { fetchedAt };
 }
 
@@ -259,7 +258,7 @@ export async function refreshCatalogIfStale(
 export async function refreshCatalog(
   options: CatalogRefreshOptions = {},
 ): Promise<CatalogRefreshResult> {
-  const { fetchedAt } = await readFreshCatalog(options, true);
+  const { fetchedAt } = await readFreshCatalog({ ...options, force: true });
   return { fetchedAt };
 }
 
@@ -333,9 +332,10 @@ export function listPins(options: ReadPinsOptions = {}): PinView[] {
 export async function listPinsView(
   options: PinServiceOptions = {},
 ): Promise<ModelPinsView> {
-  const { models, fetchedAt } = await readFreshCatalog(options, false);
+  const { storePath, ...catalogOptions } = options;
+  const { models, fetchedAt } = await readFreshCatalog(catalogOptions);
   return {
-    pins: buildPinViews(readModelPinStore(options.storePath), models),
+    pins: buildPinViews(readModelPinStore(storePath), models),
     retired: retiredBuiltIns(),
     catalogFetchedAt: fetchedAt,
   };
@@ -365,14 +365,16 @@ function toPinEditorCatalog(catalog: {
 export async function readPinEditorCatalog(
   options: CatalogRefreshOptions = {},
 ): Promise<PinEditorCatalog> {
-  return toPinEditorCatalog(await readFreshCatalog(options, false));
+  return toPinEditorCatalog(await readFreshCatalog(options));
 }
 
 /** Re-read the SDK catalog now and return it as the pin editor reads it. */
 export async function refreshPinEditorCatalog(
   options: CatalogRefreshOptions = {},
 ): Promise<PinEditorCatalog> {
-  return toPinEditorCatalog(await readFreshCatalog(options, true));
+  return toPinEditorCatalog(
+    await readFreshCatalog({ ...options, force: true }),
+  );
 }
 
 /** Compact availability status for CLI output. */

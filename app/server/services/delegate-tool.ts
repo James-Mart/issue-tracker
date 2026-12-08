@@ -39,7 +39,7 @@ import {
   recordMockupAuthorRunEnd,
 } from "./mockup-author-session.js";
 import { resolveDelegateModel } from "./delegate-model.js";
-import { formatModelSelection } from "./model-selection.js";
+import { formatModelSelection } from "./model-pins.js";
 import {
   agentCapabilities,
   resolveRoleRuntime,

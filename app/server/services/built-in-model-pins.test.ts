@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { modelPinKeys, parseModelKey, toModelSelection } from "./model-selection.js";
+import { BUILT_IN_PINS, pinToModelSelection } from "./built-in-model-pins.js";
 
-describe("toModelSelection", () => {
+describe("pinToModelSelection", () => {
   // The SDK reads `id` and `params` and nothing else, so a parameter promoted
   // to a top-level key is dropped in silence and the pin runs at the backend's
-  // defaults. Every pin previously did exactly that.
+  // defaults.
   it("carries parameters in params rather than as top-level keys", () => {
-    for (const pin of modelPinKeys()) {
-      const selection = toModelSelection(parseModelKey(pin));
+    for (const pin of BUILT_IN_PINS) {
+      const selection = pinToModelSelection(pin);
       expect(Object.keys(selection).sort()).toEqual(
         selection.params ? ["id", "params"] : ["id"],
       );

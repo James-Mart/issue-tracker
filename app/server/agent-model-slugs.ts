@@ -1,8 +1,5 @@
 import type { ModelParameterDefinition } from "@cursor/sdk";
 import { existsSync, readFileSync } from "fs";
-import { FAKE_MODELS } from "./services/agent-sdk.fake.js";
-import { modelSlugCatalogPath } from "./config.js";
-import { IssueError } from "./services/errors.js";
 
 export type AgentModelCatalogEntry = {
   id: string;
@@ -16,10 +13,6 @@ export type AgentModelCatalogFile = {
   fetchedAt: string;
   models: AgentModelCatalogEntry[];
 };
-
-/** Sync allowlist for agent model slug validation (schema + writes). */
-let allowedSlugs = new Set(FAKE_MODELS.map((model) => model.id));
-let loadedCatalogPath: string | undefined;
 
 /** Test harness: skip live SDK sync in CLI subprocesses. */
 export const SKIP_AGENT_MODEL_SLUG_SYNC_ENV = "ISSUE_TRACKER_SKIP_MODEL_SLUG_SYNC";
@@ -70,17 +63,10 @@ function parseCatalog(raw: unknown): AgentModelCatalogFile | null {
   return { fetchedAt: body.fetchedAt, models: body.models };
 }
 
-function isUsableCatalog(
+export function isUsableAgentModelCatalog(
   catalog: AgentModelCatalogFile | null,
 ): catalog is AgentModelCatalogFile {
   return catalog !== null && catalog.models.length > 0;
-}
-
-/** Catalog on disk when it lists models; otherwise the built-in fake catalog. */
-export function listedAgentModels(): { id: string; displayName: string }[] {
-  const disk = readAgentModelSlugCatalog(modelSlugCatalogPath);
-  if (isUsableCatalog(disk)) return disk.models;
-  return FAKE_MODELS;
 }
 
 export function readAgentModelSlugCatalog(
@@ -91,53 +77,5 @@ export function readAgentModelSlugCatalog(
     return parseCatalog(JSON.parse(readFileSync(catalogPath, "utf8")));
   } catch {
     return null;
-  }
-}
-
-export function markAgentModelSlugCatalogPathLoaded(catalogPath: string): void {
-  loadedCatalogPath = catalogPath;
-}
-
-/** Load allowlist from on-disk catalog when usable; no SDK call. */
-export function loadAgentModelSlugCatalogFromDisk(
-  options: { catalogPath?: string } = {},
-): void {
-  const catalogPath = options.catalogPath ?? modelSlugCatalogPath;
-  const disk = readAgentModelSlugCatalog(catalogPath);
-  if (isUsableCatalog(disk)) {
-    syncAgentModelSlugCatalog(disk.models);
-  }
-}
-
-export function syncAgentModelSlugCatalog(
-  models: readonly { id: string }[],
-): void {
-  configureAgentModelSlugs(models.map((model) => model.id));
-}
-
-export function configureAgentModelSlugs(slugs: readonly string[]): void {
-  allowedSlugs = new Set(slugs);
-}
-
-export function resetAgentModelSlugsForTests(): void {
-  allowedSlugs = new Set(FAKE_MODELS.map((model) => model.id));
-  loadedCatalogPath = undefined;
-}
-
-export function isAllowedAgentModelSlug(slug: string): boolean {
-  return allowedSlugs.has(slug);
-}
-
-export function assertAllowedAgentModelSlug(slug: string): void {
-  const currentPath = modelSlugCatalogPath;
-  if (loadedCatalogPath !== currentPath) {
-    loadAgentModelSlugCatalogFromDisk({ catalogPath: currentPath });
-    loadedCatalogPath = currentPath;
-  }
-  if (!isAllowedAgentModelSlug(slug)) {
-    throw new IssueError(
-      "validation",
-      `unknown agent model slug "${slug}"`,
-    );
   }
 }

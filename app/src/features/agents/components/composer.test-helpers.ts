@@ -1,16 +1,8 @@
 import type { ModelPinsView } from "@server/services/model-pins";
+import { COMPOSER_TEST_PIN } from "../lib/pin-test-fixtures";
 
 const COMPOSER_TEST_MODEL_PINS: ModelPinsView = {
-  pins: [
-    {
-      id: "composer-2.5",
-      builtIn: true,
-      overridden: false,
-      baseModel: "composer-2.5",
-      params: [],
-      availability: { state: "available" },
-    },
-  ],
+  pins: [COMPOSER_TEST_PIN],
   retired: [],
   catalogFetchedAt: null,
 };

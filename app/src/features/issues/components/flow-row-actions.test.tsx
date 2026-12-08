@@ -13,13 +13,6 @@ const liveRunConfirm = vi.hoisted(() => ({
   pending: null as null | (() => void | Promise<void>),
 }));
 
-vi.mock("@/features/agents/api/queries", () => ({
-  useAgentModelsQuery: () => ({
-    data: { models: [{ id: "composer-2.5", displayName: "Composer 2.5" }] },
-    isLoading: false,
-  }),
-}));
-
 vi.mock("../api/mutations", () => ({
   useEnqueueWorkRoot: (issueId: string) => ({
     mutate: (...args: unknown[]) => {

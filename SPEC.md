@@ -343,8 +343,9 @@ These are computed by `derive()` and never written to disk (see
 - **model** — Task-only. The optional pin `model`, and derived `resolvedModel`
   (the pin when set, otherwise the `implement` cell; absent when the Task has
   no pin and lacks a score). Task rows in the Project tree and the Task detail
-  header show `resolvedModel` in the model badge, omitted when absent. The
-  Task detail form shows it read-only.
+  header show that stored id in the model badge, omitted when absent. The
+  Task detail form shows it read-only. A retired built-in id includes
+  `-> <successor>` on the badge, the form, and `issue tree`.
 - **review** — a Story-only machine-readable gate (`passed` / `failed` /
   `awaiting-human`). `passed` and `failed` are spec-review verdicts, absent
   until set via kind [`set`](#kind-scoped-get--set). `awaiting-human` is set
@@ -715,7 +716,9 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
   that Project with that idea text and prints its id. `stakeholder` must be an
   available model pin (validated via `assertWritablePin`).
 - **`effort view` / `get` / `set`** — `issue effort view <id>` prints the
-  Effort's metadata and idea text. `get` reads any `effort.json` field, and
+  Effort's metadata and idea text. `stakeholder`, when set, prints as
+  `stakeholder: <pin id>`, or `stakeholder: <id> -> <successor>` when that
+  stored id is a retired built-in. `get` reads any `effort.json` field, and
   the derived `lifecycle` (see [Effort lifecycle](#effort-lifecycle)). `set`
   writes `title`, `archived`, `labels`, `stakeholder`, `novelty`,
   `blastRadius`, `needsAttention`, and the plan settings
@@ -819,10 +822,12 @@ issue apply|tree|summary|list|discriminator
   matrices from [`discriminator.json`](#discriminator-store). One line per
   cell, `<matrix> <row> <column> <key>`. `implement low mid composer-2.5` is
   Judgment `low` and Verification difficulty `mid`. `plan high low
-  cursor-grok-4.7` is Novelty `high` and Blast radius `low`. A stored key
-  that is not an available model pin (or a retired built-in resolving to one)
-  appends ` unavailable`. A missing file prints the in-code defaults. A
-  malformed file exits nonzero and names the file and the bad entry.
+  cursor-grok-4.7` is Novelty `high` and Blast radius `low`. A retired
+  built-in key prints as `<id> -> <successor>` in place of the bare id. A
+  stored key that is not an available model pin (or a retired built-in
+  resolving to one) appends ` unavailable`. A missing file prints the in-code
+  defaults. A malformed file exits nonzero and names the file and the bad
+  entry.
 - **`pin list`** — `issue pin list` prints one tab-separated line per model pin
   from the [model pin service](#model-pins): id first, then nickname (`-` when
   unset), base model, comma-separated `key=value` parameter values (`-` when
@@ -1081,7 +1086,7 @@ model pins and owns refreshing the on-disk SDK catalog
   `claude-opus-5-5-thinking-high` with `effort=high`, `context=300k`,
   `fast=false`, `claude-fable-5-2-thinking-high-fast`, and
   `gemini-4-neon-high`). The live catalog check
-  (`app/server/services/model-selection.live.test.ts`) iterates every built-in
+  (`app/server/services/built-in-model-pins.live.test.ts`) iterates every built-in
   pin and requires full parameter coverage.
 - **Retired built-ins.** A release retires a built-in in code with a declared
   successor (e.g. `cursor-grok-4.5 -> cursor-grok-4.7`). Chains resolve to a
@@ -1613,7 +1618,7 @@ The refusals are the same on both. An invalid document or body is `400`. An arch
 - `ready` — a proposal is stored. The view carries `proposal` and `savedAt`.
 - `failed` — the slot's decomposer run ended without a ready proposal. The view carries that run's `lastTurn`.
 
-On `GET /api/issues/:rootId/proposals`, each non-`empty` slot also carries `model` (its decomposer conversation's model, or that slot's configured decomposer model when no conversation is recorded) and `modelLabel` (its display name from the model catalog, resolving model pins to their base catalog entry), each `ready` slot carries `stack` (the work root's unarchived Stories once that proposal is applied, in stack order, worked out from the writes Approve would commit, via `viewProposalStacks`), and any slot whose decomposer is `shaping` or has a live run carries `running` (`role`, `startedAt`, `activity`). Each `stack` entry has `id` and `title`, and `origin` `existing` for a Story the work root already holds or `proposed` for one the proposal creates. A `proposed` entry carries `description`, and a copy carries `copiedFrom` with the description its source Story has. A proposal those writes refuse fails the read the same way.
+On `GET /api/issues/:rootId/proposals`, each non-`empty` slot also carries `model` (its decomposer conversation's model, or that slot's configured decomposer model when no conversation is recorded). That stored value is the slot's model label: the pin id, or a legacy catalog id kept as stored. The shape gate's slot tabs and the Approve confirmation that names the other decomposer show that id, and a retired built-in id includes `-> <successor>`, so two pins on one base model read apart. Each `ready` slot carries `stack` (the work root's unarchived Stories once that proposal is applied, in stack order, worked out from the writes Approve would commit, via `viewProposalStacks`), and any slot whose decomposer is `shaping` or has a live run carries `running` (`role`, `startedAt`, `activity`). Each `stack` entry has `id` and `title`, and `origin` `existing` for a Story the work root already holds or `proposed` for one the proposal creates. A `proposed` entry carries `description`, and a copy carries `copiedFrom` with the description its source Story has. A proposal those writes refuse fails the read the same way.
 
 A superseded work root's slots stay readable.
 
@@ -1951,10 +1956,11 @@ the detail every write returns) carry a derived, never-stored
 cell at (`judgment`, `verificationDifficulty`). It skips the availability
 check, so an unavailable key appears as stored. It is absent when the Task
 has no `model` and is missing either score. `issue tree` prints
-`model=<resolvedModel>` on a Task row when it is present and omits the chip
-when it is absent. The Task detail header and the Story's task rows show
-the same value in the model badge, omitted when absent. The Task detail
-form shows it read-only. `issue task model` is the
+`model=<id>` on a Task row when it is present and omits the chip when it
+is absent; a retired built-in id prints `model=<id> -> <successor>`. The
+Task detail header and the Story's task rows show that same label in the
+model badge, omitted when absent. The Task detail form shows it read-only,
+with the same marker. `issue task model` is the
 checked form (see [Kind-scoped ops](#kind-scoped-ops)).
 
 Deliberately excluded: `rank`/priority (sibling order is stored as `order`, not
@@ -3666,14 +3672,16 @@ the panel.
   source Story. An Update's added Stories sit in place among the work root's
   own, which show only their linked titles. A left-out statement sits above
   the stack, headed "Left out of this shape". With two proposals, a toggle
-  labels each slot with its decomposer and model and shows it as ready,
-  shaping with elapsed time, or failed; selecting a shaping slot shows the
-  decomposer's running line and current activity, and selecting a failed
-  slot shows its reason and **Retry**. **Refine** opens the visible slot's
-  decomposer in Conversations with the composer focused, **Approve** (or
-  **Approve primary** / **Approve secondary** with two proposals) applies
+  labels each slot with its decomposer and the pin id of the model that
+  shaped it (a retired built-in id includes `-> <successor>`) and shows it
+  as ready, shaping with elapsed time, or failed; selecting a shaping slot
+  shows the decomposer's running line and current activity, and selecting a
+  failed slot shows its reason and **Retry**. **Refine** opens the visible
+  slot's decomposer in Conversations with the composer focused, **Approve**
+  (or **Approve primary** / **Approve secondary** with two proposals) applies
   the visible ready proposal — asking for confirmation naming the other
-  decomposer when it is still running — and **Discard** stays visible on
+  decomposer by that same pin id label when it is still running — and
+  **Discard** stays visible on
   every side and asks for the Discard confirmation. On a phone the three
   stay pinned while the stack scrolls.
 

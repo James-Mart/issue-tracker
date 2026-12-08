@@ -225,8 +225,9 @@ export async function deleteSettingsPin(
  */
 async function openPinWrite(options: PinServiceOptions): Promise<PinWrite> {
   assertStoreWritable();
-  const { models } = await readFreshCatalog(options, false);
-  return { store: readModelPinStore(options.storePath), models };
+  const { storePath, ...catalogOptions } = options;
+  const { models } = await readFreshCatalog(catalogOptions);
+  return { store: readModelPinStore(storePath), models };
 }
 
 function classifyPinId(id: string, store: ModelPinStore): PinIdKind {

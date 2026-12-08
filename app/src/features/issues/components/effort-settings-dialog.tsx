@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Settings } from "lucide-react";
 import { FIELD_LABELS } from "@server/fields";
 import type { EffortDetail, EffortPatchBody } from "@server/services/efforts";
-import { useAgentModelsQuery } from "@/features/agents/api/queries";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -99,7 +98,6 @@ function EffortSettingsDialog({
   const stakeholderDisabled = disabled.includes("Stakeholder");
   const save = useSaveEffort(effort.id);
   const { error, saving, run } = useIssuePatchAction();
-  const models = useAgentModelsQuery();
   const baseId = useId();
   const outOfBandId = `${baseId}-out-of-band`;
   const codeApprovalId = `${baseId}-code-approval`;
@@ -164,8 +162,6 @@ function EffortSettingsDialog({
             <StakeholderSelect
               id={stakeholderId}
               value={draft.stakeholder ?? undefined}
-              models={models.data?.models ?? []}
-              loading={models.isLoading}
               disabled={saving || stakeholderDisabled}
               onChange={(stakeholder) => setDraft((current) => ({ ...current, stakeholder }))}
             />

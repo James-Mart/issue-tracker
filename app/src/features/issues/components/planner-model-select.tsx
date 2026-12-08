@@ -1,16 +1,13 @@
-import { useAgentModelsQuery } from "@/features/agents/api/queries";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { PinSelect } from "@/components/pin-select";
 import { cn } from "@/lib/utils/cn";
 
 const PINNED_PLANNER_VALUE = "__pinned__";
+const DEFAULT_PLANNER_OPTION = {
+  value: PINNED_PLANNER_VALUE,
+  label: "Default planner",
+} as const;
 
-/** Model for a planning run the human drives. `undefined` keeps the planner's pinned model. */
+/** Pin for a planning run the human drives. `undefined` selects the leading "Default planner" option. */
 export function PlannerModelSelect({
   id,
   value,
@@ -24,33 +21,18 @@ export function PlannerModelSelect({
   className?: string;
   onChange: (value: string | undefined) => void;
 }) {
-  const { data, isLoading } = useAgentModelsQuery();
-  const models = data?.models ?? [];
-
   return (
-    <Select
+    <PinSelect
+      id={id}
       value={value ?? PINNED_PLANNER_VALUE}
-      disabled={disabled || isLoading}
-      onValueChange={(next) =>
+      leadingOption={DEFAULT_PLANNER_OPTION}
+      disabled={disabled}
+      aria-label="Planner model"
+      data-testid="planner-model"
+      className={cn("w-auto min-w-[12rem] touch:min-h-11", className)}
+      onChange={(next) =>
         onChange(next === PINNED_PLANNER_VALUE ? undefined : next)
       }
-    >
-      <SelectTrigger
-        id={id}
-        aria-label="Planner model"
-        data-testid="planner-model"
-        className={cn("h-8 w-auto min-w-[12rem] gap-2 px-2.5 font-mono text-xs touch:h-11", className)}
-      >
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={PINNED_PLANNER_VALUE}>Default planner</SelectItem>
-        {models.map((model) => (
-          <SelectItem key={model.id} value={model.id}>
-            {model.displayName ?? model.id}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    />
   );
 }

@@ -61,6 +61,7 @@ import { registerRootProposalCommands } from "./cli-root-proposal.js";
 import { taskHeadCommit } from "./server/services/commit-sha.js";
 import { recordTaskCommit } from "./server/services/task-commit-record.js";
 import { resolveTaskModel } from "./server/services/task-model.js";
+import { labelStoredModelId } from "./server/services/built-in-model-pins.js";
 import { refreshCatalogIfStale } from "./server/services/model-pins.js";
 import { refreshStorePathsFromEnv } from "./server/config.js";
 import { DELETED_FIELD_VERBS } from "./deleted-field-verbs.js";
@@ -186,7 +187,7 @@ function storyChips(story: StoryRecord, derived: Record<string, DerivedState>): 
 function taskChips(task: TaskRecord, derived: Record<string, DerivedState>): string[] {
   const d = derived[task.id];
   const chips = [`status=${task.status}`];
-  if (task.resolvedModel) chips.push(`model=${task.resolvedModel}`);
+  if (task.resolvedModel) chips.push(`model=${labelStoredModelId(task.resolvedModel)}`);
   const head = taskHeadCommit(task);
   if (head) chips.push(`sha=${head.slice(0, 7)}`);
   if (d?.blocked) chips.push("blocked");

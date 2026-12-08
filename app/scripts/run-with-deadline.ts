@@ -18,6 +18,7 @@ const APP_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 const LINT_SCRIPTS = [
   "lint:boundary",
+  "lint:catalog-boundary",
   "lint:spawns",
   "lint:cli-forms",
   "lint:skill-paths",

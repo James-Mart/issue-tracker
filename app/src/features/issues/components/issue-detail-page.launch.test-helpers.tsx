@@ -71,13 +71,6 @@ vi.mock("../api/queries", () => ({
   useIssueChangeQuery: () => ({ data: undefined, isLoading: false, error: null }),
 }));
 
-vi.mock("@/features/agents/api/queries", () => ({
-  useAgentModelsQuery: () => ({
-    data: { models: [{ id: "composer-2.5", displayName: "Composer 2.5" }] },
-    isLoading: false,
-  }),
-}));
-
 vi.mock("../api/mutations", () => ({
   useEnqueueWorkRoot: (
     issueId: string,

@@ -1,10 +1,13 @@
-import type { SDKModel } from "@cursor/sdk";
-import { beforeAll, describe, expect, it } from "vitest";
-import { agentSdk } from "./agent-sdk.js";
+import { mkdtempSync, rmSync } from "fs";
+import { tmpdir } from "os";
+import { join } from "path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   BUILT_IN_PINS,
   derivePinAvailability,
   formatPinUnavailableReason,
+  readFreshCatalog,
+  type CatalogModelLike,
 } from "./model-pins.js";
 
 // Live SDK suite: authored and preserved, but excluded from the default
@@ -23,11 +26,23 @@ import {
 describe.skipIf(!process.env.CURSOR_SDK_LIVE)(
   "built-in pins against the live catalog",
   () => {
-    let catalog: SDKModel[];
+    let catalogDir: string;
+    let catalog: readonly CatalogModelLike[];
 
     beforeAll(async () => {
-      catalog = await agentSdk.listModels();
+      catalogDir = mkdtempSync(join(tmpdir(), "built-in-model-pins-live-"));
+      const fresh = await readFreshCatalog({
+        catalogPath: join(catalogDir, "model-slug-catalog.json"),
+        force: true,
+      });
+      catalog = fresh.models;
       expect(catalog.length).toBeGreaterThan(0);
+    });
+
+    afterAll(() => {
+      if (catalogDir) {
+        rmSync(catalogDir, { recursive: true, force: true });
+      }
     });
 
     it("has built-in pins to check", () => {

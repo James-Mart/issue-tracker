@@ -9,15 +9,6 @@ import type {
   ConversationTranscriptPage,
 } from "@server/schemas";
 
-export type AgentModel = {
-  id: string;
-  displayName: string;
-};
-
-export type AgentModelsResponse = {
-  models: AgentModel[];
-};
-
 export type CreateConversationBody = {
   projectId: string;
   model: string;
@@ -98,10 +89,6 @@ export function getConversationTranscript(
     `/api/conversations/${encodeURIComponent(id)}/transcript${qs}`,
     { signal: abort },
   );
-}
-
-export function listAgentModels(): Promise<AgentModelsResponse> {
-  return request<AgentModelsResponse>("/api/agent-models");
 }
 
 export function getCapabilityCatalog(): Promise<CapabilityCatalog> {

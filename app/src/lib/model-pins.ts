@@ -1,8 +1,11 @@
+import { labelStoredModelId } from "@server/services/built-in-model-pins";
 import type {
   ModelPinsView,
   PinAvailability,
   PinView,
 } from "@server/services/model-pins";
+
+export { labelStoredModelId };
 
 export type StoredPinState =
   | { kind: "empty" }
@@ -44,15 +47,27 @@ export function formatPinUnavailableMarker(
   }
 }
 
+function isAvailablePin(pin: PinView): boolean {
+  return pin.availability.state === "available";
+}
+
 export function availablePins(
   view: ModelPinsView,
   excludePinId?: string,
 ): PinView[] {
   return view.pins.filter(
     (pin) =>
-      pin.availability.state === "available" &&
+      isAvailablePin(pin) &&
       (excludePinId === undefined || pin.id !== excludePinId),
   );
+}
+
+/** Returns `id` when `pins` contains it as an available pin. */
+export function availablePinId(
+  pins: readonly PinView[],
+  id: string,
+): string | undefined {
+  return pins.find((pin) => pin.id === id && isAvailablePin(pin))?.id;
 }
 
 export function inspectStoredPin(
@@ -112,15 +127,17 @@ export function summarizeStoredPin(
         title: nick ? `${nick} (${stored.pin.id})` : stored.pin.id,
       };
     }
-    case "retired":
+    case "retired": {
+      const base = labelStoredModelId(stored.storedId);
       return {
         storedId: stored.storedId,
         resolvesTo: stored.resolvesTo,
         unavailableReason: stored.unavailableReason,
         title: stored.unavailableReason
-          ? `${stored.storedId} -> ${stored.resolvesTo} — Unavailable: ${stored.unavailableReason}`
-          : `${stored.storedId} -> ${stored.resolvesTo}`,
+          ? `${base} — Unavailable: ${stored.unavailableReason}`
+          : base,
       };
+    }
     case "unavailable":
       return {
         storedId: stored.storedId,
