@@ -1085,6 +1085,26 @@ model pins and owns refreshing the on-disk SDK catalog
   validation (`validateRoleBodies()`) accepts live built-in pins only and
   refuses a retired id, naming its live successor; availability is not checked
   at boot.
+- **Settings pins and overrides.** `model-pins.json`, a peer of `issues/`
+  beside `discriminator.json`, holds install-wide `{ pins, overrides }`; a
+  missing file is empty. A settings pin is `{ id, nickname?, baseModel,
+  params }`. Its kebab-case id is typed at creation, is immutable, and is
+  unique among all pins and retired built-in ids; everything else is
+  editable. Stored model values name the pin, so changing its base model
+  moves every reference with it. A built-in override is `{ id, nickname?,
+  params }` for a live built-in; while one is stored the built-in reads with
+  that nickname and those values and `overridden` is true. Resetting removes
+  the override and the built-in reads as defined in code again. A file that
+  is not JSON, fails the schema, reuses a built-in or retired id for a
+  settings pin, repeats an id, or overrides a non-built-in fails the read,
+  naming the file and the bad entry. The store backup mirror copies the file
+  to its root with `discriminator.json`.
+- **Complete on write.** Create, edit, and override are refused (`400`)
+  unless the base model is in the catalog and every parameter it advertises
+  has exactly one advertised value, with no other parameters. Moving a
+  settings pin to another base model requires that model's full parameter
+  set in the same edit. An edit that leaves the parameters as stored is
+  re-checked too, so an unavailable pin is fixed by supplying the new set.
 - **Derived availability.** Availability is derived from the catalog on every
   read, never stored. A pin is `{ state: "available" }` when its base model is
   in the catalog, every parameter value it sets is advertised, and every
@@ -1093,7 +1113,8 @@ model pins and owns refreshing the on-disk SDK catalog
   `base-model-gone`, `value-gone` (naming `parameter` and `value`), or
   `missing-parameter` (naming `parameter`). Unavailable pins stay listed.
 - **Resolution.** `resolvePin(id)` returns the SDK `ModelSelection` with the
-  pin's full parameter set, resolving retired built-in ids through their
+  pin's full parameter set (a built-in's override and settings pins
+  included), resolving retired built-in ids through their
   successor chain, or throws `PinResolutionError` carrying the reason
   (including the resolved live pin's unavailability reason when the pin at the
   end of a retired chain is unavailable).
@@ -1103,9 +1124,29 @@ model pins and owns refreshing the on-disk SDK catalog
   SDK call keeps the last good on-disk copy; when no usable copy exists on disk,
   refresh fails loud.
 - **HTTP & CLI.** `GET /api/model-pins` refreshes the catalog if stale and
-  answers `{ pins, retired, catalogFetchedAt }`. `issue pin list` prints one
-  line per live pin followed by retired built-ins (see
-  [Global ops](#global-ops)).
+  answers `{ pins, retired, catalogFetchedAt }`: built-ins in code order,
+  then settings pins. `issue pin list` prints one line per live pin followed
+  by retired built-ins (see [Global ops](#global-ops)). The writes below
+  refresh the catalog if stale before checking completeness and answer the
+  written pin's `PinView`:
+  - `POST /api/model-pins` with `{ id, nickname?, baseModel, params }`
+    creates a settings pin (`201`). An id already taken by a pin or a
+    retired built-in is `409`.
+  - `PATCH /api/model-pins/:id` with `{ nickname?, baseModel?, params? }`
+    (at least one; `nickname: null` clears it) edits a settings pin. On a
+    built-in it writes the override, keeping stored values for omitted
+    fields, and refuses `baseModel` (`400`). A retired id is `400`; an
+    unknown id is `404`.
+  - `DELETE /api/model-pins/:id/override` resets a built-in. A built-in
+    with no override, or an unknown id, is `404`; a settings pin or retired
+    id is `400`.
+  - `GET /api/model-pins/catalog` refreshes the catalog if stale and
+    answers `{ fetchedAt, models: [{ id, displayName, parameters: [{ id,
+    values }] }] }` with `values` the advertised value strings, for the pin
+    editor. `POST /api/model-pins/catalog/refresh` re-reads the catalog now
+    and answers the same shape.
+  - When the SDK cannot list models and no usable on-disk catalog exists,
+    these routes answer `502`.
 
 ## `issue.json` schema
 

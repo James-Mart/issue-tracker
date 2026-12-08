@@ -15,6 +15,7 @@ import {
   backupStatusPath,
   discriminatorPath,
   issuesDir,
+  modelPinsPath,
 } from "../config.js";
 import type { AppConfig, BackupConfig } from "../schemas.js";
 import {
@@ -116,8 +117,8 @@ export function syncIssuesToMirror(
   removeExtraneousMirrorPaths(sourceDir, mirrorIssuesDir);
 }
 
-/** Keep the mirror-root discriminator file in agreement with the live path. */
-export function syncDiscriminatorToMirror(
+/** Keep the mirror-root copy of an install-wide settings file in agreement with the live path. */
+export function syncSettingsFileToMirror(
   sourcePath: string,
   mirrorDir: string,
 ): void {
@@ -139,10 +140,16 @@ export function formatSnapshotCommitMessage(): string {
   return "Snapshot issue store";
 }
 
+export type BackupWatchRoots = {
+  issuesDir: string;
+  modelSettingsPaths: readonly string[];
+};
+
 export type StoreBackupSnapshotDeps = {
   readAppConfig: () => AppConfig;
   issuesDir: string;
-  discriminatorPath: string;
+  /** Install-wide model settings beside the store: the model mapping and model pins. */
+  modelSettingsPaths: readonly string[];
   backupMirrorDir: string;
   debounceMs: number;
   setDebounceTimer: (
@@ -152,10 +159,10 @@ export type StoreBackupSnapshotDeps = {
   clearDebounceTimer: (id: ReturnType<typeof setTimeout>) => void;
   createWatcher: (
     onActivity: () => void,
-    watchRoots: { issuesDir: string; discriminatorPath: string },
+    watchRoots: BackupWatchRoots,
   ) => { close: () => void };
   syncIssuesToMirror: (sourceDir: string, mirrorIssuesDir: string) => void;
-  syncDiscriminatorToMirror: (sourcePath: string, mirrorDir: string) => void;
+  syncSettingsFileToMirror: (sourcePath: string, mirrorDir: string) => void;
   isGitRepository: (workspace: string) => boolean;
   initRepository: (workspace: string) => Promise<void>;
   stageAllChanges: (workspace: string) => Promise<void>;
@@ -198,10 +205,9 @@ export function createStoreBackupSnapshotDriver(
 
     const mirrorIssuesDir = join(deps.backupMirrorDir, "issues");
     deps.syncIssuesToMirror(deps.issuesDir, mirrorIssuesDir);
-    deps.syncDiscriminatorToMirror(
-      deps.discriminatorPath,
-      deps.backupMirrorDir,
-    );
+    for (const settingsPath of deps.modelSettingsPaths) {
+      deps.syncSettingsFileToMirror(settingsPath, deps.backupMirrorDir);
+    }
 
     if (!deps.isGitRepository(deps.backupMirrorDir)) {
       await deps.initRepository(deps.backupMirrorDir);
@@ -249,7 +255,7 @@ export function createStoreBackupSnapshotDriver(
     if (!isBackupMirrorActive(deps.readAppConfig())) return;
     watcher = deps.createWatcher(scheduleSnapshot, {
       issuesDir: deps.issuesDir,
-      discriminatorPath: deps.discriminatorPath,
+      modelSettingsPaths: deps.modelSettingsPaths,
     });
   }
 
@@ -267,12 +273,12 @@ export function createStoreBackupSnapshotDriver(
 
 function defaultCreateWatcher(
   onActivity: () => void,
-  watchRoots: { issuesDir: string; discriminatorPath: string },
+  watchRoots: BackupWatchRoots,
 ): FSWatcher {
   const watcher = chokidar.watch(
-    [watchRoots.issuesDir, watchRoots.discriminatorPath],
+    [watchRoots.issuesDir, ...watchRoots.modelSettingsPaths],
     {
-    ignoreInitial: true,
+      ignoreInitial: true,
       awaitWriteFinish: { stabilityThreshold: 80, pollInterval: 20 },
     },
   );
@@ -288,14 +294,14 @@ function defaultCreateWatcher(
 const defaultDeps = (): StoreBackupSnapshotDeps => ({
   readAppConfig,
   issuesDir,
-  discriminatorPath,
+  modelSettingsPaths: [discriminatorPath, modelPinsPath],
   backupMirrorDir,
   debounceMs: SNAPSHOT_DEBOUNCE_MS,
   setDebounceTimer: setTimeout,
   clearDebounceTimer: clearTimeout,
   createWatcher: defaultCreateWatcher,
   syncIssuesToMirror,
-  syncDiscriminatorToMirror,
+  syncSettingsFileToMirror,
   isGitRepository,
   initRepository,
   stageAllChanges,

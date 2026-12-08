@@ -23,6 +23,8 @@ export let modelSlugCatalogPath = join(
 export let appConfigPath = join(dirname(issuesDir), "app-config.json");
 /** Peer of `issuesDir`, beside `app-config.json` — implement and plan model matrices. */
 export let discriminatorPath = join(dirname(issuesDir), "discriminator.json");
+/** Peer of `issuesDir`, beside `discriminator.json` — settings pins and built-in pin overrides. */
+export let modelPinsPath = join(dirname(issuesDir), "model-pins.json");
 /** Peer of `issuesDir` — local git mirror of the store; never nested under issues. */
 export let backupMirrorDir = join(dirname(issuesDir), "backup-mirror");
 /** Peer of `issuesDir` — engine-written backup run state; not `app-config.json`. */
@@ -45,6 +47,7 @@ export function refreshStorePathsFromEnv(): void {
   );
   appConfigPath = join(dirname(issuesDir), "app-config.json");
   discriminatorPath = join(dirname(issuesDir), "discriminator.json");
+  modelPinsPath = join(dirname(issuesDir), "model-pins.json");
   backupMirrorDir = join(dirname(issuesDir), "backup-mirror");
   backupStatusPath = join(dirname(issuesDir), "backup-status.json");
   logsDir = join(dirname(issuesDir), "logs");

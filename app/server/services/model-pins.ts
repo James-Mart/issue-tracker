@@ -13,7 +13,6 @@ import {
 import { modelSlugCatalogPath } from "../config.js";
 import {
   BUILT_IN_PINS,
-  BUILT_IN_PINS_BY_ID,
   RETIRED_BUILT_IN_DECLARATIONS,
   findRetiredBuiltIn,
   pinToModelSelection,
@@ -26,6 +25,7 @@ import {
   type RetiredBuiltInDeclaration,
 } from "./built-in-model-pins.js";
 import { ModelResolutionError } from "./errors.js";
+import { readModelPinStore, type ModelPinStore } from "./model-pin-store.js";
 
 export type {
   BuiltInPinDefinition,
@@ -59,15 +59,17 @@ export type PinAvailability =
       value?: string;
     };
 
-export type PinView = {
+/** A pin as it reads after built-in overrides apply, before availability. */
+export type PinDefinition = {
   id: string;
   nickname?: string;
   builtIn: boolean;
   overridden: boolean;
   baseModel: string;
   params: readonly PinParam[];
-  availability: PinAvailability;
 };
+
+export type PinView = PinDefinition & { availability: PinAvailability };
 
 export type PinRefusalReason = "unknown-pin" | PinUnavailableReason;
 
@@ -95,12 +97,17 @@ export class PinResolutionError extends ModelResolutionError {
 
 export type ReadPinsOptions = {
   catalogPath?: string;
+  /** Settings pins and built-in overrides; defaults to `model-pins.json`. */
+  storePath?: string;
 };
 
 export type CatalogRefreshOptions = Omit<
   RefreshAgentModelSlugCatalogOptions,
   "force"
 >;
+
+export type PinServiceOptions = CatalogRefreshOptions &
+  Pick<ReadPinsOptions, "storePath">;
 
 export type CatalogRefreshResult = {
   fetchedAt: string | null;
@@ -110,6 +117,16 @@ export type ModelPinsView = {
   pins: PinView[];
   retired: RetiredBuiltIn[];
   catalogFetchedAt: string | null;
+};
+
+/** The catalog as the pin editor reads it: each base model with its advertised parameter values. */
+export type PinEditorCatalog = {
+  fetchedAt: string | null;
+  models: Array<{
+    id: string;
+    displayName: string;
+    parameters: Array<{ id: string; values: string[] }>;
+  }>;
 };
 
 export type CatalogModelLike = {
@@ -180,7 +197,11 @@ function readUsableDiskCatalog(
   return disk;
 }
 
-async function refreshCatalogInternal(
+/**
+ * The catalog after a refresh — when stale, or always when `force` — falling
+ * back to the last good on-disk copy, or to no models when none exists.
+ */
+export async function readFreshCatalog(
   options: CatalogRefreshOptions,
   force: boolean,
 ): Promise<{ models: AgentModelCatalogEntry[]; fetchedAt: string | null }> {
@@ -202,7 +223,7 @@ async function refreshCatalogInternal(
 export async function refreshCatalogIfStale(
   options: CatalogRefreshOptions = {},
 ): Promise<CatalogRefreshResult> {
-  const { fetchedAt } = await refreshCatalogInternal(options, false);
+  const { fetchedAt } = await readFreshCatalog(options, false);
   return { fetchedAt };
 }
 
@@ -213,38 +234,117 @@ export async function refreshCatalogIfStale(
 export async function refreshCatalog(
   options: CatalogRefreshOptions = {},
 ): Promise<CatalogRefreshResult> {
-  const { fetchedAt } = await refreshCatalogInternal(options, true);
+  const { fetchedAt } = await readFreshCatalog(options, true);
   return { fetchedAt };
 }
 
-function buildPinViews(catalogModels: readonly CatalogModelLike[]): PinView[] {
-  return BUILT_IN_PINS.map((pin) => ({
-    id: pin.id,
-    builtIn: true,
-    overridden: false,
-    baseModel: pin.baseModel,
-    params: pin.params,
-    availability: derivePinAvailability(pin, catalogModels),
-  }));
+/** Every live pin: built-ins in code order with any stored override applied, then settings pins. */
+export function pinDefinitions(store: ModelPinStore): PinDefinition[] {
+  const overrides = new Map(
+    store.overrides.map((override) => [override.id, override]),
+  );
+  const builtIns = BUILT_IN_PINS.map((pin): PinDefinition => {
+    const override = overrides.get(pin.id);
+    if (!override) {
+      return {
+        id: pin.id,
+        builtIn: true,
+        overridden: false,
+        baseModel: pin.baseModel,
+        params: pin.params,
+      };
+    }
+    return {
+      id: pin.id,
+      ...(override.nickname !== undefined && { nickname: override.nickname }),
+      builtIn: true,
+      overridden: true,
+      baseModel: pin.baseModel,
+      params: override.params,
+    };
+  });
+  const settings = store.pins.map(
+    (pin): PinDefinition => ({
+      id: pin.id,
+      ...(pin.nickname !== undefined && { nickname: pin.nickname }),
+      builtIn: false,
+      overridden: false,
+      baseModel: pin.baseModel,
+      params: pin.params,
+    }),
+  );
+  return [...builtIns, ...settings];
+}
+
+export function findPinDefinition(
+  store: ModelPinStore,
+  id: string,
+): PinDefinition | undefined {
+  return pinDefinitions(store).find((pin) => pin.id === id);
+}
+
+export function toPinView(
+  pin: PinDefinition,
+  catalogModels: readonly CatalogModelLike[],
+): PinView {
+  return { ...pin, availability: derivePinAvailability(pin, catalogModels) };
+}
+
+function buildPinViews(
+  store: ModelPinStore,
+  catalogModels: readonly CatalogModelLike[],
+): PinView[] {
+  return pinDefinitions(store).map((pin) => toPinView(pin, catalogModels));
 }
 
 /** List all pins with availability derived from the on-disk catalog on every read. */
 export function listPins(options: ReadPinsOptions = {}): PinView[] {
   const catalogPath = options.catalogPath ?? modelSlugCatalogPath;
   const disk = readUsableDiskCatalog(catalogPath);
-  return buildPinViews(disk?.models ?? []);
+  return buildPinViews(readModelPinStore(options.storePath), disk?.models ?? []);
 }
 
 /** Refresh the catalog at most once an hour, then return live pins, retired built-ins, and timestamp. */
 export async function listPinsView(
-  options: CatalogRefreshOptions = {},
+  options: PinServiceOptions = {},
 ): Promise<ModelPinsView> {
-  const { models, fetchedAt } = await refreshCatalogInternal(options, false);
+  const { models, fetchedAt } = await readFreshCatalog(options, false);
   return {
-    pins: buildPinViews(models),
+    pins: buildPinViews(readModelPinStore(options.storePath), models),
     retired: retiredBuiltIns(),
     catalogFetchedAt: fetchedAt,
   };
+}
+
+function toPinEditorCatalog(catalog: {
+  models: readonly AgentModelCatalogEntry[];
+  fetchedAt: string | null;
+}): PinEditorCatalog {
+  return {
+    fetchedAt: catalog.fetchedAt,
+    models: catalog.models.map((model) => ({
+      id: model.id,
+      displayName: model.displayName,
+      parameters: (model.parameters ?? []).map((param) => ({
+        id: param.id,
+        values: param.values.map((choice) => choice.value),
+      })),
+    })),
+  };
+}
+
+/** Base models and their advertised parameter values for the pin editor, refreshing the catalog if stale. */
+export async function readPinEditorCatalog(
+  options: CatalogRefreshOptions = {},
+): Promise<PinEditorCatalog> {
+  return toPinEditorCatalog(await readFreshCatalog(options, false));
+}
+
+/** Re-read the SDK catalog now and return it as the pin editor reads it. */
+export async function refreshPinEditorCatalog(
+  options: CatalogRefreshOptions = {},
+): Promise<PinEditorCatalog> {
+  return toPinEditorCatalog(await readFreshCatalog(options, true));
 }
 
 /** Compact availability status for CLI output. */
@@ -260,19 +360,27 @@ export function formatPinAvailability(availability: PinAvailability): string {
   }
 }
 
+/** What a pin lacks against the catalog, e.g. `missing required parameter "fast" for "composer-2.5"`. */
+export function describePinGap(
+  baseModel: string,
+  availability: Extract<PinAvailability, { state: "unavailable" }>,
+): string {
+  switch (availability.reason) {
+    case "base-model-gone":
+      return `base model "${baseModel}" is not in the catalog`;
+    case "value-gone":
+      return `${availability.parameter}=${availability.value} is not advertised by "${baseModel}"`;
+    case "missing-parameter":
+      return `missing required parameter "${availability.parameter}" for "${baseModel}"`;
+  }
+}
+
 /** Human-readable refusal message naming the pin and why it is unavailable. */
 export function formatPinUnavailableReason(
   pin: Pick<BuiltInPinDefinition, "id" | "baseModel">,
   availability: Extract<PinAvailability, { state: "unavailable" }>,
 ): string {
-  switch (availability.reason) {
-    case "base-model-gone":
-      return `model pin "${pin.id}" is unavailable: base model "${pin.baseModel}" is not in the catalog`;
-    case "value-gone":
-      return `model pin "${pin.id}" is unavailable: ${availability.parameter}=${availability.value} is not advertised by "${pin.baseModel}"`;
-    case "missing-parameter":
-      return `model pin "${pin.id}" is unavailable: missing required parameter "${availability.parameter}" for "${pin.baseModel}"`;
-  }
+  return `model pin "${pin.id}" is unavailable: ${describePinGap(pin.baseModel, availability)}`;
 }
 
 /**
@@ -286,7 +394,7 @@ export function resolvePin(
 ): ModelSelection {
   const retired = findRetiredBuiltIn(id);
   const targetId = retired ? retired.resolvesTo : id;
-  const pin = BUILT_IN_PINS_BY_ID.get(targetId);
+  const pin = findPinDefinition(readModelPinStore(options.storePath), targetId);
   if (!pin) {
     throw new PinResolutionError(id, "unknown-pin", `unknown model pin "${id}"`);
   }
