@@ -13,6 +13,7 @@ import { agentModelsRouter } from "./routes/agent-models.js";
 import { createBackupRouter } from "./routes/backup.js";
 import { createDecomposerModelsRouter } from "./routes/decomposer-models.js";
 import { discriminatorRouter } from "./routes/discriminator.js";
+import { modelPinsRouter } from "./routes/model-pins.js";
 import { createConversationsRouter } from "./routes/conversations.js";
 import { createChannelSessionsRouter } from "./routes/channel-sessions.js";
 import { createCockpitRouter } from "./routes/cockpit.js";
@@ -103,6 +104,7 @@ export function createApp(
   app.use("/api/reviews", createReviewRuntimeRouter());
   app.use("/api/conversations", createConversationsRouter(sessions));
   app.use("/api/agent-models", agentModelsRouter);
+  app.use("/api/model-pins", modelPinsRouter);
   app.use("/api/discriminator", discriminatorRouter);
   app.use("/api/agent-capabilities", agentCapabilitiesRouter);
   app.use("/api/health", createHealthRouter());

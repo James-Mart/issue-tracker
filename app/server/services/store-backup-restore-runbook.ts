@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from "fs";
 import { basename, join } from "path";
-import { discriminatorPath } from "../config.js";
+import { discriminatorPath, modelPinsPath } from "../config.js";
 import {
   PROJECTS_MANIFEST_FILENAME,
   type ProjectsManifest,
@@ -24,11 +24,11 @@ export function formatRestoreRunbook(manifest: ProjectsManifest): string {
     "2. Point the issue tracker at the store copy by setting `ISSUES_DIR` to",
     "   `<clone>/issues` (replace `<clone>` with the path where you cloned this mirror).",
     "",
-    "## Restore model mapping",
+    "## Restore model mapping and model pins",
     "",
-    `When this mirror includes \`${basename(discriminatorPath)}\`, copy it beside`,
-    " `app-config.json` on the machine where the tracker runs — the same",
-    " directory that contains your live `issues/` folder.",
+    `When this mirror includes \`${basename(discriminatorPath)}\` or \`${basename(modelPinsPath)}\`,`,
+    " copy each beside `app-config.json` on the machine where the tracker runs —",
+    " the same directory that contains your live `issues/` folder.",
     "",
     "## Restore project code",
     "",

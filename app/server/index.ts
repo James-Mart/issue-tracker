@@ -25,8 +25,8 @@ await captureMockupStackReapAtBoot();
 
 const { attachMultiplexedWebSocket, createApp } = await import("./app.js");
 const { attachMockupStackProxy } = await import("./routes/mockups.js");
-const { refreshAgentModelSlugCatalog } = await import(
-  "./agent-model-slugs-sync.js"
+const { refreshCatalogIfStale, validateRetiredBuiltIns } = await import(
+  "./services/model-pins.js"
 );
 const { listenPort } = await import("./config.js");
 const { agentSessions } = await import("./services/agent-sessions.js");
@@ -40,9 +40,10 @@ const { validateRoleBodies } = await import("./services/role-bodies.js");
 // Before anything can open an agent stream, so the patch lands first.
 await installHttp2Diagnostics();
 
+validateRetiredBuiltIns();
 validateRoleBodies();
 
-await refreshAgentModelSlugCatalog();
+await refreshCatalogIfStale();
 
 const { startStoreBackupSnapshotDriver } = await import(
   "./services/store-backup-snapshot.js"

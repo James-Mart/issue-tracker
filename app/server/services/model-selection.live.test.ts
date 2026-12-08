@@ -1,8 +1,11 @@
 import type { SDKModel } from "@cursor/sdk";
 import { beforeAll, describe, expect, it } from "vitest";
-import { loadPluginAgentDefinitions } from "./agent-definitions.js";
 import { agentSdk } from "./agent-sdk.js";
-import { parseModelKey, toModelSelection } from "./model-selection.js";
+import {
+  BUILT_IN_PINS,
+  derivePinAvailability,
+  formatPinUnavailableReason,
+} from "./model-pins.js";
 
 // Live SDK suite: authored and preserved, but excluded from the default
 // `npm test` (which must never contact the SDK/network or spend tokens).
@@ -11,28 +14,14 @@ import { parseModelKey, toModelSelection } from "./model-selection.js";
 // it spends no tokens.
 
 /**
- * `toModelSelection` is checked here against the catalog rather than only
- * against its own literals, because the SDK validates nothing inside `params`:
- * an id or value the backend has dropped is accepted in silence and the role
- * runs at the model's defaults. `run.model` cannot expose that either — it
- * echoes the selection that was requested. This file checks that the catalog
- * still advertises each pin's resolved selection.
+ * Every built-in pin is checked here against the live catalog because the SDK
+ * validates nothing inside `params`: an id or value the backend dropped, or a
+ * newly advertised parameter the pin omits, would silently fall back to backend
+ * defaults. Every built-in pin must set an advertised value for every parameter
+ * its base model advertises.
  */
-
-/** Every pin the plugin's spawnable roles actually carry. */
-function pinsInUse(): string[] {
-  const pins = new Set<string>();
-  for (const definition of Object.values(loadPluginAgentDefinitions())) {
-    const model = definition.model;
-    if (model && model !== "inherit") pins.add(model.id);
-  }
-  return [...pins].sort();
-}
-
-const PINS = pinsInUse();
-
 describe.skipIf(!process.env.CURSOR_SDK_LIVE)(
-  "toModelSelection against the live catalog",
+  "built-in pins against the live catalog",
   () => {
     let catalog: SDKModel[];
 
@@ -41,42 +30,18 @@ describe.skipIf(!process.env.CURSOR_SDK_LIVE)(
       expect(catalog.length).toBeGreaterThan(0);
     });
 
-    it("finds a pin for every spawnable role", () => {
-      expect(PINS.length).toBeGreaterThan(0);
+    it("has built-in pins to check", () => {
+      expect(BUILT_IN_PINS.length).toBeGreaterThan(0);
     });
 
-    for (const pin of PINS) {
-      it(`resolves ${pin} to a selection the catalog still advertises`, () => {
-        const selection = toModelSelection(parseModelKey(pin));
-
-        const model = catalog.find(
-          (candidate) =>
-            candidate.id === selection.id ||
-            candidate.aliases?.includes(selection.id),
-        );
-        expect(
-          model,
-          `${pin} resolves to model id "${selection.id}", which the catalog does not list. Catalog ids: ${catalog
-            .map((m) => m.id)
-            .join(", ")}`,
-        ).toBeDefined();
-
-        for (const param of selection.params ?? []) {
-          const definition = model!.parameters?.find(
-            (candidate) => candidate.id === param.id,
-          );
-          expect(
-            definition,
-            `${pin} sends parameter "${param.id}", which ${model!.id} does not accept. Accepted: ${
-              model!.parameters?.map((p) => p.id).join(", ") ?? "none"
-            }`,
-          ).toBeDefined();
-
-          expect(
-            definition!.values.map((choice) => choice.value),
-            `${pin} sends ${param.id}="${param.value}", which ${model!.id} does not accept`,
-          ).toContain(param.value);
-        }
+    for (const pin of BUILT_IN_PINS) {
+      it(`resolves ${pin.id} with full parameter coverage in the catalog`, () => {
+        const availability = derivePinAvailability(pin, catalog);
+        const failureMessage =
+          availability.state === "unavailable"
+            ? formatPinUnavailableReason(pin, availability)
+            : undefined;
+        expect(availability, failureMessage).toEqual({ state: "available" });
       });
     }
   },

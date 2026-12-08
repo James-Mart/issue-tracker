@@ -135,6 +135,40 @@ export function resetDiscriminatorMatrix(
   });
 }
 
+/** Every stored cell value across both matrices. */
+export function discriminatorCellValues(matrices: DiscriminatorMatrices): string[] {
+  return [matrices.implement, matrices.plan].flatMap((matrix) =>
+    Object.values(matrix).flatMap((row) => Object.values(row)),
+  );
+}
+
+/**
+ * Point every cell whose value is a key of `rewrites` at its target, writing
+ * the file only when a cell changes. Targets are not checked for availability;
+ * the caller vouches for them. Returns the number of cells rewritten.
+ */
+export function rewriteDiscriminatorCells(
+  rewrites: ReadonlyMap<string, string>,
+  options: ReadDiscriminatorOptions = {},
+): number {
+  assertStoreWritable();
+  const filePath = options.filePath ?? discriminatorPath;
+  const stored = readDiscriminator({ filePath });
+  let rewritten = 0;
+  const rewriteCell = (key: string): string => {
+    const target = rewrites.get(key);
+    if (target === undefined) return key;
+    rewritten += 1;
+    return target;
+  };
+  const matrices: DiscriminatorMatrices = {
+    implement: mapCells(stored.implement, rewriteCell),
+    plan: mapCells(stored.plan, rewriteCell),
+  };
+  if (rewritten > 0) writeDiscriminatorFile(filePath, matrices);
+  return rewritten;
+}
+
 /** Matrices with each cell flagged, plus the options a cell can take. */
 export function readDiscriminatorView(
   options: ReadDiscriminatorOptions = {},
@@ -180,12 +214,33 @@ function parseCellLocation(matrix: string, row: string, column: string): CellLoc
   return { matrix, row, column } as CellLocation;
 }
 
+function writeDiscriminatorFile(
+  filePath: string,
+  matrices: DiscriminatorMatrices,
+): void {
+  writeFileSync(filePath, `${JSON.stringify(matrices, null, 2)}\n`);
+}
+
 function persistDiscriminatorMatrices(
   filePath: string,
   matrices: DiscriminatorMatrices,
 ): DiscriminatorView {
-  writeFileSync(filePath, `${JSON.stringify(matrices, null, 2)}\n`);
+  writeDiscriminatorFile(filePath, matrices);
   return readDiscriminatorView({ filePath });
+}
+
+function mapCells<M extends Record<string, Record<string, string>>>(
+  matrix: M,
+  fn: (key: string) => string,
+): M {
+  return Object.fromEntries(
+    Object.entries(matrix).map(([row, cells]) => [
+      row,
+      Object.fromEntries(
+        Object.entries(cells).map(([column, key]) => [column, fn(key)]),
+      ),
+    ]),
+  ) as M;
 }
 
 function withCell(

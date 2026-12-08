@@ -41,8 +41,8 @@ import {
   isGitRepository,
   resetStoreBackupSnapshotDriverForTests,
   SNAPSHOT_DEBOUNCE_MS,
-  syncDiscriminatorToMirror,
   syncIssuesToMirror,
+  syncSettingsFileToMirror,
 } from "./store-backup-snapshot.js";
 
 const AT = "2026-08-31T00:00:00.000Z";
@@ -205,14 +205,14 @@ describe("store backup restore round trip", () => {
         backup: { remote: bareRemote, enabled: true },
       }),
       issuesDir,
-      discriminatorPath,
+      modelSettingsPaths: [discriminatorPath],
       backupMirrorDir,
       debounceMs: SNAPSHOT_DEBOUNCE_MS,
       setDebounceTimer: setTimeout,
       clearDebounceTimer: clearTimeout,
       createWatcher: (_onActivity, _watchRoots) => ({ close: () => {} }),
       syncIssuesToMirror,
-      syncDiscriminatorToMirror,
+      syncSettingsFileToMirror,
       isGitRepository,
       initRepository: initMirrorRepository,
       stageAllChanges,

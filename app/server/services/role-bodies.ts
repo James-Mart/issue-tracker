@@ -5,6 +5,7 @@ import {
   splitFrontmatter,
   type AgentFrontmatter,
 } from "./agent-definitions.js";
+import { findRetiredBuiltIn } from "./built-in-model-pins.js";
 import { isModelPin, type ModelKey } from "./model-selection.js";
 
 export function defaultAgentsDir(): string {
@@ -20,6 +21,12 @@ function hasModelPin(model: unknown): model is string {
 function requireModelPin(fileName: string, model: unknown): ModelKey {
   if (!hasModelPin(model)) {
     throw new Error(`${fileName}: missing model pin`);
+  }
+  const retired = findRetiredBuiltIn(model);
+  if (retired) {
+    throw new Error(
+      `${fileName}: retired model pin "${model}" (successor: "${retired.resolvesTo}")`,
+    );
   }
   if (!isModelPin(model)) {
     throw new Error(`${fileName}: unknown model pin "${model}"`);

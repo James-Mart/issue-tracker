@@ -69,7 +69,7 @@ describe("delegate publishes nested run frames", () => {
     unsubscribe();
 
     const expectedModel = formatEffectiveModel(
-      parseModelKey("cursor-grok-4.5"),
+      parseModelKey("cursor-grok-4.7"),
     );
     const nested = frames.filter(
       (f): f is ConversationFrame & { event: { type: "subagent_update" } } =>

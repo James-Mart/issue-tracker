@@ -1,5 +1,6 @@
 import type { ModelSelection } from "@cursor/sdk";
 import { assertAllowedAgentModelSlug } from "../agent-model-slugs.js";
+import { BUILT_IN_PINS, pinToModelSelection } from "./built-in-model-pins.js";
 
 declare const modelKeyBrand: unique symbol;
 
@@ -10,61 +11,9 @@ declare const modelKeyBrand: unique symbol;
  */
 export type ModelKey = string & { readonly [modelKeyBrand]: true };
 
-/**
- * Every model the app names itself — role frontmatter pins and app constants —
- * mapped to the selection the SDK is sent.
- *
- * Everything but the base id travels in `params`, as `{ id, value }` pairs
- * whose values are strings. That is not a stylistic choice: the SDK builds its
- * request from `id` and `params` alone, so a parameter written as a top-level
- * key (`effort: "high"`) is dropped without a word and the role silently runs
- * at the backend's defaults. Nothing validates the pairs either — an
- * unrecognized parameter id or value is accepted and ignored just as quietly —
- * so the ids and values here must match what `Cursor.models.list()` advertises
- * for the model.
- */
-const MODEL_PINS: Record<string, ModelSelection> = {
-  "composer-2.5": {
-    id: "composer-2.5",
-    params: [{ id: "fast", value: "true" }],
-  },
-  "cursor-grok-4.7": {
-    id: "grok-4.7",
-    params: [
-      { id: "reasoning_effort", value: "high" },
-      { id: "fast", value: "false" },
-      // The catalog also advertises 500k and marks it default, but the
-      // registry rejects that value. 256k is the context that runs.
-      { id: "context", value: "256k" },
-    ],
-  },
-  "cursor-grok-4.5": {
-    id: "grok-4.5",
-    params: [
-      { id: "effort", value: "high" },
-      { id: "fast", value: "true" },
-    ],
-  },
-  "claude-opus-5-5-thinking-high": {
-    id: "claude-opus-5-5",
-    params: [{ id: "effort", value: "high" }],
-  },
-  "claude-fable-5-2-thinking-high-fast": {
-    id: "claude-fable-5-2",
-    params: [
-      { id: "effort", value: "high" },
-      { id: "context", value: "300k" },
-      { id: "fast", value: "true" },
-    ],
-  },
-  "gemini-4-neon-high": {
-    id: "gemini-4-neon",
-    params: [
-      { id: "reasoning_effort", value: "high" },
-      { id: "context", value: "300k" },
-    ],
-  },
-};
+const MODEL_PINS: Record<string, ModelSelection> = Object.fromEntries(
+  BUILT_IN_PINS.map((pin) => [pin.id, pinToModelSelection(pin)]),
+);
 
 export function isModelPin(value: string): value is ModelKey {
   return Object.hasOwn(MODEL_PINS, value);

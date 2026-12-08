@@ -92,7 +92,7 @@ describe("delegate delegations listing and lifecycle", () => {
     );
 
     const expectedModel = formatEffectiveModel(
-      parseModelKey("cursor-grok-4.5"),
+      parseModelKey("cursor-grok-4.7"),
     );
     const listedA = delegationsListingOf(
       await toolsA.delegations!.execute({}, {}),

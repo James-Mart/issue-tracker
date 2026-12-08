@@ -7,8 +7,8 @@ import {
   formatSnapshotCommitMessage,
   resetStoreBackupSnapshotDriverForTests,
   SNAPSHOT_DEBOUNCE_MS,
-  syncDiscriminatorToMirror,
   syncIssuesToMirror,
+  syncSettingsFileToMirror,
   type StoreBackupSnapshotDeps,
 } from "./store-backup-snapshot.js";
 
@@ -64,7 +64,7 @@ function createTestDriver(
   const deps: StoreBackupSnapshotDeps = {
     readAppConfig: () => activeBackupConfig(),
     issuesDir: layout.issuesDir,
-    discriminatorPath: layout.discriminatorPath,
+    modelSettingsPaths: [layout.discriminatorPath],
     backupMirrorDir: layout.backupMirrorDir,
     debounceMs: SNAPSHOT_DEBOUNCE_MS,
     setDebounceTimer: setTimeout,
@@ -74,7 +74,7 @@ function createTestDriver(
       return { close: vi.fn() };
     },
     syncIssuesToMirror,
-    syncDiscriminatorToMirror,
+    syncSettingsFileToMirror,
     isGitRepository: (workspace) => existsSync(join(workspace, ".git")),
     initRepository: async (workspace) => {
       gitCalls.push({ op: "init", workspace });

@@ -819,6 +819,12 @@ issue apply|tree|summary|list|discriminator
   that is neither an app pin name nor a current agent-model catalog id
   appends ` unavailable`. A missing file prints the in-code defaults. A
   malformed file exits nonzero and names the file and the bad entry.
+- **`pin list`** — `issue pin list` prints one tab-separated line per model pin
+  from the [model pin service](#model-pins): id first, then nickname (`-` when
+  unset), base model, comma-separated `key=value` parameter values (`-` when
+  none), and availability (`available`, or `unavailable` with its reason).
+  Retired built-ins print after the live pins as
+  `<id>\t-\t-\t-\tretired -> <resolvesTo>`.
 
 <a id="kind-scoped-get--set"></a>
 
@@ -1055,6 +1061,117 @@ write, or delete — whether from the app or a hand edit — publishes
 the multiplexed `/api/ws` socket the same way as for `issues`. Each frame
 invalidates the issue list and issue detail queries so Task `resolvedModel`
 badges refresh after a matrix edit.
+
+### Model pins
+
+The pin service (`app/server/services/model-pins.ts`) is the single source of
+model pins and owns refreshing the on-disk SDK catalog
+(`model-slug-catalog.json`, peer of `issues/`).
+
+- **Built-in pins.** Five live built-in pins live in code; each carries an id,
+  a base catalog model id, and one advertised value for every parameter its
+  base model advertises (`composer-2.5`, `cursor-grok-4.7`,
+  `claude-opus-5-5-thinking-high` with `effort=high`, `context=300k`,
+  `fast=false`, `claude-fable-5-2-thinking-high-fast`, and
+  `gemini-4-neon-high`). The live catalog check
+  (`app/server/services/model-selection.live.test.ts`) iterates every built-in
+  pin and requires full parameter coverage.
+- **Retired built-ins.** A release retires a built-in in code with a declared
+  successor (e.g. `cursor-grok-4.5 -> cursor-grok-4.7`). Chains resolve to a
+  live built-in; boot validates the declaration set and refuses any set that
+  loops, ends at a retired id with no successor, collides with a live built-in,
+  duplicates an id, or names a non-built-in successor. `retiredBuiltIns()`
+  returns `{ id, resolvesTo }` for each retired built-in. Role-file boot
+  validation (`validateRoleBodies()`) accepts live built-in pins only and
+  refuses a retired id, naming its live successor; availability is not checked
+  at boot.
+- **Settings pins and overrides.** `model-pins.json`, a peer of `issues/`
+  beside `discriminator.json`, holds install-wide `{ pins, overrides }`; a
+  missing file is empty. A settings pin is `{ id, nickname?, baseModel,
+  params }`. Its kebab-case id is typed at creation, is immutable, and is
+  unique among all pins and retired built-in ids; everything else is
+  editable. Stored model values name the pin, so changing its base model
+  moves every reference with it. A built-in override is `{ id, nickname?,
+  params }` for a live built-in; while one is stored the built-in reads with
+  that nickname and those values and `overridden` is true. Resetting removes
+  the override and the built-in reads as defined in code again. A file that
+  is not JSON, fails the schema, reuses a built-in or retired id for a
+  settings pin, repeats an id, or overrides a non-built-in fails the read,
+  naming the file and the bad entry. The store backup mirror copies the file
+  to its root with `discriminator.json`.
+- **Complete on write.** Create, edit, and override are refused (`400`)
+  unless the base model is in the catalog and every parameter it advertises
+  has exactly one advertised value, with no other parameters. Moving a
+  settings pin to another base model requires that model's full parameter
+  set in the same edit. An edit that leaves the parameters as stored is
+  re-checked too, so an unavailable pin is fixed by supplying the new set.
+- **Deleting a settings pin.** A stored model value names a pin in five
+  places, the pin's references: Task `model`, Effort `stakeholder`, model
+  mapping cells, the stored primary and secondary decomposer slots, and
+  conversation models (archived issues and conversations included). A
+  settings pin with no references is removed. A referenced one needs a
+  replacement pin, which must be an available live pin other than the one
+  deleted (a retired built-in id is refused, naming its successor); every
+  reference is rewritten to it, then the pin is removed. Built-in and retired
+  built-in pins cannot be deleted. The rewrite is the shared service operation
+  `rewriteModelReferences(rewrites)` (`app/server/services/model-references.ts`):
+  it points each stored value that is a key of the map at its target without
+  write validation, leaves conversation history untouched, and returns the
+  count it rewrote per reference kind. Task rewrites bump `updatedAt`;
+  conversation rewrites do not.
+- **Derived availability.** Availability is derived from the catalog on every
+  read, never stored. A pin is `{ state: "available" }` when its base model is
+  in the catalog, every parameter value it sets is advertised, and every
+  parameter its base model advertises is set by the pin. Otherwise it is
+  `{ state: "unavailable", reason, parameter?, value? }` with reason
+  `base-model-gone`, `value-gone` (naming `parameter` and `value`), or
+  `missing-parameter` (naming `parameter`). Unavailable pins stay listed.
+- **Resolution.** `resolvePin(id)` returns the SDK `ModelSelection` with the
+  pin's full parameter set (a built-in's override and settings pins
+  included), resolving retired built-in ids through their
+  successor chain, or throws `PinResolutionError` carrying the reason
+  (including the resolved live pin's unavailability reason when the pin at the
+  end of a retired chain is unavailable).
+- **Catalog refresh.** The pin service refreshes the on-disk catalog at server
+  boot, on CLI runs, and when pins are listed, at most once an hour
+  (`MODEL_PIN_CATALOG_TTL_MS`), plus on demand via `refreshCatalog()`. A failed
+  SDK call keeps the last good on-disk copy; when no usable copy exists on disk,
+  refresh fails loud.
+- **HTTP & CLI.** `GET /api/model-pins` refreshes the catalog if stale and
+  answers `{ pins, retired, catalogFetchedAt }`: built-ins in code order,
+  then settings pins. `issue pin list` prints one line per live pin followed
+  by retired built-ins (see [Global ops](#global-ops)). The writes below
+  refresh the catalog if stale before checking completeness and answer the
+  written pin's `PinView`:
+  - `POST /api/model-pins` with `{ id, nickname?, baseModel, params }`
+    creates a settings pin (`201`). An id already taken by a pin or a
+    retired built-in is `409`.
+  - `PATCH /api/model-pins/:id` with `{ nickname?, baseModel?, params? }`
+    (at least one; `nickname: null` clears it) edits a settings pin. On a
+    built-in it writes the override, keeping stored values for omitted
+    fields, and refuses `baseModel` (`400`). A retired id is `400`; an
+    unknown id is `404`.
+  - `DELETE /api/model-pins/:id/override` resets a built-in. A built-in
+    with no override, or an unknown id, is `404`; a settings pin or retired
+    id is `400`.
+  - `DELETE /api/model-pins/:id` with `{ replacement? }` deletes a settings
+    pin and answers `{ id, replacement?, rewritten }`, with `rewritten` the
+    per-kind counts it rewrote (all zero without a replacement). A
+    referenced pin without `replacement` is `409` with `references` (the
+    counts) in the body. A replacement that is the deleted pin, not a live
+    pin, or unavailable is `400` naming why. A built-in or retired id is
+    `400`; an unknown id is `404`.
+  - `GET /api/model-pins/:id/references` answers `{ taskModel,
+    effortStakeholder, mappingCells, decomposerSlots, conversations }`, the
+    count of stored values naming a live or retired pin id; an unknown id
+    is `404`. It reads the store only, without a catalog refresh.
+  - `GET /api/model-pins/catalog` refreshes the catalog if stale and
+    answers `{ fetchedAt, models: [{ id, displayName, parameters: [{ id,
+    values }] }] }` with `values` the advertised value strings, for the pin
+    editor. `POST /api/model-pins/catalog/refresh` re-reads the catalog now
+    and answers the same shape.
+  - When the SDK cannot list models and no usable on-disk catalog exists,
+    these routes answer `502`.
 
 ## `issue.json` schema
 
