@@ -27,7 +27,7 @@ actually confused the agents in it.
 **Allowed writes:** `issue comment` and `issue story set` on the
 **source** Story — for `retro` (including `retro --clear` on escalation) and
 `needsAttention` (`--reason` required when true); plus `issue effort add`
-(always with `--stakeholder grok-4.7` — retro never sets the stakeholder any
+(always with `--stakeholder cursor-grok-4.7` — retro never sets the stakeholder any
 other way), `issue effort set` (labels only), and `issue effort idea attach`.
 Do not run any other mutating `issue` command. Use
 `issue summary <sourceStoryId>` for source context (title, linkage) as needed

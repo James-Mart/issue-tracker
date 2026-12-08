@@ -24,8 +24,9 @@ import {
   type RetiredBuiltIn,
   type RetiredBuiltInDeclaration,
 } from "./built-in-model-pins.js";
-import { ModelResolutionError } from "./errors.js";
+import { IssueError, ModelResolutionError } from "./errors.js";
 import { readModelPinStore, type ModelPinStore } from "./model-pin-store.js";
+import { formatWritablePinHint } from "./writable-pin-hints.js";
 
 export type {
   BuiltInPinDefinition,
@@ -417,4 +418,36 @@ export function resolvePin(
     );
   }
   return pinToModelSelection(pin);
+}
+
+/** Return `value` when it names a live, available model pin, or throw a validation `IssueError`. */
+export function assertWritablePin(
+  value: string,
+  options: ReadPinsOptions = {},
+): string {
+  const pins = listPins(options);
+  const existing = pins.find((pin) => pin.id === value);
+  if (existing && existing.availability.state === "available") {
+    return existing.id;
+  }
+
+  const available = pins.filter((pin) => pin.availability.state === "available");
+  const hint = formatWritablePinHint(value, available);
+
+  if (existing && existing.availability.state === "unavailable") {
+    throw new IssueError(
+      "validation",
+      `${formatPinUnavailableReason(existing, existing.availability)}; ${hint}`,
+    );
+  }
+
+  const retired = findRetiredBuiltIn(value);
+  if (retired) {
+    throw new IssueError(
+      "validation",
+      `model pin "${value}" is a retired built-in pin; use its successor "${retired.resolvesTo}"; ${hint}`,
+    );
+  }
+
+  throw new IssueError("validation", `"${value}" is not a model pin; ${hint}`);
 }

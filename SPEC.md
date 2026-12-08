@@ -40,7 +40,7 @@ Every issue has a `kind`, one of:
   Stored as `effort.json` (see [On-disk layout](#on-disk-layout)): `title`,
   `partOf` (its Project, required), `archived`, optional `labels` from the
   Project catalog (see [Project labels](#project-labels)), optional
-  `stakeholder` model slug, optional `novelty` and `blastRadius` (each `low`
+  `stakeholder` model pin, optional `novelty` and `blastRadius` (each `low`
   or `high`; the Effort's scores on the `plan` matrix; no UI renders them),
   `needsAttention`, and the plan settings —
   `decompositionGate`, `executionGate`, `codeApprovalRequired`, `outOfBand`,
@@ -55,7 +55,7 @@ Every issue has a `kind`, one of:
   outline or to grill a new planning session from a brief. Re-shaping an
   existing tree uses `issue-tracker-plan-polish`; authoring a tree directly
   uses `issue-tracker-authoring`. `stakeholder` picks who holds the stakeholder
-  seat (see [Roles](#roles)): a model slug means an agent holds it; unset means
+  seat (see [Roles](#roles)): a model pin means an agent holds it; unset means
   the product owner takes the seat personally and drives the grill. Its
   children are work roots. CLI: `issue effort` (`add`, `view`, `get`, `set`,
   `conclude`, `delete`, `idea …`, `outline …`).
@@ -708,8 +708,9 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
   `POST /api/stories/:id/human-done` with body `{ note?: string }` calls the
   same store operation and returns the comment.
 - **`effort add`** — `issue effort add --in <projectId> --title <title>
-  [--idea-file <path|->] [--stakeholder <slug>]`. Creates an Effort `partOf`
-  that Project with that idea text and prints its id.
+  [--idea-file <path|->] [--stakeholder <pin>]`. Creates an Effort `partOf`
+  that Project with that idea text and prints its id. `stakeholder` must be an
+  available model pin (validated via `assertWritablePin`).
 - **`effort view` / `get` / `set`** — `issue effort view <id>` prints the
   Effort's metadata and idea text. `get` reads any `effort.json` field, and
   the derived `lifecycle` (see [Effort lifecycle](#effort-lifecycle)). `set`
@@ -816,7 +817,7 @@ issue apply|tree|summary|list|discriminator
   cell, `<matrix> <row> <column> <key>`. `implement low mid composer-2.5` is
   Judgment `low` and Verification difficulty `mid`. `plan high low
   cursor-grok-4.7` is Novelty `high` and Blast radius `low`. A stored key
-  that is neither an app pin name nor a current agent-model catalog id
+  that is not an available model pin (or a retired built-in resolving to one)
   appends ` unavailable`. A missing file prints the in-code defaults. A
   malformed file exits nonzero and names the file and the bad entry.
 - **`pin list`** — `issue pin list` prints one tab-separated line per model pin
@@ -1024,28 +1025,31 @@ Effort is merged when that Story merges.
 `app-config.json`. It holds the two model matrices. `implement` is Judgment
 × Verification difficulty (`low`, `mid`, `high` on each axis). `plan` is
 Novelty × Blast radius (`low`, `high` on each axis). Each cell is one model
-key: an app pin name, or an agent-model catalog id.
+pin id.
 
 A missing file reads as the defaults kept in code. A file that is not JSON,
 or that does not match this shape, fails the read. The error names
 `discriminator.json` and, when a schema check fails, the bad entry. The next
 read sees a hand edit; nothing caches the file.
 
-`GET /api/discriminator` returns `{ implement, plan, options }`. Each cell
-is `{ key, unavailable }`. `unavailable` is true when the stored key is
-neither a pin name nor a current catalog id. `options` is `{ key,
-displayName }`: pin names first, then each catalog model whose id no pin
-sends. A pin's `displayName` is its base model's catalog display name.
-When the catalog does not list that base model, the display name is the pin
-name. A model a pin sends is offered only as that pin. A malformed file is a server
-error whose message is that parse failure.
+`GET /api/discriminator` returns `{ implement, plan, options }`, sourcing cell
+availability and options from the [model pin service](#model-pins). Each cell
+is `{ key, unavailable }`. `unavailable` is true when the stored key is not an
+available model pin (or a retired built-in resolving to one). `options` is
+`{ key, displayName }` for every available live pin (built-ins in code order,
+then settings pins), where `displayName` is the pin's nickname when set,
+otherwise its id. A malformed file is a server error whose message is that
+parse failure.
 
 `PUT /api/discriminator/:matrix/:row/:column` with `{ value }` writes that
-cell and returns the same view. `value` must be a pin name or a current
-catalog id. An unavailable value is `400` and the message names the value.
-An unknown matrix, row, or column is `400`. When `discriminator.json` is
-missing, the write creates it: that cell is `value` and every other cell is
-the in-code default. A malformed file fails the write and is left unchanged.
+cell and returns the same view. `value` must be an available model pin
+(validated via `assertWritablePin`). A refused value is `400` naming the value,
+why it was refused (not a pin, a retired built-in with its successor, or the
+pin's unavailability reason), the closest available pin ids, and
+`issue pin list`. An unknown matrix, row, or column is `400`. When
+`discriminator.json` is missing, the write creates it: that cell is `value`
+and every other cell is the in-code default. A malformed file fails the write
+and is left unchanged.
 
 `POST /api/discriminator/:matrix/reset` writes that matrix's in-code defaults
 and leaves the other matrix as stored. An unknown matrix is `400`. A malformed
@@ -1132,6 +1136,15 @@ model pins and owns refreshing the on-disk SDK catalog
   successor chain, or throws `PinResolutionError` carrying the reason
   (including the resolved live pin's unavailability reason when the pin at the
   end of a retired chain is unavailable).
+- **Write validation.** `assertWritablePin(value)` returns the pin id when
+  `value` names a live, available pin, or throws a `validation` `IssueError`
+  (`400` on HTTP, exit `1` on CLI) naming the value, why it was refused (not a
+  pin, a retired built-in with its successor, or the pin's unavailability
+  reason), the closest available pin ids (pins whose base model is `value`
+  first, then nearest ids by spelling), and `issue pin list`. Task `model`,
+  Effort `stakeholder`, model mapping cells, and the primary and secondary
+  decomposer model slots validate writes through `assertWritablePin` on CLI
+  and HTTP.
 - **Catalog refresh.** The pin service refreshes the on-disk catalog at server
   boot, on CLI runs, and when pins are listed, at most once an hour
   (`MODEL_PIN_CATALOG_TTL_MS`), plus on demand via `refreshCatalog()`. A failed
@@ -1463,7 +1476,7 @@ it. Idle or archived sessions do not hold the lock.
 
 `planQueuedAt` (ISO string, optional) in `effort.json` records that the Effort is waiting for the launcher to start auto-plan. It is system-written.
 
-**Enqueue.** `issue effort add --stakeholder <slug>` and `POST /api/issues` with `kind: "effort"` and `stakeholder` set an Effort's `stakeholder` at creation; the slug must be an allowed agent model. In the same write as Effort creation, when the new Effort carries a `stakeholder` and non-blank idea text and its Project's `autonomous` is true, `effort.json` stores `planQueuedAt` with the current time. An Effort with no idea text is not queued.
+**Enqueue.** `issue effort add --stakeholder <pin>` and `POST /api/issues` with `kind: "effort"` and `stakeholder` set an Effort's `stakeholder` at creation; the value must be an available model pin (validated via `assertWritablePin`). In the same write as Effort creation, when the new Effort carries a `stakeholder` and non-blank idea text and its Project's `autonomous` is true, `effort.json` stores `planQueuedAt` with the current time. An Effort with no idea text is not queued.
 
 **Launcher.** At the start of each launcher pass (before the per-Project work-root drain from [Work queue](#work-queue)), the server drains Efforts carrying `planQueuedAt` and a `stakeholder` across all Projects, oldest first, with no cap. Each starts through `startEffortPlanningSession` with no brief ([Effort planning sessions](#effort-planning-sessions)), and `planQueuedAt` is then removed from `effort.json`. On failure the field is removed and the launcher posts `Auto-plan failed to start: <message>` (role `launcher`) on the Effort through the service layer, so the human can start planning from the button. A malformed `effort.json` is logged and skipped.
 
@@ -1917,7 +1930,7 @@ Task — the work root / Story / Task needs-attention common fields plus:
 | `appended` | boolean? | readable via kind [`get`](#kind-scoped-get--set); not settable — `issue story append` and `issue story update-from-merge-base` set it on created Tasks |
 | `judgment` | `"low"` \| `"mid"` \| `"high"`? | absent until set; the `implement` matrix row for this Task; any other value is refused; clear with `--clear` |
 | `verificationDifficulty` | `"low"` \| `"mid"` \| `"high"`? | absent until set; the `implement` matrix column for this Task; any other value is refused; clear with `--clear` |
-| `model` | string? | absent until set; a model key pinned over the matrix. A write must name an app pin or a current agent-model catalog id; an unavailable key is refused and the message names it. Clear with `--clear` |
+| `model` | string? | absent until set; a model pin pinned over the matrix. A write must name an available model pin (validated via `assertWritablePin`); a refusal names the value, why it was refused, the closest available pin ids, and `issue pin list`. Clear with `--clear` |
 
 List and detail responses (`GET /api/issues`, `GET /api/issues/:id`, and
 the detail every write returns) carry a derived, never-stored
