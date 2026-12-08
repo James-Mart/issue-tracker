@@ -13,14 +13,35 @@ import {
 import { modelSlugCatalogPath } from "../config.js";
 import {
   BUILT_IN_PINS,
+  BUILT_IN_PINS_BY_ID,
+  RETIRED_BUILT_IN_DECLARATIONS,
+  findRetiredBuiltIn,
   pinToModelSelection,
+  resolveRetiredBuiltIns,
+  retiredBuiltIns,
+  validateRetiredBuiltIns,
   type BuiltInPinDefinition,
   type PinParam,
+  type RetiredBuiltIn,
+  type RetiredBuiltInDeclaration,
 } from "./built-in-model-pins.js";
 import { ModelResolutionError } from "./errors.js";
 
-export type { BuiltInPinDefinition, PinParam };
-export { BUILT_IN_PINS, pinToModelSelection };
+export type {
+  BuiltInPinDefinition,
+  PinParam,
+  RetiredBuiltIn,
+  RetiredBuiltInDeclaration,
+};
+export {
+  BUILT_IN_PINS,
+  RETIRED_BUILT_IN_DECLARATIONS,
+  findRetiredBuiltIn,
+  pinToModelSelection,
+  resolveRetiredBuiltIns,
+  retiredBuiltIns,
+  validateRetiredBuiltIns,
+};
 
 export const MODEL_PIN_CATALOG_TTL_MS = MODEL_SLUG_CATALOG_TTL_MS;
 
@@ -87,6 +108,7 @@ export type CatalogRefreshResult = {
 
 export type ModelPinsView = {
   pins: PinView[];
+  retired: RetiredBuiltIn[];
   catalogFetchedAt: string | null;
 };
 
@@ -213,12 +235,16 @@ export function listPins(options: ReadPinsOptions = {}): PinView[] {
   return buildPinViews(disk?.models ?? []);
 }
 
-/** Refresh the catalog at most once an hour, then return the pin list and timestamp. */
+/** Refresh the catalog at most once an hour, then return live pins, retired built-ins, and timestamp. */
 export async function listPinsView(
   options: CatalogRefreshOptions = {},
 ): Promise<ModelPinsView> {
   const { models, fetchedAt } = await refreshCatalogInternal(options, false);
-  return { pins: buildPinViews(models), catalogFetchedAt: fetchedAt };
+  return {
+    pins: buildPinViews(models),
+    retired: retiredBuiltIns(),
+    catalogFetchedAt: fetchedAt,
+  };
 }
 
 /** Compact availability status for CLI output. */
@@ -251,13 +277,16 @@ export function formatPinUnavailableReason(
 
 /**
  * Resolve a pin id to the SDK `ModelSelection` with its full parameter set.
+ * A retired built-in id resolves through its successor chain.
  * Throws {@link PinResolutionError} when the pin is unknown or unavailable.
  */
 export function resolvePin(
   id: string,
   options: ReadPinsOptions = {},
 ): ModelSelection {
-  const pin = BUILT_IN_PINS.find((candidate) => candidate.id === id);
+  const retired = findRetiredBuiltIn(id);
+  const targetId = retired ? retired.resolvesTo : id;
+  const pin = BUILT_IN_PINS_BY_ID.get(targetId);
   if (!pin) {
     throw new PinResolutionError(id, "unknown-pin", `unknown model pin "${id}"`);
   }
@@ -265,10 +294,14 @@ export function resolvePin(
   const disk = readUsableDiskCatalog(catalogPath);
   const availability = derivePinAvailability(pin, disk?.models ?? []);
   if (availability.state === "unavailable") {
+    const reasonMessage = formatPinUnavailableReason(pin, availability);
+    const message = retired
+      ? `retired model pin "${id}" -> ${reasonMessage}`
+      : reasonMessage;
     throw new PinResolutionError(
       pin.id,
       availability.reason,
-      formatPinUnavailableReason(pin, availability),
+      message,
       {
         parameter: availability.parameter,
         value: availability.value,

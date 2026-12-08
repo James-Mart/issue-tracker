@@ -823,6 +823,8 @@ issue apply|tree|summary|list|discriminator
   from the [model pin service](#model-pins): id first, then nickname (`-` when
   unset), base model, comma-separated `key=value` parameter values (`-` when
   none), and availability (`available`, or `unavailable` with its reason).
+  Retired built-ins print after the live pins as
+  `<id>\t-\t-\t-\tretired -> <resolvesTo>`.
 
 <a id="kind-scoped-get--set"></a>
 
@@ -1066,14 +1068,23 @@ The pin service (`app/server/services/model-pins.ts`) is the single source of
 model pins and owns refreshing the on-disk SDK catalog
 (`model-slug-catalog.json`, peer of `issues/`).
 
-- **Built-in pins.** Each built-in pin in code carries an id, a base catalog
-  model id, and one advertised value for every parameter its base model
-  advertises (`composer-2.5`, `cursor-grok-4.7`, `cursor-grok-4.5`,
+- **Built-in pins.** Five live built-in pins live in code; each carries an id,
+  a base catalog model id, and one advertised value for every parameter its
+  base model advertises (`composer-2.5`, `cursor-grok-4.7`,
   `claude-opus-5-5-thinking-high` with `effort=high`, `context=300k`,
   `fast=false`, `claude-fable-5-2-thinking-high-fast`, and
   `gemini-4-neon-high`). The live catalog check
   (`app/server/services/model-selection.live.test.ts`) iterates every built-in
   pin and requires full parameter coverage.
+- **Retired built-ins.** A release retires a built-in in code with a declared
+  successor (e.g. `cursor-grok-4.5 -> cursor-grok-4.7`). Chains resolve to a
+  live built-in; boot validates the declaration set and refuses any set that
+  loops, ends at a retired id with no successor, collides with a live built-in,
+  duplicates an id, or names a non-built-in successor. `retiredBuiltIns()`
+  returns `{ id, resolvesTo }` for each retired built-in. Role-file boot
+  validation (`validateRoleBodies()`) accepts live built-in pins only and
+  refuses a retired id, naming its live successor; availability is not checked
+  at boot.
 - **Derived availability.** Availability is derived from the catalog on every
   read, never stored. A pin is `{ state: "available" }` when its base model is
   in the catalog, every parameter value it sets is advertised, and every
@@ -1082,15 +1093,19 @@ model pins and owns refreshing the on-disk SDK catalog
   `base-model-gone`, `value-gone` (naming `parameter` and `value`), or
   `missing-parameter` (naming `parameter`). Unavailable pins stay listed.
 - **Resolution.** `resolvePin(id)` returns the SDK `ModelSelection` with the
-  pin's full parameter set, or throws `PinResolutionError` carrying the reason.
+  pin's full parameter set, resolving retired built-in ids through their
+  successor chain, or throws `PinResolutionError` carrying the reason
+  (including the resolved live pin's unavailability reason when the pin at the
+  end of a retired chain is unavailable).
 - **Catalog refresh.** The pin service refreshes the on-disk catalog at server
   boot, on CLI runs, and when pins are listed, at most once an hour
   (`MODEL_PIN_CATALOG_TTL_MS`), plus on demand via `refreshCatalog()`. A failed
   SDK call keeps the last good on-disk copy; when no usable copy exists on disk,
   refresh fails loud.
 - **HTTP & CLI.** `GET /api/model-pins` refreshes the catalog if stale and
-  answers `{ pins, catalogFetchedAt }`. `issue pin list` prints one line per
-  pin (see [Global ops](#global-ops)).
+  answers `{ pins, retired, catalogFetchedAt }`. `issue pin list` prints one
+  line per live pin followed by retired built-ins (see
+  [Global ops](#global-ops)).
 
 ## `issue.json` schema
 

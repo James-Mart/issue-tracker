@@ -113,7 +113,7 @@ export function setupDelegateToolTest(): void {
     "pinned-role.md",
     `---
 name: pinned-role
-model: cursor-grok-4.5
+model: cursor-grok-4.7
 description: A pinned role for delegate tests.
 ---
 
