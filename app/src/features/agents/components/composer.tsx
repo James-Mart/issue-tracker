@@ -20,20 +20,14 @@ import {
   VoiceTranscribingField,
 } from "./voice-chrome";
 import { AttachmentImagePreview } from "./attachment-image-preview";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { PinSelect } from "@/components/pin-select";
 import { Textarea } from "@/components/ui/textarea";
 import { useIsCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils/cn";
 import { insertTextAtCaret } from "@/lib/insert-text-at-caret";
 import { transcribeAudio } from "../api/client";
-import { useAgentModelsQuery, useTranscriptionCapabilityQuery } from "../api/queries";
+import { useTranscriptionCapabilityQuery } from "../api/queries";
 import { useVoiceRecording } from "../hooks/use-voice-recording";
 import {
   release,
@@ -236,7 +230,6 @@ export function Composer({
   parkedResume?: ParkedRootResume;
   autoFocus?: boolean;
 }) {
-  const { data: modelsData, isLoading: modelsLoading } = useAgentModelsQuery();
   const {
     data: transcriptionCapability,
     isError: transcriptionCapabilityError,
@@ -259,8 +252,6 @@ export function Composer({
   );
   const isCoarsePointer = useIsCoarsePointer();
   const isMobile = useIsMobile();
-
-  const models = modelsData?.models ?? [];
 
   useEffect(() => {
     setModel(initialModel);
@@ -716,71 +707,48 @@ export function Composer({
               className="flex flex-wrap items-center gap-2"
               data-testid="composer-control-row"
             >
-              <div className="flex items-center gap-2">
-                <Select
-                  value={model}
-                  onValueChange={onModelChange}
-                  disabled={
-                    disabled || modelsLoading || models.length === 0 || runActive
-                  }
-                >
-                  <SelectTrigger
-                    aria-label="Model"
-                    className="h-11 w-auto min-w-[8rem] font-mono text-xs shell:h-9"
-                  >
-                    <SelectValue
-                      placeholder={
-                        modelsLoading ? "Loading models…" : "Select a model"
-                      }
-                    />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {models.map((entry) => (
-                      <SelectItem key={entry.id} value={entry.id}>
-                        {entry.displayName}
-                      </SelectItem>
-                    ))}
-                    {model && !models.some((entry) => entry.id === model) ? (
-                      <SelectItem value={model}>{model}</SelectItem>
-                    ) : null}
-                  </SelectContent>
-                </Select>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  className={cn(
-                    "h-11 w-11 shrink-0 bg-[hsl(var(--panel))] hover:border-[hsl(var(--rail-lit))] shell:h-9 shell:w-9",
-                    voiceLocked && "opacity-50",
-                  )}
-                  title="Attach files"
-                  aria-label="Attach files"
-                  disabled={disabled || attachDisabled}
-                  onClick={onAttachClick}
-                >
-                  <Paperclip className="h-4 w-4" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  className={cn(
-                    "h-11 w-11 shrink-0 bg-[hsl(var(--panel))] hover:border-[hsl(var(--rail-lit))] shell:h-9 shell:w-9",
-                    voiceLocked && "opacity-50",
-                  )}
-                  title={
-                    transcriptionUnavailable && micUnavailableReason
-                      ? micUnavailableReason
-                      : "Dictate message"
-                  }
-                  aria-label="Dictate message"
-                  disabled={disabled || micDisabled}
-                  data-testid="voice-mic-button"
-                  onClick={handleVoiceStart}
-                >
-                  <Mic className="h-4 w-4" />
-                </Button>
-              </div>
+              <PinSelect
+                value={model}
+                onChange={onModelChange}
+                disabled={disabled || runActive}
+                aria-label="Model"
+                className="min-h-11 w-auto min-w-[8rem] max-w-full shell:min-h-9"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className={cn(
+                  "h-11 w-11 shrink-0 bg-[hsl(var(--panel))] hover:border-[hsl(var(--rail-lit))] shell:h-9 shell:w-9",
+                  voiceLocked && "opacity-50",
+                )}
+                title="Attach files"
+                aria-label="Attach files"
+                disabled={disabled || attachDisabled}
+                onClick={onAttachClick}
+              >
+                <Paperclip className="h-4 w-4" />
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className={cn(
+                  "h-11 w-11 shrink-0 bg-[hsl(var(--panel))] hover:border-[hsl(var(--rail-lit))] shell:h-9 shell:w-9",
+                  voiceLocked && "opacity-50",
+                )}
+                title={
+                  transcriptionUnavailable && micUnavailableReason
+                    ? micUnavailableReason
+                    : "Dictate message"
+                }
+                aria-label="Dictate message"
+                disabled={disabled || micDisabled}
+                data-testid="voice-mic-button"
+                onClick={handleVoiceStart}
+              >
+                <Mic className="h-4 w-4" />
+              </Button>
 
               <div className="ml-auto flex shrink-0 items-center gap-2">
                 {runActive && !disabled ? (

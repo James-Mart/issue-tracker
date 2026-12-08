@@ -86,6 +86,9 @@ describe("delegate delegations listing and lifecycle", () => {
         {},
       ),
     );
+    if (!first.ok || !second.ok) {
+      throw new Error("expected successful delegations");
+    }
     await toolsB.delegate!.execute(
       { role: "pinned-role", prompt: "other conversation" },
       {},

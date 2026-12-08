@@ -6,8 +6,8 @@ declare const modelKeyBrand: unique symbol;
 
 /**
  * A model name the app has checked: a pin in {@link MODEL_PINS} or an id the
- * model catalog lists. The SDK boundary accepts nothing else and translates
- * it with {@link toModelSelection}.
+ * model catalog lists. {@link toModelSelection} translates it to the
+ * selection the SDK boundary takes.
  */
 export type ModelKey = string & { readonly [modelKeyBrand]: true };
 
@@ -35,7 +35,12 @@ export function toModelSelection(key: ModelKey): ModelSelection {
   return MODEL_PINS[key] ?? { id: key };
 }
 
+/** Durable string form of a resolved SDK selection: base id plus its parameters. */
+export function formatModelSelection(selection: ModelSelection): string {
+  return JSON.stringify(selection);
+}
+
 /** Durable string form of the selection a key sends: base id plus its parameters. */
 export function formatEffectiveModel(key: ModelKey): string {
-  return JSON.stringify(toModelSelection(key));
+  return formatModelSelection(toModelSelection(key));
 }

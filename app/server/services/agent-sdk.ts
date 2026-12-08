@@ -35,7 +35,6 @@ import {
 } from "./guest-agent-launch.js";
 import { createAppendingRunEventsStore } from "./appending-run-events-store.js";
 import { createCachedCheckpointsStore } from "./cached-checkpoints-store.js";
-import { toModelSelection, type ModelKey } from "./model-selection.js";
 import {
   bindSessionAgent,
   hostShellExecutor,
@@ -94,7 +93,8 @@ export interface AgentCapabilities {
 
 export interface CreateAgentOptions {
   cwd: string;
-  model: ModelKey;
+  /** The resolved selection: base model id plus the full parameter set. */
+  model: ModelSelection;
   agentId?: string;
   storeDir: string;
   capabilities: AgentCapabilities;
@@ -102,13 +102,13 @@ export interface CreateAgentOptions {
 
 export interface ResumeAgentOptions {
   cwd: string;
-  model: ModelKey;
+  model: ModelSelection;
   /** Not persisted on the agent, so every resume passes them again. */
   capabilities: AgentCapabilities;
 }
 
 export interface AgentSendOptions {
-  model?: ModelKey;
+  model?: ModelSelection;
 }
 
 /** Base64 image payload accepted at the app's SDK send boundary. */
@@ -248,7 +248,7 @@ export function createAgentSdk(overrides: Partial<AgentSdkDeps> = {}): AgentSdk 
 
   function sdkAgentOptions(input: {
     cwd: string;
-    model?: ModelKey;
+    model?: ModelSelection;
     agentId?: string;
     storeDir?: string;
     capabilities: Omit<AgentCapabilities, "customTools"> &
@@ -261,9 +261,7 @@ export function createAgentSdk(overrides: Partial<AgentSdkDeps> = {}): AgentSdk 
     const shell = hostShellExecutor(input.binding);
     return {
       apiKey: deps.apiKey,
-      ...(input.model !== undefined
-        ? { model: toModelSelection(input.model) }
-        : {}),
+      ...(input.model !== undefined ? { model: input.model } : {}),
       ...(input.includeAgentId ? { agentId: input.agentId } : {}),
       tools: [...builtins],
       mcpServers: mcp,
@@ -447,8 +445,7 @@ async function startSend(
   const queue = new EventQueue<AgentStreamEvent>();
 
   const sendOptions: SendOptions = {
-    model:
-      options.model === undefined ? undefined : toModelSelection(options.model),
+    model: options.model,
     onDelta: ({ update }) => {
       const nested = toNestedEvent(update);
       if (nested) queue.push(nested);

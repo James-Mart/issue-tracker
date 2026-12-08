@@ -30,6 +30,7 @@ import {
   listen,
   writeIssue,
 } from "./guest-refusal.test-harness.js";
+import { COMPOSER_25_SELECTION } from "./model-pins.test-helpers.js";
 
 const AT_END = "2026-07-09T16:00:00.000Z";
 const QUEUED = "2026-07-01T00:00:00.000Z";
@@ -291,7 +292,6 @@ describe("guest agent launch refusals", () => {
     const resumeSdkAgent = vi.fn();
     const createPlatform = vi.fn();
     const { createAgentSdk } = await import("./agent-sdk.js");
-    const { parseModelKey } = await import("./model-selection.js");
     const sdk = createAgentSdk({
       createSdkAgent,
       resumeSdkAgent,
@@ -299,7 +299,7 @@ describe("guest agent launch refusals", () => {
       listSdkModels: async () => [],
       apiKey: "test",
     });
-    const model = parseModelKey("composer-2.5");
+    const model = COMPOSER_25_SELECTION;
     const capabilities: AgentCapabilities = {
       settingSources: [],
       customTools: {},

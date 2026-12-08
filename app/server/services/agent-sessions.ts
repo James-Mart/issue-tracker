@@ -1,3 +1,4 @@
+import type { ModelSelection } from "@cursor/sdk";
 import { existsSync, mkdirSync } from "fs";
 import { join } from "path";
 import { conversationsDir } from "../config.js";
@@ -61,8 +62,8 @@ import {
   type NormalizedStep,
 } from "./event-pipeline.js";
 import { cancelBootingAgentStack, stopAgentStack } from "./agent-stack.js";
+import { resolveConversationRunModel } from "./conversation-run-model.js";
 import { IssueError } from "./errors.js";
-import { parseModelKey } from "./model-selection.js";
 import { requireProjectWorkspace } from "./project-workspace.js";
 import { requireLiveReviewWorktree } from "./review-worktree.js";
 import { reconcileOrphanedConversation } from "./orphan-run-scrub.js";
@@ -92,7 +93,8 @@ export interface ActiveRun {
 export type SendPromptResult =
   | { ok: true; run: ActiveRun }
   | { ok: false; cause: "never_started"; error: CursorAgentError }
-  | { ok: false; cause: "scrub_refused"; message: string };
+  // Already recorded on the conversation as an error event.
+  | { ok: false; cause: "scrub_refused" | "model_unavailable"; message: string };
 
 export interface SendPromptOptions {
   prompt: string;
@@ -268,15 +270,17 @@ export function createAgentSessions(sdk: AgentSdk = agentSdk): AgentSessions {
     return entry !== undefined && hasRunInFlight(entry);
   }
 
+  /** `model` is what a session not yet open opens with; an open one keeps its own. */
   async function ensureHandle(
     conversationId: string,
+    model: ModelSelection,
   ): Promise<{ handle: AgentHandle; entry: SessionEntry }> {
     const existing = sessions.get(conversationId);
     if (existing) return { handle: existing.handle, entry: existing };
 
     let opening = openings.get(conversationId);
     if (!opening) {
-      opening = openSession(conversationId).finally(() => {
+      opening = openSession(conversationId, model).finally(() => {
         openings.delete(conversationId);
       });
       openings.set(conversationId, opening);
@@ -285,14 +289,16 @@ export function createAgentSessions(sdk: AgentSdk = agentSdk): AgentSessions {
     return { handle: entry.handle, entry };
   }
 
-  async function openSession(conversationId: string): Promise<SessionEntry> {
+  async function openSession(
+    conversationId: string,
+    model: ModelSelection,
+  ): Promise<SessionEntry> {
     // Resuming while the previous handle is still disposing would race its
     // cache eviction and leave two live handles on one agent-state store.
     await teardowns.get(conversationId);
 
     const meta = readConversationMeta(conversationId);
     const cwd = conversationWorkingDirectory(meta);
-    const model = parseModelKey(meta.model);
     const storeDir = sessionAgentStateDir(meta);
     const sharesDelegatedAgent = meta.delegatedFrom !== undefined;
     if (!existsSync(storeDir)) {
@@ -584,7 +590,7 @@ export function createAgentSessions(sdk: AgentSdk = agentSdk): AgentSessions {
     const { prompt, images } = options;
 
     // A missing conversation is not a scrub failure; surface that error as-is.
-    const model = parseModelKey(readConversationMeta(conversationId).model);
+    const storedModel = readConversationMeta(conversationId).model;
     try {
       await reconcileOrphanedConversation(conversationId);
     } catch (err) {
@@ -600,10 +606,17 @@ export function createAgentSessions(sdk: AgentSdk = agentSdk): AgentSessions {
       };
     }
 
+    const resolved = resolveConversationRunModel(storedModel);
+    if (!resolved.ok) {
+      await appendErrorEvent(conversationId, resolved.message);
+      return { ok: false, cause: "model_unavailable", message: resolved.message };
+    }
+    const { model } = resolved;
+
     let handle: AgentHandle;
     let entry: SessionEntry;
     try {
-      ({ handle, entry } = await ensureHandle(conversationId));
+      ({ handle, entry } = await ensureHandle(conversationId, model));
     } catch (err) {
       if (err instanceof CursorAgentError) {
         return { ok: false, cause: "never_started", error: err };
@@ -763,7 +776,7 @@ export function createAgentSessions(sdk: AgentSdk = agentSdk): AgentSessions {
               pending.text,
               pending.attachments,
             );
-            if (fired.cause !== "scrub_refused") {
+            if (fired.cause === "never_started") {
               await appendErrorEvent(conversationId, fired.error.message);
             }
           }

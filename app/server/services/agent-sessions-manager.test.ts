@@ -14,6 +14,7 @@ import {
   useAgentSessionsTestFixtures,
   workspaceDir,
 } from "./agent-sessions.test-harness.js";
+import { COMPOSER_25_SELECTION } from "./model-pins.test-helpers.js";
 import { resolveRoleRuntime, withInject } from "./role-runtime.js";
 
 useAgentSessionsTestFixtures();
@@ -61,7 +62,7 @@ describe("agent sessions manager", () => {
         ),
         options: {
           cwd: workspaceDir,
-          model: "composer-2.5",
+          model: COMPOSER_25_SELECTION,
           capabilities: expect.objectContaining({
             settingSources: [],
             customTools: expect.objectContaining({
@@ -75,7 +76,7 @@ describe("agent sessions manager", () => {
     expect(fake.created).toHaveLength(1);
     expect(fake.created[0]).toMatchObject({
       cwd: workspaceDir,
-      model: "composer-2.5",
+      model: COMPOSER_25_SELECTION,
       storeDir: join(
         dirname(issuesRoot),
         "conversations",
@@ -91,7 +92,7 @@ describe("agent sessions manager", () => {
           resolveRoleRuntime(undefined, { fresh: true }).inject,
           "continue",
         ),
-        options: { model: "composer-2.5" },
+        options: { model: COMPOSER_25_SELECTION },
       },
     ]);
 

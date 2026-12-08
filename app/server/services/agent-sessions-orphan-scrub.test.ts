@@ -11,6 +11,7 @@ import {
   storeDir,
   useAgentSessionsTestFixtures,
 } from "./agent-sessions.test-harness.js";
+import { COMPOSER_25_SELECTION } from "./model-pins.test-helpers.js";
 
 useAgentSessionsTestFixtures();
 
@@ -143,7 +144,7 @@ describe("scrub before resume or send", () => {
     expect(fake.resumed).toHaveLength(1);
     expect(fake.resumed[0]?.agentId).toBe("agent-orphaned");
     expect(fake.handles[0]?.sends).toEqual([
-      { message: "again", options: { model: "composer-2.5" } },
+      { message: "again", options: { model: COMPOSER_25_SELECTION } },
     ]);
     expect(JSON.stringify(readConversation(id).transcript)).not.toContain(
       ACTIVE_RUN,

@@ -16,7 +16,7 @@ import {
   type AgentStreamEvent,
 } from "./agent-sdk.js";
 import type { SessionShellExecutor } from "./host-shell-executor.js";
-import { parseModelKey } from "./model-selection.js";
+import { COMPOSER_25_SELECTION } from "./model-pins.test-helpers.js";
 import { TASK_TOOL_CALL_ID } from "./agent-sdk.fake.js";
 import { isAppendingRunEventsStore } from "./appending-run-events-store.js";
 import { isCachedCheckpointsStore } from "./cached-checkpoints-store.js";
@@ -55,7 +55,7 @@ function expectCachedComposedStore(
   expect(isAppendingRunEventsStore(store!.runEvents)).toBe(true);
 }
 
-const MODEL = parseModelKey("composer-2.5");
+const MODEL = COMPOSER_25_SELECTION;
 const STORE_DIR = "/data/conversations/my-conv/agent-state";
 
 const SAMPLE_CUSTOM_TOOLS: Record<string, SDKCustomTool> = {
@@ -167,10 +167,7 @@ describe("createAgent", () => {
     expect(sessionShell(options.local).conversationId).toBe("agent-1");
     expectCachedComposedStore(options.local?.store);
     expect(options.apiKey).toBe("key-abc");
-    expect(options.model).toEqual({
-      id: "composer-2.5",
-      params: [{ id: "fast", value: "true" }],
-    });
+    expect(options.model).toEqual(MODEL);
     expect(options.agentId).toBe("resume-me");
     expect(options.tools).toEqual(["read", "mcp"]);
     expect(options.disallowedTools).toBeUndefined();

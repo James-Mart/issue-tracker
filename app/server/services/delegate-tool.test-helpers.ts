@@ -1,5 +1,5 @@
 import type { SDKCustomToolResult } from "@cursor/sdk";
-import type { DelegateResult } from "./delegate-tool.js";
+import { delegateResultSchema, type DelegateResult } from "./delegate-tool.js";
 
 type DelegationEnd = {
   status: "completed" | "error";
@@ -25,14 +25,7 @@ type DelegationsListing = {
 export function isDelegateResult(
   result: SDKCustomToolResult,
 ): result is DelegateResult {
-  return (
-    typeof result === "object" &&
-    result !== null &&
-    "ok" in result &&
-    typeof result.ok === "boolean" &&
-    "agentId" in result &&
-    typeof result.agentId === "string"
-  );
+  return delegateResultSchema.safeParse(result).success;
 }
 
 export function delegateResultOf(result: SDKCustomToolResult): DelegateResult {

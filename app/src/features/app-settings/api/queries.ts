@@ -4,8 +4,14 @@ import { request } from "@/lib/api/client";
 import { subscribeTopic } from "@/lib/ws/transport";
 import type { BackupConfig, DecomposerModels } from "@server/schemas";
 import type { DiscriminatorView } from "@server/discriminator";
+import type { ModelPinsView } from "@server/services/model-pins";
 import type { BackupSurfaceState } from "@server/services/store-backup-status";
-import { backupKeys, decomposerModelKeys, discriminatorKeys } from "./keys";
+import {
+  backupKeys,
+  decomposerModelKeys,
+  discriminatorKeys,
+  modelPinsKeys,
+} from "./keys";
 
 const DISCRIMINATOR_TOPIC = "discriminator";
 
@@ -45,5 +51,12 @@ export function useDiscriminatorQuery(): UseQueryResult<DiscriminatorView, Error
   return useQuery({
     queryKey: discriminatorKeys.current(),
     queryFn: () => request<DiscriminatorView>("/api/discriminator"),
+  });
+}
+
+export function useModelPinsQuery(): UseQueryResult<ModelPinsView, Error> {
+  return useQuery({
+    queryKey: modelPinsKeys.list(),
+    queryFn: () => request<ModelPinsView>("/api/model-pins"),
   });
 }
