@@ -1,8 +1,7 @@
-import { isAvailableModelKey, readDiscriminator } from "../discriminator.js";
-import { PLANNER_ROLE, resolvePlannerSpawnModel } from "./effort-model.js";
+import { readDiscriminator } from "../discriminator.js";
 import { IssueError, ModelResolutionError } from "./errors.js";
 import { readIssueOrThrow } from "./issues.js";
-import type { ModelKey } from "./model-selection.js";
+import { resolveLivePinId } from "./model-pins.js";
 import {
   locateTaskModel,
   type TaskIssue,
@@ -13,57 +12,53 @@ import {
 export const IMPLEMENTOR_ROLE = "issue-tracker-implementor";
 
 /**
- * The model a Task's implementor runs on: its `model` pin, otherwise the
+ * Stored pin id and context prefix for a Task's model, or undefined when
+ * `issueId` is not a Task. Throws {@link ModelResolutionError} when an
+ * unpinned Task lacks a score.
+ */
+export function resolveTaskModelTarget(
+  issueId: string,
+): { key: string; prefix: string } | undefined {
+  const issue = readIssueOrThrow(issueId);
+  if (issue.kind !== "task") return undefined;
+  return requireTaskModelTarget(issue);
+}
+
+/**
+ * The live pin id a Task's implementor runs on: its `model` pin, otherwise the
  * `implement` cell at its scores. Reads the Task and `discriminator.json` on
  * every call. Throws {@link ModelResolutionError} when an unpinned Task lacks a
- * score or the resolved key is unavailable.
+ * score, or {@link PinResolutionError} when the resolved value is not a
+ * runnable pin.
  */
-export function resolveTaskModel(taskId: string): ModelKey {
+export function resolveTaskModel(taskId: string): string {
   const issue = readIssueOrThrow(taskId);
   if (issue.kind !== "task") {
     throw new IssueError("validation", `issue "${taskId}" is not a task`);
   }
-  return modelForTask(issue);
+  const target = requireTaskModelTarget(issue);
+  return resolveLivePinId(target.key, target.prefix);
 }
 
-/**
- * The model a spawn runs on instead of its role's frontmatter pin. An
- * {@link IMPLEMENTOR_ROLE} spawned for a Task runs on that Task's resolved
- * model. A {@link PLANNER_ROLE} spawned for an Effort runs on
- * {@link resolvePlannerSpawnModel}. Returns undefined when the role keeps its pin:
- * no issue id, or an id that is not the kind that role resolves. Throws
- * {@link ModelResolutionError} when that matching issue's model cannot be
- * resolved.
- */
-export function resolveSpawnModel(role: string, issueId?: string): ModelKey | undefined {
-  if (issueId === undefined) return undefined;
-  if (role === IMPLEMENTOR_ROLE) {
-    const issue = readIssueOrThrow(issueId);
-    return issue.kind === "task" ? modelForTask(issue) : undefined;
-  }
-  if (role === PLANNER_ROLE) return resolvePlannerSpawnModel(issueId);
-  return undefined;
-}
-
-function modelForTask(task: TaskIssue): ModelKey {
+function requireTaskModelTarget(task: TaskIssue): { key: string; prefix: string } {
   const source = locateTaskModel(task, readDiscriminator().implement);
   if (source.from === "unscored") {
     throw new ModelResolutionError(
       `Task "${task.id}" has no model pin and no ${source.missing.join(" or ")} score`,
     );
   }
-  if (!isAvailableModelKey(source.key)) {
-    throw new ModelResolutionError(unavailableMessage(task.id, source));
-  }
-  return source.key;
+  return {
+    key: source.key,
+    prefix: targetPrefix(task.id, source),
+  };
 }
 
-function unavailableMessage(
+function targetPrefix(
   taskId: string,
   source: Exclude<TaskModelSource, { from: "unscored" }>,
 ): string {
   if (source.from === "pin") {
-    return `Task "${taskId}" model pin "${source.key}" is unavailable`;
+    return `Task "${taskId}"`;
   }
-  return `Task "${taskId}": implement cell judgment=${source.judgment} verificationDifficulty=${source.verificationDifficulty} holds unavailable model "${source.key}"`;
+  return `Task "${taskId}" (implement cell judgment=${source.judgment} verificationDifficulty=${source.verificationDifficulty})`;
 }

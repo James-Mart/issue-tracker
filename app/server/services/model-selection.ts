@@ -35,7 +35,12 @@ export function toModelSelection(key: ModelKey): ModelSelection {
   return MODEL_PINS[key] ?? { id: key };
 }
 
+/** Durable string form of a resolved SDK selection: base id plus its parameters. */
+export function formatModelSelection(selection: ModelSelection): string {
+  return JSON.stringify(selection);
+}
+
 /** Durable string form of the selection a key sends: base id plus its parameters. */
 export function formatEffectiveModel(key: ModelKey): string {
-  return JSON.stringify(toModelSelection(key));
+  return formatModelSelection(toModelSelection(key));
 }

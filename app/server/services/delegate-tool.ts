@@ -38,9 +38,8 @@ import {
   recordMockupAuthorPrompt,
   recordMockupAuthorRunEnd,
 } from "./mockup-author-session.js";
-import { formatEffectiveModel, toModelSelection } from "./model-selection.js";
-import { loadRoleModelPin } from "./role-bodies.js";
-import { resolveSpawnModel } from "./task-model.js";
+import { resolveDelegateModel } from "./delegate-model.js";
+import { formatModelSelection } from "./model-selection.js";
 import {
   agentCapabilities,
   resolveRoleRuntime,
@@ -76,7 +75,7 @@ const delegateSuccessSchema = z.object({
   reply: z.string(),
 });
 
-const delegateFailureSchema = z.object({
+const delegateRunFailureSchema = z.object({
   ok: z.literal(false),
   failureClass: agentFailureClassSchema,
   isRetryable: z.boolean(),
@@ -84,12 +83,21 @@ const delegateFailureSchema = z.object({
   agentId: z.string(),
 });
 
-const delegateResultSchema = z.discriminatedUnion("ok", [
+const delegateModelUnavailableSchema = z.object({
+  ok: z.literal(false),
+  failureClass: z.literal("model-unavailable"),
+  isRetryable: z.literal(false),
+  message: z.string(),
+});
+
+export const delegateResultSchema = z.union([
   delegateSuccessSchema,
-  delegateFailureSchema,
+  delegateRunFailureSchema,
+  delegateModelUnavailableSchema,
 ]);
 
 export type DelegateResult = z.infer<typeof delegateResultSchema>;
+type DelegateRunFailure = z.infer<typeof delegateRunFailureSchema>;
 
 const delegationEndSchema = z.object({
   status: z.enum(["completed", "error"]),
@@ -164,7 +172,7 @@ async function persistSettledRunUsage(
 function delegateFailureFromWait(
   waited: AgentRunResult,
   agentId: string,
-): Extract<DelegateResult, { ok: false }> {
+): DelegateRunFailure {
   const failureClass = classifyAgentFailure(waited.status, waited.error);
   const message =
     waited.status === "error"
@@ -554,7 +562,7 @@ export function createDelegateCustomTools(
 
     customTools.delegate = {
       description:
-        "Delegate work to a named role. The app selects the role's pinned model, except that issue-tracker-implementor spawned for a Task runs on that Task's resolved model and issue-tracker-planner spawned for an Effort runs on that Effort's resolved model. Returns ok: true with agentId and reply on success; ok: false with failureClass (auth | agent-failed | cancelled | host-process-died | stalled-before-first-token | transport-exhausted), isRetryable, message, and agentId on a runtime failure. Caller errors throw — including a refused model resolution, a `worktree: exclusive` role (implementor, git) delegated without a Task/Story issueId, or while an unrelated delegation holds that Story's worktree; the holder's own nested delegations may share it.",
+        "Delegate work to a named role. The app selects the role's pinned model, except that issue-tracker-implementor spawned for a Task runs on that Task's resolved model and issue-tracker-planner spawned for an Effort runs on that Effort's resolved model. Returns ok: true with agentId and reply on success; ok: false with failureClass (auth | agent-failed | cancelled | host-process-died | model-unavailable | stalled-before-first-token | transport-exhausted), isRetryable, message, and agentId (omitted on model-unavailable, when no nested agent starts) on a runtime failure. Caller errors throw — including missing Task/Effort scores, a `worktree: exclusive` role (implementor, git) delegated without a Task/Story issueId, or while an unrelated delegation holds that Story's worktree; the holder's own nested delegations may share it.",
       annotations: DELEGATE_TOOL_ANNOTATIONS,
       outputSchema: toolOutputSchema(delegateResultSchema),
       inputSchema: {
@@ -599,8 +607,11 @@ export function createDelegateCustomTools(
 
         const agentsDir = options.agentsDir;
 
-        const model =
-          resolveSpawnModel(role, issueId) ?? loadRoleModelPin(role, agentsDir);
+        const resolvedModel = resolveDelegateModel(role, issueId, agentsDir);
+        if (!resolvedModel.ok) {
+          return resolvedModel;
+        }
+        const { pinId, selection } = resolvedModel;
         const runtime = resolveRoleRuntime(
           role,
           {
@@ -663,7 +674,7 @@ export function createDelegateCustomTools(
             ...(parentDelegationId !== undefined
               ? { parentDelegationId }
               : {}),
-            model: formatEffectiveModel(model),
+            model: formatModelSelection(selection),
           };
 
           if (resumeId !== undefined) {
@@ -691,7 +702,7 @@ export function createDelegateCustomTools(
                   // Re-entry re-selects the model rather than trusting the
                   // agent to carry it: the app names the model on every turn,
                   // and a resumed local agent has no selection of its own.
-                  model: toModelSelection(model),
+                  model: selection,
                   capabilities: agentCapabilities(runtime, nestedCustomTools),
                 },
               );
@@ -719,7 +730,7 @@ export function createDelegateCustomTools(
             );
             handle = await options.sdk.createAgent({
               cwd: options.cwd,
-              model: toModelSelection(model),
+              model: selection,
               agentId,
               storeDir: nestedStoreDir,
               capabilities: agentCapabilities(runtime, nestedCustomTools),
@@ -734,7 +745,7 @@ export function createDelegateCustomTools(
           const agentId = handle.agentId;
           const reportFailure = (
             waited: AgentRunResult,
-          ): Extract<DelegateResult, { ok: false }> => {
+          ): DelegateRunFailure => {
             endStatus = "error";
             if (
               tracked.stalledBeforeFirstContent &&
@@ -781,7 +792,7 @@ export function createDelegateCustomTools(
                 delegationId,
               };
               await updateMockupAuthorSession(() =>
-                recordMockupAuthorPrompt(authorRun, prompt, model),
+                recordMockupAuthorPrompt(authorRun, prompt, pinId),
               );
             }
           }

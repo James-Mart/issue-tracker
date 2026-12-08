@@ -1,5 +1,5 @@
 import type { ModelSelection } from "@cursor/sdk";
-import { PinResolutionError, resolvePin } from "./model-pins.js";
+import { tryResolvePin } from "./model-pins.js";
 
 export type ConversationRunModel =
   | { ok: true; model: ModelSelection }
@@ -11,13 +11,12 @@ export type ConversationRunModel =
  * retired built-in runs on the live pin its chain ends at.
  */
 export function resolveConversationRunModel(stored: string): ConversationRunModel {
-  try {
-    return { ok: true, model: resolvePin(stored) };
-  } catch (err) {
-    if (!(err instanceof PinResolutionError)) throw err;
+  const resolved = tryResolvePin(stored);
+  if (!resolved.ok) {
     return {
       ok: false,
-      message: `Can't run this conversation: ${err.message}. Pick an available pin for it, or edit the pin in settings.`,
+      message: `Can't run this conversation: ${resolved.error.message}. Pick an available pin for it, or edit the pin in settings.`,
     };
   }
+  return { ok: true, model: resolved.selection };
 }

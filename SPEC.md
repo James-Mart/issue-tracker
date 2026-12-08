@@ -606,9 +606,8 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
   `verificationDifficulty`). It reads the Task and the store on every call.
   It exits non-zero and prints the refusal when the Task has no pin and is
   missing either score (the message names the Task and each missing score),
-  or when the resolved key is neither an app pin name nor a current
-  agent-model catalog id (the message names the pin, or the cell and its
-  stored value).
+  or when the resolved value is not a runnable pin (the message names the pin,
+  the cell when from a cell, and the reason).
 - **`derive`** (root only) — `issue root derive <sourceRootId>
   [--shape-gate on|off] [--second-proposal]` creates an empty derived work
   root from its Effort's active work root, supersedes that source, starts
@@ -3714,6 +3713,19 @@ docs](#project-supporting-docs)). That text is the standing rule; this SPEC does
 not restate it. **Read**
 `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-consult-supporting-doc.md`
 with key `codingStandards`.
+
+**Delegation refusal.** Every `delegate` run resolves its target model (a
+Task's resolved model for `issue-tracker-implementor`, an Effort's `plan` cell
+for `issue-tracker-planner`, or the role's frontmatter pin otherwise) through
+`resolvePin` and sends the pin's full parameter set, following a retired
+built-in's successor chain to a live pin. When `resolvePin` refuses the model
+(not a pin, or unavailable due to missing base model, unadvertised parameter
+value, or missing required parameter), `delegate` starts nothing and returns
+`{ ok: false, failureClass: "model-unavailable", isRetryable: false, message }`
+with no `agentId`, where `message` names the pin, the reason including any
+missing parameter, and that the fix is in settings. Missing Task or Effort
+scores stay a thrown caller error. On `model-unavailable`, the delegating agent
+raises `needsAttention` on its issue with `message` as the reason and stops.
 
 **`agents/` layout.**
 

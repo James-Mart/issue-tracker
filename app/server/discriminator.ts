@@ -1,5 +1,4 @@
 import { existsSync, readFileSync, writeFileSync } from "fs";
-import { listedAgentModels } from "./agent-model-slugs.js";
 import { discriminatorPath } from "./config.js";
 import {
   assertWritablePin,
@@ -8,7 +7,6 @@ import {
   type PinView,
   type ReadPinsOptions,
 } from "./services/model-pins.js";
-import { isModelPin, type ModelKey } from "./services/model-selection.js";
 import { IssueError } from "./services/errors.js";
 import { assertStoreWritable } from "./services/store-read-only.js";
 import {
@@ -64,14 +62,6 @@ function defaultDiscriminatorMatrices(): DiscriminatorMatrices {
       },
     },
   };
-}
-
-/**
- * A model key is available when it is an app pin name or an id in the current
- * agent-model catalog.
- */
-export function isAvailableModelKey(key: string): key is ModelKey {
-  return keyIsAvailable(key, catalogIds(listedAgentModels()));
 }
 
 /** A missing file is the in-code defaults; a malformed file throws. */
@@ -277,14 +267,6 @@ function withCell(
       [row]: { ...matrices.plan[row], [column]: value },
     },
   };
-}
-
-function catalogIds(models: readonly { id: string }[]): Set<string> {
-  return new Set(models.map((model) => model.id));
-}
-
-function keyIsAvailable(key: string, ids: ReadonlySet<string>): boolean {
-  return isModelPin(key) || ids.has(key);
 }
 
 function cellPinIsAvailable(

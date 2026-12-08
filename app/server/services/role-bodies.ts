@@ -18,20 +18,25 @@ function hasModelPin(model: unknown): model is string {
   );
 }
 
-function requireModelPin(fileName: string, model: unknown): ModelKey {
+function requireFrontmatterModelPin(fileName: string, model: unknown): string {
   if (!hasModelPin(model)) {
     throw new Error(`${fileName}: missing model pin`);
   }
-  const retired = findRetiredBuiltIn(model);
+  return model;
+}
+
+function requireModelPin(fileName: string, model: unknown): ModelKey {
+  const pin = requireFrontmatterModelPin(fileName, model);
+  const retired = findRetiredBuiltIn(pin);
   if (retired) {
     throw new Error(
-      `${fileName}: retired model pin "${model}" (successor: "${retired.resolvesTo}")`,
+      `${fileName}: retired model pin "${pin}" (successor: "${retired.resolvesTo}")`,
     );
   }
-  if (!isModelPin(model)) {
-    throw new Error(`${fileName}: unknown model pin "${model}"`);
+  if (!isModelPin(pin)) {
+    throw new Error(`${fileName}: unknown model pin "${pin}"`);
   }
-  return model;
+  return pin;
 }
 
 function readRoleFile(
@@ -63,6 +68,15 @@ export function listSpawnableRoleIds(
     .filter((entry) => entry.endsWith(".md") && !entry.startsWith("_"))
     .map((entry) => entry.slice(0, -".md".length))
     .sort((a, b) => a.localeCompare(b));
+}
+
+/** Read a spawnable role's frontmatter model pin without checking built-in membership. */
+export function readRoleModelPin(
+  name: string,
+  agentsDir: string = defaultAgentsDir(),
+): string {
+  const { fileName, frontmatter } = readRoleFile(name, agentsDir);
+  return requireFrontmatterModelPin(fileName, frontmatter.model);
 }
 
 /** Read a spawnable role's frontmatter model pin. */

@@ -98,7 +98,27 @@ export class PinResolutionError extends ModelResolutionError {
     if (detail?.parameter !== undefined) this.parameter = detail.parameter;
     if (detail?.value !== undefined) this.value = detail.value;
   }
+
+  /** Clone this error with caller context prepended to its message. */
+  withPrefix(prefix: string): PinResolutionError {
+    return new PinResolutionError(
+      this.pinId,
+      this.reason,
+      `${prefix}: ${this.message}`,
+      { parameter: this.parameter, value: this.value },
+    );
+  }
 }
+
+/** A resolved live pin id paired with the full SDK selection it sends. */
+export type ResolvedPin = {
+  pinId: string;
+  selection: ModelSelection;
+};
+
+export type PinResolutionResult =
+  | ({ ok: true } & ResolvedPin)
+  | { ok: false; error: PinResolutionError };
 
 export type ReadPinsOptions = {
   catalogPath?: string;
@@ -416,14 +436,14 @@ export function pinBaseModel(
 }
 
 /**
- * Resolve a pin id to the SDK `ModelSelection` with its full parameter set.
+ * Resolve a pin id to its live pin id and full SDK `ModelSelection`.
  * A retired built-in id resolves through its successor chain.
  * Throws {@link PinResolutionError} when the pin is unknown or unavailable.
  */
-export function resolvePin(
+export function resolveStoredPin(
   id: string,
   options: ReadPinsOptions = {},
-): ModelSelection {
+): ResolvedPin {
   const { resolvedId: targetId, pin } = pinDefinitionForId(id, options.storePath);
   if (!pin) {
     throw new PinResolutionError(id, "unknown-pin", `"${id}" is not a model pin`);
@@ -447,7 +467,51 @@ export function resolvePin(
       },
     );
   }
-  return pinToModelSelection(pin);
+  return { pinId: pin.id, selection: pinToModelSelection(pin) };
+}
+
+/**
+ * Resolve a pin id to the SDK `ModelSelection` with its full parameter set.
+ * A retired built-in id resolves through its successor chain.
+ * Throws {@link PinResolutionError} when the pin is unknown or unavailable.
+ */
+export function resolvePin(
+  id: string,
+  options: ReadPinsOptions = {},
+): ModelSelection {
+  return resolveStoredPin(id, options).selection;
+}
+
+/**
+ * Resolve a stored pin id to its live pin id, prefixing any
+ * {@link PinResolutionError} with caller context.
+ */
+export function resolveLivePinId(
+  id: string,
+  prefix: string,
+  options: ReadPinsOptions = {},
+): string {
+  const resolved = tryResolvePin(id, options);
+  if (!resolved.ok) throw resolved.error.withPrefix(prefix);
+  return resolved.pinId;
+}
+
+/**
+ * Resolve a pin id to its live id and full SDK selection, returning a
+ * structured refusal on {@link PinResolutionError}. Other errors propagate.
+ */
+export function tryResolvePin(
+  id: string,
+  options: ReadPinsOptions = {},
+): PinResolutionResult {
+  try {
+    return { ok: true, ...resolveStoredPin(id, options) };
+  } catch (err) {
+    if (err instanceof PinResolutionError) {
+      return { ok: false, error: err };
+    }
+    throw err;
+  }
 }
 
 /** Return `value` when it names a live, available model pin, or throw a validation `IssueError`. */

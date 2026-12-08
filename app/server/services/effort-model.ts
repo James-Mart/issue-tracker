@@ -1,10 +1,10 @@
-import { isAvailableModelKey, readDiscriminator } from "../discriminator.js";
+import { readDiscriminator } from "../discriminator.js";
 import type { PlanLevel } from "../discriminator-levels.js";
 import type { Effort } from "../schemas/effort.js";
 import type { DiscriminatorMatrices } from "../schemas/discriminator.js";
 import { isEffortDirectory, readEffort } from "./effort-store.js";
 import { ModelResolutionError } from "./errors.js";
-import type { ModelKey } from "./model-selection.js";
+import { resolveLivePinId } from "./model-pins.js";
 
 /** The role whose model follows the Effort it is spawned for. */
 export const PLANNER_ROLE = "issue-tracker-planner";
@@ -39,32 +39,37 @@ export function locateEffortModel(effort: Effort, plan: PlanMatrix): EffortModel
 }
 
 /**
- * The model an Effort's planner runs on: the `plan` cell at its `novelty` and
- * `blastRadius`. Reads the Effort and `discriminator.json` on every call.
- * Throws {@link ModelResolutionError} when either score is missing or the
- * cell's value is unavailable. The message names the plan cell.
+ * Stored pin id and context prefix for an Effort's `plan` cell, or undefined
+ * when `issueId` is not an Effort. Throws {@link ModelResolutionError} when
+ * either score is missing.
  */
-export function resolvePlannerModel(effortId: string): ModelKey {
-  return modelForEffort(readEffort(effortId));
-}
-
-/** The planner's spawn model: the Effort's resolved model, or undefined when `issueId` is not an Effort. */
-export function resolvePlannerSpawnModel(issueId: string): ModelKey | undefined {
+export function resolvePlannerModelTarget(
+  issueId: string,
+): { key: string; prefix: string } | undefined {
   if (!isEffortDirectory(issueId)) return undefined;
-  return resolvePlannerModel(issueId);
+  return requireEffortModelTarget(readEffort(issueId));
 }
 
-function modelForEffort(effort: Effort): ModelKey {
+/**
+ * The live pin id an Effort's planner runs on: the `plan` cell at its `novelty`
+ * and `blastRadius`. Reads the Effort and `discriminator.json` on every call.
+ * Throws {@link ModelResolutionError} when either score is missing, or
+ * {@link PinResolutionError} when the cell's value is not a runnable pin.
+ */
+export function resolvePlannerModel(effortId: string): string {
+  const target = requireEffortModelTarget(readEffort(effortId));
+  return resolveLivePinId(target.key, target.prefix);
+}
+
+function requireEffortModelTarget(effort: Effort): { key: string; prefix: string } {
   const source = locateEffortModel(effort, readDiscriminator().plan);
   if (source.from === "unscored") {
     throw new ModelResolutionError(
       `Effort "${effort.id}": plan cell is missing ${source.missing.join(" and ")}`,
     );
   }
-  if (!isAvailableModelKey(source.key)) {
-    throw new ModelResolutionError(
-      `Effort "${effort.id}": plan cell novelty=${source.novelty} blastRadius=${source.blastRadius} holds unavailable model "${source.key}"`,
-    );
-  }
-  return source.key;
+  return {
+    key: source.key,
+    prefix: `Effort "${effort.id}" (plan cell novelty=${source.novelty} blastRadius=${source.blastRadius})`,
+  };
 }

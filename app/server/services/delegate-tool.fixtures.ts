@@ -7,6 +7,7 @@ import {
 import { tmpdir } from "os";
 import { join } from "path";
 import { vi } from "vitest";
+import { refreshStorePathsFromEnv } from "../config.js";
 import type { AgentStreamEvent } from "./agent-sdk.js";
 import { createFakeAgentSdk } from "./agent-sdk.fake.js";
 import { resetDelegationConcurrencyForTests } from "./delegate-tool.js";
@@ -15,6 +16,7 @@ import { seedBuiltInPinCatalog } from "./model-pins.test-helpers.js";
 export let agentsDir: string;
 export let storeDir: string;
 export let cwd: string;
+let delegateTestStoreRoot: string;
 
 export function writeAgent(name: string, content: string): void {
   writeFileSync(join(agentsDir, name), content, "utf8");
@@ -102,7 +104,23 @@ const FIXTURE_CAPABILITIES = {
   roles: {},
 };
 
+function createPinSeededIssuesRoot(prefix: string): {
+  root: string;
+  issuesRoot: string;
+} {
+  const root = mkdtempSync(join(tmpdir(), prefix));
+  const issuesRoot = join(root, "issues");
+  mkdirSync(issuesRoot, { recursive: true });
+  seedBuiltInPinCatalog(issuesRoot);
+  return { root, issuesRoot };
+}
+
 export function setupDelegateToolTest(): void {
+  const store = createPinSeededIssuesRoot("issue-delegate-pin-store-");
+  delegateTestStoreRoot = store.root;
+  vi.stubEnv("ISSUES_DIR", store.issuesRoot);
+  refreshStorePathsFromEnv();
+
   agentsDir = mkdtempSync(join(tmpdir(), "issue-delegate-agents-"));
   storeDir = mkdtempSync(join(tmpdir(), "issue-delegate-store-"));
   cwd = mkdtempSync(join(tmpdir(), "issue-delegate-cwd-"));
@@ -126,6 +144,9 @@ Follow the checklist.`,
 
 export function teardownDelegateToolTest(): void {
   resetDelegationConcurrencyForTests();
+  vi.unstubAllEnvs();
+  refreshStorePathsFromEnv();
+  rmSync(delegateTestStoreRoot, { recursive: true, force: true });
   rmSync(agentsDir, { recursive: true, force: true });
   rmSync(storeDir, { recursive: true, force: true });
   rmSync(cwd, { recursive: true, force: true });
@@ -152,10 +173,9 @@ export let nestedRunWorkspaceDir: string;
 export function setupNestedRunPublishTest(): void {
   // Nest issues/ under a unique root so conversations/ is not shared at
   // tmpdir()/conversations with other parallel Vitest workers.
-  nestedRunPublishRoot = mkdtempSync(join(tmpdir(), "issue-delegate-publish-"));
-  nestedRunIssuesRoot = join(nestedRunPublishRoot, "issues");
-  mkdirSync(nestedRunIssuesRoot, { recursive: true });
-  seedBuiltInPinCatalog(nestedRunIssuesRoot);
+  const store = createPinSeededIssuesRoot("issue-delegate-publish-");
+  nestedRunPublishRoot = store.root;
+  nestedRunIssuesRoot = store.issuesRoot;
   nestedRunWorkspaceDir = mkdtempSync(join(tmpdir(), "issue-delegate-ws-"));
   mkdirSync(join(nestedRunWorkspaceDir, ".git"));
   vi.resetModules();
