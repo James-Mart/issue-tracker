@@ -3,6 +3,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeLauncherSessions } from "./queue-launcher.test-helpers.js";
+import { seedBuiltInPinCatalog } from "./model-pins.test-helpers.js";
 
 const AT = "2026-07-09T14:00:00.000Z";
 
@@ -13,6 +14,7 @@ beforeEach(() => {
   rootDir = mkdtempSync(join(tmpdir(), "issue-tracker-placement-"));
   issuesDir = join(rootDir, "issues");
   mkdirSync(join(issuesDir, "p"), { recursive: true });
+  seedBuiltInPinCatalog(issuesDir);
   writeFileSync(
     join(issuesDir, "p", "issue.json"),
     JSON.stringify({

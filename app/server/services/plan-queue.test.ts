@@ -3,6 +3,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { writeEffortRecord } from "./effort-store.test-helpers.js";
+import { seedBuiltInPinCatalog } from "./model-pins.test-helpers.js";
 import { fakeLauncherSessions } from "./queue-launcher.test-helpers.js";
 
 const AT = "2026-07-09T14:00:00.000Z";
@@ -40,6 +41,7 @@ beforeEach(() => {
   rootDir = mkdtempSync(join(tmpdir(), "issue-tracker-plan-queue-"));
   issuesDir = join(rootDir, "issues");
   mkdirSync(issuesDir, { recursive: true });
+  seedBuiltInPinCatalog(issuesDir);
   vi.resetModules();
   vi.stubEnv("ISSUES_DIR", issuesDir);
 });

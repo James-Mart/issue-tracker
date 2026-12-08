@@ -1,10 +1,10 @@
-import { assertAllowedAgentModelSlug } from "../agent-model-slugs.js";
 import {
   readAppConfig,
   writeDecomposerModelSlot,
   type ReadAppConfigOptions,
 } from "../app-config.js";
 import type { DecomposerModels, DecomposerSlot } from "../schemas.js";
+import { assertWritablePin, type ReadPinsOptions } from "./model-pins.js";
 
 const UNCONFIGURED_DECOMPOSER_MODELS: DecomposerModels = {
   primary: "claude-opus-5-5-thinking-high",
@@ -27,13 +27,15 @@ export function decomposerModels(
   return resolveDecomposerModels(readAppConfig(options).decomposer);
 }
 
-/** Persist one slot. `modelId` must be in the agent model catalog. */
+export type SetDecomposerModelOptions = ReadAppConfigOptions & ReadPinsOptions;
+
+/** Persist one slot. `pinId` must name an available model pin. */
 export function setDecomposerModel(
   slot: DecomposerSlot,
-  modelId: string,
-  options: ReadAppConfigOptions = {},
+  pinId: string,
+  options: SetDecomposerModelOptions = {},
 ): DecomposerModels {
-  assertAllowedAgentModelSlug(modelId);
-  const written = writeDecomposerModelSlot(slot, modelId, options);
+  const pin = assertWritablePin(pinId, options);
+  const written = writeDecomposerModelSlot(slot, pin, options);
   return resolveDecomposerModels(written.decomposer);
 }

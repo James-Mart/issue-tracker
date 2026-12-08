@@ -78,7 +78,7 @@ describe("agent sessions idle teardown", () => {
     const meta = await createConversation({
       title: "Nested in flight",
       projectId: "platform",
-      model: "auto",
+      model: "composer-2.5",
     });
 
     await runOnce(sessions, meta.id, "go");
@@ -110,7 +110,7 @@ describe("agent sessions idle teardown", () => {
     const meta = await createConversation({
       title: "Race",
       projectId: "platform",
-      model: "auto",
+      model: "composer-2.5",
     });
 
     await runOnce(sessions, meta.id, "first");

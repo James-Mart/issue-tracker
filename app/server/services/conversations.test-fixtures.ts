@@ -3,6 +3,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 import { afterEach, beforeEach, vi } from "vitest";
 import { writeEffortRecord } from "./effort-store.test-helpers.js";
+import { seedBuiltInPinCatalog } from "./model-pins.test-helpers.js";
 
 export const AT = "2026-07-09T14:00:00.000Z";
 
@@ -23,6 +24,7 @@ export function useConversationFixtures(): void {
     root = mkdtempSync(join(tmpdir(), "issue-tracker-conversations-"));
     issuesDir = join(root, "issues");
     mkdirSync(issuesDir, { recursive: true });
+    seedBuiltInPinCatalog(issuesDir);
     vi.resetModules();
     vi.stubEnv("ISSUES_DIR", issuesDir);
     writeIssue("platform", {

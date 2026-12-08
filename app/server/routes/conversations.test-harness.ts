@@ -11,6 +11,7 @@ import {
   type FakeAgentSdkOptions,
 } from "../services/agent-sdk.fake.js";
 import type { AgentSessions } from "../services/agent-sessions.js";
+import { seedBuiltInPinCatalog } from "../services/model-pins.test-helpers.js";
 
 export const AT = "2026-07-24T12:00:00.000Z";
 
@@ -91,6 +92,7 @@ export function useConversationsTestFixtures({ listen = true }: { listen?: boole
     root = mkdtempSync(join(tmpdir(), "issue-tracker-conversations-route-"));
     issuesRoot = join(root, "issues");
     mkdirSync(issuesRoot, { recursive: true });
+    seedBuiltInPinCatalog(issuesRoot);
     workspaceDir = mkdtempSync(join(tmpdir(), "issue-conv-ws-"));
     mkdirSync(join(workspaceDir, ".git"));
     vi.resetModules();

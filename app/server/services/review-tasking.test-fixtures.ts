@@ -5,6 +5,7 @@ import { afterEach, beforeEach, vi } from "vitest";
 import type { ReviewSubmission } from "../schemas/review.js";
 import type { AgentSessions } from "./agent-sessions.js";
 import { writeWorkRoot } from "./effort-store.test-helpers.js";
+import { seedBuiltInPinCatalog } from "./model-pins.test-helpers.js";
 
 export const AT = "2026-07-09T14:00:00.000Z";
 export const REVIEW_ID = "11111111-1111-4111-8111-111111111111";
@@ -86,6 +87,7 @@ export function useReviewTaskingStore(tempPrefix: string): void {
     root = mkdtempSync(join(tmpdir(), tempPrefix));
     issuesDir = join(root, "issues");
     mkdirSync(issuesDir, { recursive: true });
+    seedBuiltInPinCatalog(issuesDir);
     vi.resetModules();
     vi.stubEnv("ISSUES_DIR", issuesDir);
     vi.stubEnv("ISSUE_TRACKER_STORE_READ_ONLY", "");

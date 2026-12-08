@@ -40,7 +40,7 @@ When every gap matched an open Effort, this section creates nothing.
    with a short human-readable confusion headline (not `retro-…` id noise):
 
 ```bash
-issue effort add --in issue-tracker --title "<headline>" --idea-file <path-to-idea.md> --stakeholder grok-4.7
+issue effort add --in issue-tracker --title "<headline>" --idea-file <path-to-idea.md> --stakeholder cursor-grok-4.7
 ```
 
    Capture the printed Effort id as `<effortId>`.

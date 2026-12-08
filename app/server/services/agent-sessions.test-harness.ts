@@ -10,6 +10,7 @@ import { tmpdir } from "os";
 import { dirname, join } from "path";
 import { afterEach, beforeEach, vi } from "vitest";
 import type { AgentSessions } from "./agent-sessions.js";
+import { seedBuiltInPinCatalog } from "./model-pins.test-helpers.js";
 
 export const AT = "2026-07-24T12:00:00.000Z";
 
@@ -70,6 +71,7 @@ export function useAgentSessionsTestFixtures(): void {
     root = mkdtempSync(join(tmpdir(), "issue-tracker-sessions-"));
     issuesRoot = join(root, "issues");
     mkdirSync(issuesRoot, { recursive: true });
+    seedBuiltInPinCatalog(issuesRoot);
     workspaceDir = mkdtempSync(join(tmpdir(), "issue-session-ws-"));
     mkdirSync(join(workspaceDir, ".git"));
     vi.resetModules();

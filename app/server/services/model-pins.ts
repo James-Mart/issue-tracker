@@ -13,10 +13,12 @@ import {
 import { modelSlugCatalogPath } from "../config.js";
 import {
   BUILT_IN_PINS,
+  COMPOSER_25_PIN_ID,
   RETIRED_BUILT_IN_DECLARATIONS,
   findRetiredBuiltIn,
   pinToModelSelection,
   resolveRetiredBuiltIns,
+  resolveRetiredPinId,
   retiredBuiltIns,
   validateRetiredBuiltIns,
   type BuiltInPinDefinition,
@@ -24,8 +26,9 @@ import {
   type RetiredBuiltIn,
   type RetiredBuiltInDeclaration,
 } from "./built-in-model-pins.js";
-import { ModelResolutionError } from "./errors.js";
+import { IssueError, ModelResolutionError } from "./errors.js";
 import { readModelPinStore, type ModelPinStore } from "./model-pin-store.js";
+import { formatWritablePinHint } from "./writable-pin-hints.js";
 
 export type {
   BuiltInPinDefinition,
@@ -35,10 +38,12 @@ export type {
 };
 export {
   BUILT_IN_PINS,
+  COMPOSER_25_PIN_ID,
   RETIRED_BUILT_IN_DECLARATIONS,
   findRetiredBuiltIn,
   pinToModelSelection,
   resolveRetiredBuiltIns,
+  resolveRetiredPinId,
   retiredBuiltIns,
   validateRetiredBuiltIns,
 };
@@ -384,6 +389,33 @@ export function formatPinUnavailableReason(
 }
 
 /**
+ * The pin `id` names, reading a retired built-in through its successor.
+ * `resolvedId` is that successor when `id` is retired, and `id` otherwise.
+ */
+function pinDefinitionForId(
+  id: string,
+  storePath?: string,
+): { resolvedId: string; pin: PinDefinition | undefined } {
+  const resolvedId = resolveRetiredPinId(id);
+  return {
+    resolvedId,
+    pin: findPinDefinition(readModelPinStore(storePath), resolvedId),
+  };
+}
+
+/**
+ * The base model id of pin `id`. A retired built-in is read through its
+ * successor. A value that is not a pin — a stored legacy catalog id — is
+ * `undefined`.
+ */
+export function pinBaseModel(
+  id: string,
+  options: Pick<ReadPinsOptions, "storePath"> = {},
+): string | undefined {
+  return pinDefinitionForId(id, options.storePath).pin?.baseModel;
+}
+
+/**
  * Resolve a pin id to the SDK `ModelSelection` with its full parameter set.
  * A retired built-in id resolves through its successor chain.
  * Throws {@link PinResolutionError} when the pin is unknown or unavailable.
@@ -392,9 +424,7 @@ export function resolvePin(
   id: string,
   options: ReadPinsOptions = {},
 ): ModelSelection {
-  const retired = findRetiredBuiltIn(id);
-  const targetId = retired ? retired.resolvesTo : id;
-  const pin = findPinDefinition(readModelPinStore(options.storePath), targetId);
+  const { resolvedId: targetId, pin } = pinDefinitionForId(id, options.storePath);
   if (!pin) {
     throw new PinResolutionError(id, "unknown-pin", `unknown model pin "${id}"`);
   }
@@ -403,9 +433,10 @@ export function resolvePin(
   const availability = derivePinAvailability(pin, disk?.models ?? []);
   if (availability.state === "unavailable") {
     const reasonMessage = formatPinUnavailableReason(pin, availability);
-    const message = retired
-      ? `retired model pin "${id}" -> ${reasonMessage}`
-      : reasonMessage;
+    const message =
+      targetId !== id
+        ? `retired model pin "${id}" -> ${reasonMessage}`
+        : reasonMessage;
     throw new PinResolutionError(
       pin.id,
       availability.reason,
@@ -417,4 +448,36 @@ export function resolvePin(
     );
   }
   return pinToModelSelection(pin);
+}
+
+/** Return `value` when it names a live, available model pin, or throw a validation `IssueError`. */
+export function assertWritablePin(
+  value: string,
+  options: ReadPinsOptions = {},
+): string {
+  const pins = listPins(options);
+  const existing = pins.find((pin) => pin.id === value);
+  if (existing && existing.availability.state === "available") {
+    return existing.id;
+  }
+
+  const available = pins.filter((pin) => pin.availability.state === "available");
+  const hint = formatWritablePinHint(value, available);
+
+  if (existing && existing.availability.state === "unavailable") {
+    throw new IssueError(
+      "validation",
+      `${formatPinUnavailableReason(existing, existing.availability)}; ${hint}`,
+    );
+  }
+
+  const retired = findRetiredBuiltIn(value);
+  if (retired) {
+    throw new IssueError(
+      "validation",
+      `model pin "${value}" is a retired built-in pin; use its successor "${retired.resolvesTo}"; ${hint}`,
+    );
+  }
+
+  throw new IssueError("validation", `"${value}" is not a model pin; ${hint}`);
 }

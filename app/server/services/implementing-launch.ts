@@ -1,30 +1,11 @@
-import type { AgentModel } from "@/features/agents/api/client";
 import { skillPath } from "@/lib/plugin-paths";
 import type { ConversationChannel, IssueDetail } from "../schemas.js";
-import {
-  COMPOSER_25_MODEL_ID,
-  agentModelIdIfListed,
-  defaultConversationModel,
-} from "../../src/features/issues/lib/planning-launch.js";
-
-/** Root-agent model for the work-loop coordinator. */
-export const WORK_LOOP_COORDINATOR_MODEL = COMPOSER_25_MODEL_ID;
 
 export type ImplementingWorkRoot = Extract<IssueDetail, { kind: "root" }>;
 
 /** Session title for an implementing run on a work root. */
 export function implementingSessionTitle(issueTitle: string): string {
   return `Implement ${issueTitle}`;
-}
-
-/** Coordinator model: Composer 2.5 when listed, else the default conversation model. */
-export function implementingSessionModel(
-  models: readonly AgentModel[],
-): string | undefined {
-  return (
-    agentModelIdIfListed(models, WORK_LOOP_COORDINATOR_MODEL) ??
-    defaultConversationModel(models)
-  );
 }
 
 /** First prompt naming the work-root id and skill to load, then any resume note. */

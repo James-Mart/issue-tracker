@@ -30,6 +30,9 @@ export function pinToModelSelection(
     : { id: pin.baseModel };
 }
 
+/** Default built-in pin for new conversations, the work-loop coordinator, and transcript cleanup. */
+export const COMPOSER_25_PIN_ID = "composer-2.5";
+
 /**
  * Live built-in model pins defined in code. Each names one SDK catalog base
  * model and sets one advertised value for every parameter that base model
@@ -41,7 +44,7 @@ export function pinToModelSelection(
  */
 export const BUILT_IN_PINS: readonly BuiltInPinDefinition[] = [
   {
-    id: "composer-2.5",
+    id: COMPOSER_25_PIN_ID,
     baseModel: "composer-2.5",
     params: [{ id: "fast", value: "true" }],
   },
@@ -183,6 +186,11 @@ export function retiredBuiltIns(): RetiredBuiltIn[] {
 /** Look up a retired built-in pin id and the live pin its chain ends at. */
 export function findRetiredBuiltIn(id: string): RetiredBuiltIn | undefined {
   return getDefaultRetiredBuiltIns().byId.get(id);
+}
+
+/** The live built-in pin id a retired id resolves to, or `id` unchanged. */
+export function resolveRetiredPinId(id: string): string {
+  return findRetiredBuiltIn(id)?.resolvesTo ?? id;
 }
 
 export function validateRetiredBuiltIns(

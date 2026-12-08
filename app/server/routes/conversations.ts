@@ -35,6 +35,7 @@ import {
   startConversationPrompt,
   updateMeta,
 } from "../services/conversations.js";
+import { COMPOSER_25_PIN_ID } from "../services/model-pins.js";
 import { requireProjectWorkspace } from "../services/project-workspace.js";
 import { DEFAULT_TRANSCRIPT_PAGE_LIMIT } from "../services/transcript-page.js";
 import {
@@ -48,7 +49,7 @@ import {
 } from "../schemas.js";
 
 const DEFAULT_TITLE = "New conversation";
-const DEFAULT_MODEL = "auto";
+const DEFAULT_MODEL = COMPOSER_25_PIN_ID;
 
 function parseForkSeqBody(raw: unknown): number | { error: string } {
   if (typeof raw !== "number" || !Number.isInteger(raw) || raw < 0) {

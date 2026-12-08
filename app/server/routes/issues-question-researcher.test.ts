@@ -17,6 +17,7 @@ import {
   type FakeAgentSdk,
   type FakeAgentSdkOptions,
 } from "../services/agent-sdk.fake.js";
+import { seedBuiltInPinCatalog } from "../services/model-pins.test-helpers.js";
 
 const AT = "2026-09-29T12:00:00.000Z";
 const GIT = [
@@ -179,6 +180,7 @@ beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "issue-tracker-question-researcher-"));
   issuesRoot = join(root, "issues");
   mkdirSync(issuesRoot, { recursive: true });
+  seedBuiltInPinCatalog(issuesRoot);
   workspace = join(root, "workspace");
   mkdirSync(workspace);
   git(["init", "-b", "main"]);

@@ -11,6 +11,7 @@ import type { ConversationChannel } from "../schemas.js";
 import type { AgentSessions } from "../services/agent-sessions.js";
 import { channelSessionPairKey } from "../services/channel-session-list.js";
 import { writeEffortRecord, writeWorkRoot } from "../services/effort-store.test-helpers.js";
+import { seedBuiltInPinCatalog } from "../services/model-pins.test-helpers.js";
 
 const AT = "2026-08-10T12:00:00.000Z";
 
@@ -100,6 +101,7 @@ beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "issue-tracker-channel-sessions-"));
   issuesRoot = join(root, "issues");
   mkdirSync(issuesRoot, { recursive: true });
+  seedBuiltInPinCatalog(issuesRoot);
   workspaceDir = mkdtempSync(join(tmpdir(), "issue-channel-ws-"));
   mkdirSync(join(workspaceDir, ".git"));
 

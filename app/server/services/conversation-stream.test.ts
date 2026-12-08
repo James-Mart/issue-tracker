@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { seedBuiltInPinCatalog } from "./model-pins.test-helpers.js";
 
 function withSeq<T extends object>(event: T): T & { seq?: number } {
   return event;
@@ -15,6 +16,7 @@ beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "issue-tracker-conversation-stream-"));
   issuesDir = join(root, "issues");
   mkdirSync(join(issuesDir, "platform"), { recursive: true });
+  seedBuiltInPinCatalog(issuesDir);
   vi.resetModules();
   vi.stubEnv("ISSUES_DIR", issuesDir);
   writeFileSync(

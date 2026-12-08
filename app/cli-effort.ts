@@ -2,7 +2,6 @@ import { readFileSync } from "fs";
 import { basename } from "path";
 import type { Command } from "commander";
 import { coerceBoolean, coerceEnum, coerceExecutionGate } from "./cli-coerce.js";
-import { assertAllowedAgentModelSlug } from "./server/agent-model-slugs.js";
 import {
   coerceNeedsAttentionSetPatch,
   parseStringArraySet,
@@ -209,11 +208,7 @@ function effortSetPatch(
       };
     case "stakeholder":
       if (clear) return { stakeholder: null };
-      {
-        const slug = requireValue(field, value, clear);
-        assertAllowedAgentModelSlug(slug);
-        return { stakeholder: slug };
-      }
+      return { stakeholder: requireValue(field, value, clear) };
     case "novelty":
       return { novelty: clearedEnum("novelty", value, clear, planLevels) };
     case "blastRadius":
@@ -273,7 +268,7 @@ export function registerEffortCommands(program: Command, run: Run): void {
     .requiredOption("--in <projectId>", "parent project id")
     .requiredOption("--title <title>", "effort title")
     .option("--idea-file <path>", "read the idea text from a file (use - for stdin)")
-    .option("--stakeholder <slug>", "planning driver model slug (omit for manual planning)")
+    .option("--stakeholder <pin>", "planning driver model pin (omit for manual planning)")
     .action((opts: { in: string; title: string; ideaFile?: string; stakeholder?: string }) =>
       run(() =>
         createEffort({

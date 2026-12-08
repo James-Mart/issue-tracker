@@ -1,4 +1,4 @@
-import { assertAllowedAgentModelSlug } from "../agent-model-slugs.js";
+import { assertWritablePin } from "./model-pins.js";
 import type { MergePolicy } from "../issue-constants.js";
 import {
   effortCreateBodySchema,
@@ -114,7 +114,7 @@ function queuesPlanOnCreate(issues: Issue[], projectId: string, input: CreateEff
 }
 
 export function createEffort(input: CreateEffortInput): Promise<{ id: string }> {
-  if (input.stakeholder !== undefined) assertAllowedAgentModelSlug(input.stakeholder);
+  if (input.stakeholder !== undefined) assertWritablePin(input.stakeholder);
   return serialize(() => {
     ensureMigrations();
     const title = input.title?.trim();
@@ -183,7 +183,7 @@ function effortWithStoredPatch(effort: Effort, patch: EffortStoredPatch): Effort
 
 function assertEffortStakeholderPatch(patch: EffortStoredPatch): void {
   if (patch.stakeholder !== undefined && patch.stakeholder !== null) {
-    assertAllowedAgentModelSlug(patch.stakeholder);
+    assertWritablePin(patch.stakeholder);
   }
 }
 

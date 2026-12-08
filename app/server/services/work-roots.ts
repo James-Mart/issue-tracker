@@ -10,6 +10,7 @@ import { effortRootsDir, idsOccupyingStore, readEffort } from "./effort-store.js
 import { IssueError } from "./errors.js";
 import { replaceFileAtomically } from "./issues-store-lock.js";
 import { readAll, serialize } from "./issues.js";
+import { pinBaseModel } from "./model-pins.js";
 import { assertStoreWritable } from "./store-read-only.js";
 import { workRootRecordText, type RootIssue } from "./work-root-record.js";
 
@@ -47,6 +48,15 @@ export function modelFamily(modelId: string): string {
     throw new IssueError("validation", `model id "${modelId}" names no model family`);
   }
   return family;
+}
+
+/**
+ * The family a stored model value contributes to a work root id. A pin is
+ * read through the base model {@link pinBaseModel} supplies; a legacy catalog
+ * id, which is not a pin, is read as that id.
+ */
+export function modelFamilyOf(storedModelId: string): string {
+  return modelFamily(pinBaseModel(storedModelId) ?? storedModelId);
 }
 
 /**
@@ -142,7 +152,7 @@ export function decompositionRoot(
   now: string,
   source?: RootIssue,
 ): { root: RootIssue; workRootCount: number } {
-  const family = secondProposal ? undefined : modelFamily(decomposerModels().primary);
+  const family = secondProposal ? undefined : modelFamilyOf(decomposerModels().primary);
   const { id, workRootCount } = nextWorkRootName(effort, issues, family);
   return {
     root: { ...stampedWorkRoot(effort, id, issues, now, source), createdByDecomposition: true },

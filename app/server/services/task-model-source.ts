@@ -1,7 +1,6 @@
-import { isAvailableModelKey } from "../discriminator.js";
 import type { DiscriminatorMatrices, ImplementLevel } from "../schemas/discriminator.js";
 import type { Issue, IssuePatch, IssueRecord } from "../schemas.js";
-import { IssueError } from "./errors.js";
+import { assertWritablePin } from "./model-pins.js";
 
 export type TaskIssue = Extract<Issue, { kind: "task" }>;
 type ImplementMatrix = DiscriminatorMatrices["implement"];
@@ -42,9 +41,9 @@ export function toIssueRecord(issue: Issue, implement: ImplementMatrix): IssueRe
   return source.from === "unscored" ? issue : { ...issue, resolvedModel: source.key };
 }
 
-/** Refuse a `model` write whose key is neither a pin name nor a catalog id. */
+/** Refuse a `model` write that is not an available pin. */
 export function validateTaskModelPatch(patch: IssuePatch): void {
-  if (typeof patch.model === "string" && !isAvailableModelKey(patch.model)) {
-    throw new IssueError("validation", `unavailable model "${patch.model}"`);
+  if (typeof patch.model === "string") {
+    assertWritablePin(patch.model);
   }
 }

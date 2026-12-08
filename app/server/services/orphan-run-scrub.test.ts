@@ -186,7 +186,7 @@ async function createConversation(title: string): Promise<string> {
   const meta = await create({
     title,
     projectId: "platform",
-    model: "auto",
+    model: "composer-2.5",
   });
   return meta.id;
 }

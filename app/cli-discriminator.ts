@@ -16,7 +16,7 @@ export function registerDiscriminatorCommands(program: Command, run: Run): void 
   discriminator
     .command("view")
     .description(
-      "print both model matrices; append unavailable when a stored key is neither a pin nor a catalog id",
+      "print both model matrices; append unavailable when a stored key is not an available pin",
     )
     .action(() =>
       run(() => {

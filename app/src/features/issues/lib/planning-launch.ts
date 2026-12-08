@@ -1,5 +1,6 @@
 import type { AgentModel } from "@/features/agents/api/client";
 import { skillPath } from "@/lib/plugin-paths";
+import { COMPOSER_25_PIN_ID } from "@server/services/built-in-model-pins";
 
 /** Session title for a planning run on an Effort. */
 export function planningSessionTitle(effortTitle: string): string {
@@ -25,7 +26,7 @@ export function planningSessionMessage(
 }
 
 /** Preferred agent chat model when the catalog lists it. */
-export const COMPOSER_25_MODEL_ID = "composer-2.5";
+export const COMPOSER_25_MODEL_ID = COMPOSER_25_PIN_ID;
 
 /** Returns a catalog id when `models` contains it. */
 export function agentModelIdIfListed(
@@ -33,11 +34,4 @@ export function agentModelIdIfListed(
   id: string,
 ): string | undefined {
   return models.find((model) => model.id === id)?.id;
-}
-
-/** Default conversation model: first listed agent model. */
-export function defaultConversationModel(
-  models: readonly AgentModel[],
-): string | undefined {
-  return models[0]?.id;
 }

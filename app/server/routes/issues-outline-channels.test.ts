@@ -9,6 +9,7 @@ import {
 } from "../services/agent-sdk.fake.js";
 import type { AgentSessions } from "../services/agent-sessions.js";
 import { writeEffortRecord } from "../services/effort-store.test-helpers.js";
+import { seedBuiltInPinCatalog } from "../services/model-pins.test-helpers.js";
 import { skillPath } from "../../src/lib/plugin-paths.js";
 
 const AT = "2026-08-10T12:00:00.000Z";
@@ -43,6 +44,7 @@ beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), "issue-tracker-outline-channels-"));
   issuesRoot = join(root, "issues");
   mkdirSync(issuesRoot, { recursive: true });
+  seedBuiltInPinCatalog(issuesRoot);
   workspaceDir = mkdtempSync(join(tmpdir(), "issue-outline-channels-ws-"));
   mkdirSync(join(workspaceDir, ".git"));
   writeIssue("p", {

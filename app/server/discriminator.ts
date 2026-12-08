@@ -2,12 +2,13 @@ import { existsSync, readFileSync, writeFileSync } from "fs";
 import { listedAgentModels } from "./agent-model-slugs.js";
 import { discriminatorPath } from "./config.js";
 import {
-  isModelPin,
-  modelPinKeys,
-  parseModelKey,
-  toModelSelection,
-  type ModelKey,
-} from "./services/model-selection.js";
+  assertWritablePin,
+  listPins,
+  resolveRetiredPinId,
+  type PinView,
+  type ReadPinsOptions,
+} from "./services/model-pins.js";
+import { isModelPin, type ModelKey } from "./services/model-selection.js";
 import { IssueError } from "./services/errors.js";
 import { assertStoreWritable } from "./services/store-read-only.js";
 import {
@@ -19,7 +20,7 @@ import {
   type PlanLevel,
 } from "./schemas/discriminator.js";
 
-export type ReadDiscriminatorOptions = {
+export type ReadDiscriminatorOptions = ReadPinsOptions & {
   filePath?: string;
 };
 
@@ -82,7 +83,7 @@ export function readDiscriminator(
   return parseDiscriminatorFile(readFileSync(filePath, "utf8"), filePath);
 }
 
-export type DiscriminatorCellWrite = {
+export type DiscriminatorCellWrite = ReadPinsOptions & {
   matrix: string;
   row: string;
   column: string;
@@ -92,7 +93,7 @@ export type DiscriminatorCellWrite = {
 
 export type DiscriminatorMatrixReset = Pick<
   DiscriminatorCellWrite,
-  "matrix" | "filePath"
+  "matrix" | "filePath" | "catalogPath" | "storePath"
 >;
 
 type CellLocation =
@@ -102,19 +103,17 @@ type CellLocation =
 /**
  * Persist one cell and return the view. A missing file is created from the
  * in-code defaults with that cell set. Refuses an unknown matrix, row, or
- * column, and an unavailable value (the error names the value).
+ * column, and any value that is not an available model pin.
  */
 export function writeDiscriminatorCell(
   input: DiscriminatorCellWrite,
 ): DiscriminatorView {
   assertStoreWritable();
   const location = parseCellLocation(input.matrix, input.row, input.column);
-  if (!isAvailableModelKey(input.value)) {
-    throw new IssueError("validation", `unavailable value "${input.value}"`);
-  }
+  const pin = assertWritablePin(input.value, input);
   const filePath = input.filePath ?? discriminatorPath;
-  const matrices = withCell(readDiscriminator({ filePath }), location, input.value);
-  return persistDiscriminatorMatrices(filePath, matrices);
+  const matrices = withCell(readDiscriminator({ filePath }), location, pin);
+  return persistDiscriminatorMatrices(filePath, matrices, input);
 }
 
 /**
@@ -129,10 +128,14 @@ export function resetDiscriminatorMatrix(
   const filePath = input.filePath ?? discriminatorPath;
   const defaults = defaultDiscriminatorMatrices();
   const stored = readDiscriminator({ filePath });
-  return persistDiscriminatorMatrices(filePath, {
-    ...stored,
-    [matrix]: defaults[matrix],
-  });
+  return persistDiscriminatorMatrices(
+    filePath,
+    {
+      ...stored,
+      [matrix]: defaults[matrix],
+    },
+    input,
+  );
 }
 
 /** Every stored cell value across both matrices. */
@@ -169,17 +172,24 @@ export function rewriteDiscriminatorCells(
   return rewritten;
 }
 
-/** Matrices with each cell flagged, plus the options a cell can take. */
+/** Matrices with each cell flagged, plus the available pin options a cell can take. */
 export function readDiscriminatorView(
   options: ReadDiscriminatorOptions = {},
 ): DiscriminatorView {
   const matrices = readDiscriminator(options);
-  const models = listedAgentModels();
-  const ids = catalogIds(models);
+  const available = listPins(options).filter(
+    (pin) => pin.availability.state === "available",
+  );
+  const availableIds = new Set(available.map((pin) => pin.id));
   return {
-    implement: flagMatrix(matrices.implement, implementLevels, implementLevels, ids),
-    plan: flagMatrix(matrices.plan, planLevels, planLevels, ids),
-    options: modelKeyOptions(models),
+    implement: flagMatrix(
+      matrices.implement,
+      implementLevels,
+      implementLevels,
+      availableIds,
+    ),
+    plan: flagMatrix(matrices.plan, planLevels, planLevels, availableIds),
+    options: pinOptions(available),
   };
 }
 
@@ -224,9 +234,10 @@ function writeDiscriminatorFile(
 function persistDiscriminatorMatrices(
   filePath: string,
   matrices: DiscriminatorMatrices,
+  readPinsOptions: ReadPinsOptions = {},
 ): DiscriminatorView {
   writeDiscriminatorFile(filePath, matrices);
-  return readDiscriminatorView({ filePath });
+  return readDiscriminatorView({ ...readPinsOptions, filePath });
 }
 
 function mapCells<M extends Record<string, Record<string, string>>>(
@@ -276,39 +287,37 @@ function keyIsAvailable(key: string, ids: ReadonlySet<string>): boolean {
   return isModelPin(key) || ids.has(key);
 }
 
+function cellPinIsAvailable(
+  key: string,
+  availableIds: ReadonlySet<string>,
+): boolean {
+  return availableIds.has(resolveRetiredPinId(key));
+}
+
 function flagMatrix<R extends string, C extends string>(
   matrix: Record<R, Record<C, string>>,
   rows: readonly R[],
   columns: readonly C[],
-  ids: ReadonlySet<string>,
+  availableIds: ReadonlySet<string>,
 ): Record<R, Record<C, DiscriminatorCell>> {
   const flagged = {} as Record<R, Record<C, DiscriminatorCell>>;
   for (const row of rows) {
     const cells = {} as Record<C, DiscriminatorCell>;
     for (const column of columns) {
       const key = matrix[row][column];
-      cells[column] = { key, unavailable: !keyIsAvailable(key, ids) };
+      cells[column] = {
+        key,
+        unavailable: !cellPinIsAvailable(key, availableIds),
+      };
     }
     flagged[row] = cells;
   }
   return flagged;
 }
 
-function modelKeyOptions(
-  models: readonly { id: string; displayName: string }[],
-): DiscriminatorOption[] {
-  const displayNameById = new Map(models.map((model) => [model.id, model.displayName]));
-  const sentByPin = new Set<string>();
-  const pins = modelPinKeys().map((pin) => {
-    const baseId = toModelSelection(parseModelKey(pin)).id;
-    sentByPin.add(baseId);
-    // The catalog is the source of a pin's display name. When it does not
-    // list the base model, the pin name is the label so the option still appears.
-    const displayName = displayNameById.get(baseId) ?? pin;
-    return { key: pin, displayName };
-  });
-  const catalogOnly = models
-    .filter((model) => !sentByPin.has(model.id))
-    .map((model) => ({ key: model.id, displayName: model.displayName }));
-  return [...pins, ...catalogOnly];
+function pinOptions(available: readonly PinView[]): DiscriminatorOption[] {
+  return available.map((pin) => ({
+    key: pin.id,
+    displayName: pin.nickname ?? pin.id,
+  }));
 }
