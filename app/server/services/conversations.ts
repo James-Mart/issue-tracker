@@ -58,7 +58,7 @@ import { lastTurnAfter } from "./last-turn.js";
 import { awaitingHumanFromTranscriptFile } from "./transcript-page.js";
 import { readTranscriptPage } from "./transcript-page.js";
 import { IssueError } from "./errors.js";
-import { parseModelKey, type ModelKey } from "./model-selection.js";
+import { assertWritablePin } from "./model-pins.js";
 import {
   assertGuestAllowsAgentLaunch,
   GUEST_REFUSED_CHANNEL_SESSION,
@@ -139,10 +139,10 @@ function writeMeta(meta: ConversationMeta): void {
   persistConversationMeta(meta);
 }
 
-function requireModel(raw: string): ModelKey {
+function requireModel(raw: string): string {
   const model = raw.trim();
   if (!model) throw new IssueError("validation", "model is required");
-  return parseModelKey(model);
+  return assertWritablePin(model);
 }
 
 /**

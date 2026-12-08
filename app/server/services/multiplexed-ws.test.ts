@@ -4,6 +4,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServerToClientMessage } from "./multiplexed-ws.js";
+import { seedBuiltInPinCatalog } from "./model-pins.test-helpers.js";
 
 const AT = "2026-07-24T12:00:00.000Z";
 
@@ -65,6 +66,7 @@ beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), "issue-tracker-multiplexed-ws-"));
   issuesRoot = join(root, "issues");
   mkdirSync(issuesRoot, { recursive: true });
+  seedBuiltInPinCatalog(issuesRoot);
   workspaceDir = mkdtempSync(join(tmpdir(), "issue-ws-workspace-"));
   mkdirSync(join(workspaceDir, ".git"));
   vi.resetModules();

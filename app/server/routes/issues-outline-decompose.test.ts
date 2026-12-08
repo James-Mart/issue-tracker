@@ -5,6 +5,7 @@ import { join } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentSessions } from "../services/agent-sessions.js";
 import { writeEffortRecord } from "../services/effort-store.test-helpers.js";
+import { seedBuiltInPinCatalog } from "../services/model-pins.test-helpers.js";
 import { fakeLauncherSessions } from "../services/queue-launcher.test-helpers.js";
 
 const AT = "2026-07-09T14:00:00.000Z";
@@ -61,6 +62,7 @@ beforeEach(async () => {
   rootDir = mkdtempSync(join(tmpdir(), "issue-tracker-outline-decompose-"));
   issuesDir = join(rootDir, "issues");
   mkdirSync(issuesDir, { recursive: true });
+  seedBuiltInPinCatalog(issuesDir);
   vi.resetModules();
   vi.stubEnv("ISSUES_DIR", issuesDir);
 

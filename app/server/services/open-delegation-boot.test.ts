@@ -2,6 +2,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { seedBuiltInPinCatalog } from "./model-pins.test-helpers.js";
 
 const AT = "2026-07-25T12:00:00.000Z";
 
@@ -35,6 +36,7 @@ beforeEach(() => {
   issuesRoot = mkdtempSync(join(tmpdir(), "open-del-boot-"));
   issuesDir = join(issuesRoot, "issues");
   mkdirSync(issuesDir, { recursive: true });
+  seedBuiltInPinCatalog(issuesDir);
   vi.stubEnv("ISSUES_DIR", issuesDir);
   seedPlatformIssue();
 });

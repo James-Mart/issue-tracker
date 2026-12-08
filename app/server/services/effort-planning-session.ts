@@ -11,6 +11,7 @@ import { startIssueChannelSession } from "./conversations.js";
 import { latestOutlineVersion, outlineVersionExists } from "./effort-outline.js";
 import { readEffort } from "./effort-store.js";
 import { IssueError } from "./errors.js";
+import { resolveRetiredPinId } from "./model-pins.js";
 
 const requestSchema = z
   .object({ brief: z.string().optional(), model: z.string().min(1).optional() })
@@ -57,8 +58,9 @@ function followUpFor(
 /**
  * Open a planner session on an Effort's planning channel and start its first
  * turn. A grill on an Effort with a stakeholder runs auto-plan on the
- * stakeholder's model; any other run uses the requested planner model or the
- * planner pin.
+ * stakeholder's pin (resolving a retired built-in stakeholder through its
+ * successor chain); any other run uses `request.model` when present,
+ * otherwise `outlinePlanningSessionModel(effort.stakeholder)`.
  */
 export async function startEffortPlanningSession(
   effortId: string,
@@ -67,7 +69,10 @@ export async function startEffortPlanningSession(
 ): Promise<ConversationMeta> {
   const effort = readEffort(effortId);
   const followUp = followUpFor(effort.id, request.brief);
-  const autoPlanModel = followUp === undefined ? effort.stakeholder : undefined;
+  const autoPlanModel =
+    followUp === undefined && effort.stakeholder !== undefined
+      ? resolveRetiredPinId(effort.stakeholder.trim())
+      : undefined;
   if (autoPlanModel !== undefined && request.model !== undefined) {
     throw new IssueError(
       "conflict",

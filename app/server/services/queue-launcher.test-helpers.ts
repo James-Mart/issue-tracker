@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { join } from "path";
 import type { ActiveRun, AgentSessions } from "./agent-sessions.js";
 import { writeWorkRoot } from "./effort-store.test-helpers.js";
+import { seedBuiltInPinCatalog } from "./model-pins.test-helpers.js";
 
 const AT = "2026-07-09T14:00:00.000Z";
 const EFFORT = "p-effort";
@@ -81,6 +82,7 @@ export function bindWorkQueueDisk() {
   let disk = workQueueDisk("");
   return {
     setDir(issuesDir: string) {
+      seedBuiltInPinCatalog(issuesDir);
       disk = workQueueDisk(issuesDir);
     },
     readRaw(id: string) {

@@ -13,10 +13,12 @@ import {
 import { modelSlugCatalogPath } from "../config.js";
 import {
   BUILT_IN_PINS,
+  COMPOSER_25_PIN_ID,
   RETIRED_BUILT_IN_DECLARATIONS,
   findRetiredBuiltIn,
   pinToModelSelection,
   resolveRetiredBuiltIns,
+  resolveRetiredPinId,
   retiredBuiltIns,
   validateRetiredBuiltIns,
   type BuiltInPinDefinition,
@@ -36,10 +38,12 @@ export type {
 };
 export {
   BUILT_IN_PINS,
+  COMPOSER_25_PIN_ID,
   RETIRED_BUILT_IN_DECLARATIONS,
   findRetiredBuiltIn,
   pinToModelSelection,
   resolveRetiredBuiltIns,
+  resolveRetiredPinId,
   retiredBuiltIns,
   validateRetiredBuiltIns,
 };
@@ -393,8 +397,7 @@ export function resolvePin(
   id: string,
   options: ReadPinsOptions = {},
 ): ModelSelection {
-  const retired = findRetiredBuiltIn(id);
-  const targetId = retired ? retired.resolvesTo : id;
+  const targetId = resolveRetiredPinId(id);
   const pin = findPinDefinition(readModelPinStore(options.storePath), targetId);
   if (!pin) {
     throw new PinResolutionError(id, "unknown-pin", `unknown model pin "${id}"`);
@@ -404,9 +407,10 @@ export function resolvePin(
   const availability = derivePinAvailability(pin, disk?.models ?? []);
   if (availability.state === "unavailable") {
     const reasonMessage = formatPinUnavailableReason(pin, availability);
-    const message = retired
-      ? `retired model pin "${id}" -> ${reasonMessage}`
-      : reasonMessage;
+    const message =
+      targetId !== id
+        ? `retired model pin "${id}" -> ${reasonMessage}`
+        : reasonMessage;
     throw new PinResolutionError(
       pin.id,
       availability.reason,

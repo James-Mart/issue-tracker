@@ -7,6 +7,7 @@ import type {
   DelegationRecordWithEnd,
   TranscriptEvent,
 } from "../schemas.js";
+import { seedBuiltInPinCatalog } from "./model-pins.test-helpers.js";
 
 export const AT = "2026-07-09T14:00:00.000Z";
 export const AT_EARLY = "2026-07-09T13:00:00.000Z";
@@ -145,6 +146,7 @@ export function setupRunSequenceTest(): void {
   issuesDir = join(root, "issues");
   mkdirSync(conversationsDir, { recursive: true });
   mkdirSync(issuesDir, { recursive: true });
+  seedBuiltInPinCatalog(issuesDir);
   vi.resetModules();
   vi.stubEnv("ISSUES_DIR", issuesDir);
 }

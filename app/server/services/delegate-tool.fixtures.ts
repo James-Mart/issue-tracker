@@ -10,6 +10,7 @@ import { vi } from "vitest";
 import type { AgentStreamEvent } from "./agent-sdk.js";
 import { createFakeAgentSdk } from "./agent-sdk.fake.js";
 import { resetDelegationConcurrencyForTests } from "./delegate-tool.js";
+import { seedBuiltInPinCatalog } from "./model-pins.test-helpers.js";
 
 export let agentsDir: string;
 export let storeDir: string;
@@ -154,6 +155,7 @@ export function setupNestedRunPublishTest(): void {
   nestedRunPublishRoot = mkdtempSync(join(tmpdir(), "issue-delegate-publish-"));
   nestedRunIssuesRoot = join(nestedRunPublishRoot, "issues");
   mkdirSync(nestedRunIssuesRoot, { recursive: true });
+  seedBuiltInPinCatalog(nestedRunIssuesRoot);
   nestedRunWorkspaceDir = mkdtempSync(join(tmpdir(), "issue-delegate-ws-"));
   mkdirSync(join(nestedRunWorkspaceDir, ".git"));
   vi.resetModules();

@@ -112,11 +112,11 @@ describe("conversations store", () => {
     const updated = await updateMeta(created.id, {
       title: "Auth deep dive",
       agentId: "agent-123",
-      model: "auto",
+      model: "cursor-grok-4.7",
     });
     expect(updated.title).toBe("Auth deep dive");
     expect(updated.agentId).toBe("agent-123");
-    expect(updated.model).toBe("auto");
+    expect(updated.model).toBe("cursor-grok-4.7");
     expect(updated.updatedAt >= created.updatedAt).toBe(true);
 
     const listed = listConversations();

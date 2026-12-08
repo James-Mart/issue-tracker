@@ -21,7 +21,7 @@ describe("isRunLive", () => {
     const meta = await createConversation({
       title: "Start time mismatch",
       projectId: "platform",
-      model: "auto",
+      model: "composer-2.5",
     });
 
     writeFileSync(

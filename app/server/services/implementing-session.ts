@@ -1,10 +1,9 @@
-import { listedAgentModels } from "../agent-model-slugs.js";
 import type { ConversationMessageSessions } from "./conversation-message.js";
 import {
   clearWorkQueueFields,
   startIssueChannelSession,
 } from "./conversations.js";
-import { implementingSessionModel } from "./implementing-launch.js";
+import { COMPOSER_25_PIN_ID } from "./model-pins.js";
 import { requireProjectWorkspace } from "./project-workspace.js";
 
 /**
@@ -21,15 +20,11 @@ export async function startImplementingChannelSession(
   sessions: ConversationMessageSessions,
 ): Promise<void> {
   requireProjectWorkspace(input.projectId);
-  const model = implementingSessionModel(listedAgentModels());
-  if (!model) {
-    throw new Error("no coordinator model is available");
-  }
   await startIssueChannelSession(
     {
       projectId: input.projectId,
       title: input.title,
-      model,
+      model: COMPOSER_25_PIN_ID,
       issueId: input.issueId,
       channel: "implementing",
       message: input.message,

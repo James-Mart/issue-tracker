@@ -3,8 +3,8 @@ import { listedAgentModels } from "./agent-model-slugs.js";
 import { discriminatorPath } from "./config.js";
 import {
   assertWritablePin,
-  findRetiredBuiltIn,
   listPins,
+  resolveRetiredPinId,
   type PinView,
   type ReadPinsOptions,
 } from "./services/model-pins.js";
@@ -291,8 +291,7 @@ function cellPinIsAvailable(
   key: string,
   availableIds: ReadonlySet<string>,
 ): boolean {
-  const targetId = findRetiredBuiltIn(key)?.resolvesTo ?? key;
-  return availableIds.has(targetId);
+  return availableIds.has(resolveRetiredPinId(key));
 }
 
 function flagMatrix<R extends string, C extends string>(

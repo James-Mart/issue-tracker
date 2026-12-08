@@ -154,7 +154,7 @@ describe("agent sessions streaming", () => {
     const meta = await createConversation({
       title: "Cascade cancel",
       projectId: "platform",
-      model: "auto",
+      model: "composer-2.5",
     });
     const result = await sessions.sendPrompt(meta.id, { prompt: "go" });
     expect(result.ok).toBe(true);

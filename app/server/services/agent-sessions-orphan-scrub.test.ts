@@ -95,7 +95,7 @@ async function seedOrphan(title: string): Promise<{ id: string; dir: string }> {
   const meta = await createConversation({
     title,
     projectId: "platform",
-    model: "auto",
+    model: "composer-2.5",
     agentId: "agent-orphaned",
   });
   const dir = storeDir(meta.id);
@@ -143,7 +143,7 @@ describe("scrub before resume or send", () => {
     expect(fake.resumed).toHaveLength(1);
     expect(fake.resumed[0]?.agentId).toBe("agent-orphaned");
     expect(fake.handles[0]?.sends).toEqual([
-      { message: "again", options: { model: "auto" } },
+      { message: "again", options: { model: "composer-2.5" } },
     ]);
     expect(JSON.stringify(readConversation(id).transcript)).not.toContain(
       ACTIVE_RUN,
