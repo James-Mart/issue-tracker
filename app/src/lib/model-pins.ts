@@ -44,8 +44,15 @@ export function formatPinUnavailableMarker(
   }
 }
 
-export function availablePins(view: ModelPinsView): PinView[] {
-  return view.pins.filter((pin) => pin.availability.state === "available");
+export function availablePins(
+  view: ModelPinsView,
+  excludePinId?: string,
+): PinView[] {
+  return view.pins.filter(
+    (pin) =>
+      pin.availability.state === "available" &&
+      (excludePinId === undefined || pin.id !== excludePinId),
+  );
 }
 
 export function inspectStoredPin(

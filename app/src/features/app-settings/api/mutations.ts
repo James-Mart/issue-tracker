@@ -1,6 +1,8 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { request } from "@/lib/api/client";
+import { agentsKeys } from "@/features/agents/api/keys";
+import { issuesKeys } from "@/features/issues/api/keys";
 import type {
   DiscriminatorCellWrite,
   DiscriminatorMatrixReset,
@@ -11,7 +13,9 @@ import type {
   DecomposerModels,
   DecomposerSlot,
 } from "@server/schemas";
+import type { PinDeletion } from "@server/services/model-pin-writes";
 import type { PinEditorCatalog, PinView } from "@server/services/model-pins";
+import type { ReferenceCounts } from "@server/services/model-references";
 import {
   backupKeys,
   decomposerModelKeys,
@@ -19,6 +23,7 @@ import {
   modelPinsKeys,
 } from "./keys";
 import type { ModelPinSave } from "../lib/pin-draft";
+import { extractConflictReferences } from "../lib/pin-references";
 import type { BackupResponse } from "./queries";
 
 type SetDiscriminatorCellInput = Omit<DiscriminatorCellWrite, "filePath">;
@@ -127,5 +132,66 @@ export function useResetBuiltInPinOverride() {
       }),
     onError: (err) => toast.error(messageOf(err)),
     onSuccess: () => qc.invalidateQueries({ queryKey: modelPinsKeys.list() }),
+  });
+}
+
+export type DeleteModelPinInput = {
+  id: string;
+  replacement?: string;
+};
+
+const REWRITE_INVALIDATIONS: readonly {
+  when: (rewritten: ReferenceCounts) => boolean;
+  queryKey: readonly unknown[];
+}[] = [
+  {
+    when: (r) => r.decomposerSlots > 0,
+    queryKey: decomposerModelKeys.current(),
+  },
+  {
+    when: (r) => r.mappingCells > 0,
+    queryKey: discriminatorKeys.current(),
+  },
+  {
+    when: (r) => r.taskModel > 0 || r.effortStakeholder > 0,
+    queryKey: issuesKeys.all,
+  },
+  {
+    when: (r) => r.conversations > 0,
+    queryKey: agentsKeys.conversationsPrefix(),
+  },
+];
+
+function invalidateQueriesAfterPinDeletion(
+  qc: QueryClient,
+  rewritten: ReferenceCounts,
+): Promise<unknown> {
+  const keys: (readonly unknown[])[] = [modelPinsKeys.list()];
+  for (const entry of REWRITE_INVALIDATIONS) {
+    if (entry.when(rewritten)) keys.push(entry.queryKey);
+  }
+  return Promise.all(keys.map((queryKey) => qc.invalidateQueries({ queryKey })));
+}
+
+/**
+ * Delete a settings pin, optionally rewriting every reference to `replacement`.
+ * The caller shows a refusal in the dialog; there is no toast.
+ */
+export function useDeleteModelPin() {
+  const qc = useQueryClient();
+  return useMutation<PinDeletion, Error, DeleteModelPinInput>({
+    mutationFn: ({ id, replacement }) =>
+      request<PinDeletion>(`/api/model-pins/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        body: replacement !== undefined ? { replacement } : {},
+      }),
+    onError: (err, { id }) => {
+      const refs = extractConflictReferences(err);
+      if (refs) {
+        qc.setQueryData(modelPinsKeys.references(id), refs);
+      }
+    },
+    onSuccess: (result) =>
+      invalidateQueriesAfterPinDeletion(qc, result.rewritten),
   });
 }

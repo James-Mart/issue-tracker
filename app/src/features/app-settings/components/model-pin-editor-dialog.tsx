@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -35,6 +35,7 @@ import {
   type PinEditorKind,
   type PinEditorTarget,
 } from "../lib/pin-draft";
+import { useDialogMutationGuard } from "../lib/use-dialog-mutation-guard";
 
 const EDITOR_COPY: Record<
   PinEditorKind,
@@ -361,15 +362,12 @@ export function ModelPinEditorDialog({
 }) {
   const savePin = useSaveModelPin();
   const open = target !== null;
-  const { reset } = savePin;
-
-  useEffect(() => {
-    if (!open) reset();
-  }, [open, reset]);
-
-  const handleOpenChange = (nextOpen: boolean) => {
-    if (!nextOpen && !savePin.isPending) onClose();
-  };
+  const handleOpenChange = useDialogMutationGuard(
+    open,
+    savePin.isPending,
+    savePin.reset,
+    onClose,
+  );
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>

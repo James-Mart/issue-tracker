@@ -21,6 +21,7 @@ export type PinSelectProps = {
   value: string;
   onChange: (pinId: string) => void;
   disabled?: boolean;
+  excludePinId?: string;
   id?: string;
   placeholder?: string;
   className?: string;
@@ -76,6 +77,7 @@ export function PinSelect({
   value,
   onChange,
   disabled = false,
+  excludePinId,
   id,
   placeholder = "Select a pin",
   className,
@@ -83,7 +85,7 @@ export function PinSelect({
   "data-testid": dataTestId,
 }: PinSelectProps) {
   const { data, isLoading } = useModelPinsQuery();
-  const available = data ? availablePins(data) : [];
+  const available = data ? availablePins(data, excludePinId) : [];
   const stored = data ? inspectStoredPin(value, data) : null;
   const summary =
     stored && stored.kind !== "empty" ? summarizeStoredPin(stored) : null;
@@ -104,7 +106,7 @@ export function PinSelect({
 
   return (
     <Select
-      value={value || undefined}
+      value={value}
       onValueChange={onChange}
       disabled={disabled || isLoading || available.length === 0}
     >

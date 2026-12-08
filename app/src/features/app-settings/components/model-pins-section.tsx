@@ -6,6 +6,7 @@ import {
   Pencil,
   Plus,
   RotateCcw,
+  Trash2,
 } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { ShellInlineFault } from "@/app/shell-state";
@@ -36,6 +37,7 @@ import {
 import { useModelPinsCatalogQuery, useModelPinsQuery } from "../api/queries";
 import { formatSettingsTimestamp } from "../lib/format-timestamp";
 import type { PinEditorTarget } from "../lib/pin-draft";
+import { ModelPinDeleteDialog } from "./model-pin-delete-dialog";
 import { ModelPinEditorDialog } from "./model-pin-editor-dialog";
 import { settingsQueryPlaceholder } from "./settings-query-placeholder";
 
@@ -157,6 +159,7 @@ type PinRowActionProps = {
   onResetOverride: (id: string) => void;
   /** Absent until the catalog loads; the editor needs its parameters. */
   onEdit: ((pin: PinView) => void) | undefined;
+  onDelete: (pinId: string) => void;
 };
 
 function PinRowActions({
@@ -164,6 +167,7 @@ function PinRowActions({
   resettingPinId,
   onResetOverride,
   onEdit,
+  onDelete,
 }: PinRowActionProps & { pin: PinView }) {
   const resetPending = resettingPinId === pin.id;
   const editLabel = pin.builtIn ? "Override built-in" : "Edit pin";
@@ -203,6 +207,26 @@ function PinRowActions({
         </TooltipTrigger>
         <TooltipContent>{editLabel}</TooltipContent>
       </Tooltip>
+      {!pin.builtIn ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Delete pin ${pin.id}`}
+              data-testid={`model-pin-delete-${pin.id}`}
+              onClick={() => onDelete(pin.id)}
+            >
+              <Trash2
+                className="h-3.5 w-3.5 text-destructive"
+                aria-hidden="true"
+              />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Delete pin</TooltipContent>
+        </Tooltip>
+      ) : null}
     </>
   );
 }
@@ -572,6 +596,7 @@ export function ModelPinsSection() {
   const [editorTarget, setEditorTarget] = useState<PinEditorTarget | null>(
     null,
   );
+  const [deletePinId, setDeletePinId] = useState<string | null>(null);
 
   const takenIds = useMemo(
     () =>
@@ -607,6 +632,7 @@ export function ModelPinsSection() {
       : undefined,
     onResetOverride: (id) => resetOverride.mutate(id),
     onEdit: catalog ? (pin) => setEditorTarget({ mode: "edit", pin }) : undefined,
+    onDelete: (id) => setDeletePinId(id),
   };
 
   return (
@@ -708,6 +734,11 @@ export function ModelPinsSection() {
           onClose={() => setEditorTarget(null)}
         />
       ) : null}
+
+      <ModelPinDeleteDialog
+        pinId={deletePinId}
+        onClose={() => setDeletePinId(null)}
+      />
     </section>
   );
 }
