@@ -1,4 +1,5 @@
 import type { BackupSurfaceState } from "@server/services/store-backup-status";
+import { formatSettingsTimestamp } from "./format-timestamp";
 
 export const STALE_COPY = "No snapshot has landed inside the threshold.";
 
@@ -46,15 +47,7 @@ export function backupProblem(
 }
 
 export function formatBackupLastPush(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString([], {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  return formatSettingsTimestamp(iso) ?? iso;
 }
 
 /** Compact duration since last push for the top-bar chip (e.g. 2h, 45m). */

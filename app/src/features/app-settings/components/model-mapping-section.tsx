@@ -1,14 +1,7 @@
-import { AlertTriangle } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
+import { PinSelect, StoredPinMarker } from "@/components/pin-select";
 import { Button } from "@/components/ui/button";
 import { formControlSurface } from "@/components/ui/form-surfaces";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Sheet,
   SheetContent,
@@ -21,16 +14,20 @@ import {
   SettingsCard,
 } from "@/features/issues/components/detail-section";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { storedPinSummary, type StoredPinSummary } from "@/lib/model-pins";
 import { cn } from "@/lib/utils/cn";
-import type { DiscriminatorCell, DiscriminatorView } from "@server/discriminator";
+import type { DiscriminatorCell } from "@server/discriminator";
 import {
   implementLevels,
   planLevels,
   type ImplementLevel,
   type PlanLevel,
 } from "@server/discriminator-levels";
-import { useResetDiscriminatorMatrix, useSetDiscriminatorCell } from "../api/mutations";
-import { useDiscriminatorQuery } from "../api/queries";
+import {
+  useResetDiscriminatorMatrix,
+  useSetDiscriminatorCell,
+} from "../api/mutations";
+import { useDiscriminatorQuery, useModelPinsQuery } from "../api/queries";
 import { ModelMappingResetDialog } from "./model-mapping-reset-dialog";
 import { settingsQueryPlaceholder } from "./settings-query-placeholder";
 
@@ -39,6 +36,8 @@ type MatrixId = "implement" | "plan";
 type Axis<T extends string> = { id: T; label: string };
 
 type ColumnAxis<T extends string> = Axis<T> & { level: string };
+
+type CellSummaryLookup = (key: string) => StoredPinSummary | null;
 
 function labeledAxes<T extends string>(
   ids: readonly T[],
@@ -82,35 +81,27 @@ const PLAN_COLUMNS = labeledColumns(planLevels, {
 const IMPLEMENT_COLUMN_AXIS = "Verification difficulty";
 const PLAN_COLUMN_AXIS = "Blast radius";
 
-function isPlanInDoubtCell(matrix: MatrixId, row: string, column: string): boolean {
+function isPlanInDoubtCell(
+  matrix: MatrixId,
+  row: string,
+  column: string,
+): boolean {
   return matrix === "plan" && row === "high" && column === "high";
-}
-
-/** Catalog display name, or the stored key when the catalog has no entry for it. */
-function modelDisplayName(
-  cell: DiscriminatorCell,
-  options: DiscriminatorView["options"],
-): string {
-  return options.find((option) => option.key === cell.key)?.displayName ?? cell.key;
 }
 
 function cellAriaLabel(
   rowLabel: string,
   columnLabel: string,
-  cell: DiscriminatorCell,
-  displayName: string,
+  cellKey: string,
+  summary: StoredPinSummary | null,
 ): string {
-  return cell.unavailable
-    ? `${rowLabel}, ${columnLabel}, ${cell.key}, not in catalog`
-    : `${rowLabel}, ${columnLabel}, ${displayName}`;
-}
-
-/** Phone grid name. Composer 2.5 reads as Composer; the sheet shows the catalog name and slug. */
-function phoneModelName(displayName: string): string {
-  const withoutQualifier = displayName.replace(/\s*\([^)]*\)\s*$/, "").trim();
-  const family = withoutQualifier.replace(/^Claude\s+/, "");
-  if (family === "Composer 2.5") return "Composer";
-  return family;
+  if (summary?.unavailableReason) {
+    return `${rowLabel}, ${columnLabel}, ${cellKey}, unavailable: ${summary.unavailableReason}`;
+  }
+  if (summary?.resolvesTo) {
+    return `${rowLabel}, ${columnLabel}, ${summary.storedId} resolves to ${summary.resolvesTo}`;
+  }
+  return `${rowLabel}, ${columnLabel}, ${cellKey}`;
 }
 
 type CellPending = { matrix: MatrixId; row: string; column: string } | undefined;
@@ -119,7 +110,9 @@ function pendingCell(
   pending: { matrix: string; row: string; column: string } | undefined,
 ): CellPending {
   if (!pending) return undefined;
-  if (pending.matrix !== "implement" && pending.matrix !== "plan") return undefined;
+  if (pending.matrix !== "implement" && pending.matrix !== "plan") {
+    return undefined;
+  }
   return { matrix: pending.matrix, row: pending.row, column: pending.column };
 }
 
@@ -132,7 +125,9 @@ function isCellPickDisabled(
 ): boolean {
   return (
     resetLocked ||
-    (pending?.matrix === matrix && pending.row === row && pending.column === column)
+    (pending?.matrix === matrix &&
+      pending.row === row &&
+      pending.column === column)
   );
 }
 
@@ -143,24 +138,31 @@ type MatrixCellShared = {
   rowLabel: string;
   columnLabel: string;
   cell: DiscriminatorCell;
-  options: DiscriminatorView["options"];
+  summary: StoredPinSummary | null;
   inDoubt: boolean;
   disabled: boolean;
 };
 
 export function ModelMappingSection() {
   const query = useDiscriminatorQuery();
+  const pinsQuery = useModelPinsQuery();
   const setCell = useSetDiscriminatorCell();
   const resetMatrix = useResetDiscriminatorMatrix();
   const [confirmReset, setConfirmReset] = useState<{
     matrix: "implement" | "plan";
     title: string;
   } | null>(null);
+  const cellSummary = useCallback<CellSummaryLookup>(
+    (key) => storedPinSummary(key, pinsQuery.data),
+    [pinsQuery.data],
+  );
   const placeholder = settingsQueryPlaceholder(query, "Loading model mapping…");
   if (placeholder || !query.data) return placeholder;
   const data = query.data;
 
-  const pending = pendingCell(setCell.isPending ? setCell.variables : undefined);
+  const pending = pendingCell(
+    setCell.isPending ? setCell.variables : undefined,
+  );
   const resetLocked = resetMatrix.isPending;
 
   return (
@@ -173,8 +175,9 @@ export function ModelMappingSection() {
           Model mapping
         </h2>
         <p className="mt-1 max-w-[72ch] text-sm text-muted-foreground">
-          Models for the implement and auto-plan discriminators. A pick saves
-          that cell, and a change from another tab shows up here.
+          Discriminator cells reference model pins. Only available pins appear
+          in pickers; cells holding unavailable pins stay marked until you
+          remap them.
         </p>
       </header>
       <MatrixCard
@@ -185,11 +188,13 @@ export function ModelMappingSection() {
         rows={IMPLEMENT_ROWS}
         columns={IMPLEMENT_COLUMNS}
         cellAt={(row, column) => data.implement[row][column]}
-        options={data.options}
+        cellSummary={cellSummary}
         pending={pending}
         resetLocked={resetLocked}
         cellWritePending={setCell.isPending}
-        resetPending={resetMatrix.isPending && resetMatrix.variables?.matrix === "implement"}
+        resetPending={
+          resetMatrix.isPending && resetMatrix.variables?.matrix === "implement"
+        }
         onReset={(title) => setConfirmReset({ matrix: "implement", title })}
         onPick={(row, column, value) =>
           setCell.mutate({ matrix: "implement", row, column, value })
@@ -203,11 +208,13 @@ export function ModelMappingSection() {
         rows={PLAN_ROWS}
         columns={PLAN_COLUMNS}
         cellAt={(row, column) => data.plan[row][column]}
-        options={data.options}
+        cellSummary={cellSummary}
         pending={pending}
         resetLocked={resetLocked}
         cellWritePending={setCell.isPending}
-        resetPending={resetMatrix.isPending && resetMatrix.variables?.matrix === "plan"}
+        resetPending={
+          resetMatrix.isPending && resetMatrix.variables?.matrix === "plan"
+        }
         onReset={(title) => setConfirmReset({ matrix: "plan", title })}
         onPick={(row, column, value) =>
           setCell.mutate({ matrix: "plan", row, column, value })
@@ -242,7 +249,7 @@ function MatrixCard<R extends string, C extends string>({
   rows,
   columns,
   cellAt,
-  options,
+  cellSummary,
   pending,
   resetLocked,
   cellWritePending,
@@ -257,7 +264,7 @@ function MatrixCard<R extends string, C extends string>({
   rows: Axis<R>[];
   columns: ColumnAxis<C>[];
   cellAt: (row: R, column: C) => DiscriminatorCell;
-  options: DiscriminatorView["options"];
+  cellSummary: CellSummaryLookup;
   pending: CellPending;
   resetLocked: boolean;
   cellWritePending: boolean;
@@ -289,7 +296,7 @@ function MatrixCard<R extends string, C extends string>({
         rows={rows}
         columns={columns}
         cellAt={cellAt}
-        options={options}
+        cellSummary={cellSummary}
         pending={pending}
         resetLocked={resetLocked}
         onPick={onPick}
@@ -304,27 +311,19 @@ type MatrixGridProps<R extends string, C extends string> = {
   rows: Axis<R>[];
   columns: ColumnAxis<C>[];
   cellAt: (row: R, column: C) => DiscriminatorCell;
-  options: DiscriminatorView["options"];
+  cellSummary: CellSummaryLookup;
   pending: CellPending;
   resetLocked: boolean;
   onPick: (row: R, column: C, value: string) => void;
 };
 
-function MatrixGrid<R extends string, C extends string>(props: MatrixGridProps<R, C>) {
+function MatrixGrid<R extends string, C extends string>(
+  props: MatrixGridProps<R, C>,
+) {
   const isMobile = useIsMobile();
   if (isMobile) return <PhoneMatrixGrid {...props} />;
-  return (
-    <DesktopMatrixGrid
-      matrix={props.matrix}
-      rows={props.rows}
-      columns={props.columns}
-      cellAt={props.cellAt}
-      options={props.options}
-      pending={props.pending}
-      resetLocked={props.resetLocked}
-      onPick={props.onPick}
-    />
-  );
+  const { columnAxis: _columnAxis, ...desktopProps } = props;
+  return <DesktopMatrixGrid {...desktopProps} />;
 }
 
 function DesktopMatrixGrid<R extends string, C extends string>({
@@ -332,7 +331,7 @@ function DesktopMatrixGrid<R extends string, C extends string>({
   rows,
   columns,
   cellAt,
-  options,
+  cellSummary,
   pending,
   resetLocked,
   onPick,
@@ -340,21 +339,27 @@ function DesktopMatrixGrid<R extends string, C extends string>({
   return (
     <div className="min-w-0 overflow-x-auto">
       <div
-        className="grid w-max min-w-full items-center gap-2"
+        className="grid w-max min-w-full items-start gap-2"
         style={{
           gridTemplateColumns: `auto repeat(${columns.length}, minmax(max-content, 1fr))`,
         }}
       >
         <div />
         {columns.map((column) => (
-          <p key={column.id} className={cn(SETTINGS_HEADING_CLASS, "px-3 text-center")}>
+          <p
+            key={column.id}
+            className={cn(SETTINGS_HEADING_CLASS, "px-3 text-center")}
+          >
             {column.label}
           </p>
         ))}
         <MatrixDataRows
           rows={rows}
           columns={columns}
-          rowLabelClassName={cn(SETTINGS_HEADING_CLASS, "pr-3 text-right leading-tight")}
+          rowLabelClassName={cn(
+            SETTINGS_HEADING_CLASS,
+            "flex min-h-9 items-center justify-end pr-3 text-right leading-tight",
+          )}
           renderCell={(row, column) => (
             <MatrixCell
               {...cellShared({
@@ -362,7 +367,7 @@ function DesktopMatrixGrid<R extends string, C extends string>({
                 row,
                 column,
                 cell: cellAt(row.id, column.id),
-                options,
+                cellSummary,
                 pending,
                 resetLocked,
               })}
@@ -381,7 +386,7 @@ function PhoneMatrixGrid<R extends string, C extends string>({
   rows,
   columns,
   cellAt,
-  options,
+  cellSummary,
   pending,
   resetLocked,
   onPick,
@@ -402,9 +407,9 @@ function PhoneMatrixGrid<R extends string, C extends string>({
     <>
       <div className="min-w-0 overflow-x-auto">
         <div
-          className="grid w-full items-center gap-1"
+          className="grid w-full items-start gap-1"
           style={{
-            gridTemplateColumns: `3rem repeat(${columns.length}, minmax(0, 1fr))`,
+            gridTemplateColumns: `3.5rem repeat(${columns.length}, minmax(0, 1fr))`,
           }}
         >
           <PhoneColumnHeadings axis={columnAxis} columns={columns} />
@@ -413,7 +418,7 @@ function PhoneMatrixGrid<R extends string, C extends string>({
             columns={columns}
             rowLabelClassName={cn(
               SETTINGS_HEADING_CLASS,
-              "pr-1 text-right leading-tight tracking-normal",
+              "flex min-h-11 items-center justify-end pr-1 text-right leading-tight tracking-normal",
             )}
             renderCell={(row, column) => (
               <MatrixPhoneCell
@@ -422,7 +427,7 @@ function PhoneMatrixGrid<R extends string, C extends string>({
                   row,
                   column,
                   cell: cellAt(row.id, column.id),
-                  options,
+                  cellSummary,
                   pending,
                   resetLocked,
                 })}
@@ -436,7 +441,11 @@ function PhoneMatrixGrid<R extends string, C extends string>({
         <MatrixCellSheet
           title={`${editingTarget.row.label} · ${editingTarget.column.label}`}
           cell={editingTarget.cell}
-          options={options}
+          inDoubt={isPlanInDoubtCell(
+            matrix,
+            editingTarget.row.id,
+            editingTarget.column.id,
+          )}
           disabled={isCellPickDisabled(
             matrix,
             editingTarget.row.id,
@@ -485,7 +494,7 @@ function cellShared<R extends string, C extends string>({
   row,
   column,
   cell,
-  options,
+  cellSummary,
   pending,
   resetLocked,
 }: {
@@ -493,7 +502,7 @@ function cellShared<R extends string, C extends string>({
   row: Axis<R>;
   column: Axis<C>;
   cell: DiscriminatorCell;
-  options: DiscriminatorView["options"];
+  cellSummary: CellSummaryLookup;
   pending: CellPending;
   resetLocked: boolean;
 }): MatrixCellShared {
@@ -504,9 +513,15 @@ function cellShared<R extends string, C extends string>({
     rowLabel: row.label,
     columnLabel: column.label,
     cell,
-    options,
+    summary: cellSummary(cell.key),
     inDoubt: isPlanInDoubtCell(matrix, row.id, column.id),
-    disabled: isCellPickDisabled(matrix, row.id, column.id, pending, resetLocked),
+    disabled: isCellPickDisabled(
+      matrix,
+      row.id,
+      column.id,
+      pending,
+      resetLocked,
+    ),
   };
 }
 
@@ -543,59 +558,22 @@ function MatrixCell({
   rowLabel,
   columnLabel,
   cell,
-  options,
+  summary,
   inDoubt,
   disabled,
   onValueChange,
 }: MatrixCellShared & { onValueChange: (value: string) => void }) {
-  const displayName = modelDisplayName(cell, options);
-  const primaryRow = inDoubt ? 2 : 1;
-  const secondaryRow = inDoubt ? 3 : 2;
-  const label = cellAriaLabel(rowLabel, columnLabel, cell, displayName);
-
   return (
-    <Select value={cell.key} disabled={disabled} onValueChange={onValueChange}>
-      <SelectTrigger
-        aria-label={label}
+    <MatrixCellWithInDoubt inDoubt={inDoubt}>
+      <PinSelect
+        value={cell.key}
+        onChange={onValueChange}
+        disabled={disabled}
+        aria-label={cellAriaLabel(rowLabel, columnLabel, cell.key, summary)}
         data-testid={`model-mapping-cell-${matrix}-${row}-${column}`}
-        className={cn(
-          "grid h-auto min-w-max grid-cols-[minmax(0,1fr)_auto] gap-x-3 whitespace-normal py-2 text-left [&>svg]:col-start-2",
-          // The trigger icon is its own grid item, on the model-name row.
-          primaryRow === 2 ? "[&>svg]:row-start-2" : "[&>svg]:row-start-1",
-        )}
-      >
-        {inDoubt ? (
-          <CellLine row={1}>
-            <InDoubtFallback />
-          </CellLine>
-        ) : null}
-        {cell.unavailable ? (
-          <>
-            <CellLine row={primaryRow} className="font-medium [color:hsl(var(--warning))]">
-              {cell.key}
-            </CellLine>
-            <CellLine row={secondaryRow}>
-              <NotInCatalog />
-            </CellLine>
-          </>
-        ) : (
-          <>
-            <CellLine row={primaryRow} className="font-medium text-foreground">
-              {displayName}
-            </CellLine>
-            <CellLine
-              row={secondaryRow}
-              className="font-mono text-xs text-muted-foreground"
-            >
-              {cell.key}
-            </CellLine>
-          </>
-        )}
-      </SelectTrigger>
-      <SelectContent>
-        <ModelSelectItems cell={cell} options={options} />
-      </SelectContent>
-    </Select>
+        className="w-full"
+      />
+    </MatrixCellWithInDoubt>
   );
 }
 
@@ -606,58 +584,77 @@ function MatrixPhoneCell({
   rowLabel,
   columnLabel,
   cell,
-  options,
+  summary,
   inDoubt,
   disabled,
   onOpen,
 }: MatrixCellShared & { onOpen: () => void }) {
-  const displayName = modelDisplayName(cell, options);
-  const visible = cell.unavailable ? cell.key : phoneModelName(displayName);
+  const isUnavailable =
+    summary !== null && summary.unavailableReason !== null;
 
   return (
-    <button
-      type="button"
-      disabled={disabled}
-      aria-label={cellAriaLabel(rowLabel, columnLabel, cell, displayName)}
-      aria-haspopup="dialog"
-      data-testid={`model-mapping-cell-${matrix}-${row}-${column}`}
-      onClick={onOpen}
-      className={cn(
-        formControlSurface,
-        "flex min-h-11 w-full min-w-0 flex-col items-stretch justify-center gap-0.5 rounded-md px-1 py-1.5 text-left",
-      )}
-    >
-      {inDoubt ? <InDoubtFallback /> : null}
-      <span
+    <MatrixCellWithInDoubt inDoubt={inDoubt}>
+      <button
+        type="button"
+        disabled={disabled}
+        aria-label={cellAriaLabel(rowLabel, columnLabel, cell.key, summary)}
+        aria-haspopup="dialog"
+        data-testid={`model-mapping-cell-${matrix}-${row}-${column}`}
+        data-pin-unavailable={isUnavailable ? "true" : undefined}
+        title={summary?.title ?? cell.key}
+        onClick={onOpen}
         className={cn(
-          "min-w-0 truncate text-[11px] font-medium leading-tight",
-          cell.unavailable ? "[color:hsl(var(--warning))]" : "text-foreground",
+          formControlSurface,
+          "flex min-h-11 w-full min-w-0 flex-col items-stretch justify-center gap-0.5 rounded-md px-1.5 py-1.5 text-left",
+          isUnavailable && "border-[hsl(var(--warning)/0.5)]",
         )}
       >
-        {visible}
-      </span>
-      {cell.unavailable ? <NotInCatalog /> : null}
-    </button>
+        {summary ? (
+          <StoredPinMarker
+            summary={summary}
+            className="text-[11px] leading-tight"
+          />
+        ) : (
+          <span className="block min-w-0 truncate font-mono text-[11px] leading-tight tabular-nums text-foreground">
+            {cell.key}
+          </span>
+        )}
+      </button>
+    </MatrixCellWithInDoubt>
+  );
+}
+
+function MatrixCellWithInDoubt({
+  inDoubt,
+  children,
+}: {
+  inDoubt: boolean;
+  children: ReactNode;
+}) {
+  if (!inDoubt) return children;
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      {children}
+      <InDoubtFallback />
+    </div>
   );
 }
 
 function MatrixCellSheet({
   title,
   cell,
-  options,
+  inDoubt,
   disabled,
   onOpenChange,
   onPick,
 }: {
   title: string;
   cell: DiscriminatorCell;
-  options: DiscriminatorView["options"];
+  inDoubt: boolean;
   disabled: boolean;
   onOpenChange: (open: boolean) => void;
   onPick: (value: string) => void;
 }) {
-  const displayName = modelDisplayName(cell, options);
-
   return (
     <Sheet open onOpenChange={onOpenChange}>
       <SheetContent
@@ -669,78 +666,30 @@ function MatrixCellSheet({
       >
         <SheetHeader className="space-y-1 text-left">
           <SheetTitle>{title}</SheetTitle>
-          <SheetDescription>Choose a model from the catalog</SheetDescription>
+          <SheetDescription>
+            {inDoubt
+              ? "In-doubt fallback. Choose an available model pin."
+              : "Choose an available model pin."}
+          </SheetDescription>
         </SheetHeader>
-        <div className="mt-4 flex flex-col gap-2">
-          <Select value={cell.key} disabled={disabled} onValueChange={onPick}>
-            <SelectTrigger
-              aria-label={title}
-              className={cn("h-11", cell.unavailable && "[color:hsl(var(--warning))]")}
-            >
-              <SelectValue>{cell.unavailable ? cell.key : displayName}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <ModelSelectItems cell={cell} options={options} />
-            </SelectContent>
-          </Select>
-          <p className="break-all font-mono text-xs text-muted-foreground">{cell.key}</p>
-          {cell.unavailable ? <NotInCatalog /> : null}
+        <div className="mt-4">
+          <PinSelect
+            value={cell.key}
+            onChange={onPick}
+            disabled={disabled}
+            aria-label={title}
+            className="min-h-11 w-full"
+          />
         </div>
       </SheetContent>
     </Sheet>
   );
 }
 
-function ModelSelectItems({
-  cell,
-  options,
-}: {
-  cell: DiscriminatorCell;
-  options: DiscriminatorView["options"];
-}) {
-  return (
-    <>
-      {cell.unavailable ? (
-        <SelectItem value={cell.key} disabled>
-          {cell.key}
-        </SelectItem>
-      ) : null}
-      {options.map((option) => (
-        <SelectItem key={option.key} value={option.key}>
-          {option.displayName}
-        </SelectItem>
-      ))}
-    </>
-  );
-}
-
 function InDoubtFallback() {
-  return <span className={cn(SETTINGS_HEADING_CLASS, "leading-tight")}>In-doubt fallback</span>;
-}
-
-function NotInCatalog() {
   return (
-    <span className="flex min-w-0 items-start gap-1 text-xs leading-tight [color:hsl(var(--warning))]">
-      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-      <span className="min-w-0">Not in catalog</span>
+    <span className={cn(SETTINGS_HEADING_CLASS, "leading-tight")}>
+      In-doubt fallback
     </span>
-  );
-}
-
-function CellLine({
-  row,
-  className,
-  children,
-}: {
-  row: 1 | 2 | 3;
-  className?: string;
-  children: ReactNode;
-}) {
-  const rowClass =
-    row === 1 ? "row-start-1" : row === 2 ? "row-start-2" : "row-start-3";
-  return (
-    <div className={cn("col-start-1 whitespace-nowrap", rowClass, className)}>
-      {children}
-    </div>
   );
 }

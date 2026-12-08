@@ -4,7 +4,8 @@ import { request } from "@/lib/api/client";
 import { subscribeTopic } from "@/lib/ws/transport";
 import type { BackupConfig, DecomposerModels } from "@server/schemas";
 import type { DiscriminatorView } from "@server/discriminator";
-import type { ModelPinsView } from "@server/services/model-pins";
+import type { ModelPinsView, PinEditorCatalog } from "@server/services/model-pins";
+import type { ReferenceCounts } from "@server/services/model-references";
 import type { BackupSurfaceState } from "@server/services/store-backup-status";
 import {
   backupKeys,
@@ -58,5 +59,30 @@ export function useModelPinsQuery(): UseQueryResult<ModelPinsView, Error> {
   return useQuery({
     queryKey: modelPinsKeys.list(),
     queryFn: () => request<ModelPinsView>("/api/model-pins"),
+  });
+}
+
+export function useModelPinsCatalogQuery(options?: {
+  enabled?: boolean;
+}): UseQueryResult<PinEditorCatalog, Error> {
+  return useQuery({
+    queryKey: modelPinsKeys.catalog(),
+    queryFn: () => request<PinEditorCatalog>("/api/model-pins/catalog"),
+    enabled: options?.enabled,
+  });
+}
+
+export function useModelPinReferencesQuery(
+  pinId: string | null,
+): UseQueryResult<ReferenceCounts, Error> {
+  return useQuery({
+    queryKey: modelPinsKeys.references(pinId ?? ""),
+    queryFn: () =>
+      request<ReferenceCounts>(
+        `/api/model-pins/${encodeURIComponent(pinId!)}/references`,
+      ),
+    enabled: pinId !== null,
+    staleTime: 0,
+    gcTime: 0,
   });
 }

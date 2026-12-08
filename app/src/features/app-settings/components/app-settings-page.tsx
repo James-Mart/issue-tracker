@@ -1,12 +1,12 @@
 import { PageShell, READING_MEASURE_CLASS } from "@/components/page-shell";
 import { useTabTitle } from "@/lib/tab-title/use-tab-title";
 import { cn } from "@/lib/utils/cn";
-import { useAgentModelsQuery } from "@/features/agents/api/queries";
 import { useSetDecomposerModel } from "../api/mutations";
 import { useBackupQuery, useDecomposerModelsQuery } from "../api/queries";
 import { BackupSettingsCard } from "./backup-settings-card";
 import { DecomposerModelSettingsCard } from "./decomposer-model-settings";
 import { ModelMappingSection } from "./model-mapping-section";
+import { ModelPinsSection } from "./model-pins-section";
 import { settingsQueryPlaceholder } from "./settings-query-placeholder";
 import { TranscriptSettingsCard } from "./transcript-settings-card";
 
@@ -36,7 +36,6 @@ function BackupSettings() {
 
 function DecomposerSettings() {
   const stored = useDecomposerModelsQuery();
-  const catalog = useAgentModelsQuery();
   const update = useSetDecomposerModel();
   const placeholder = settingsQueryPlaceholder(
     stored,
@@ -46,9 +45,8 @@ function DecomposerSettings() {
   return (
     <DecomposerModelSettingsCard
       models={stored.data}
-      entries={catalog.data?.models ?? []}
-      pending={update.isPending || catalog.isLoading}
-      onPick={(slot, modelId) => update.mutate({ slot, modelId })}
+      pending={update.isPending}
+      onPick={(slot, pinId) => update.mutate({ slot, modelId: pinId })}
     />
   );
 }
@@ -56,13 +54,14 @@ function DecomposerSettings() {
 export function AppSettingsPage() {
   useTabTitle("Settings");
   return (
-    <PageShell>
+    <PageShell className="gap-6">
       <div className={cn("flex flex-col gap-4", READING_MEASURE_CLASS)}>
         <SettingsHeader />
         <BackupSettings />
         <DecomposerSettings />
         <TranscriptSettingsCard />
       </div>
+      <ModelPinsSection />
       <ModelMappingSection />
     </PageShell>
   );

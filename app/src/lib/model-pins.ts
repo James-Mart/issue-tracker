@@ -44,8 +44,15 @@ export function formatPinUnavailableMarker(
   }
 }
 
-export function availablePins(view: ModelPinsView): PinView[] {
-  return view.pins.filter((pin) => pin.availability.state === "available");
+export function availablePins(
+  view: ModelPinsView,
+  excludePinId?: string,
+): PinView[] {
+  return view.pins.filter(
+    (pin) =>
+      pin.availability.state === "available" &&
+      (excludePinId === undefined || pin.id !== excludePinId),
+  );
 }
 
 export function inspectStoredPin(
@@ -121,4 +128,17 @@ export function summarizeStoredPin(
         title: `${stored.storedId} — Unavailable: ${stored.reason}`,
       };
   }
+}
+
+export function summaryFromStored(
+  stored: StoredPinState | null,
+): StoredPinSummary | null {
+  return stored && stored.kind !== "empty" ? summarizeStoredPin(stored) : null;
+}
+
+export function storedPinSummary(
+  value: string,
+  view: ModelPinsView | undefined,
+): StoredPinSummary | null {
+  return summaryFromStored(view ? inspectStoredPin(value, view) : null);
 }

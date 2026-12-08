@@ -1193,8 +1193,8 @@ model pins and owns refreshing the on-disk SDK catalog
     is `404`. It reads the store only, without a catalog refresh.
   - `GET /api/model-pins/catalog` refreshes the catalog if stale and
     answers `{ fetchedAt, models: [{ id, displayName, parameters: [{ id,
-    values }] }] }` with `values` the advertised value strings, for the pin
-    editor. `POST /api/model-pins/catalog/refresh` re-reads the catalog now
+    displayName?, values }] }] }` with `values` the advertised value
+    strings, for the pin editor. `POST /api/model-pins/catalog/refresh` re-reads the catalog now
     and answers the same shape.
   - When the SDK cannot list models and no usable on-disk catalog exists,
     these routes answer `502`.
