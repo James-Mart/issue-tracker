@@ -1,13 +1,8 @@
-import { existsSync } from "fs";
 import { getOriginRemoteUrl, refExists } from "./git-read.js";
 import { runGitWrite } from "./git-write.js";
 import { IssueError } from "./errors.js";
-import { list } from "./issues.js";
-import {
-  BEHIND_MERGE_BASE_NO_BRANCH_ERROR,
-  BEHIND_MERGE_BASE_NO_MERGE_BASE_ERROR,
-  BEHIND_MERGE_BASE_NO_WORKTREE_ERROR,
-} from "./merge-base-task.js";
+import { readMigratedSnapshot, type IssueSnapshot } from "./issues.js";
+import { requireStoryMergeBaseContext } from "./merge-base-task.js";
 import { requireProjectWorkspace } from "./project-workspace.js";
 import { projectContaining } from "./subtree.js";
 
@@ -58,31 +53,12 @@ export async function resolveMergeBaseRef(
 }
 
 /** Derived on read from the Story worktree. Not stored. */
-export async function storyMergeBaseRef(storyId: string): Promise<string> {
-  const { issues, derived } = list();
-  const detail = issues.find((issue) => issue.id === storyId);
-  if (!detail || detail.kind !== "story") {
-    throw new IssueError("not_found", `story "${storyId}" does not exist`);
-  }
-  if (!detail.branchName) {
-    throw new IssueError("validation", BEHIND_MERGE_BASE_NO_BRANCH_ERROR(storyId));
-  }
-  const mergeBase = derived[storyId]?.mergeBase;
-  if (!mergeBase) {
-    throw new IssueError(
-      "validation",
-      BEHIND_MERGE_BASE_NO_MERGE_BASE_ERROR(storyId),
-    );
-  }
-  const worktree = detail.worktreePath;
-  if (!worktree || !existsSync(worktree)) {
-    throw new IssueError(
-      "validation",
-      BEHIND_MERGE_BASE_NO_WORKTREE_ERROR(storyId),
-    );
-  }
-  const byId = new Map(issues.map((issue) => [issue.id, issue]));
-  const projectId = projectContaining(detail, byId);
+export async function storyMergeBaseRef(
+  storyId: string,
+  snapshot: IssueSnapshot = readMigratedSnapshot(),
+): Promise<string> {
+  const { detail, mergeBase } = requireStoryMergeBaseContext(storyId, snapshot);
+  const projectId = projectContaining(detail, snapshot.byId);
   if (!projectId) {
     throw new IssueError("not_found", `no project contains story "${storyId}"`);
   }

@@ -25,14 +25,14 @@ export function indexIssues(issues: Issue[]): {
   return { byId, storiesById };
 }
 
-function issueById(issues: Issue[]): Map<string, Issue> {
+function issueById(issues: readonly Issue[]): Map<string, Issue> {
   return new Map(issues.map((issue) => [issue.id, issue]));
 }
 
 /** Unstacked Story: its work root's override, else trunk. */
 function unstackedMergeBase(
   story: Story,
-  byId: Map<string, Issue>,
+  byId: ReadonlyMap<string, Issue>,
   trunk: string,
 ): string {
   const root = byId.get(story.partOf);
@@ -41,18 +41,21 @@ function unstackedMergeBase(
 
 function resolveMergeBaseInner(
   story: Story,
-  storiesById: Map<string, Story>,
-  byId: Map<string, Issue>,
+  byId: ReadonlyMap<string, Issue>,
+  storiesById: ReadonlyMap<string, Story> | undefined,
   visiting: Set<string>,
   trunk: string,
 ): string | undefined {
   if (!story.stackedOn) return unstackedMergeBase(story, byId, trunk);
   if (visiting.has(story.stackedOn)) return undefined;
-  const parent = storiesById.get(story.stackedOn);
+  const candidate = storiesById
+    ? storiesById.get(story.stackedOn)
+    : byId.get(story.stackedOn);
+  const parent = candidate?.kind === "story" ? candidate : undefined;
   if (!parent) return undefined;
   if (parent.merged) {
     visiting.add(story.stackedOn);
-    return resolveMergeBaseInner(parent, storiesById, byId, visiting, trunk);
+    return resolveMergeBaseInner(parent, byId, storiesById, visiting, trunk);
   }
   return parent.branchName;
 }
@@ -96,15 +99,15 @@ export function unmergedStackAncestors(
  */
 export function resolveMergeBase(
   story: Story,
-  issues: Issue[],
-  storiesById?: Map<string, Story>,
+  issues: readonly Issue[],
+  storiesById?: ReadonlyMap<string, Story>,
   trunk = "main",
-  issuesById?: Map<string, Issue>,
+  issuesById?: ReadonlyMap<string, Issue>,
 ): string | undefined {
   return resolveMergeBaseInner(
     story,
-    storiesById ?? storyById(issues),
     issuesById ?? issueById(issues),
+    storiesById,
     new Set([story.id]),
     trunk,
   );

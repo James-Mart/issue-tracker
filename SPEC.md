@@ -2564,8 +2564,8 @@ no consumer can persist a broken file.
 
 - `list()` — scans `issues/*/`, reads each `issue.json` (plus presence of
   `description.md`/`comments.jsonl`), runs `derive()`, and returns issues + derived
-  state + all `problems`. Malformed dirs/files, malformed comment lines, and a
-  surviving legacy `chat.jsonl` are collected into `problems`, never thrown.
+  state + all `problems`. Malformed dirs/files and malformed comment lines are
+  collected into `problems`, never thrown.
 - `read(id)` — returns one issue with its `description` and a content `version`.
 - `create(input)` — generates the id/slug (with collision suffix) and
   timestamps, links `partOf`, and writes the dir + `issue.json` +
@@ -3345,9 +3345,8 @@ so cannot drift:
   are only the *derive-time* problems; the
   `problems` array returned by `list()` also includes the *read-time* problems
   raised while loading files (malformed or missing `issue.json`, an id that
-  disagrees with its directory name, malformed `comments.jsonl` lines, and a
-  surviving legacy `chat.jsonl` — see the
-  [writer contract](#writer-contract) and [glossary](#derived-terms)).
+  disagrees with its directory name, and malformed `comments.jsonl` lines —
+  see the [writer contract](#writer-contract) and [glossary](#derived-terms)).
 
 ## Effort lifecycle
 

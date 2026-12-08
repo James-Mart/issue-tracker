@@ -85,7 +85,7 @@ import { readDescription, toIssueDetail } from "./issues-detail.js";
 import { assertIssueNotEffort, idsOccupyingStore } from "./effort-store.js";
 import { attachmentsDir } from "./attachment-paths.js";
 import { issueDir, locateIssue, readIssueFile, recordPathForWrite } from "./issues-file.js";
-import { readSnapshot } from "./issues-snapshot.js";
+import { readSnapshot, type IssueSnapshot } from "./issues-snapshot.js";
 import { workRootRecordText } from "./work-root-record.js";
 import type { BusyLookup } from "./conversations.js";
 import {
@@ -130,10 +130,6 @@ export function serialize<T>(fn: () => T): Promise<T> {
   return run;
 }
 
-function legacyChatPathOf(id: string): string {
-  return join(issueDir(id), "chat.jsonl");
-}
-
 function requireIssueLocated(id: string): void {
   if (!locateIssue(id)) {
     throw new IssueError("not_found", `unknown issue "${id}"`);
@@ -162,27 +158,29 @@ export function ensureMigrations(): void {
   });
 }
 
-/** Every issue in the store, archived ones included. */
-export function list(): IssuesResponse {
+/** Run pending one-shot migrations when the store is writable and exists, then read the snapshot. */
+export function readMigratedSnapshot(): IssueSnapshot {
   if (!refusesStoreWrites() && existsSync(issuesDir)) {
     withIssuesStoreLock(() => {
       ensureMigrations();
     });
   }
-  const { issues, problems, commentProblems } = readAll();
+  return readSnapshot();
+}
+
+/** Every issue in the store, archived ones included. */
+export function list(): IssuesResponse {
+  const snapshot = readMigratedSnapshot();
+  const issues = [...snapshot.issues];
   const derived = derive(issues);
   mergeImplementingOverlay(issues, derived.byId);
   // Malformed comments.jsonl lines stay on the list. The snapshot revalidates
   // each file's stats and re-parses only files that changed, so an append from
   // any process shows up on the next list.
-  const legacyChatProblems = issues.flatMap((issue) => {
-    if (!existsSync(legacyChatPathOf(issue.id))) return [];
-    return [{ id: issue.id, message: "chat.jsonl" }];
-  });
   const { implement } = readDiscriminator();
   return {
     issues: issues.map((issue) => toIssueRecord(issue, implement)),
-    problems: [...problems, ...commentProblems, ...legacyChatProblems, ...derived.problems],
+    problems: [...snapshot.problems, ...snapshot.commentProblems, ...derived.problems],
     derived: derived.byId,
   };
 }

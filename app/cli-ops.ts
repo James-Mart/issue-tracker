@@ -1,6 +1,7 @@
-import { readFileSync } from "fs";
-import { basename } from "path";
+import { existsSync, readFileSync } from "fs";
+import { basename, join } from "path";
 import type { Command } from "commander";
+import { issuesDir } from "./server/config.js";
 import {
   hasAttention,
   hasPartOf,
@@ -15,7 +16,7 @@ import {
   type Comment,
   type CommentInput,
   type CommentMessage,
-  type IssueDetail,
+  type Issue,
   type IssueKind,
   type ThreadView,
 } from "./server/schemas.js";
@@ -27,13 +28,15 @@ import {
   setThreadInclusion,
 } from "./server/services/thread-events.js";
 import { CHIP_UNSET } from "./server/services/merge-base.js";
+import { deriveIssueField, deriveStoryMergeBase } from "./server/services/derive.js";
 import {
   appendComment,
-  list,
   read,
-  readAll,
+  readDescription,
+  readSnapshot,
   remove,
   update,
+  type IssueSnapshot,
 } from "./server/services/issues.js";
 import { printDeletionResult } from "./cli-deletion-result.js";
 import { releaseWorkRoot } from "./server/services/release-work-root.js";
@@ -57,7 +60,12 @@ import { formatRuntimeLine } from "./server/services/runtime.js";
 import { formatSupportingDocsLine } from "./server/services/supporting-docs.js";
 import { coerceEnum, coercePositiveInt } from "./cli-coerce.js";
 import { printEffortField, printEffortView } from "./cli-effort.js";
-import { assertKind, kindGetValue, resolveIssueKind } from "./cli-kind.js";
+import {
+  assertKind,
+  bareGetValue,
+  readIssueFromSnapshot,
+  resolveIssueKind,
+} from "./cli-kind.js";
 import { isEffortDirectory } from "./server/services/effort-store.js";
 import { mergeStory } from "./server/services/merge-story.js";
 import { taskHeadCommit } from "./server/services/commit-sha.js";
@@ -160,16 +168,65 @@ async function printViewComments(id: string, includeThreads: boolean): Promise<v
   }
 }
 
-function labelIdsForView(detail: IssueDetail): string[] {
-  if (detail.kind === "project") {
-    return (detail.labels ?? []).map((label) => label.id);
+function labelIdsForView(issue: Issue): string[] {
+  if (issue.kind === "project") {
+    return (issue.labels ?? []).map((label) => label.id);
   }
-  if (detail.kind === "story") return detail.labels ?? [];
+  if (issue.kind === "story") return issue.labels ?? [];
   return [];
 }
 
-async function printIssueView(id: string, opts: ViewOptions = {}): Promise<void> {
-  const detail = read(id);
+type SnapshotViewIssue = Extract<Issue, { kind: "story" | "task" | "review" }>;
+type DirectViewIssue = Extract<Issue, { kind: "project" | "root" }>;
+
+type ViewContext =
+  | { mode: "direct"; detail: DirectViewIssue; description: string }
+  | {
+      mode: "snapshot";
+      detail: SnapshotViewIssue;
+      description: string;
+      snapshot: IssueSnapshot;
+    };
+
+function isSnapshotViewIssue(issue: Issue): issue is SnapshotViewIssue {
+  return (
+    issue.kind === "story" || issue.kind === "task" || issue.kind === "review"
+  );
+}
+
+function loadViewContext(id: string, expectedKind?: IssueKind): ViewContext {
+  if (expectedKind === "project" || expectedKind === "root") {
+    const loaded = assertKind(expectedKind, id);
+    return { mode: "direct", detail: loaded, description: loaded.description };
+  }
+  if (!expectedKind && existsSync(join(issuesDir, id))) {
+    const loaded = read(id);
+    if (!isSnapshotViewIssue(loaded)) {
+      return { mode: "direct", detail: loaded, description: loaded.description };
+    }
+    return {
+      mode: "snapshot",
+      detail: loaded,
+      description: loaded.description,
+      snapshot: readSnapshot(),
+    };
+  }
+  const { issue, snapshot } = readIssueFromSnapshot(id, expectedKind);
+  const description = readDescription(id);
+  if (isSnapshotViewIssue(issue)) {
+    return { mode: "snapshot", detail: issue, description, snapshot };
+  }
+  return { mode: "direct", detail: issue, description };
+}
+
+async function printIssueView(
+  id: string,
+  opts: ViewOptions = {},
+  expectedKind?: IssueKind,
+): Promise<void> {
+  const ctx = loadViewContext(id, expectedKind);
+  const { detail, description } = ctx;
+
   const lines = [
     `id: ${detail.id}`,
     `kind: ${detail.kind}`,
@@ -216,42 +273,45 @@ async function printIssueView(id: string, opts: ViewOptions = {}): Promise<void>
     if (detail.leftOut) lines.push(`leftOut: ${detail.leftOut}`);
   }
   if (
-    (detail.kind === "story" || detail.kind === "task") &&
-    detail.coversOutlineVersion !== undefined
+    ctx.mode === "snapshot" &&
+    (ctx.detail.kind === "story" || ctx.detail.kind === "task") &&
+    ctx.detail.coversOutlineVersion !== undefined
   ) {
-    lines.push(`coversOutlineVersion: ${detail.coversOutlineVersion}`);
-    if (list().derived[id]?.behind) lines.push("behind: true");
+    lines.push(`coversOutlineVersion: ${ctx.detail.coversOutlineVersion}`);
+    if (deriveIssueField(ctx.snapshot, ctx.detail, "behind")) {
+      lines.push("behind: true");
+    }
   }
   const labelIds = labelIdsForView(detail);
   if (labelIds.length > 0) {
     lines.push(`labels: ${labelIds.join(", ")}`);
   }
-  if (detail.kind === "story") {
-    if (detail.stackedOn) lines.push(`stackedOn: ${detail.stackedOn}`);
-    if (detail.copiedFrom) lines.push(`copiedFrom: ${detail.copiedFrom}`);
-    const mergeBase = list().derived[id]?.mergeBase;
+  if (ctx.mode === "snapshot" && ctx.detail.kind === "story") {
+    if (ctx.detail.stackedOn) lines.push(`stackedOn: ${ctx.detail.stackedOn}`);
+    if (ctx.detail.copiedFrom) lines.push(`copiedFrom: ${ctx.detail.copiedFrom}`);
+    const mergeBase = deriveStoryMergeBase(ctx.detail, ctx.snapshot.byId);
     lines.push(`mergeBase: ${mergeBase ?? CHIP_UNSET}`);
-    if (detail.branchName) lines.push(`branchName: ${detail.branchName}`);
-    if (detail.prUrl) lines.push(`prUrl: ${detail.prUrl}`);
-    lines.push(`merged: ${detail.merged}`);
-    if (detail.startRequestedAt) {
-      lines.push(`startRequestedAt: ${detail.startRequestedAt}`);
+    if (ctx.detail.branchName) lines.push(`branchName: ${ctx.detail.branchName}`);
+    if (ctx.detail.prUrl) lines.push(`prUrl: ${ctx.detail.prUrl}`);
+    lines.push(`merged: ${ctx.detail.merged}`);
+    if (ctx.detail.startRequestedAt) {
+      lines.push(`startRequestedAt: ${ctx.detail.startRequestedAt}`);
     }
-    if (detail.review) lines.push(`review: ${detail.review}`);
-    if (detail.needsRebase) lines.push(`needsRebase: ${detail.needsRebase}`);
+    if (ctx.detail.review) lines.push(`review: ${ctx.detail.review}`);
+    if (ctx.detail.needsRebase) lines.push(`needsRebase: ${ctx.detail.needsRebase}`);
   }
-  if (detail.kind === "review") {
-    if (detail.story) lines.push(`story: ${detail.story}`);
-    lines.push(`status: ${reviewStatus(detail)}`);
-    if (detail.pr) {
-      lines.push(`prNumber: ${detail.pr.number}`);
-      lines.push(`prUrl: ${detail.pr.url}`);
-      lines.push(`prBaseRef: ${detail.pr.baseRef}`);
-      lines.push(`prHeadRef: ${detail.pr.headRef}`);
-      lines.push(`prHeadSha: ${detail.pr.headSha}`);
-      lines.push(`prFork: ${detail.pr.fork}`);
+  if (ctx.mode === "snapshot" && ctx.detail.kind === "review") {
+    if (ctx.detail.story) lines.push(`story: ${ctx.detail.story}`);
+    lines.push(`status: ${reviewStatus(ctx.detail)}`);
+    if (ctx.detail.pr) {
+      lines.push(`prNumber: ${ctx.detail.pr.number}`);
+      lines.push(`prUrl: ${ctx.detail.pr.url}`);
+      lines.push(`prBaseRef: ${ctx.detail.pr.baseRef}`);
+      lines.push(`prHeadRef: ${ctx.detail.pr.headRef}`);
+      lines.push(`prHeadSha: ${ctx.detail.pr.headSha}`);
+      lines.push(`prFork: ${ctx.detail.pr.fork}`);
     }
-    lines.push(await formatReviewDiffRange(detail));
+    lines.push(await formatReviewDiffRange(ctx.detail, [...ctx.snapshot.issues]));
   }
   if (detail.kind === "task") {
     lines.push(`status: ${detail.status}`);
@@ -272,7 +332,7 @@ async function printIssueView(id: string, opts: ViewOptions = {}): Promise<void>
   }
   console.log(lines.join("\n"));
   console.log();
-  console.log(detail.description || "(no description)");
+  console.log(description || "(no description)");
 
   if (opts.comments) {
     await printViewComments(
@@ -611,8 +671,7 @@ function registerViewCommand(parent: Command, run: Run, kind: IssueKind): void {
     .option("--comments", "also print the comment log");
   view.action((id: string, opts: ViewOptions) =>
     run(async () => {
-      assertKind(kind, id);
-      await printIssueView(id, opts);
+      await printIssueView(id, opts, kind);
     }),
   );
 }
@@ -742,7 +801,6 @@ export function registerBareIdOps(program: Command, run: Run): void {
           if (opts.comments) await printViewComments(id, false);
           return;
         }
-        resolveIssueKind(id);
         await printIssueView(id, opts);
       }),
     );
@@ -757,8 +815,7 @@ export function registerBareIdOps(program: Command, run: Run): void {
           printEffortField(id, field);
           return;
         }
-        const kind = resolveIssueKind(id);
-        const value = await kindGetValue(kind, id, field);
+        const value = await bareGetValue(id, field);
         if (value === null) return;
         process.stdout.write(value.endsWith("\n") ? value : `${value}\n`);
       }),

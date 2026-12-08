@@ -12,28 +12,27 @@ import { resolveRuntimeSet, RUNTIME_PHASES_HELP } from "./cli-runtime-set.js";
 import { resolveSecretsSet } from "./cli-project-secrets.js";
 import {
   isClearableSetField,
-  KIND_GET_FIELDS,
   KIND_SET_FIELDS,
   setFieldStoreKey,
   type SetFieldSpec,
 } from "./server/kind-fields.js";
 import {
-  list,
+  assertKind,
+  bareGetValue,
+  formatGetValue,
+  kindGetValue,
+  readIssueFromSnapshot,
+  resolveIssueKind,
+  storedFieldValue,
+} from "./cli-kind-get.js";
+import {
   read,
-  readAll,
-  readComments,
   renameProjectLabel,
   update,
 } from "./server/services/issues.js";
 import { applyMergeSettingsSet, isMergePolicyInheritValue } from "./cli-merge-settings.js";
 import { agentSessions } from "./server/services/agent-sessions.js";
 import { setRootMergeSettings } from "./server/services/root-merge-settings.js";
-import { openLinkedThreadRootIds } from "./server/services/thread-state.js";
-import { reviewStatus } from "./server/services/review-lifecycle.js";
-import { storedReviewForStory } from "./server/services/reviews.js";
-import { deriveStoryWorktree } from "./server/services/derive-worktree.js";
-import { storyBehindMergeBase } from "./server/services/merge-base-task.js";
-import { storyMergeBaseRef } from "./server/services/resolve-merge-base-ref.js";
 import { validateFullCommitSha } from "./server/services/commit-sha.js";
 import {
   MERGE_POLICIES,
@@ -58,10 +57,18 @@ import {
 } from "./server/schemas.js";
 import {
   deleteSecret,
-  listSecretKeys,
   setSecret,
 } from "./server/services/secret-store.js";
 import { isSupportingDocKey } from "./server/services/supporting-docs.js";
+
+export {
+  assertKind,
+  bareGetValue,
+  formatGetValue,
+  kindGetValue,
+  readIssueFromSnapshot,
+  resolveIssueKind,
+};
 
 export type KindSetOptions = {
   clear?: boolean;
@@ -79,30 +86,6 @@ export type KindSetOptions = {
   /** Secret key name for `secrets` (`--key`). */
   key?: string;
 };
-
-type DetailOfKind<K extends IssueKind> = Extract<IssueDetail, { kind: K }>;
-
-function isDetailOfKind<K extends IssueKind>(
-  detail: IssueDetail,
-  kind: K,
-): detail is DetailOfKind<K> {
-  return detail.kind === kind;
-}
-
-export function assertKind<K extends IssueKind>(expected: K, id: string): DetailOfKind<K> {
-  const detail = read(id);
-  if (!isDetailOfKind(detail, expected)) {
-    throw new Error(
-      `"${id}" is a ${detail.kind}, not a ${expected}`,
-    );
-  }
-  return detail;
-}
-
-/** Stored kind for a globally unique id; throws when no issue matches. */
-export function resolveIssueKind(id: string): IssueKind {
-  return read(id).kind;
-}
 
 function countSetModes(
   value: string | undefined,
@@ -644,81 +627,6 @@ export function coerceSetPatch(
     case "enum":
       return { [storeKey]: coerceEnum(raw, field, spec.values) } as IssuePatch;
   }
-}
-
-export function formatGetValue(value: unknown): string | null {
-  if (value === undefined || value === null) return null;
-  if (typeof value === "string") return value === "" ? null : value;
-  if (typeof value === "number" || typeof value === "boolean") {
-    return String(value);
-  }
-  return JSON.stringify(value);
-}
-
-function storedFieldValue(detail: IssueDetail, field: string): unknown {
-  return (detail as Record<string, unknown>)[field];
-}
-
-export async function kindGetValue(
-  kind: IssueKind,
-  id: string,
-  field: string,
-): Promise<string | null> {
-  const tables = KIND_GET_FIELDS[kind] as Record<
-    string,
-    { source: "stored" | "description" | "derived"; storeAs?: string }
-  >;
-  const spec = tables[field];
-  if (!spec) {
-    throw new Error(`unknown field "${field}" for ${kind}`);
-  }
-
-  const detail = assertKind(kind, id);
-
-  if (spec.source === "description") {
-    return formatGetValue(detail.description);
-  }
-
-  if (spec.source === "derived") {
-    if (kind === "story" && field === "worktree") {
-      const { issues } = readAll();
-      const story = issues.find((issue) => issue.id === id);
-      if (!story || story.kind !== "story") return null;
-      return formatGetValue(await deriveStoryWorktree(story, issues));
-    }
-    if (kind === "story" && field === "behindMergeBase") {
-      return formatGetValue(await storyBehindMergeBase(id));
-    }
-    if (kind === "story" && field === "mergeBaseRef") {
-      return formatGetValue(await storyMergeBaseRef(id));
-    }
-    if (kind === "review" && field === "status") {
-      return reviewStatus(detail as DetailOfKind<"review">);
-    }
-    if (kind === "project" && field === "secrets") {
-      const keys = listSecretKeys(id);
-      return keys.length === 0 ? null : keys.join("\n");
-    }
-    if (kind === "task" && field === "openLinkedThreadRoots") {
-      // `kind === "task"` is not a literal, so `assertKind(kind, id)` does not
-      // narrow `detail`. The call already proved this issue is a Task.
-      const task = detail as DetailOfKind<"task">;
-      const review = storedReviewForStory(task.partOf);
-      const ids = review
-        ? openLinkedThreadRootIds(readComments(review.id).threads, id)
-        : [];
-      return ids.length === 0 ? null : ids.join("\n");
-    }
-    if (kind === "story" && field === "reviewId") {
-      return storedReviewForStory(id)?.id ?? null;
-    }
-    const { derived } = list();
-    const state = derived[id];
-    if (!state) return null;
-    return formatGetValue(state[field as keyof typeof state]);
-  }
-
-  return formatGetValue(storedFieldValue(detail, spec.storeAs ?? field));
 }
 
 function currentArrayValue(detail: IssueDetail, field: string): string[] {
