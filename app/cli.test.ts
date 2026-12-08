@@ -1,8 +1,10 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { bundlePaths } from "./bin/cli-bundle.mjs";
+import type { CliRuntime } from "./cli-runtime.js";
 import {
   appDir,
   binPath,
@@ -130,6 +132,14 @@ describe("thin shell cold-boot", () => {
   it("exits 0 for --help", () => {
     const { status } = spawnCliColdBoot(["--help"]);
     expect(status).toBe(0);
+  });
+
+  it("calls cliRuntime() on the prebuilt bundle and gets bundle", () => {
+    expect(spawnCliColdBoot(["--help"]).status).toBe(0);
+    const { bundlePath } = bundlePaths(appDir);
+    const require = createRequire(import.meta.url);
+    const mod = require(bundlePath) as { cliRuntime: () => CliRuntime };
+    expect(mod.cliRuntime()).toBe("bundle");
   });
 
   it("staleness check on a warm invocation only stats manifest inputs and reads none", () => {

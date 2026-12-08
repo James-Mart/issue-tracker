@@ -3,6 +3,9 @@ import { pathToFileURL } from "node:url";
 import { runIssueCli } from "./cli-program.js";
 import { assertGuestBoot } from "./server/services/guest-boot.js";
 
+// Esbuild drops an unused module from the bundle unless the entry re-exports it.
+export { cliRuntime, type CliRuntime } from "./cli-runtime.js";
+
 function handleStreamError(err: NodeJS.ErrnoException): void {
   if (err.code === "EPIPE") {
     process.exit(0);

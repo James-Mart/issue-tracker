@@ -849,8 +849,6 @@ function captureStdio(): {
   };
 }
 
-export { cliRuntime, type CliRuntime } from "./cli-runtime.js";
-
 /** Invoke the issue CLI in-process. */
 export async function runIssueCli(
   args: string[],
