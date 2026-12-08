@@ -1,5 +1,4 @@
 import {
-  AlertTriangle,
   ArrowRight,
   ChevronRight,
   Lock,
@@ -10,6 +9,7 @@ import {
 } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { ShellInlineFault } from "@/app/shell-state";
+import { PinUnavailableMarker } from "@/components/pin-select";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -147,10 +147,10 @@ function PinUnavailableStatus({
   availability: Extract<PinAvailability, { state: "unavailable" }>;
 }) {
   return (
-    <span className="inline-flex max-w-full min-w-0 items-center gap-1 text-xs leading-tight [color:hsl(var(--warning))]">
-      <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-      <TruncatedText text={formatPinUnavailableMarker(availability)} />
-    </span>
+    <PinUnavailableMarker
+      reason={formatPinUnavailableMarker(availability)}
+      tooltip
+    />
   );
 }
 

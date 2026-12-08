@@ -129,3 +129,16 @@ export function summarizeStoredPin(
       };
   }
 }
+
+export function summaryFromStored(
+  stored: StoredPinState | null,
+): StoredPinSummary | null {
+  return stored && stored.kind !== "empty" ? summarizeStoredPin(stored) : null;
+}
+
+export function storedPinSummary(
+  value: string,
+  view: ModelPinsView | undefined,
+): StoredPinSummary | null {
+  return summaryFromStored(view ? inspectStoredPin(value, view) : null);
+}

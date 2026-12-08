@@ -1,7 +1,6 @@
 import { PageShell, READING_MEASURE_CLASS } from "@/components/page-shell";
 import { useTabTitle } from "@/lib/tab-title/use-tab-title";
 import { cn } from "@/lib/utils/cn";
-import { useAgentModelsQuery } from "@/features/agents/api/queries";
 import { useSetDecomposerModel } from "../api/mutations";
 import { useBackupQuery, useDecomposerModelsQuery } from "../api/queries";
 import { BackupSettingsCard } from "./backup-settings-card";
@@ -37,7 +36,6 @@ function BackupSettings() {
 
 function DecomposerSettings() {
   const stored = useDecomposerModelsQuery();
-  const catalog = useAgentModelsQuery();
   const update = useSetDecomposerModel();
   const placeholder = settingsQueryPlaceholder(
     stored,
@@ -47,9 +45,8 @@ function DecomposerSettings() {
   return (
     <DecomposerModelSettingsCard
       models={stored.data}
-      entries={catalog.data?.models ?? []}
-      pending={update.isPending || catalog.isLoading}
-      onPick={(slot, modelId) => update.mutate({ slot, modelId })}
+      pending={update.isPending}
+      onPick={(slot, pinId) => update.mutate({ slot, modelId: pinId })}
     />
   );
 }

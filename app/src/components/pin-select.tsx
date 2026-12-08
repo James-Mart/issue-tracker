@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
 import {
   Select,
@@ -8,11 +7,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { useModelPinsQuery } from "@/features/app-settings/api/queries";
 import {
   availablePins,
   inspectStoredPin,
-  summarizeStoredPin,
+  summaryFromStored,
   type StoredPinSummary,
 } from "@/lib/model-pins";
 import { cn } from "@/lib/utils/cn";
@@ -31,44 +35,99 @@ export type PinSelectProps = {
 
 const PIN_ID_CLASS = "font-mono text-xs tabular-nums";
 
-function StoredPinMarker({ summary }: { summary: StoredPinSummary }) {
-  const unavailable = summary.unavailableReason !== null;
-  if (!unavailable && summary.resolvesTo === undefined) {
+export function PinUnavailableMarker({
+  reason,
+  tooltip = false,
+  className,
+}: {
+  reason: string;
+  tooltip?: boolean;
+  className?: string;
+}) {
+  const label = <span className="min-w-0 truncate">{reason}</span>;
+  return (
+    <span
+      className={cn(
+        "inline-flex max-w-full min-w-0 items-center gap-1 text-xs leading-tight [color:hsl(var(--warning))]",
+        className,
+      )}
+    >
+      <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span className="sr-only">Unavailable: </span>
+      {tooltip ? (
+        <Tooltip>
+          <TooltipTrigger asChild>{label}</TooltipTrigger>
+          <TooltipContent>{reason}</TooltipContent>
+        </Tooltip>
+      ) : (
+        label
+      )}
+    </span>
+  );
+}
+
+function PinIdWithResolves({
+  storedId,
+  resolvesTo,
+  idClassName,
+}: {
+  storedId: string;
+  resolvesTo: string | undefined;
+  idClassName: string;
+}) {
+  return (
+    <span className="inline-flex max-w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-left">
+      <span className={cn("min-w-0 truncate", PIN_ID_CLASS, idClassName)}>
+        {storedId}
+      </span>
+      {resolvesTo !== undefined ? (
+        <span
+          className={cn(
+            "min-w-0 truncate text-muted-foreground",
+            PIN_ID_CLASS,
+          )}
+        >
+          {`-> ${resolvesTo}`}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+export function StoredPinMarker({
+  summary,
+  className,
+}: {
+  summary: StoredPinSummary;
+  className?: string;
+}) {
+  const { unavailableReason } = summary;
+  if (unavailableReason === null && summary.resolvesTo === undefined) {
     return (
-      <span className={cn("min-w-0 truncate", PIN_ID_CLASS)}>
+      <span className={cn("block min-w-0 truncate", PIN_ID_CLASS, className)}>
         {summary.storedId}
       </span>
     );
   }
 
+  if (unavailableReason === null) {
+    return (
+      <PinIdWithResolves
+        storedId={summary.storedId}
+        resolvesTo={summary.resolvesTo}
+        idClassName={cn("text-foreground", className)}
+      />
+    );
+  }
+
   return (
-    <span className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-left">
-      {unavailable ? (
-        <AlertTriangle
-          className="h-3.5 w-3.5 shrink-0 [color:hsl(var(--warning))]"
-          aria-hidden="true"
-        />
-      ) : null}
-      <span
-        className={cn(
-          "truncate",
-          PIN_ID_CLASS,
-          unavailable ? "[color:hsl(var(--warning))]" : "text-foreground",
-        )}
-      >
-        {summary.storedId}
-      </span>
-      {summary.resolvesTo !== undefined ? (
-        <span className={cn("truncate text-muted-foreground", PIN_ID_CLASS)}>
-          {`-> ${summary.resolvesTo}`}
-        </span>
-      ) : null}
-      {unavailable ? (
-        <span className="text-[11px] [color:hsl(var(--warning))]">
-          <span className="sr-only">Unavailable: </span>
-          {`· ${summary.unavailableReason}`}
-        </span>
-      ) : null}
+    <span className="flex max-w-full min-w-0 flex-col items-start gap-0.5 text-left">
+      <PinIdWithResolves
+        storedId={summary.storedId}
+        resolvesTo={summary.resolvesTo}
+        idClassName={cn("[color:hsl(var(--warning))]", className)}
+      />
+      <PinUnavailableMarker reason={unavailableReason} />
     </span>
   );
 }
@@ -87,22 +146,18 @@ export function PinSelect({
   const { data, isLoading } = useModelPinsQuery();
   const available = data ? availablePins(data, excludePinId) : [];
   const stored = data ? inspectStoredPin(value, data) : null;
-  const summary =
-    stored && stored.kind !== "empty" ? summarizeStoredPin(stored) : null;
+  const summary = summaryFromStored(stored);
 
   const isUnavailable = summary !== null && summary.unavailableReason !== null;
   const showStoredDisabledItem =
     stored !== null &&
     (stored.kind === "retired" || stored.kind === "unavailable");
 
-  let triggerContent: ReactNode;
-  if (summary) {
-    triggerContent = <StoredPinMarker summary={summary} />;
-  } else if (stored?.kind !== "empty" && value) {
-    triggerContent = (
-      <span className={cn("min-w-0 truncate", PIN_ID_CLASS)}>{value}</span>
-    );
-  }
+  const triggerContent = summary ? (
+    <StoredPinMarker summary={summary} />
+  ) : stored?.kind !== "empty" && value ? (
+    <span className={cn("block min-w-0 truncate", PIN_ID_CLASS)}>{value}</span>
+  ) : undefined;
 
   return (
     <Select
@@ -140,8 +195,10 @@ export function PinSelect({
           return (
             <SelectItem key={pin.id} value={pin.id}>
               {nickname ? (
-                <span className="inline-flex items-baseline gap-2">
-                  <span>{nickname}</span>
+                <span className="flex flex-col text-left">
+                  <span className="text-sm leading-snug text-foreground">
+                    {nickname}
+                  </span>
                   <span className={cn("text-muted-foreground", PIN_ID_CLASS)}>
                     {pin.id}
                   </span>
