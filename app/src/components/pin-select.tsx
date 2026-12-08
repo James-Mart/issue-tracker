@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import { AlertTriangle } from "lucide-react";
 import {
   Select,
@@ -21,11 +22,18 @@ import {
 } from "@/lib/model-pins";
 import { cn } from "@/lib/utils/cn";
 
+export type PinSelectOption = {
+  value: string;
+  label: string;
+};
+
 export type PinSelectProps = {
   value: string;
   onChange: (pinId: string) => void;
   disabled?: boolean;
   excludePinId?: string;
+  leadingOption?: PinSelectOption;
+  triggerRef?: Ref<HTMLButtonElement>;
   id?: string;
   placeholder?: string;
   className?: string;
@@ -137,6 +145,8 @@ export function PinSelect({
   onChange,
   disabled = false,
   excludePinId,
+  leadingOption,
+  triggerRef,
   id,
   placeholder = "Select a pin",
   className,
@@ -145,7 +155,12 @@ export function PinSelect({
 }: PinSelectProps) {
   const { data, isLoading } = useModelPinsQuery();
   const available = data ? availablePins(data, excludePinId) : [];
-  const stored = data ? inspectStoredPin(value, data) : null;
+  const activeLeading =
+    leadingOption !== undefined && value === leadingOption.value
+      ? leadingOption
+      : undefined;
+  const stored =
+    data && !activeLeading ? inspectStoredPin(value, data) : null;
   const summary = summaryFromStored(stored);
 
   const isUnavailable = summary !== null && summary.unavailableReason !== null;
@@ -153,24 +168,35 @@ export function PinSelect({
     stored !== null &&
     (stored.kind === "retired" || stored.kind === "unavailable");
 
-  const triggerContent = summary ? (
+  const triggerContent = activeLeading ? (
+    <span className="block min-w-0 truncate text-sm">
+      {activeLeading.label}
+    </span>
+  ) : summary ? (
     <StoredPinMarker summary={summary} />
   ) : stored?.kind !== "empty" && value ? (
     <span className={cn("block min-w-0 truncate", PIN_ID_CLASS)}>{value}</span>
   ) : undefined;
 
+  const triggerTitle = activeLeading
+    ? activeLeading.label
+    : (summary?.title ?? (value || undefined));
+
   return (
     <Select
       value={value}
       onValueChange={onChange}
-      disabled={disabled || isLoading || available.length === 0}
+      disabled={
+        disabled || isLoading || (!leadingOption && available.length === 0)
+      }
     >
       <SelectTrigger
+        ref={triggerRef}
         id={id}
         aria-label={ariaLabel}
         data-testid={dataTestId}
         data-pin-unavailable={isUnavailable ? "true" : undefined}
-        title={summary?.title ?? (value || undefined)}
+        title={triggerTitle}
         className={cn(
           "h-auto min-h-9 gap-2 whitespace-normal py-1.5 text-xs [&>span]:line-clamp-none [&>span]:min-w-0 [&>svg]:shrink-0",
           isUnavailable && "border-[hsl(var(--warning)/0.5)]",
@@ -187,8 +213,13 @@ export function PinSelect({
             <SelectItem value={value} disabled>
               <StoredPinMarker summary={summary} />
             </SelectItem>
-            {available.length > 0 ? <SelectSeparator /> : null}
+            {leadingOption || available.length > 0 ? <SelectSeparator /> : null}
           </>
+        ) : null}
+        {leadingOption ? (
+          <SelectItem value={leadingOption.value}>
+            {leadingOption.label}
+          </SelectItem>
         ) : null}
         {available.map((pin) => {
           const nickname = pin.nickname?.trim();

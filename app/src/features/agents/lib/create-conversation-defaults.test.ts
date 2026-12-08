@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { COMPOSER_25_PIN_ID } from "@server/services/built-in-model-pins";
 import type { ProjectRecord } from "@/features/issues/lib/build-tree";
-import type { AgentModel } from "../api/client";
-import { COMPOSER_25_MODEL_ID } from "@/features/issues/lib/planning-launch";
+import { COMPOSER_TEST_PIN } from "./pin-test-fixtures";
 import {
   NEW_CONVERSATION_DEFAULT_PROJECT_ID,
   defaultNewConversationModelId,
@@ -28,9 +28,8 @@ describe("defaultNewConversationProjectId", () => {
       ]),
     ).toBe(NEW_CONVERSATION_DEFAULT_PROJECT_ID);
 
-    const models: AgentModel[] = [
-      { id: COMPOSER_25_MODEL_ID, displayName: "Composer 2.5" },
-    ];
-    expect(defaultNewConversationModelId(models)).toBe(COMPOSER_25_MODEL_ID);
+    expect(defaultNewConversationModelId([COMPOSER_TEST_PIN])).toBe(
+      COMPOSER_25_PIN_ID,
+    );
   });
 });

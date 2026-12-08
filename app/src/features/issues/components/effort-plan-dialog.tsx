@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { ExecutionGate } from "@server/schemas";
 import type { EffortDetail, EffortPatchBody } from "@server/services/efforts";
-import { useAgentModelsQuery } from "@/features/agents/api/queries";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -48,7 +47,6 @@ function PlanForm({
   disabled: readonly LifecycleSettingsField[];
   onDone: () => void;
 }) {
-  const models = useAgentModelsQuery();
   const update = useUpdateEffort();
   const start = useStartEffortPlanningSession(effort.id);
   const runningModel = useRunningPlannerModel(effort.id, reopened);
@@ -83,8 +81,6 @@ function PlanForm({
           <StakeholderSelect
             id={id("stakeholder")}
             value={stakeholder ?? undefined}
-            models={models.data?.models ?? []}
-            loading={models.isLoading}
             disabled={pending || disabled.includes("Stakeholder")}
             onChange={setStakeholder}
           />

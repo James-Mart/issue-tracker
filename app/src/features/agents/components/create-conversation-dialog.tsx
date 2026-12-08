@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { PinSelect } from "@/components/pin-select";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -18,8 +19,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { availablePins } from "@/lib/model-pins";
 import { useCreateConversation } from "../api/mutations";
-import { useAgentModelsQuery } from "../api/queries";
+import { useModelPinsQuery } from "@/features/app-settings/api/queries";
 import { useIssuesQuery } from "@/features/issues/api/queries";
 import { listProjects } from "@/features/issues/lib/build-tree";
 import { chatConversationPath } from "../lib/links";
@@ -65,7 +67,7 @@ export function CreateConversationDialog() {
   const close = useAgentsUiStore((s) => s.closeCreateDialog);
   const navigate = useNavigate();
   const { data: issuesData, isLoading: issuesLoading } = useIssuesQuery();
-  const { data: modelsData, isLoading: modelsLoading } = useAgentModelsQuery();
+  const { data: pinsData, isLoading: pinsLoading } = useModelPinsQuery();
   const createConversation = useCreateConversation();
 
   const [conversationType, setConversationType] =
@@ -83,9 +85,10 @@ export function CreateConversationDialog() {
     [issuesData?.issues],
   );
 
-  const models = useMemo(
-    () => modelsData?.models ?? [],
-    [modelsData?.models],
+  const pins = useMemo(() => pinsData?.pins ?? [], [pinsData?.pins]);
+  const hasAvailablePin = useMemo(
+    () => (pinsData ? availablePins(pinsData).length > 0 : false),
+    [pinsData],
   );
 
   useEffect(() => {
@@ -103,25 +106,26 @@ export function CreateConversationDialog() {
       projectId,
       model,
       projects,
-      models,
+      pins,
     );
     if (!projectId && resolved.projectId) setProjectId(resolved.projectId);
-    if (!model && !modelsLoading && resolved.modelId) setModel(resolved.modelId);
-  }, [open, projectId, model, modelsLoading, projects, models]);
+    if (!model && !pinsLoading && resolved.modelId) setModel(resolved.modelId);
+  }, [open, projectId, model, pinsLoading, projects, pins]);
 
   useLayoutEffect(() => {
     if (!open || initialFocusPlaced.current) return;
-    if (issuesLoading || modelsLoading) return;
+    if (issuesLoading || pinsLoading) return;
 
     const resolved = resolveNewConversationSelection(
       projectId,
       model,
       projects,
-      models,
+      pins,
     );
     const field = newConversationInitialFocusField({
       projectId: resolved.projectId,
       modelId: resolved.modelId,
+      modelAvailable: hasAvailablePin,
       titleAvailable: conversationType === "general",
     });
     if (!field) {
@@ -139,11 +143,12 @@ export function CreateConversationDialog() {
   }, [
     open,
     issuesLoading,
-    modelsLoading,
+    pinsLoading,
     projectId,
     model,
     projects,
-    models,
+    pins,
+    hasAvailablePin,
     conversationType,
   ]);
 
@@ -157,7 +162,7 @@ export function CreateConversationDialog() {
     projectHasWorkspace &&
     model.length > 0 &&
     !createConversation.isPending &&
-    !modelsLoading;
+    !pinsLoading;
 
   const submit = () => {
     if (!canSubmit) return;
@@ -235,27 +240,13 @@ export function CreateConversationDialog() {
 
           <div className="grid gap-1.5">
             <Label htmlFor="conversation-model">Model</Label>
-            <Select
+            <PinSelect
+              id="conversation-model"
               value={model}
-              onValueChange={setModel}
-              // Empty catalogs stay enabled so initial focus can land on Model.
-              disabled={modelsLoading}
-            >
-              <SelectTrigger id="conversation-model" ref={modelTriggerRef}>
-                <SelectValue
-                  placeholder={
-                    modelsLoading ? "Loading models…" : "Select a model"
-                  }
-                />
-              </SelectTrigger>
-              <SelectContent>
-                {models.map((entry) => (
-                  <SelectItem key={entry.id} value={entry.id}>
-                    {entry.displayName}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              onChange={setModel}
+              triggerRef={modelTriggerRef}
+              className="touch:min-h-11"
+            />
           </div>
 
           {conversationType === "general" ? (

@@ -2,25 +2,30 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { COMPOSER_25_MODEL_ID } from "@/features/issues/lib/planning-launch"
+import type { ModelPinsView, PinView } from "@server/services/model-pins"
 import { NEW_CONVERSATION_DEFAULT_PROJECT_ID } from "../lib/create-conversation-defaults"
 import { useAgentsUiStore } from "../store/use-agents-ui-store"
+import { COMPOSER_TEST_PIN } from "../lib/pin-test-fixtures"
 import { CreateConversationDialog } from "./create-conversation-dialog"
 
 const { catalog, mutate } = vi.hoisted(() => ({
   catalog: {
     issuesLoading: false,
-    modelsLoading: false,
+    pinsLoading: false,
     issues: [] as Array<Record<string, unknown>>,
-    models: [] as Array<{ id: string; displayName: string }>,
+    pins: [] as PinView[],
   },
   mutate: vi.fn(),
 }))
 
-vi.mock("../api/queries", () => ({
-  useAgentModelsQuery: () => ({
-    data: { models: catalog.models },
-    isLoading: catalog.modelsLoading,
+vi.mock("@/features/app-settings/api/queries", () => ({
+  useModelPinsQuery: () => ({
+    data: {
+      pins: catalog.pins,
+      retired: [],
+      catalogFetchedAt: null,
+    } satisfies ModelPinsView,
+    isLoading: catalog.pinsLoading,
   }),
 }))
 
@@ -52,15 +57,11 @@ function project(id: string, workspace?: string) {
   }
 }
 
-function composerModel() {
-  return { id: COMPOSER_25_MODEL_ID, displayName: "Composer 2.5" }
-}
-
 function readyDefaults() {
   catalog.issuesLoading = false
-  catalog.modelsLoading = false
+  catalog.pinsLoading = false
   catalog.issues = [project(NEW_CONVERSATION_DEFAULT_PROJECT_ID, "/ws")]
-  catalog.models = [composerModel()]
+  catalog.pins = [COMPOSER_TEST_PIN]
 }
 
 function mount(): { container: HTMLDivElement; root: Root } {
@@ -100,14 +101,14 @@ describe("CreateConversationDialog focus", () => {
 
   it("focuses the title once both catalogs are known and both defaults are set", () => {
     catalog.issuesLoading = true
-    catalog.modelsLoading = true
+    catalog.pinsLoading = true
     ;({ container, root } = mount())
     openDialog()
 
     expect(document.activeElement?.id).not.toBe("conversation-title")
 
     catalog.issuesLoading = false
-    catalog.modelsLoading = false
+    catalog.pinsLoading = false
     act(() => {
       root!.render(<CreateConversationDialog />)
     })
