@@ -12,3 +12,8 @@ export const discriminatorKeys = {
   all: ["discriminator"] as const,
   current: () => [...discriminatorKeys.all, "current"] as const,
 };
+
+export const modelPinsKeys = {
+  all: ["model-pins"] as const,
+  list: () => [...modelPinsKeys.all, "list"] as const,
+};

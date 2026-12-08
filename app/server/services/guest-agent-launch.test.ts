@@ -30,6 +30,7 @@ import {
   listen,
   writeIssue,
 } from "./guest-refusal.test-harness.js";
+import { COMPOSER_25_SELECTION } from "./model-pins.test-helpers.js";
 
 const AT_END = "2026-07-09T16:00:00.000Z";
 const QUEUED = "2026-07-01T00:00:00.000Z";
@@ -298,9 +299,7 @@ describe("guest agent launch refusals", () => {
       listSdkModels: async () => [],
       apiKey: "test",
     });
-    const { COMPOSER_25_SELECTION: model } = await import(
-      "./model-pins.test-helpers.js"
-    );
+    const model = COMPOSER_25_SELECTION;
     const capabilities: AgentCapabilities = {
       settingSources: [],
       customTools: {},

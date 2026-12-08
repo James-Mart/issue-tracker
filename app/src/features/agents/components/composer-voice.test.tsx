@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Composer } from "./composer";
+import { composerModelPinsQueryResult } from "./composer.test-helpers";
 import { resetVoiceSessionLockForTests } from "../lib/voice-session-lock";
 
 const startRecording = vi.hoisted(() => vi.fn());
@@ -57,17 +58,15 @@ vi.mock("../api/mutations", () => ({
 }));
 
 vi.mock("../api/queries", () => ({
-  useAgentModelsQuery: () => ({
-    data: {
-      models: [{ id: "composer-2.5", displayName: "Composer" }],
-    },
-    isLoading: false,
-  }),
   useTranscriptionCapabilityQuery: () => ({
     data: { available: true },
     isLoading: false,
     isError: false,
   }),
+}));
+
+vi.mock("@/features/app-settings/api/queries", () => ({
+  useModelPinsQuery: () => composerModelPinsQueryResult(),
 }));
 
 vi.mock("@/hooks/use-coarse-pointer", () => ({
