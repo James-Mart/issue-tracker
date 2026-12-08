@@ -80,3 +80,58 @@ export function useCliTestFixtures(): void {
     rmSync(dir, { recursive: true, force: true });
   });
 }
+
+/**
+ * Node `--import` data URL that records every ESM import and CJS require() URL
+ * to `process.env.CLI_LOAD_LOG`.
+ */
+export function buildCliLoadProbeBootUrl(): string {
+  const bootSrc = `
+import { appendFileSync } from "node:fs";
+import Module from "node:module";
+const logPath = process.env.CLI_LOAD_LOG;
+Module.registerHooks({
+  load(url, context, nextLoad) {
+    appendFileSync(logPath, url + "\\n");
+    return nextLoad(url, context);
+  },
+});
+`;
+  return `data:text/javascript,${encodeURIComponent(bootSrc)}`;
+}
+
+/**
+ * Node `--import` data URL that logs `stat` and `read` filesystem operations
+ * on `node:fs` to `process.env.CLI_FS_LOG`.
+ */
+export function buildCliFsProbeBootUrl(): string {
+  const bootSrc = `
+import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+import { resolve } from "node:path";
+
+const logPath = process.env.CLI_FS_LOG;
+const rawAppend = fs.appendFileSync.bind(fs);
+
+function wrap(target, method, op) {
+  const orig = target[method];
+  target[method] = function (p, ...rest) {
+    if (typeof p === "string" || p instanceof URL) {
+      const abs = p instanceof URL ? p.pathname : resolve(p);
+      rawAppend(logPath, op + "\\t" + abs + "\\n");
+    }
+    return orig.call(this, p, ...rest);
+  };
+}
+
+wrap(fs, "statSync", "stat");
+for (const method of ["readFileSync", "openSync", "createReadStream"]) {
+  wrap(fs, method, "read");
+}
+for (const method of ["readFile", "open"]) {
+  wrap(fs.promises, method, "read");
+}
+syncBuiltinESMExports();
+`;
+  return `data:text/javascript,${encodeURIComponent(bootSrc)}`;
+}

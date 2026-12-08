@@ -3,10 +3,26 @@
 // `issue <verb>` — see SPEC CLI invariants
 // (/root/.cursor/plugins/local/issue-tracker/app).
 //
-// tsx otherwise looks up tsconfig.json from the caller's cwd, so the `@/` and
-// `@server/` path aliases would only resolve when run from app/.
+// Runs the prebuilt CLI bundle in app/.cli-bundle/, rebuilding it when missing
+// or stale. Falls back to running cli.ts from source via tsx if the build fails
+// so compile errors surface directly.
+import { createRequire } from "node:module";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { register } from "tsx/esm/api";
+import { ensureCliBundle } from "./cli-bundle.mjs";
 
-register({ tsconfig: fileURLToPath(new URL("../tsconfig.json", import.meta.url)) });
-await import("../cli.ts");
+const appDir = resolve(fileURLToPath(new URL("..", import.meta.url)));
+
+async function loadCliModule(entry) {
+  if (entry.runtime === "bundle") {
+    const require = createRequire(import.meta.url);
+    return require(entry.bundlePath);
+  }
+  const { register } = await import("tsx/esm/api");
+  register({ tsconfig: join(appDir, "tsconfig.json") });
+  return import("../cli.ts");
+}
+
+const entry = await ensureCliBundle({ appDir });
+const mod = await loadCliModule(entry);
+await mod.runCliMain();

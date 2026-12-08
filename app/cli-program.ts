@@ -299,10 +299,11 @@ function renderTreeScope(
 // `apply` can echo the resulting shape the way `tree` would.
 function renderApplyRoot(
   doc: ApplyDoc,
+  isStoryDoc: typeof import("./server/services/apply-schema.js").isStoryDoc,
   issues: IssueRecord[],
   ctx: TreeContext,
 ): string[] {
-  if ("story" in doc) {
+  if (isStoryDoc(doc)) {
     const story = ctx.storyById.get(doc.story.id);
     return story ? renderStory(story, 0, ctx) : [];
   }
@@ -325,17 +326,23 @@ async function loadValidatedApplyDoc(file: string): Promise<ApplyDoc> {
   return parsed.doc;
 }
 
-function printApplySummaryAndTree(
+async function printApplySummaryAndTree(
   doc: ApplyDoc,
   summary: { created: string[]; updated: string[]; deleted?: string[] },
-): void {
+): Promise<void> {
   console.log(formatIdCountLine("created", summary.created));
   console.log(formatIdCountLine("updated", summary.updated));
   if (summary.deleted) {
     console.log(formatIdCountLine("deleted", summary.deleted));
   }
+  const { isStoryDoc } = await import("./server/services/apply-schema.js");
   const { issues, derived } = list();
-  const treeLines = renderApplyRoot(doc, issues, buildTreeContext(issues, derived));
+  const treeLines = renderApplyRoot(
+    doc,
+    isStoryDoc,
+    issues,
+    buildTreeContext(issues, derived),
+  );
   if (treeLines.length > 0) {
     console.log();
     console.log(treeLines.join("\n"));
@@ -503,7 +510,7 @@ function createIssueProgram(run: Run): Command {
               loadValidatedApplyDoc(file),
               import("./server/services/append.js"),
             ]);
-            printApplySummaryAndTree(doc, await appendTasks({ storyId, doc }));
+            await printApplySummaryAndTree(doc, await appendTasks({ storyId, doc }));
           }),
         );
       registerStoryReviewHandoff(kindCmd, run, {
@@ -657,7 +664,7 @@ function createIssueProgram(run: Run): Command {
           loadValidatedApplyDoc(file),
           import("./server/services/apply.js"),
         ]);
-        printApplySummaryAndTree(doc, await apply(doc));
+        await printApplySummaryAndTree(doc, await apply(doc));
       }),
     );
 
@@ -841,6 +848,8 @@ function captureStdio(): {
     },
   };
 }
+
+export { cliRuntime, type CliRuntime } from "./cli-runtime.js";
 
 /** Invoke the issue CLI in-process. */
 export async function runIssueCli(

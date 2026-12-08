@@ -620,38 +620,44 @@ async function editCommentFromCli(
   return editComment(id, commentId, { body: opts.body }, cliAuthor(opts));
 }
 
+function requireReplyToForThreadAction(
+  opts: CommentCliOptions,
+  flag: string,
+): string {
+  assertNoAnchorForThreadAction(opts, flag);
+  if (!opts.replyTo) {
+    throw new Error(`${flag} requires --reply-to`);
+  }
+  return opts.replyTo;
+}
+
 async function printComment(
   id: string,
   opts: CommentCliOptions,
 ): Promise<Comment | undefined> {
   if (opts.edit !== undefined) return editCommentFromCli(id, opts.edit, opts);
   assertQuestionKind(opts);
-  if (opts.include !== undefined || opts.linkTask) {
-    const flag = opts.include !== undefined ? "--include" : "--link-task";
-    if (opts.include !== undefined) {
-      if (opts.body !== undefined) {
-        throw new Error("--include cannot be combined with --body");
-      }
-      if (opts.linkTask !== undefined) {
-        throw new Error("--include cannot be combined with --link-task");
-      }
+  if (opts.include !== undefined) {
+    if (opts.body !== undefined) {
+      throw new Error("--include cannot be combined with --body");
     }
-    assertNoAnchorForThreadAction(opts, flag);
-    if (!opts.replyTo) {
-      throw new Error(`${flag} requires --reply-to`);
+    if (opts.linkTask !== undefined) {
+      throw new Error("--include cannot be combined with --link-task");
     }
-    const included =
-      opts.include !== undefined
-        ? coerceEnum(opts.include, "include", ["on", "off"])
-        : undefined;
-    const { appendThreadEvent, setThreadInclusion } = await import(
+    const replyTo = requireReplyToForThreadAction(opts, "--include");
+    const included = coerceEnum(opts.include, "include", ["on", "off"]);
+    const { setThreadInclusion } = await import(
       "./server/services/thread-events.js"
     );
-    if (included !== undefined) {
-      await setThreadInclusion(id, opts.replyTo, included === "on", cliAuthor(opts));
-      return undefined;
-    }
-    const result = await appendThreadEvent(id, opts.replyTo, {
+    await setThreadInclusion(id, replyTo, included === "on", cliAuthor(opts));
+    return undefined;
+  }
+  if (opts.linkTask) {
+    const replyTo = requireReplyToForThreadAction(opts, "--link-task");
+    const { appendThreadEvent } = await import(
+      "./server/services/thread-events.js"
+    );
+    const result = await appendThreadEvent(id, replyTo, {
       event: "linked",
       taskId: opts.linkTask,
       by: cliAuthor(opts),

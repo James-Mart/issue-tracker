@@ -1,10 +1,13 @@
-import { spawnSync } from "child_process";
-import { readFileSync } from "fs";
-import { join } from "path";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { bundlePaths } from "./bin/cli-bundle.mjs";
 import {
   appDir,
   binPath,
+  buildCliFsProbeBootUrl,
+  buildCliLoadProbeBootUrl,
   dir,
   nextAt,
   spawnCliColdBoot,
@@ -15,16 +18,18 @@ import {
 
 useCliTestFixtures();
 
-// Upper bounds for cold-boot `bin/issue.mjs` running a read command from source
-// via tsx. Pulling `@cursor/sdk`, Playwright, or `agent-sessions` back onto the
-// static CLI graph adds 100+ modules and trips both the denylist and this cap.
-const MAX_READ_APP_MODULES = 215;
-const MAX_READ_TOTAL_MODULES = 330;
+// Upper bounds for cold-boot `bin/issue.mjs` running a read command from the
+// prebuilt bundle. Pulling `@cursor/sdk`, Playwright, `esbuild`, or `tsx` onto
+// a warm read command trips both the denylist and these caps.
+const MAX_READ_APP_MODULES = 5;
+const MAX_READ_TOTAL_MODULES = 140;
 
 const FORBIDDEN_READ_MODULE_PATTERNS: readonly RegExp[] = [
   /node_modules\/@cursor\/sdk\//,
   /node_modules\/@playwright\//,
   /node_modules\/playwright\//,
+  /node_modules\/esbuild\//,
+  /node_modules\/tsx\//,
   /\/server\/services\/agent-sdk\.ts$/,
   /\/server\/services\/agent-sessions\.ts$/,
   /\/server\/services\/agent-definitions\.ts$/,
@@ -48,26 +53,8 @@ const FORBIDDEN_READ_MODULE_PATTERNS: readonly RegExp[] = [
   /\/server\/agent-model-slugs-sync\.ts$/,
 ];
 
-function buildLoadProbeBootUrl(): string {
-  const hookSrc = `
-import { appendFileSync } from "node:fs";
-let logPath;
-export function initialize(data) { logPath = data.logPath; }
-export async function load(url, context, nextLoad) {
-  appendFileSync(logPath, url + "\\n");
-  return nextLoad(url, context);
-}
-`;
-  const bootSrc = `
-import { register } from "node:module";
-register("data:text/javascript," + encodeURIComponent(${JSON.stringify(hookSrc)}), {
-  data: { logPath: process.env.CLI_LOAD_LOG },
-});
-`;
-  return `data:text/javascript,${encodeURIComponent(bootSrc)}`;
-}
-
-const loadProbeBootUrl = buildLoadProbeBootUrl();
+const loadProbeBootUrl = buildCliLoadProbeBootUrl();
+const fsProbeBootUrl = buildCliFsProbeBootUrl();
 
 function spawnCliRecordingLoads(args: string[]): {
   status: number | null;
@@ -144,6 +131,55 @@ describe("thin shell cold-boot", () => {
     const { status } = spawnCliColdBoot(["--help"]);
     expect(status).toBe(0);
   });
+
+  it("staleness check on a warm invocation only stats manifest inputs and reads none", () => {
+    expect(spawnCliColdBoot(["--help"]).status).toBe(0);
+
+    const { manifestPath } = bundlePaths(appDir);
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as {
+      inputs: Array<{ path: string }>;
+    };
+    const inputPaths = new Set(manifest.inputs.map((entry) => entry.path));
+
+    const logPath = join(
+      dir,
+      `.fs-probe-${Math.random().toString(36).slice(2)}.txt`,
+    );
+    const result = spawnSync(
+      process.execPath,
+      ["--import", fsProbeBootUrl, binPath, "--help"],
+      {
+        cwd: dir,
+        env: {
+          ...process.env,
+          ISSUES_DIR: dir,
+          ISSUE_TRACKER_SKIP_MODEL_SLUG_SYNC: "1",
+          CLI_FS_LOG: logPath,
+        },
+        encoding: "utf8",
+      },
+    );
+    if (result.error) throw result.error;
+    expect(result.status, result.stderr).toBe(0);
+
+    const statted = new Set<string>();
+    const read = new Set<string>();
+    for (const line of readFileSync(logPath, "utf8").split("\n")) {
+      if (!line) continue;
+      const [op, path] = line.split("\t");
+      if (op === "stat") statted.add(path);
+      if (op === "read") read.add(path);
+    }
+
+    for (const inputPath of inputPaths) {
+      expect(statted.has(inputPath), `expected stat for ${inputPath}`).toBe(
+        true,
+      );
+      expect(read.has(inputPath), `expected no read for ${inputPath}`).toBe(
+        false,
+      );
+    }
+  });
 });
 
 describe("read command module loads", () => {
@@ -157,6 +193,8 @@ describe("read command module loads", () => {
   ])(
     "%s loads no agent SDK, Playwright, or agent session services and stays within the module-load bound",
     (_label, args) => {
+      expect(spawnCliColdBoot(["--help"]).status).toBe(0);
+
       seedReadFixture();
       const { status, stderr, loadedUrls, appModules } =
         spawnCliRecordingLoads(args);

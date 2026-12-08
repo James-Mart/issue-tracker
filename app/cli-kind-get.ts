@@ -98,6 +98,16 @@ type GetReadContext =
   | { mode: "detail"; detail: IssueDetail }
   | { mode: "snapshot"; issue: Issue; snapshot: IssueSnapshot };
 
+async function loadStoredReviewForStory(
+  storyId: string,
+  issues: readonly Issue[],
+) {
+  const { storedReviewForStory } = await import(
+    "./server/services/reviews.js"
+  );
+  return storedReviewForStory(storyId, issues);
+}
+
 async function resolveSnapshotDerivedField(
   issue: Issue,
   field: string,
@@ -121,17 +131,11 @@ async function resolveSnapshotDerivedField(
     );
     return formatGetValue(await storyMergeBaseRef(issue.id, snapshot));
   }
-  if (
-    (issue.kind === "task" && field === "openLinkedThreadRoots") ||
-    (issue.kind === "story" && field === "reviewId")
-  ) {
-    const { storedReviewForStory } = await import(
-      "./server/services/reviews.js"
-    );
-    if (issue.kind === "story") {
-      return storedReviewForStory(issue.id, snapshot.issues)?.id ?? null;
-    }
-    const review = storedReviewForStory(issue.partOf, snapshot.issues);
+  if (issue.kind === "story" && field === "reviewId") {
+    return (await loadStoredReviewForStory(issue.id, snapshot.issues))?.id ?? null;
+  }
+  if (issue.kind === "task" && field === "openLinkedThreadRoots") {
+    const review = await loadStoredReviewForStory(issue.partOf, snapshot.issues);
     const ids = review
       ? openLinkedThreadRootIds(readComments(review.id).threads, issue.id)
       : [];

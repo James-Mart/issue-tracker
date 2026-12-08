@@ -300,11 +300,7 @@ export function registerEffortCommands(program: Command, run: Run): void {
     .command("get")
     .argument("<id>", "effort id")
     .argument("<field>", "field name (camelCase)")
-    .action((id: string, field: string) =>
-      run(async () => {
-        await printEffortField(id, field);
-      }),
-    );
+    .action((id: string, field: string) => run(() => printEffortField(id, field)));
 
   effort
     .command("set")
@@ -320,7 +316,7 @@ export function registerEffortCommands(program: Command, run: Run): void {
     .option("--add [ids...]", "union ids into labels")
     .option("--remove <ids...>", "drop ids from labels")
     .action((id: string, field: string, value: string | undefined, opts: EffortSetOptions) =>
-      run(async () => setEffortField(id, field, value, opts)),
+      run(() => setEffortField(id, field, value, opts)),
     );
 
   effort
@@ -373,11 +369,7 @@ export function registerEffortCommands(program: Command, run: Run): void {
   idea
     .command("view")
     .argument("<effortId>", "effort id")
-    .action((id: string) =>
-      run(async () => {
-        await printEffortField(id, "ideaText");
-      }),
-    );
+    .action((id: string) => run(() => printEffortField(id, "ideaText")));
   idea
     .command("set")
     .argument("<effortId>", "effort id")
@@ -394,43 +386,27 @@ export function registerEffortCommands(program: Command, run: Run): void {
     .argument("<effortId>", "effort id")
     .argument("<file>", "path to file to store")
     .description("store a file under the Effort's idea/ directory")
-    .action((id: string, file: string) =>
-      run(async () => {
-        await printIdeaFileAttached(id, file);
-      }),
-    );
+    .action((id: string, file: string) => run(() => printIdeaFileAttached(id, file)));
 
   idea
     .command("files")
     .argument("<effortId>", "effort id")
     .description("list idea file names and sizes")
-    .action((id: string) =>
-      run(async () => {
-        await printIdeaFiles(id);
-      }),
-    );
+    .action((id: string) => run(() => printIdeaFiles(id)));
 
   idea
     .command("download")
     .argument("<effortId>", "effort id")
     .argument("<name>", "idea file basename")
     .description("write one idea file's bytes to stdout")
-    .action((id: string, name: string) =>
-      run(async () => {
-        await writeIdeaFileToStdout(id, name);
-      }),
-    );
+    .action((id: string, name: string) => run(() => writeIdeaFileToStdout(id, name)));
 
   idea
     .command("remove")
     .argument("<effortId>", "effort id")
     .argument("<name>", "idea file basename")
     .description("remove one idea file")
-    .action((id: string, name: string) =>
-      run(async () => {
-        await printIdeaFileRemoved(id, name);
-      }),
-    );
+    .action((id: string, name: string) => run(() => printIdeaFileRemoved(id, name)));
 
   registerEffortOutlineCommands(effort, run);
 }
