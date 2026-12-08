@@ -7,6 +7,7 @@ import { useBackupQuery, useDecomposerModelsQuery } from "../api/queries";
 import { BackupSettingsCard } from "./backup-settings-card";
 import { DecomposerModelSettingsCard } from "./decomposer-model-settings";
 import { ModelMappingSection } from "./model-mapping-section";
+import { ModelPinsSection } from "./model-pins-section";
 import { settingsQueryPlaceholder } from "./settings-query-placeholder";
 import { TranscriptSettingsCard } from "./transcript-settings-card";
 
@@ -56,13 +57,14 @@ function DecomposerSettings() {
 export function AppSettingsPage() {
   useTabTitle("Settings");
   return (
-    <PageShell>
+    <PageShell className="gap-6">
       <div className={cn("flex flex-col gap-4", READING_MEASURE_CLASS)}>
         <SettingsHeader />
         <BackupSettings />
         <DecomposerSettings />
         <TranscriptSettingsCard />
       </div>
+      <ModelPinsSection />
       <ModelMappingSection />
     </PageShell>
   );

@@ -11,7 +11,13 @@ import type {
   DecomposerModels,
   DecomposerSlot,
 } from "@server/schemas";
-import { backupKeys, decomposerModelKeys, discriminatorKeys } from "./keys";
+import type { PinEditorCatalog, PinView } from "@server/services/model-pins";
+import {
+  backupKeys,
+  decomposerModelKeys,
+  discriminatorKeys,
+  modelPinsKeys,
+} from "./keys";
 import type { BackupResponse } from "./queries";
 
 type SetDiscriminatorCellInput = Omit<DiscriminatorCellWrite, "filePath">;
@@ -72,5 +78,32 @@ export function useResetDiscriminatorMatrix() {
       ),
     onError: (err) => toast.error(messageOf(err)),
     onSuccess: (data) => qc.setQueryData(discriminatorKeys.current(), data),
+  });
+}
+
+export function useRefreshModelPinsCatalog() {
+  const qc = useQueryClient();
+  return useMutation<PinEditorCatalog, Error, void>({
+    mutationFn: () =>
+      request<PinEditorCatalog>("/api/model-pins/catalog/refresh", {
+        method: "POST",
+      }),
+    onError: (err) => toast.error(messageOf(err)),
+    onSuccess: (catalog) => {
+      qc.setQueryData(modelPinsKeys.catalog(), catalog);
+      return qc.invalidateQueries({ queryKey: modelPinsKeys.list() });
+    },
+  });
+}
+
+export function useResetBuiltInPinOverride() {
+  const qc = useQueryClient();
+  return useMutation<PinView, Error, string>({
+    mutationFn: (id) =>
+      request<PinView>(`/api/model-pins/${encodeURIComponent(id)}/override`, {
+        method: "DELETE",
+      }),
+    onError: (err) => toast.error(messageOf(err)),
+    onSuccess: () => qc.invalidateQueries({ queryKey: modelPinsKeys.list() }),
   });
 }
