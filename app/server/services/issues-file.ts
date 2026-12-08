@@ -95,22 +95,22 @@ function addStoryReview(
   });
 }
 
-// Last known location of each id inside an Effort. An entry is trusted only
-// while its directory still exists; otherwise the Efforts are searched again.
-const knownInEffort = new Map<string, IssueLocation>();
+// Last directory recorded for an id, by the whole-store scan or by search
+// after a miss. Trusted only while that directory still exists.
+const knownLocations = new Map<string, IssueLocation>();
 let knownStoreDir = issuesDir;
 
 function remember(id: string, location: IssueLocation): void {
   if (knownStoreDir !== issuesDir) {
-    knownInEffort.clear();
+    knownLocations.clear();
     knownStoreDir = issuesDir;
   }
-  knownInEffort.set(id, location);
+  knownLocations.set(id, location);
 }
 
 function remembered(id: string): IssueLocation | undefined {
   if (knownStoreDir !== issuesDir) return undefined;
-  const location = knownInEffort.get(id);
+  const location = knownLocations.get(id);
   return location && existsSync(location.dir) ? location : undefined;
 }
 
@@ -172,7 +172,9 @@ function searchReviewRecords(id: string): IssueLocation | undefined {
  * Every issue record in the store. Top-level directories win over Effort
  * contents, and Efforts are taken in directory order — the precedence
  * `locateIssue` follows. A later directory claiming a taken id is reported
- * instead of listed.
+ * instead of listed. Each listed directory is recorded so a later
+ * `locateIssue` of that id skips searching the store while the directory
+ * exists.
  */
 export function locateAllRecords(): { records: LocatedRecord[]; problems: Problem[] } {
   const records: LocatedRecord[] = [];
@@ -201,6 +203,7 @@ export function locateAllRecords(): { records: LocatedRecord[]; problems: Proble
   eachStoryDirectory((storyDir, effortId) => {
     addStoryReview(storyDir, effortId, records, problems, seen);
   });
+  for (const record of records) remember(record.id, record.location);
   return { records, problems };
 }
 
