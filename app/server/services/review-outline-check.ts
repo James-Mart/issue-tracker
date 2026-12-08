@@ -2,10 +2,12 @@ import type { Issue } from "../schemas.js";
 import { latestOutlineVersion } from "./effort-outline.js";
 import { createEffortCheckSession } from "./effort-placement-session.js";
 import { requireEffortDirectory } from "./effort-store.js";
-import type {
-  OutlineCheck,
-  ReviewRecordView,
-  ReviewSubmission,
+import {
+  OUTLINE_CHECK_VERDICTS,
+  type OutlineCheck,
+  type OutlineCheckVerdict,
+  type ReviewRecordView,
+  type ReviewSubmission,
 } from "../schemas/review.js";
 import {
   startIdleConversationTurn,
@@ -26,9 +28,7 @@ import {
 } from "./outline-draft.js";
 import { patchStoredSubmission, readReviewView } from "./reviews.js";
 
-export const OUTLINE_CHECK_VERDICTS = ["unchanged", "proposed", "yes", "not-now"] as const;
-
-export type OutlineCheckVerdict = (typeof OUTLINE_CHECK_VERDICTS)[number];
+export { OUTLINE_CHECK_VERDICTS, type OutlineCheckVerdict };
 
 /** Sent when a retry re-enters a check conversation that already exists. */
 export const OUTLINE_CHECK_RESUME_PROMPT =

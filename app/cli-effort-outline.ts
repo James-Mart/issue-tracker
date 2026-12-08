@@ -2,13 +2,6 @@ import type { Command } from "commander";
 import { readCliFileArg } from "./cli-io.js";
 import { registerOutlineDraftCommands } from "./cli-outline-draft.js";
 import { requireEffortDirectory } from "./server/services/effort-store.js";
-import {
-  outlineDiff,
-  outlineForView,
-  outlineVersionNumbers,
-  parseEffortOutlineVersion,
-  saveOutline,
-} from "./server/services/effort-outline.js";
 
 type Run = (action: () => unknown) => Promise<void>;
 
@@ -23,7 +16,10 @@ export function registerEffortOutlineCommands(effort: Command, run: Run): void {
     .option("--version <n>", "print body version n instead of the latest")
     .description("print a saved outline body")
     .action((id: string, opts: { version?: string }) =>
-      run(() => {
+      run(async () => {
+        const { outlineForView } = await import(
+          "./server/services/effort-outline.js"
+        );
         const view = outlineForView(id, opts.version);
         console.log(`id: ${id}`);
         console.log(`version: ${view.version}`);
@@ -39,6 +35,9 @@ export function registerEffortOutlineCommands(effort: Command, run: Run): void {
     .description("save the next outline version when the text differs")
     .action((id: string, opts: { file: string }) =>
       run(async () => {
+        const { saveOutline } = await import(
+          "./server/services/effort-outline.js"
+        );
         const saved = await saveOutline(id, readCliFileArg(opts.file));
         console.log(saved.version);
       }),
@@ -49,7 +48,10 @@ export function registerEffortOutlineCommands(effort: Command, run: Run): void {
     .argument("<effortId>", "effort id")
     .description("list saved outline versions, oldest first")
     .action((id: string) =>
-      run(() => {
+      run(async () => {
+        const { outlineVersionNumbers } = await import(
+          "./server/services/effort-outline.js"
+        );
         for (const version of outlineVersionNumbers(id)) {
           process.stdout.write(`${version}\n`);
         }
@@ -63,7 +65,10 @@ export function registerEffortOutlineCommands(effort: Command, run: Run): void {
     .argument("<to>", "body version to diff to")
     .description("unified diff of two saved outline bodies")
     .action((id: string, fromRaw: string, toRaw: string) =>
-      run(() => {
+      run(async () => {
+        const { outlineDiff, parseEffortOutlineVersion } = await import(
+          "./server/services/effort-outline.js"
+        );
         process.stdout.write(
           outlineDiff(
             id,

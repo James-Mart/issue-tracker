@@ -20,13 +20,7 @@ import {
   type IssueKind,
   type ThreadView,
 } from "./server/schemas.js";
-import { editComment } from "./server/services/comment-edit.js";
-import { enrichCommentsForRead } from "./server/services/researcher-runs.js";
 import { formatThreadsForView } from "./server/services/thread-state.js";
-import {
-  appendThreadEvent,
-  setThreadInclusion,
-} from "./server/services/thread-events.js";
 import { CHIP_UNSET } from "./server/services/merge-base.js";
 import { deriveIssueField, deriveStoryMergeBase } from "./server/services/derive.js";
 import {
@@ -35,12 +29,9 @@ import {
   readDescription,
   readSnapshot,
   remove,
-  update,
   type IssueSnapshot,
 } from "./server/services/issues.js";
 import { printDeletionResult } from "./cli-deletion-result.js";
-import { releaseWorkRoot } from "./server/services/release-work-root.js";
-import { formatReviewDiffRange } from "./server/services/review-diff.js";
 import { reviewStatus } from "./server/services/review-lifecycle.js";
 import {
   attachmentPath,
@@ -67,12 +58,8 @@ import {
   resolveIssueKind,
 } from "./cli-kind.js";
 import { isEffortDirectory } from "./server/services/effort-store.js";
-import { mergeStory } from "./server/services/merge-story.js";
 import { taskHeadCommit } from "./server/services/commit-sha.js";
-import {
-  pushStory,
-  type PushStoryResult,
-} from "./server/services/push-story.js";
+import type { PushStoryResult } from "./server/services/push-story.js";
 
 type Run = (action: () => unknown) => Promise<void>;
 
@@ -143,6 +130,9 @@ function formatCommentsForView(
 }
 
 async function printViewComments(id: string, includeThreads: boolean): Promise<void> {
+  const { enrichCommentsForRead } = await import(
+    "./server/services/researcher-runs.js"
+  );
   const { messages, threads, problems } = await enrichCommentsForRead(id);
   console.log();
   console.log("--- comments ---");
@@ -311,6 +301,9 @@ async function printIssueView(
       lines.push(`prHeadSha: ${ctx.detail.pr.headSha}`);
       lines.push(`prFork: ${ctx.detail.pr.fork}`);
     }
+    const { formatReviewDiffRange } = await import(
+      "./server/services/review-diff.js"
+    );
     lines.push(await formatReviewDiffRange(ctx.detail, [...ctx.snapshot.issues]));
   }
   if (detail.kind === "task") {
@@ -414,6 +407,7 @@ function registerPushCommand(
     .action((id: string) =>
       run(async () => {
         if (kind) assertKind(kind, id);
+        const { pushStory } = await import("./server/services/push-story.js");
         printPushStoryResult(await pushStory(id));
       }),
     );
@@ -443,6 +437,7 @@ function registerMergeCommand(
       ) =>
         run(async () => {
           if (kind) assertKind(kind, id);
+          const { mergeStory } = await import("./server/services/merge-story.js");
           await mergeStory(id, opts);
         }),
     );
@@ -604,7 +599,7 @@ function assertQuestionKind(opts: CommentCliOptions): void {
   }
 }
 
-function editCommentFromCli(
+async function editCommentFromCli(
   id: string,
   commentId: string,
   opts: CommentCliOptions,
@@ -621,6 +616,7 @@ function editCommentFromCli(
     );
   }
   if (!opts.body) throw new Error("--body is required");
+  const { editComment } = await import("./server/services/comment-edit.js");
   return editComment(id, commentId, { body: opts.body }, cliAuthor(opts));
 }
 
@@ -630,25 +626,30 @@ async function printComment(
 ): Promise<Comment | undefined> {
   if (opts.edit !== undefined) return editCommentFromCli(id, opts.edit, opts);
   assertQuestionKind(opts);
-  if (opts.include !== undefined) {
-    if (opts.body !== undefined) {
-      throw new Error("--include cannot be combined with --body");
+  if (opts.include !== undefined || opts.linkTask) {
+    const flag = opts.include !== undefined ? "--include" : "--link-task";
+    if (opts.include !== undefined) {
+      if (opts.body !== undefined) {
+        throw new Error("--include cannot be combined with --body");
+      }
+      if (opts.linkTask !== undefined) {
+        throw new Error("--include cannot be combined with --link-task");
+      }
     }
-    if (opts.linkTask !== undefined) {
-      throw new Error("--include cannot be combined with --link-task");
-    }
-    assertNoAnchorForThreadAction(opts, "--include");
+    assertNoAnchorForThreadAction(opts, flag);
     if (!opts.replyTo) {
-      throw new Error("--include requires --reply-to");
+      throw new Error(`${flag} requires --reply-to`);
     }
-    const included = coerceEnum(opts.include, "include", ["on", "off"]);
-    await setThreadInclusion(id, opts.replyTo, included === "on", cliAuthor(opts));
-    return undefined;
-  }
-  if (opts.linkTask) {
-    assertNoAnchorForThreadAction(opts, "--link-task");
-    if (!opts.replyTo) {
-      throw new Error("--link-task requires --reply-to");
+    const included =
+      opts.include !== undefined
+        ? coerceEnum(opts.include, "include", ["on", "off"])
+        : undefined;
+    const { appendThreadEvent, setThreadInclusion } = await import(
+      "./server/services/thread-events.js"
+    );
+    if (included !== undefined) {
+      await setThreadInclusion(id, opts.replyTo, included === "on", cliAuthor(opts));
+      return undefined;
     }
     const result = await appendThreadEvent(id, opts.replyTo, {
       event: "linked",
@@ -812,7 +813,7 @@ export function registerBareIdOps(program: Command, run: Run): void {
     .action((id: string, field: string) =>
       run(async () => {
         if (isEffortDirectory(id)) {
-          printEffortField(id, field);
+          await printEffortField(id, field);
           return;
         }
         const value = await bareGetValue(id, field);
@@ -888,6 +889,9 @@ export function registerBareIdOps(program: Command, run: Run): void {
     )
     .action((rootId: string) =>
       run(async () => {
+        const { releaseWorkRoot } = await import(
+          "./server/services/release-work-root.js"
+        );
         process.stdout.write(`${await releaseWorkRoot(rootId)}\n`);
       }),
     );

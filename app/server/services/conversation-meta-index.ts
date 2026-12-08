@@ -2,7 +2,11 @@ import { writeFileSync } from "fs";
 import { join } from "path";
 import { conversationsDir } from "../config.js";
 import type { ConversationChannel, ConversationMeta } from "../schemas.js";
+import type { AgentSessions } from "./agent-sessions.js";
 import { storedConversationMetas } from "./conversation-ids.js";
+import { IssueError } from "./errors.js";
+
+export type BusyLookup = Pick<AgentSessions, "isBusy">;
 
 /**
  * Conversation metadata for this process. The first use loads every readable
@@ -22,6 +26,36 @@ function index(): Map<string, ConversationMeta> {
 
 export function listIndexedConversationMetas(): ConversationMeta[] {
   return [...index().values()];
+}
+
+export function listSortedConversationMetas(): ConversationMeta[] {
+  return listIndexedConversationMetas().sort((a, b) =>
+    b.updatedAt.localeCompare(a.updatedAt),
+  );
+}
+
+/**
+ * Archive a conversation with no live or starting run; a busy one is refused
+ * with a `conflict` {@link IssueError}. `meta` must be read in the same
+ * synchronous write step, such as a `serialize()` turn.
+ */
+export function archiveIdleConversation(
+  meta: ConversationMeta,
+  sessions: BusyLookup,
+): ConversationMeta {
+  if (sessions.isBusy(meta.id)) {
+    throw new IssueError(
+      "conflict",
+      `conversation "${meta.id}" has a live or starting run`,
+    );
+  }
+  const archived = {
+    ...meta,
+    archived: true,
+    updatedAt: new Date().toISOString(),
+  };
+  persistConversationMeta(archived);
+  return archived;
 }
 
 /** Open session on `channel` for `issueId`. */

@@ -8,6 +8,7 @@ import {
   type ArraySetOptions,
 } from "./cli-set-helpers.js";
 import { readCliFileArg } from "./cli-io.js";
+import { refreshPinCatalogIfStale } from "./cli-refresh-catalog.js";
 import { resolveRuntimeSet, RUNTIME_PHASES_HELP } from "./cli-runtime-set.js";
 import { resolveSecretsSet } from "./cli-project-secrets.js";
 import {
@@ -31,7 +32,6 @@ import {
   update,
 } from "./server/services/issues.js";
 import { applyMergeSettingsSet, isMergePolicyInheritValue } from "./cli-merge-settings.js";
-import { agentSessions } from "./server/services/agent-sessions.js";
 import { setRootMergeSettings } from "./server/services/root-merge-settings.js";
 import { validateFullCommitSha } from "./server/services/commit-sha.js";
 import {
@@ -673,7 +673,7 @@ function currentPersonas(detail: IssueDetail): PersonaEntry[] {
   return detail.personas ?? [];
 }
 
-export function kindSet(
+export async function kindSet(
   kind: IssueKind,
   id: string,
   field: string,
@@ -755,7 +755,14 @@ export function kindSet(
   const patch = coerceSetPatch(kind, field, value, opts, currentArray);
   const mergeSettings = applyMergeSettingsSet(detail.kind, id, field, patch);
   if (mergeSettings) return mergeSettings;
-  return update(id, patch, { sessions: agentSessions });
+  if (kind === "task" && typeof patch.model === "string") {
+    await refreshPinCatalogIfStale();
+  }
+  if (detail.kind === "root" && detail.archived && patch.archived === false) {
+    const { agentSessions } = await import("./server/services/agent-sessions.js");
+    return update(id, patch, { sessions: agentSessions });
+  }
+  return update(id, patch);
 }
 
 export function registerKindGetSet(
@@ -821,7 +828,7 @@ export function registerKindGetSet(
     )
     .action(
       (id: string, field: string, value: string | undefined, opts: KindSetOptions) =>
-        run(() => kindSet(kind, id, field, value, opts)),
+        run(async () => kindSet(kind, id, field, value, opts)),
     );
 
   return cmd;

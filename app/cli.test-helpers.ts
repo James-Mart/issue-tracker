@@ -9,8 +9,8 @@ import { writeWorkRoot } from "./server/services/effort-store.test-helpers.js";
 // Drive the CLI against a throwaway ISSUES_DIR. In-process cases use
 // runIssueCli; the --help cold-boot spawns the real `issue` bin from outside
 // app/, the way agents invoke it from Story worktrees.
-const appDir = dirname(fileURLToPath(import.meta.url));
-const binPath = join(appDir, "bin", "issue.mjs");
+export const appDir = dirname(fileURLToPath(import.meta.url));
+export const binPath = join(appDir, "bin", "issue.mjs");
 
 export let dir: string;
 let clock = 0;

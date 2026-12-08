@@ -17,6 +17,7 @@ import {
   type ThreadEventName,
   type ThreadView,
 } from "../schemas.js";
+import { IssueError } from "./errors.js";
 
 type ThreadStateEventName = Exclude<
   ThreadEventName,
@@ -341,6 +342,14 @@ export function commentsFromLog(
       ...published.problems,
     ],
   };
+}
+
+export function findThreadRoot(messages: Comment[], threadId: string): Comment {
+  const root = messages.find((message) => message.id === threadId);
+  if (!root || root.replyTo) {
+    throw new IssueError("validation", `thread "${threadId}" is not a thread root`);
+  }
+  return root;
 }
 
 /** Parse a `comments.jsonl` body into comments, thread views, and problems. */

@@ -10,38 +10,22 @@ import {
 import { formatGetValue } from "./cli-kind.js";
 import { registerEffortOutlineCommands } from "./cli-effort-outline.js";
 import { readCliFileArg } from "./cli-io.js";
+import {
+  refreshPinCatalogIfStale,
+  withFreshPinCatalog,
+} from "./cli-refresh-catalog.js";
 import { planLevels } from "./server/discriminator-levels.js";
 import { labelStoredModelId } from "./server/services/built-in-model-pins.js";
 import { MERGE_POLICIES } from "./server/issue-constants.js";
 import type { EffortPatchBody, EffortPlanPatch } from "./server/schemas/effort.js";
-import { effortArtifacts } from "./server/services/effort-artifacts.js";
-import { effortLifecycle, effortPulse } from "./server/services/effort-lifecycle-facts.js";
 import {
   ideaFilePath,
   readEffort,
   readIdeaText,
   requireEffortDirectory,
 } from "./server/services/effort-store.js";
-import {
-  getIdeaFile,
-  listIdeaFiles,
-  putIdeaFile,
-  removeIdeaFile,
-} from "./server/services/idea-files.js";
 import { printDeletionResult } from "./cli-deletion-result.js";
-import { agentSessions } from "./server/services/agent-sessions.js";
-import {
-  concludeEffort,
-  parseConcludeEffortRequest,
-} from "./server/services/effort-conclude.js";
-import { removeEffort } from "./server/services/effort-deletion.js";
-import {
-  createEffort,
-  patchEffort,
-  readEffortDetail,
-  setEffortIdea,
-  type EffortDetail,
-} from "./server/services/efforts.js";
+import type { EffortDetail } from "./server/services/efforts.js";
 
 type Run = (action: () => unknown) => Promise<void>;
 
@@ -67,19 +51,34 @@ const STORED_FIELDS = new Set([
   "workRootCount",
 ]);
 
-export function effortGetValue(id: string, field: string): string | null {
+export async function effortGetValue(
+  id: string,
+  field: string,
+): Promise<string | null> {
   if (field === "kind") {
     requireEffortDirectory(id);
     return "effort";
   }
   if (field === "artifacts") {
     requireEffortDirectory(id);
+    const { effortArtifacts } = await import(
+      "./server/services/effort-artifacts.js"
+    );
     return formatGetValue(effortArtifacts(id));
   }
-  if (field === "activity" || field === "asks" || field === "merged") {
-    return formatGetValue(effortPulse(id)[field]);
+  if (
+    field === "activity" ||
+    field === "asks" ||
+    field === "merged" ||
+    field === "lifecycle"
+  ) {
+    const { effortLifecycle, effortPulse } = await import(
+      "./server/services/effort-lifecycle-facts.js"
+    );
+    return formatGetValue(
+      field === "lifecycle" ? effortLifecycle(id) : effortPulse(id)[field],
+    );
   }
-  if (field === "lifecycle") return formatGetValue(effortLifecycle(id));
   if (field === "ideaText") {
     requireEffortDirectory(id);
     return formatGetValue(readIdeaText(id));
@@ -90,14 +89,15 @@ export function effortGetValue(id: string, field: string): string | null {
   return formatGetValue((readEffort(id) as Record<string, unknown>)[field]);
 }
 
-export function printEffortField(id: string, field: string): void {
-  const value = effortGetValue(id, field);
+export async function printEffortField(id: string, field: string): Promise<void> {
+  const value = await effortGetValue(id, field);
   if (value === null) return;
   process.stdout.write(value.endsWith("\n") ? value : `${value}\n`);
 }
 
 export function printEffortView(id: string): void {
-  const detail = readEffortDetail(id);
+  const detail = readEffort(id);
+  const ideaText = readIdeaText(id);
   const lines = [
     `id: ${detail.id}`,
     "kind: effort",
@@ -124,7 +124,7 @@ export function printEffortView(id: string): void {
   if (detail.concludedAt) lines.push(`concludedAt: ${detail.concludedAt}`);
   console.log(lines.join("\n"));
   console.log();
-  console.log(detail.ideaText || "(no idea)");
+  console.log(ideaText || "(no idea)");
 }
 
 function requireValue(field: string, value: string | undefined, clear: boolean): string {
@@ -226,16 +226,22 @@ function effortSetPatch(
   }
 }
 
-export function setEffortField(
+export async function setEffortField(
   id: string,
   field: string,
   value: string | undefined,
   opts: EffortSetOptions,
 ): Promise<EffortDetail> {
-  return patchEffort(id, effortSetPatch(id, field, value, opts));
+  const patch = effortSetPatch(id, field, value, opts);
+  if (typeof patch.stakeholder === "string") {
+    await refreshPinCatalogIfStale();
+  }
+  const { patchEffort } = await import("./server/services/efforts.js");
+  return patchEffort(id, patch);
 }
 
 async function printIdeaFileAttached(id: string, file: string): Promise<void> {
+  const { putIdeaFile } = await import("./server/services/idea-files.js");
   const bytes = readFileSync(file);
   const meta = await putIdeaFile(id, basename(file), bytes);
   console.log(
@@ -243,7 +249,8 @@ async function printIdeaFileAttached(id: string, file: string): Promise<void> {
   );
 }
 
-function printIdeaFiles(id: string): void {
+async function printIdeaFiles(id: string): Promise<void> {
+  const { listIdeaFiles } = await import("./server/services/idea-files.js");
   const files = listIdeaFiles(id);
   if (files.length === 0) {
     console.log("(no files)");
@@ -253,11 +260,13 @@ function printIdeaFiles(id: string): void {
 }
 
 async function writeIdeaFileToStdout(id: string, name: string): Promise<void> {
+  const { getIdeaFile } = await import("./server/services/idea-files.js");
   const { bytes } = await getIdeaFile(id, name);
   process.stdout.write(bytes);
 }
 
 async function printIdeaFileRemoved(id: string, name: string): Promise<void> {
+  const { removeIdeaFile } = await import("./server/services/idea-files.js");
   await removeIdeaFile(id, name);
   console.log(`removed ${name} from ${id}`);
 }
@@ -273,21 +282,29 @@ export function registerEffortCommands(program: Command, run: Run): void {
     .option("--idea-file <path>", "read the idea text from a file (use - for stdin)")
     .option("--stakeholder <pin>", "planning driver model pin (omit for manual planning)")
     .action((opts: { in: string; title: string; ideaFile?: string; stakeholder?: string }) =>
-      run(() =>
-        createEffort({
+      run(async () => {
+        if (opts.stakeholder !== undefined) {
+          await refreshPinCatalogIfStale();
+        }
+        const { createEffort } = await import("./server/services/efforts.js");
+        return createEffort({
           projectId: opts.in,
           title: opts.title,
           ideaText: opts.ideaFile ? readCliFileArg(opts.ideaFile) : undefined,
           stakeholder: opts.stakeholder,
-        }),
-      ),
+        });
+      }),
     );
 
   effort
     .command("get")
     .argument("<id>", "effort id")
     .argument("<field>", "field name (camelCase)")
-    .action((id: string, field: string) => run(() => printEffortField(id, field)));
+    .action((id: string, field: string) =>
+      run(async () => {
+        await printEffortField(id, field);
+      }),
+    );
 
   effort
     .command("set")
@@ -303,7 +320,7 @@ export function registerEffortCommands(program: Command, run: Run): void {
     .option("--add [ids...]", "union ids into labels")
     .option("--remove <ids...>", "drop ids from labels")
     .action((id: string, field: string, value: string | undefined, opts: EffortSetOptions) =>
-      run(() => setEffortField(id, field, value, opts)),
+      run(async () => setEffortField(id, field, value, opts)),
     );
 
   effort
@@ -321,6 +338,13 @@ export function registerEffortCommands(program: Command, run: Run): void {
     )
     .action((id: string, opts: { codeGateVerdict: string }) =>
       run(async () => {
+        const [{ agentSessions }, { concludeEffort, parseConcludeEffortRequest }] =
+          await withFreshPinCatalog(() =>
+            Promise.all([
+              import("./server/services/agent-sessions.js"),
+              import("./server/services/effort-conclude.js"),
+            ]),
+          );
         const request = parseConcludeEffortRequest({
           verdict: opts.codeGateVerdict,
         });
@@ -338,6 +362,9 @@ export function registerEffortCommands(program: Command, run: Run): void {
     .description("delete an Effort, the issues it contains, and references to them")
     .action((id: string) =>
       run(async () => {
+        const { removeEffort } = await import(
+          "./server/services/effort-deletion.js"
+        );
         printDeletionResult(await removeEffort(id));
       }),
     );
@@ -346,13 +373,20 @@ export function registerEffortCommands(program: Command, run: Run): void {
   idea
     .command("view")
     .argument("<effortId>", "effort id")
-    .action((id: string) => run(() => printEffortField(id, "ideaText")));
+    .action((id: string) =>
+      run(async () => {
+        await printEffortField(id, "ideaText");
+      }),
+    );
   idea
     .command("set")
     .argument("<effortId>", "effort id")
     .requiredOption("--file <path>", "read the idea text from a file (use - for stdin)")
     .action((id: string, opts: { file: string }) =>
-      run(() => setEffortIdea(id, readCliFileArg(opts.file))),
+      run(async () => {
+        const { setEffortIdea } = await import("./server/services/efforts.js");
+        return setEffortIdea(id, readCliFileArg(opts.file));
+      }),
     );
 
   idea
@@ -360,27 +394,43 @@ export function registerEffortCommands(program: Command, run: Run): void {
     .argument("<effortId>", "effort id")
     .argument("<file>", "path to file to store")
     .description("store a file under the Effort's idea/ directory")
-    .action((id: string, file: string) => run(() => printIdeaFileAttached(id, file)));
+    .action((id: string, file: string) =>
+      run(async () => {
+        await printIdeaFileAttached(id, file);
+      }),
+    );
 
   idea
     .command("files")
     .argument("<effortId>", "effort id")
     .description("list idea file names and sizes")
-    .action((id: string) => run(() => printIdeaFiles(id)));
+    .action((id: string) =>
+      run(async () => {
+        await printIdeaFiles(id);
+      }),
+    );
 
   idea
     .command("download")
     .argument("<effortId>", "effort id")
     .argument("<name>", "idea file basename")
     .description("write one idea file's bytes to stdout")
-    .action((id: string, name: string) => run(() => writeIdeaFileToStdout(id, name)));
+    .action((id: string, name: string) =>
+      run(async () => {
+        await writeIdeaFileToStdout(id, name);
+      }),
+    );
 
   idea
     .command("remove")
     .argument("<effortId>", "effort id")
     .argument("<name>", "idea file basename")
     .description("remove one idea file")
-    .action((id: string, name: string) => run(() => printIdeaFileRemoved(id, name)));
+    .action((id: string, name: string) =>
+      run(async () => {
+        await printIdeaFileRemoved(id, name);
+      }),
+    );
 
   registerEffortOutlineCommands(effort, run);
 }

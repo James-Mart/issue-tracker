@@ -1,8 +1,8 @@
 import type { Command } from "commander";
-import {
-  readDiscriminatorView,
-  type DiscriminatorCell,
-  type DiscriminatorView,
+import { withFreshPinCatalog } from "./cli-refresh-catalog.js";
+import type {
+  DiscriminatorCell,
+  DiscriminatorView,
 } from "./server/discriminator.js";
 import { labelStoredModelId } from "./server/services/built-in-model-pins.js";
 import { implementLevels, planLevels } from "./server/schemas/discriminator.js";
@@ -20,7 +20,10 @@ export function registerDiscriminatorCommands(program: Command, run: Run): void 
       "print both model matrices; append unavailable when a stored key is not an available pin",
     )
     .action(() =>
-      run(() => {
+      run(async () => {
+        const { readDiscriminatorView } = await withFreshPinCatalog(() =>
+          import("./server/discriminator.js"),
+        );
         console.log(formatDiscriminatorView(readDiscriminatorView()));
       }),
     );

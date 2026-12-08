@@ -1,5 +1,5 @@
 import type { ConversationMeta, DerivedState, Issue } from "../schemas.js";
-import { listConversations } from "./conversations.js";
+import { listIndexedConversationMetas } from "./conversation-meta-index.js";
 import { isRunLive } from "./run-live.js";
 import { isWorkRootKind } from "../kind.js";
 
@@ -57,7 +57,7 @@ export function openImplementingPresence(
 
 function sessionsByIssueChannel(channel: string): Map<string, string[]> {
   const byIssueChannel = new Map<string, string[]>();
-  for (const meta of listConversations()) {
+  for (const meta of listIndexedConversationMetas()) {
     if (meta.issueId === undefined || meta.channel === undefined) continue;
     const key = `${meta.issueId}\0${meta.channel}`;
     const bucket = byIssueChannel.get(key);
@@ -92,7 +92,7 @@ export function mergeImplementingOverlay(
   derived: Record<string, DerivedState>,
 ): void {
   const { liveRuns, implementingSessions, openImplementing } =
-    conversationOverlayFacts(listConversations(), isRunLive);
+    conversationOverlayFacts(listIndexedConversationMetas(), isRunLive);
 
   for (const issue of issues) {
     const liveRun = liveRuns[issue.id] === true;

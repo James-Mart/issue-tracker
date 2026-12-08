@@ -304,3 +304,12 @@ export type ReviewDiff = {
   files: ReviewDiffFile[];
   patch: string;
 };
+
+export const OUTLINE_CHECK_VERDICTS = [
+  "unchanged",
+  "proposed",
+  "yes",
+  "not-now",
+] as const;
+
+export type OutlineCheckVerdict = (typeof OUTLINE_CHECK_VERDICTS)[number];

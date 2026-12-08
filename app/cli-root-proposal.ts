@@ -1,15 +1,8 @@
 import { Option, type Command } from "commander";
-import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { readCliFileArg } from "./cli-io.js";
+import { withFreshPinCatalog } from "./cli-refresh-catalog.js";
 import { DECOMPOSER_SLOTS, type DecomposerSlot } from "./server/decomposer-slots.js";
 import { SHAPE_GATES, type ShapeGate } from "./server/schemas/work-root-proposal.js";
-import { agentSessions } from "./server/services/agent-sessions.js";
-import { approveProposal, discardProposals } from "./server/services/shape-gate.js";
-import {
-  saveProposal,
-  viewProposal,
-  viewProposals,
-} from "./server/services/work-root-proposals.js";
 
 type Run = (action: () => unknown) => Promise<void>;
 
@@ -41,6 +34,10 @@ export function registerRootProposalCommands(kindCmd: Command, run: Run): void {
     .action(
       (rootId: string, opts: { slot: DecomposerSlot; file: string; shapeGate: ShapeGate }) =>
         run(async () => {
+          const [{ parse: parseYaml }, { saveProposal }] = await Promise.all([
+            import("yaml"),
+            import("./server/services/work-root-proposals.js"),
+          ]);
           const result = await saveProposal(
             rootId,
             opts.slot,
@@ -64,6 +61,13 @@ export function registerRootProposalCommands(kindCmd: Command, run: Run): void {
     )
     .action((rootId: string, opts: { slot?: DecomposerSlot }) =>
       run(async () => {
+        const [{ agentSessions }, { approveProposal }] =
+          await withFreshPinCatalog(() =>
+            Promise.all([
+              import("./server/services/agent-sessions.js"),
+              import("./server/services/shape-gate.js"),
+            ]),
+          );
         console.log(await approveProposal(rootId, opts.slot, agentSessions));
       }),
     );
@@ -76,6 +80,10 @@ export function registerRootProposalCommands(kindCmd: Command, run: Run): void {
     )
     .action((rootId: string) =>
       run(async () => {
+        const [{ agentSessions }, { discardProposals }] = await Promise.all([
+          import("./server/services/agent-sessions.js"),
+          import("./server/services/shape-gate.js"),
+        ]);
         const { archived } = await discardProposals(rootId, agentSessions);
         console.log(archived ? `archived: ${rootId}` : `discarded: ${rootId}`);
       }),
@@ -87,7 +95,12 @@ export function registerRootProposalCommands(kindCmd: Command, run: Run): void {
     .addOption(slotOption())
     .description("print a slot's state and proposal; without --slot, every slot")
     .action((rootId: string, opts: { slot?: DecomposerSlot }) =>
-      run(() => {
+      run(async () => {
+        const [{ stringify: stringifyYaml }, { viewProposal, viewProposals }] =
+          await Promise.all([
+            import("yaml"),
+            import("./server/services/work-root-proposals.js"),
+          ]);
         const views = opts.slot ? [viewProposal(rootId, opts.slot)] : viewProposals(rootId);
         process.stdout.write(views.map((view) => stringifyYaml(view)).join("---\n"));
       }),

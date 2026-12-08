@@ -3,7 +3,6 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
-  readFileSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -14,7 +13,6 @@ import type { AgentImage, AgentSteerOutcome } from "./agent-sdk.js";
 import { getConversationAttachment } from "./conversation-attachments.js";
 import {
   outlineRoleChannelError,
-  parseConversationMeta,
   parseDelegationEndRecordInput,
   parseDelegationRecordInput,
   parseTranscriptEventInput,
@@ -46,11 +44,14 @@ import {
   recordDelegation,
 } from "./delegation-index.js";
 import {
+  archiveIdleConversation,
   channelPredecessors,
   forgetConversationMeta,
-  listIndexedConversationMetas,
+  listSortedConversationMetas,
   persistConversationMeta,
+  type BusyLookup,
 } from "./conversation-meta-index.js";
+import { conversationDir, readConversationMeta } from "./conversation-ids.js";
 import { recordSubagentUpdate } from "./run-event-log.js";
 import { readAllTranscriptEvents } from "./conversation-transcript-seq.js";
 import { awaitingHumanAfterTurnBoundary } from "./awaiting-human.js";
@@ -84,20 +85,12 @@ export function serialize<T>(fn: () => T): Promise<T> {
   return run;
 }
 
-function dirOf(id: string): string {
-  return join(conversationsDir, id);
-}
-
-function metaPathOf(id: string): string {
-  return join(dirOf(id), "meta.json");
-}
-
 function transcriptPathOf(id: string): string {
-  return join(dirOf(id), "transcript.jsonl");
+  return join(conversationDir(id), "transcript.jsonl");
 }
 
 function delegationsPathOf(id: string): string {
-  return join(dirOf(id), "delegations.jsonl");
+  return join(conversationDir(id), "delegations.jsonl");
 }
 
 export {
@@ -108,31 +101,8 @@ export {
 function scanIds(): string[] {
   if (!existsSync(conversationsDir)) return [];
   return readdirSync(conversationsDir).filter((entry) =>
-    statSync(dirOf(entry)).isDirectory(),
+    statSync(conversationDir(entry)).isDirectory(),
   );
-}
-
-function readMetaRaw(id: string): ConversationMeta {
-  const path = metaPathOf(id);
-  if (!existsSync(path)) {
-    throw new IssueError("not_found", `unknown conversation "${id}"`);
-  }
-  let raw: unknown;
-  try {
-    raw = JSON.parse(readFileSync(path, "utf8"));
-  } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err);
-    throw new IssueError("validation", `invalid meta.json: ${detail}`);
-  }
-  const parsed = parseConversationMeta(raw);
-  if (!parsed.ok) throw new IssueError("validation", parsed.message);
-  if (parsed.meta.id !== id) {
-    throw new IssueError(
-      "validation",
-      `meta.json id "${parsed.meta.id}" does not match directory name`,
-    );
-  }
-  return parsed.meta;
 }
 
 function writeMeta(meta: ConversationMeta): void {
@@ -170,7 +140,7 @@ function persistNewConversation(
     awaitingHuman: false,
     ...(opts?.initialPrompt ? { lastTurn: { end: "human", at: now } } : {}),
   };
-  mkdirSync(dirOf(id), { recursive: true });
+  mkdirSync(conversationDir(id), { recursive: true });
   writeFileSync(transcriptPathOf(id), "");
   writeFileSync(delegationsPathOf(id), "");
   if (opts?.initialPrompt) {
@@ -330,31 +300,7 @@ export type CreateIssueChannelSessionResult = {
   firstPrompt?: FirstPrompt;
 };
 
-export type BusyLookup = Pick<AgentSessions, "isBusy">;
-
-/**
- * Archive a conversation with no live or starting run; a busy one is refused
- * with a `conflict` {@link IssueError}. `meta` must be read in the same
- * synchronous write step, such as a `serialize()` turn.
- */
-export function archiveIdleConversation(
-  meta: ConversationMeta,
-  sessions: BusyLookup,
-): ConversationMeta {
-  if (sessions.isBusy(meta.id)) {
-    throw new IssueError(
-      "conflict",
-      `conversation "${meta.id}" has a live or starting run`,
-    );
-  }
-  const archived = {
-    ...meta,
-    archived: true,
-    updatedAt: new Date().toISOString(),
-  };
-  writeMeta(archived);
-  return archived;
-}
+export { archiveIdleConversation, type BusyLookup };
 
 /** Apply `patch` and archive conversation `id` in one write; see {@link archiveIdleConversation}. */
 export function archiveConversation(
@@ -363,7 +309,7 @@ export function archiveConversation(
   patch: ConversationMetaPatch = {},
 ): Promise<ConversationMeta> {
   return serialize(() =>
-    archiveIdleConversation(patchedMeta(readMetaRaw(id), patch), sessions),
+    archiveIdleConversation(patchedMeta(readConversationMeta(id), patch), sessions),
   );
 }
 
@@ -550,9 +496,7 @@ export async function startFirstPrompt(
 }
 
 export function listConversations(): ConversationMeta[] {
-  return listIndexedConversationMetas().sort((a, b) =>
-    b.updatedAt.localeCompare(a.updatedAt),
-  );
+  return listSortedConversationMetas();
 }
 
 /** Newest non-archived implementing conversation on a work root, if any. */
@@ -567,13 +511,10 @@ export function activeImplementingConversationId(
   )?.id;
 }
 
-/** Conversation `meta.json` only — no transcript or delegations. */
-export function readConversationMeta(id: string): ConversationMeta {
-  return readMetaRaw(id);
-}
+export { readConversationMeta };
 
 export function readConversation(id: string): ConversationDetail {
-  const meta = readMetaRaw(id);
+  const meta = readConversationMeta(id);
   return { meta, transcript: readAllTranscriptEvents(id) };
 }
 
@@ -586,7 +527,7 @@ export function resolveAwaitingHuman(meta: ConversationMeta): Promise<boolean> {
     return Promise.resolve(meta.awaitingHuman);
   }
   return serialize(() => {
-    const fresh = readMetaRaw(meta.id);
+    const fresh = readConversationMeta(meta.id);
     if (fresh.awaitingHuman !== undefined) {
       return fresh.awaitingHuman;
     }
@@ -612,7 +553,7 @@ export function appendEvent(
   at?: string,
 ): Promise<TranscriptEvent> {
   return serialize(() => {
-    const meta = readMetaRaw(id);
+    const meta = readConversationMeta(id);
     const parsed = parseTranscriptEventInput(event);
     if (!parsed.ok) throw new IssueError("validation", parsed.message);
     const preassigned =
@@ -685,7 +626,7 @@ export function appendDelegation(
   record: DelegationRecordInput,
 ): Promise<DelegationRecord> {
   return serialize(() => {
-    const meta = readMetaRaw(id);
+    const meta = readConversationMeta(id);
     const parsed = parseDelegationRecordInput(record);
     if (!parsed.ok) throw new IssueError("validation", parsed.message);
     const priorDelegations = readDelegationLines(id);
@@ -722,7 +663,7 @@ export function appendDelegationEnd(
   record: DelegationEndRecordInput,
 ): Promise<DelegationEndRecord> {
   return serialize(() => {
-    const meta = readMetaRaw(id);
+    const meta = readConversationMeta(id);
     const parsed = parseDelegationEndRecordInput(record);
     if (!parsed.ok) throw new IssueError("validation", parsed.message);
     const priorDelegations = readDelegationLines(id);
@@ -760,7 +701,7 @@ export function appendDelegationEnd(
 
 /** Load persisted nested-agent ids for a conversation (append order). */
 export function readDelegations(id: string): DelegationRecordWithEnd[] {
-  readMetaRaw(id);
+  readConversationMeta(id);
   const lines = readDelegationLines(id);
   const records: DelegationRecordWithEnd[] = [];
   const byId = new Map<string, DelegationRecordWithEnd>();
@@ -950,7 +891,7 @@ export function updateMeta(
   patch: ConversationMetaPatch,
 ): Promise<ConversationMeta> {
   return serialize(() => {
-    const next = patchedMeta(readMetaRaw(id), patch);
+    const next = patchedMeta(readConversationMeta(id), patch);
     next.updatedAt = new Date().toISOString();
     writeMeta(next);
     return next;
@@ -959,10 +900,10 @@ export function updateMeta(
 
 export function deleteConversation(id: string): Promise<void> {
   return serialize(() => {
-    if (!existsSync(dirOf(id))) {
+    if (!existsSync(conversationDir(id))) {
       throw new IssueError("not_found", `unknown conversation "${id}"`);
     }
-    rmSync(dirOf(id), { recursive: true, force: true });
+    rmSync(conversationDir(id), { recursive: true, force: true });
     forgetConversationDelegations(id);
     forgetConversationMeta(id);
   });

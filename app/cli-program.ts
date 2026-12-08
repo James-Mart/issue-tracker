@@ -1,7 +1,6 @@
 import { readFileSync } from "fs";
 import { format } from "util";
 import { Command, CommanderError, Option } from "commander";
-import { parse as parseYaml } from "yaml";
 import { list, readAll, update } from "./server/services/issues.js";
 import { KINDS } from "./server/issue-constants.js";
 import {
@@ -9,26 +8,8 @@ import {
   type IssueRecord,
 } from "./server/schemas.js";
 import { outlineIssues, visibleIssues } from "./server/services/archived-visibility.js";
-import { appendTasks } from "./server/services/append.js";
-import { appendUpdateFromMergeBase } from "./server/services/merge-base-task.js";
-import { syncTasksFromCommits } from "./server/services/story-commit-sync.js";
-import { startStackedStory } from "./server/services/start-stacked-story.js";
-import { agentSessions } from "./server/services/agent-sessions.js";
-import { deriveWorkRoot } from "./server/services/derive-work-root.js";
-import { parseDeriveRequest } from "./server/services/effort-placement-session.js";
 import { SHAPE_GATES, type ShapeGate } from "./server/schemas/work-root-proposal.js";
-import {
-  attachStoryWorktree,
-  createStoryWorktree,
-  removeStoryWorktree,
-  setupStoryWorktree,
-} from "./server/services/worktree.js";
-import { apply } from "./server/services/apply.js";
-import {
-  parseApplyDoc,
-  isStoryDoc,
-  type ApplyDoc,
-} from "./server/services/apply-schema.js";
+import type { ApplyDoc } from "./server/services/apply-schema.js";
 import { bySequence, stackedOnSubtree } from "./server/order.js";
 import {
   assertScopeVisible,
@@ -47,22 +28,16 @@ import { registerEffortCommands } from "./cli-effort.js";
 import { registerPinCommands } from "./cli-pin.js";
 import { bindCliStdin, readCliFileArg } from "./cli-io.js";
 import {
-  askReviewQuestion,
-  humanDone,
-  reportReversal,
-  reportRuntimeFailure,
-  requestHuman,
-} from "./server/services/human-handoff.js";
+  refreshPinCatalogIfStale,
+  withFreshPinCatalog,
+} from "./cli-refresh-catalog.js";
 import { assertKind, registerKindGetSet } from "./cli-kind.js";
 import { registerBareIdOps, registerKindOps } from "./cli-ops.js";
 import { registerReviewOutlineCheckCommands } from "./cli-review-outline-check.js";
 import { registerReviewStandardsCommands } from "./cli-review-standards.js";
 import { registerRootProposalCommands } from "./cli-root-proposal.js";
 import { taskHeadCommit } from "./server/services/commit-sha.js";
-import { recordTaskCommit } from "./server/services/task-commit-record.js";
-import { resolveTaskModel } from "./server/services/task-model.js";
 import { labelStoredModelId } from "./server/services/built-in-model-pins.js";
-import { refreshCatalogIfStale } from "./server/services/model-pins.js";
 import { refreshStorePathsFromEnv } from "./server/config.js";
 import { DELETED_FIELD_VERBS } from "./deleted-field-verbs.js";
 
@@ -322,8 +297,12 @@ function renderTreeScope(
 
 // Render the subtree an `apply` doc is rooted at (Story or work root), so
 // `apply` can echo the resulting shape the way `tree` would.
-function renderApplyRoot(doc: ApplyDoc, issues: IssueRecord[], ctx: TreeContext): string[] {
-  if (isStoryDoc(doc)) {
+function renderApplyRoot(
+  doc: ApplyDoc,
+  issues: IssueRecord[],
+  ctx: TreeContext,
+): string[] {
+  if ("story" in doc) {
     const story = ctx.storyById.get(doc.story.id);
     return story ? renderStory(story, 0, ctx) : [];
   }
@@ -331,11 +310,77 @@ function renderApplyRoot(doc: ApplyDoc, issues: IssueRecord[], ctx: TreeContext)
   return root ? renderRoot(root, 0, ctx) : [];
 }
 
+function formatIdCountLine(label: string, ids: readonly string[]): string {
+  return `${label}: ${ids.length}${ids.length ? ` (${ids.join(", ")})` : ""}`;
+}
+
+async function loadValidatedApplyDoc(file: string): Promise<ApplyDoc> {
+  const [{ parse: parseYaml }, { parseApplyDoc }] = await Promise.all([
+    import("yaml"),
+    import("./server/services/apply-schema.js"),
+  ]);
+  const parsed = parseApplyDoc(parseYaml(readFileSync(file, "utf8")));
+  if (!parsed.ok) throw new Error(parsed.message);
+  await refreshPinCatalogIfStale();
+  return parsed.doc;
+}
+
+function printApplySummaryAndTree(
+  doc: ApplyDoc,
+  summary: { created: string[]; updated: string[]; deleted?: string[] },
+): void {
+  console.log(formatIdCountLine("created", summary.created));
+  console.log(formatIdCountLine("updated", summary.updated));
+  if (summary.deleted) {
+    console.log(formatIdCountLine("deleted", summary.deleted));
+  }
+  const { issues, derived } = list();
+  const treeLines = renderApplyRoot(doc, issues, buildTreeContext(issues, derived));
+  if (treeLines.length > 0) {
+    console.log();
+    console.log(treeLines.join("\n"));
+  }
+}
+
+type SimpleWorktreeSubcommand = {
+  name: string;
+  description: string;
+  method: "createStoryWorktree" | "attachStoryWorktree" | "setupStoryWorktree";
+};
+
+const SIMPLE_WORKTREE_SUBCOMMANDS: readonly SimpleWorktreeSubcommand[] = [
+  {
+    name: "create",
+    description: "create a new branch and worktree from the Story's derived mergeBase",
+    method: "createStoryWorktree",
+  },
+  {
+    name: "attach",
+    description: "attach a worktree to the Story's existing branchName",
+    method: "attachStoryWorktree",
+  },
+  {
+    name: "setup",
+    description: "re-run the Project setup command in the Story's existing worktree",
+    method: "setupStoryWorktree",
+  },
+];
+
+function loadWorktreeModule() {
+  return import("./server/services/worktree.js");
+}
+
+type StoryReviewHandoffMethod =
+  | "requestHuman"
+  | "reportRuntimeFailure"
+  | "reportReversal"
+  | "askReviewQuestion";
+
 type StoryReviewHandoff = {
   name: string;
   fileHelp: string;
   description: string;
-  post: (storyId: string, body: string) => Promise<unknown>;
+  method: StoryReviewHandoffMethod;
 };
 
 /** Register a story subcommand that posts the story-review comment body read from `--file`. */
@@ -350,7 +395,10 @@ function registerStoryReviewHandoff(
     .requiredOption("--file <path>", handoff.fileHelp)
     .description(handoff.description)
     .action((storyId: string, opts: { file: string }) =>
-      run(async () => handoff.post(storyId, readCliFileArg(opts.file))),
+      run(async () => {
+        const mod = await import("./server/services/human-handoff.js");
+        return mod[handoff.method](storyId, readCliFileArg(opts.file));
+      }),
     );
 }
 
@@ -391,6 +439,14 @@ function createIssueProgram(run: Run): Command {
           (sourceRootId: string, opts: { shapeGate?: ShapeGate; secondProposal?: boolean }) =>
             run(async () => {
               const source = assertKind("root", sourceRootId);
+              const [{ agentSessions }, { deriveWorkRoot }, { parseDeriveRequest }] =
+                await withFreshPinCatalog(() =>
+                  Promise.all([
+                    import("./server/services/agent-sessions.js"),
+                    import("./server/services/derive-work-root.js"),
+                    import("./server/services/effort-placement-session.js"),
+                  ]),
+                );
               const shaping = parseDeriveRequest(opts);
               console.log(
                 await deriveWorkRoot(source.effort, source.id, shaping, agentSessions),
@@ -410,6 +466,9 @@ function createIssueProgram(run: Run): Command {
         .action((taskId: string, sha: string) =>
           run(async () => {
             const detail = assertKind("task", taskId);
+            const { recordTaskCommit } = await import(
+              "./server/services/task-commit-record.js"
+            );
             const commits = await recordTaskCommit(detail, sha, readAll().issues);
             await update(taskId, { commits });
           }),
@@ -421,8 +480,11 @@ function createIssueProgram(run: Run): Command {
           "print the task's resolved model: its model pin, otherwise the implement cell at its judgment and verificationDifficulty",
         )
         .action((taskId: string) =>
-          run(() => {
+          run(async () => {
             assertKind("task", taskId);
+            const { resolveTaskModel } = await withFreshPinCatalog(() =>
+              import("./server/services/task-model.js"),
+            );
             console.log(resolveTaskModel(taskId));
           }),
         );
@@ -437,25 +499,11 @@ function createIssueProgram(run: Run): Command {
         )
         .action((storyId: string, file: string) =>
           run(async () => {
-            const raw = parseYaml(readFileSync(file, "utf8"));
-            const parsed = parseApplyDoc(raw);
-            if (!parsed.ok) throw new Error(parsed.message);
-            const summary = await appendTasks({ storyId, doc: parsed.doc });
-            const line = (label: string, ids: string[]): string =>
-              `${label}: ${ids.length}${ids.length ? ` (${ids.join(", ")})` : ""}`;
-            console.log(line("created", summary.created));
-            console.log(line("updated", summary.updated));
-
-            const { issues, derived } = list();
-            const treeLines = renderApplyRoot(
-              parsed.doc,
-              issues,
-              buildTreeContext(issues, derived),
-            );
-            if (treeLines.length > 0) {
-              console.log();
-              console.log(treeLines.join("\n"));
-            }
+            const [doc, { appendTasks }] = await Promise.all([
+              loadValidatedApplyDoc(file),
+              import("./server/services/append.js"),
+            ]);
+            printApplySummaryAndTree(doc, await appendTasks({ storyId, doc }));
           }),
         );
       registerStoryReviewHandoff(kindCmd, run, {
@@ -464,7 +512,7 @@ function createIssueProgram(run: Run): Command {
           "request body (path, or - for stdin); a Markdown bullet list of Secret, Input, and Observation items",
         description:
           "post a story-review human-request comment and set review to awaiting-human",
-        post: requestHuman,
+        method: "requestHuman",
       });
       registerStoryReviewHandoff(kindCmd, run, {
         name: "report-runtime-failure",
@@ -472,7 +520,7 @@ function createIssueProgram(run: Run): Command {
           "observation body (path, or - for stdin): what the runtime check exercised, what the Story required, and what happened",
         description:
           "post a story-review runtime-failure comment, raise needsAttention (Runtime check failed), and unset review",
-        post: reportRuntimeFailure,
+        method: "reportRuntimeFailure",
       });
       registerStoryReviewHandoff(kindCmd, run, {
         name: "report-reversal",
@@ -480,7 +528,7 @@ function createIssueProgram(run: Run): Command {
           "reversal body (path, or - for stdin): each diff finding and the human-directed change it would undo or rework",
         description:
           "post a story-review reversal comment, raise needsAttention (Would reverse your change), and unset review",
-        post: reportReversal,
+        method: "reportReversal",
       });
       registerStoryReviewHandoff(kindCmd, run, {
         name: "ask-review-question",
@@ -488,7 +536,7 @@ function createIssueProgram(run: Run): Command {
           "question body (path, or - for stdin): what story review cannot tell about the human's guidance or whether a finding would reverse their change",
         description:
           "post a story-review review-question comment and raise needsAttention (Story review has a question); review is unchanged",
-        post: askReviewQuestion,
+        method: "askReviewQuestion",
       });
       kindCmd
         .command("human-done")
@@ -498,7 +546,12 @@ function createIssueProgram(run: Run): Command {
           "reply to the latest human-request with a human-response comment and clear review",
         )
         .action((storyId: string, opts: { note?: string }) =>
-          run(() => humanDone(storyId, opts.note)),
+          run(async () => {
+            const { humanDone } = await import(
+              "./server/services/human-handoff.js"
+            );
+            return humanDone(storyId, opts.note);
+          }),
         );
       kindCmd
         .command("start")
@@ -508,6 +561,9 @@ function createIssueProgram(run: Run): Command {
         )
         .action((storyId: string) =>
           run(async () => {
+            const { startStackedStory } = await import(
+              "./server/services/start-stacked-story.js"
+            );
             const result = await startStackedStory(storyId);
             console.log(`startRequestedAt: ${result.story.startRequestedAt}`);
             console.log(`queued: ${result.queued}`);
@@ -521,11 +577,12 @@ function createIssueProgram(run: Run): Command {
         )
         .action((storyId: string) =>
           run(async () => {
+            const { appendUpdateFromMergeBase } = await import(
+              "./server/services/merge-base-task.js"
+            );
             const summary = await appendUpdateFromMergeBase(storyId);
-            const line = (label: string, ids: string[]): string =>
-              `${label}: ${ids.length}${ids.length ? ` (${ids.join(", ")})` : ""}`;
-            console.log(line("created", summary.created));
-            console.log(line("updated", summary.updated));
+            console.log(formatIdCountLine("created", summary.created));
+            console.log(formatIdCountLine("updated", summary.updated));
           }),
         );
       kindCmd
@@ -536,51 +593,28 @@ function createIssueProgram(run: Run): Command {
         )
         .action((storyId: string) =>
           run(async () => {
-            const { created } = await syncTasksFromCommits(storyId);
-            console.log(
-              `created: ${created.length}${created.length ? ` (${created.join(", ")})` : ""}`,
+            const { syncTasksFromCommits } = await import(
+              "./server/services/story-commit-sync.js"
             );
+            const { created } = await syncTasksFromCommits(storyId);
+            console.log(formatIdCountLine("created", created));
           }),
         );
       const worktreeCmd = kindCmd
         .command("worktree")
         .description("create, attach, remove, or re-run setup for a Story worktree");
-      worktreeCmd
-        .command("create")
-        .argument("<storyId>", "story id")
-        .description(
-          "create a new branch and worktree from the Story's derived mergeBase",
-        )
-        .action((storyId: string) =>
-          run(async () => {
-            const path = await createStoryWorktree(storyId);
-            console.log(path);
-          }),
-        );
-      worktreeCmd
-        .command("attach")
-        .argument("<storyId>", "story id")
-        .description(
-          "attach a worktree to the Story's existing branchName",
-        )
-        .action((storyId: string) =>
-          run(async () => {
-            const path = await attachStoryWorktree(storyId);
-            console.log(path);
-          }),
-        );
-      worktreeCmd
-        .command("setup")
-        .argument("<storyId>", "story id")
-        .description(
-          "re-run the Project setup command in the Story's existing worktree",
-        )
-        .action((storyId: string) =>
-          run(async () => {
-            const path = await setupStoryWorktree(storyId);
-            console.log(path);
-          }),
-        );
+      for (const sub of SIMPLE_WORKTREE_SUBCOMMANDS) {
+        worktreeCmd
+          .command(sub.name)
+          .argument("<storyId>", "story id")
+          .description(sub.description)
+          .action((storyId: string) =>
+            run(async () => {
+              const mod = await loadWorktreeModule();
+              console.log(await mod[sub.method](storyId));
+            }),
+          );
+      }
       worktreeCmd
         .command("remove")
         .argument("<storyId>", "story id")
@@ -595,6 +629,7 @@ function createIssueProgram(run: Run): Command {
         )
         .action((storyId: string, opts: { discard?: boolean; allowActiveRun?: boolean }) =>
           run(async () => {
+            const { removeStoryWorktree } = await loadWorktreeModule();
             const path = await removeStoryWorktree(storyId, {
               discard: opts.discard === true,
               allowActiveRun: opts.allowActiveRun === true,
@@ -618,24 +653,11 @@ function createIssueProgram(run: Run): Command {
     )
     .action((file) =>
       run(async () => {
-        const raw = parseYaml(readFileSync(file, "utf8"));
-        const parsed = parseApplyDoc(raw);
-        if (!parsed.ok) throw new Error(parsed.message);
-        const summary = await apply(parsed.doc);
-        const line = (label: string, ids: string[]): string =>
-          `${label}: ${ids.length}${ids.length ? ` (${ids.join(", ")})` : ""}`;
-        console.log(line("created", summary.created));
-        console.log(line("updated", summary.updated));
-        console.log(line("deleted", summary.deleted));
-
-        // Echo the resulting subtree the doc is rooted at, so callers don't have
-        // to follow up with a separate `tree` invocation.
-        const { issues, derived } = list();
-        const treeLines = renderApplyRoot(parsed.doc, issues, buildTreeContext(issues, derived));
-        if (treeLines.length > 0) {
-          console.log();
-          console.log(treeLines.join("\n"));
-        }
+        const [doc, { apply }] = await Promise.all([
+          loadValidatedApplyDoc(file),
+          import("./server/services/apply.js"),
+        ]);
+        printApplySummaryAndTree(doc, await apply(doc));
       }),
     );
 
@@ -831,7 +853,6 @@ export async function runIssueCli(
   const stdio = captureStdio();
   let status = 0;
   try {
-    await refreshCatalogIfStale();
     const run: Run = async (action) => {
       try {
         const result = await action();

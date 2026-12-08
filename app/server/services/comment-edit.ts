@@ -19,7 +19,7 @@ import {
 } from "./comment-host.js";
 import { serialize } from "./issues.js";
 import { readCommentLog } from "./comment-log.js";
-import { findThreadRoot } from "./thread-events.js";
+import { findThreadRoot } from "./thread-state.js";
 
 /** Reasons a comment edit is refused. `resolved` is a thread that is no longer open. */
 export type CommentEditRefusal =

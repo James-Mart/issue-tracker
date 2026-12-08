@@ -20,7 +20,11 @@ import {
 import { readCommentLog } from "./comment-log.js";
 import { reevaluateReviewSubmissions } from "./review-tasking.js";
 import { requireReviewStory } from "./reviews.js";
-import { deriveThreadViews, foldCommentPublications } from "./thread-state.js";
+import {
+  deriveThreadViews,
+  findThreadRoot,
+  foldCommentPublications,
+} from "./thread-state.js";
 import { githubOwnsResolution } from "../../src/features/issues/lib/thread-resolution.js";
 
 export const HUMAN_ONLY_RESOLUTION =
@@ -73,14 +77,6 @@ function assertLinkedTask(storyId: string, taskId: string): void {
       `task "${taskId}" is not under story "${storyId}"`,
     );
   }
-}
-
-export function findThreadRoot(messages: Comment[], threadId: string): Comment {
-  const root = messages.find((message) => message.id === threadId);
-  if (!root || root.replyTo) {
-    throw new IssueError("validation", `thread "${threadId}" is not a thread root`);
-  }
-  return root;
 }
 
 function assertActor(input: AppendThreadEventInput): void {

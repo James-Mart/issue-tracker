@@ -1,7 +1,6 @@
 import { KIND_GET_FIELDS, type GetFieldSpec } from "./server/kind-fields.js";
 import type { Issue, IssueDetail, IssueKind } from "./server/schemas.js";
 import { deriveIssueField, type SnapshotDerivedField } from "./server/services/derive.js";
-import { deriveStoryWorktree } from "./server/services/derive-worktree.js";
 import {
   read,
   readComments,
@@ -9,10 +8,7 @@ import {
   readMigratedSnapshot,
   type IssueSnapshot,
 } from "./server/services/issues.js";
-import { storyBehindMergeBase } from "./server/services/merge-base-task.js";
-import { storyMergeBaseRef } from "./server/services/resolve-merge-base-ref.js";
 import { reviewStatus } from "./server/services/review-lifecycle.js";
-import { storedReviewForStory } from "./server/services/reviews.js";
 import { listSecretKeys } from "./server/services/secret-store.js";
 import { openLinkedThreadRootIds } from "./server/services/thread-state.js";
 
@@ -108,23 +104,38 @@ async function resolveSnapshotDerivedField(
   snapshot: IssueSnapshot,
 ): Promise<string | null> {
   if (issue.kind === "story" && field === "worktree") {
+    const { deriveStoryWorktree } = await import(
+      "./server/services/derive-worktree.js"
+    );
     return formatGetValue(await deriveStoryWorktree(issue, [...snapshot.issues]));
   }
   if (issue.kind === "story" && field === "behindMergeBase") {
+    const { storyBehindMergeBase } = await import(
+      "./server/services/merge-base-task.js"
+    );
     return formatGetValue(await storyBehindMergeBase(issue.id, snapshot));
   }
   if (issue.kind === "story" && field === "mergeBaseRef") {
+    const { storyMergeBaseRef } = await import(
+      "./server/services/resolve-merge-base-ref.js"
+    );
     return formatGetValue(await storyMergeBaseRef(issue.id, snapshot));
   }
-  if (issue.kind === "task" && field === "openLinkedThreadRoots") {
+  if (
+    (issue.kind === "task" && field === "openLinkedThreadRoots") ||
+    (issue.kind === "story" && field === "reviewId")
+  ) {
+    const { storedReviewForStory } = await import(
+      "./server/services/reviews.js"
+    );
+    if (issue.kind === "story") {
+      return storedReviewForStory(issue.id, snapshot.issues)?.id ?? null;
+    }
     const review = storedReviewForStory(issue.partOf, snapshot.issues);
     const ids = review
       ? openLinkedThreadRootIds(readComments(review.id).threads, issue.id)
       : [];
     return ids.length === 0 ? null : ids.join("\n");
-  }
-  if (issue.kind === "story" && field === "reviewId") {
-    return storedReviewForStory(issue.id, snapshot.issues)?.id ?? null;
   }
   return formatGetValue(
     deriveIssueField(snapshot, issue, field as SnapshotDerivedField),

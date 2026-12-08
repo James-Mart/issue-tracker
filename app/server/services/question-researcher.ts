@@ -30,7 +30,8 @@ import {
   trackResearcherLaunch,
 } from "./researcher-runs.js";
 import { loadRoleModelPin } from "./role-bodies.js";
-import { appendThreadEvent, findThreadRoot } from "./thread-events.js";
+import { appendThreadEvent } from "./thread-events.js";
+import { findThreadRoot } from "./thread-state.js";
 
 const TITLE_EXCERPT_LENGTH = 60;
 

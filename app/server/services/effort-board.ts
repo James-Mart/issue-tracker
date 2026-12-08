@@ -1,7 +1,7 @@
 import { rootsOfEffort, storiesInRoot } from "../../src/features/issues/lib/effort-work.js";
 import { bySequenceThenId } from "../order.js";
 import type { ConversationMeta, DerivedState, Issue } from "../schemas.js";
-import { listConversations } from "./conversations.js";
+import { listSortedConversationMetas } from "./conversation-meta-index.js";
 import { derive } from "./derive.js";
 import { readAll } from "./issues.js";
 
@@ -57,6 +57,6 @@ export function loadEffortBoard(): EffortBoard {
   return {
     issues,
     derived: derive(issues).byId,
-    metas: listConversations(),
+    metas: listSortedConversationMetas(),
   };
 }

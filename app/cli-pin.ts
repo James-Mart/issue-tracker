@@ -1,9 +1,8 @@
 import type { Command } from "commander";
-import {
-  formatPinAvailability,
-  listPinsView,
-  type PinView,
-  type RetiredBuiltIn,
+import type {
+  PinAvailability,
+  PinView,
+  RetiredBuiltIn,
 } from "./server/services/model-pins.js";
 
 type Run = (action: () => unknown) => Promise<void>;
@@ -20,8 +19,11 @@ export function registerPinCommands(program: Command, run: Run): void {
     )
     .action(() =>
       run(async () => {
+        const { formatPinAvailability, listPinsView } = await import(
+          "./server/services/model-pins.js"
+        );
         const { pins, retired } = await listPinsView();
-        console.log(formatPinList(pins, retired));
+        console.log(formatPinList(pins, retired, formatPinAvailability));
       }),
     );
 }
@@ -32,7 +34,8 @@ export function registerPinCommands(program: Command, run: Run): void {
  */
 export function formatPinList(
   pins: readonly PinView[],
-  retired: readonly RetiredBuiltIn[] = [],
+  retired: readonly RetiredBuiltIn[],
+  formatAvailability: (availability: PinAvailability) => string,
 ): string {
   const lines = pins.map((pin) => {
     const nickname = pin.nickname ?? "-";
@@ -45,7 +48,7 @@ export function formatPinList(
       nickname,
       pin.baseModel,
       params,
-      formatPinAvailability(pin.availability),
+      formatAvailability(pin.availability),
     ].join("\t");
   });
   for (const entry of retired) {

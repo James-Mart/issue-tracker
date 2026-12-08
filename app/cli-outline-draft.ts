@@ -1,10 +1,5 @@
 import type { Command } from "commander";
 import { readCliFileArg } from "./cli-io.js";
-import {
-  formatOutlineCheckVerdict,
-  setOutlineDraft,
-  settleOutlineDraft,
-} from "./server/services/review-outline-check.js";
 
 type Run = (action: () => unknown) => Promise<void>;
 
@@ -27,8 +22,11 @@ export function registerOutlineDraftCommands(
     .argument("<file>", "draft body (use - for stdin)")
     .description("open the outline-check draft, or replace its text")
     .action((id: string, file: string) =>
-      run(() => {
+      run(async () => {
         idArg.require(id);
+        const { setOutlineDraft } = await import(
+          "./server/services/review-outline-check.js"
+        );
         return setOutlineDraft(id, readCliFileArg(file));
       }),
     );
@@ -44,6 +42,8 @@ export function registerOutlineDraftCommands(
       .action((id: string) =>
         run(async () => {
           idArg.require(id);
+          const { formatOutlineCheckVerdict, settleOutlineDraft } =
+            await import("./server/services/review-outline-check.js");
           const check = await settleOutlineDraft(id, verdict);
           process.stdout.write(`${formatOutlineCheckVerdict(check)}\n`);
         }),
