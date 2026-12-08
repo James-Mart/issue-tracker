@@ -18,6 +18,7 @@ import {
   discriminatorKeys,
   modelPinsKeys,
 } from "./keys";
+import type { ModelPinSave } from "../lib/pin-draft";
 import type { BackupResponse } from "./queries";
 
 type SetDiscriminatorCellInput = Omit<DiscriminatorCellWrite, "filePath">;
@@ -93,6 +94,27 @@ export function useRefreshModelPinsCatalog() {
       qc.setQueryData(modelPinsKeys.catalog(), catalog);
       return qc.invalidateQueries({ queryKey: modelPinsKeys.list() });
     },
+  });
+}
+
+/**
+ * Create a settings pin, edit one, or write a built-in's override. The caller
+ * shows a refusal; there is no toast.
+ */
+export function useSaveModelPin() {
+  const qc = useQueryClient();
+  return useMutation<PinView, Error, ModelPinSave>({
+    mutationFn: (save) =>
+      save.mode === "create"
+        ? request<PinView>("/api/model-pins", {
+            method: "POST",
+            body: save.body,
+          })
+        : request<PinView>(`/api/model-pins/${encodeURIComponent(save.id)}`, {
+            method: "PATCH",
+            body: save.patch,
+          }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: modelPinsKeys.list() }),
   });
 }
 

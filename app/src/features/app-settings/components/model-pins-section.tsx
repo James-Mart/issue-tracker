@@ -3,6 +3,8 @@ import {
   ArrowRight,
   ChevronRight,
   Lock,
+  Pencil,
+  Plus,
   RotateCcw,
 } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
@@ -33,6 +35,8 @@ import {
 } from "../api/mutations";
 import { useModelPinsCatalogQuery, useModelPinsQuery } from "../api/queries";
 import { formatSettingsTimestamp } from "../lib/format-timestamp";
+import type { PinEditorTarget } from "../lib/pin-draft";
+import { ModelPinEditorDialog } from "./model-pin-editor-dialog";
 import { settingsQueryPlaceholder } from "./settings-query-placeholder";
 
 const ORIGIN_BADGE_CLASS =
@@ -51,7 +55,7 @@ const DESKTOP_COLS_DEFAULT = [
   "w-[12%]",
   undefined,
   "w-[60px]",
-  "w-[72px]",
+  "w-[88px]",
 ] as const;
 
 const DESKTOP_COLS_WITH_STATUS = [
@@ -60,7 +64,7 @@ const DESKTOP_COLS_WITH_STATUS = [
   "w-[11%]",
   undefined,
   "w-[195px]",
-  "w-[72px]",
+  "w-[88px]",
 ] as const;
 
 function pinRowDisplay(
@@ -148,34 +152,58 @@ function PinUnavailableStatus({
   );
 }
 
+type PinRowActionProps = {
+  resettingPinId: string | undefined;
+  onResetOverride: (id: string) => void;
+  /** Absent until the catalog loads; the editor needs its parameters. */
+  onEdit: ((pin: PinView) => void) | undefined;
+};
+
 function PinRowActions({
   pin,
   resettingPinId,
   onResetOverride,
-}: {
-  pin: PinView;
-  resettingPinId: string | undefined;
-  onResetOverride: (id: string) => void;
-}) {
-  if (!pin.builtIn || !pin.overridden) return null;
-  const pending = resettingPinId === pin.id;
+  onEdit,
+}: PinRowActionProps & { pin: PinView }) {
+  const resetPending = resettingPinId === pin.id;
+  const editLabel = pin.builtIn ? "Override built-in" : "Edit pin";
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={`Reset ${pin.id} to built-in`}
-          data-testid={`model-pin-reset-${pin.id}`}
-          disabled={pending}
-          onClick={() => onResetOverride(pin.id)}
-        >
-          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>Reset to built-in</TooltipContent>
-    </Tooltip>
+    <>
+      {pin.builtIn && pin.overridden ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Reset ${pin.id} to built-in`}
+              data-testid={`model-pin-reset-${pin.id}`}
+              disabled={resetPending}
+              onClick={() => onResetOverride(pin.id)}
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Reset to built-in</TooltipContent>
+        </Tooltip>
+      ) : null}
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`${editLabel} ${pin.id}`}
+            data-testid={`model-pin-edit-${pin.id}`}
+            disabled={!onEdit}
+            onClick={onEdit && (() => onEdit(pin))}
+          >
+            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>{editLabel}</TooltipContent>
+      </Tooltip>
+    </>
   );
 }
 
@@ -209,13 +237,10 @@ function PinTableFrame({
 function DesktopPinTable({
   pins,
   baseModelNames,
-  resettingPinId,
-  onResetOverride,
-}: {
+  ...actions
+}: PinRowActionProps & {
   pins: readonly PinView[];
   baseModelNames: ReadonlyMap<string, string>;
-  resettingPinId: string | undefined;
-  onResetOverride: (id: string) => void;
 }) {
   const hasUnavailable = pins.some(
     (pin) => pin.availability.state === "unavailable",
@@ -294,11 +319,7 @@ function DesktopPinTable({
             </td>
             <td className={cn(TABLE_BODY_CELL_CLASS, "text-right")}>
               <div className="inline-flex items-center justify-end gap-1">
-                <PinRowActions
-                  pin={pin}
-                  resettingPinId={resettingPinId}
-                  onResetOverride={onResetOverride}
-                />
+                <PinRowActions pin={pin} {...actions} />
               </div>
             </td>
           </tr>
@@ -311,13 +332,10 @@ function DesktopPinTable({
 function PhonePinList({
   pins,
   baseModelNames,
-  resettingPinId,
-  onResetOverride,
-}: {
+  ...actions
+}: PinRowActionProps & {
   pins: readonly PinView[];
   baseModelNames: ReadonlyMap<string, string>;
-  resettingPinId: string | undefined;
-  onResetOverride: (id: string) => void;
 }) {
   return (
     <ul
@@ -370,11 +388,7 @@ function PhonePinList({
                 <PinParamChips params={pin.params} />
               </div>
               <div className="flex shrink-0 items-center gap-1">
-                <PinRowActions
-                  pin={pin}
-                  resettingPinId={resettingPinId}
-                  onResetOverride={onResetOverride}
-                />
+                <PinRowActions pin={pin} {...actions} />
               </div>
             </div>
           </li>
@@ -555,6 +569,18 @@ export function ModelPinsSection() {
   const refreshCatalog = useRefreshModelPinsCatalog();
   const resetOverride = useResetBuiltInPinOverride();
   const isMobile = useIsMobile();
+  const [editorTarget, setEditorTarget] = useState<PinEditorTarget | null>(
+    null,
+  );
+
+  const takenIds = useMemo(
+    () =>
+      new Set([
+        ...(pinsQuery.data?.pins ?? []).map((pin) => pin.id),
+        ...(pinsQuery.data?.retired ?? []).map((entry) => entry.id),
+      ]),
+    [pinsQuery.data],
+  );
 
   const baseModelNames = useMemo(
     () =>
@@ -574,24 +600,43 @@ export function ModelPinsSection() {
   }
 
   const { pins, retired, catalogFetchedAt } = pinsQuery.data;
-  const resettingPinId = resetOverride.isPending
-    ? resetOverride.variables
-    : undefined;
+  const catalog = catalogQuery.data;
+  const rowActions: PinRowActionProps = {
+    resettingPinId: resetOverride.isPending
+      ? resetOverride.variables
+      : undefined,
+    onResetOverride: (id) => resetOverride.mutate(id),
+    onEdit: catalog ? (pin) => setEditorTarget({ mode: "edit", pin }) : undefined,
+  };
 
   return (
     <section
       className="flex w-full min-w-0 flex-col gap-4"
       data-testid="model-pins-section"
     >
-      <header>
-        <h2 className="text-base font-semibold tracking-tight text-foreground">
-          Model pins
-        </h2>
-        <p className="mt-1 max-w-[72ch] text-sm text-muted-foreground">
-          Named, complete parameter sets for one catalog model. Every model
-          picker and mapping cell offers pins only; the pin id is the stored
-          handle.
-        </p>
+      <header className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold tracking-tight text-foreground">
+            Model pins
+          </h2>
+          <p className="mt-1 max-w-[72ch] text-sm text-muted-foreground">
+            Named, complete parameter sets for one catalog model. Every model
+            picker and mapping cell offers pins only; the pin id is the stored
+            handle.
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="current"
+          size="sm"
+          className="shrink-0"
+          disabled={!catalog}
+          data-testid="model-pins-new"
+          onClick={() => setEditorTarget({ mode: "create" })}
+        >
+          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+          New pin
+        </Button>
       </header>
 
       <SettingsCard
@@ -643,19 +688,26 @@ export function ModelPinsSection() {
           <PhonePinList
             pins={pins}
             baseModelNames={baseModelNames}
-            resettingPinId={resettingPinId}
-            onResetOverride={(id) => resetOverride.mutate(id)}
+            {...rowActions}
           />
         ) : (
           <DesktopPinTable
             pins={pins}
             baseModelNames={baseModelNames}
-            resettingPinId={resettingPinId}
-            onResetOverride={(id) => resetOverride.mutate(id)}
+            {...rowActions}
           />
         )}
         <RetiredBuiltInsGroup retired={retired} isMobile={isMobile} />
       </SettingsCard>
+
+      {catalog ? (
+        <ModelPinEditorDialog
+          target={editorTarget}
+          catalog={catalog}
+          takenIds={takenIds}
+          onClose={() => setEditorTarget(null)}
+        />
+      ) : null}
     </section>
   );
 }

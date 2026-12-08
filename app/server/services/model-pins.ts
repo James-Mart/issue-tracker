@@ -150,7 +150,7 @@ export type PinEditorCatalog = {
   models: Array<{
     id: string;
     displayName: string;
-    parameters: Array<{ id: string; values: string[] }>;
+    parameters: Array<{ id: string; displayName?: string; values: string[] }>;
   }>;
 };
 
@@ -352,6 +352,9 @@ function toPinEditorCatalog(catalog: {
       displayName: model.displayName,
       parameters: (model.parameters ?? []).map((param) => ({
         id: param.id,
+        ...(param.displayName !== undefined && {
+          displayName: param.displayName,
+        }),
         values: param.values.map((choice) => choice.value),
       })),
     })),
