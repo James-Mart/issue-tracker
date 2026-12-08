@@ -21,18 +21,28 @@ import {
 } from "./issues.js";
 import type { TaskIssue } from "./task-model-source.js";
 
+export const REFERENCE_KINDS = [
+  "taskModel",
+  "effortStakeholder",
+  "mappingCells",
+  "decomposerSlots",
+  "conversations",
+] as const;
+
+export type ReferenceKind = (typeof REFERENCE_KINDS)[number];
+
 /** Stored model values naming a model id, per place a model value is stored. */
-export type ReferenceCounts = {
-  taskModel: number;
-  effortStakeholder: number;
-  mappingCells: number;
-  decomposerSlots: number;
-  conversations: number;
-};
+export type ReferenceCounts = Record<ReferenceKind, number>;
 
 type TaskNamingModel = TaskIssue & { model: string };
 type EffortNamingModel = Effort & { stakeholder: string };
 type DecomposerSlotNamingModel = { slot: DecomposerSlot; model: string };
+
+export function zeroReferenceCounts(): ReferenceCounts {
+  return Object.fromEntries(
+    REFERENCE_KINDS.map((kind) => [kind, 0]),
+  ) as ReferenceCounts;
+}
 
 export function totalReferences(counts: ReferenceCounts): number {
   return Object.values(counts).reduce((sum, count) => sum + count, 0);
@@ -46,18 +56,33 @@ export function formatReferenceCounts(counts: ReferenceCounts): string {
     .join(", ");
 }
 
+/** Every stored model value across every reference kind `rewriteModelReferences` covers. */
+export function readStoredModelValues(): Record<ReferenceKind, string[]> {
+  return {
+    taskModel: tasksWithStoredModel().map((task) => task.model),
+    effortStakeholder: effortsWithStoredStakeholder().map(
+      (effort) => effort.stakeholder,
+    ),
+    mappingCells: discriminatorCellValues(readDiscriminator()),
+    decomposerSlots: decomposerSlotsWithStoredModel().map(({ model }) => model),
+    conversations: storedConversationMetas().map((meta) => meta.model),
+  };
+}
+
+function countOccurrences(values: readonly string[], id: string): number {
+  let count = 0;
+  for (const value of values) {
+    if (value === id) count += 1;
+  }
+  return count;
+}
+
 /** How many stored model values name `id`, archived issues and conversations included. */
 export function countModelReferences(id: string): ReferenceCounts {
-  const ids = new Set([id]);
-  return {
-    taskModel: tasksNaming(ids).length,
-    effortStakeholder: effortsNaming(ids).length,
-    mappingCells: discriminatorCellValues(readDiscriminator()).filter((key) =>
-      ids.has(key),
-    ).length,
-    decomposerSlots: decomposerSlotsNaming(ids).length,
-    conversations: conversationsNaming(ids).length,
-  };
+  const stored = readStoredModelValues();
+  return Object.fromEntries(
+    REFERENCE_KINDS.map((kind) => [kind, countOccurrences(stored[kind], id)]),
+  ) as ReferenceCounts;
 }
 
 /**
@@ -118,29 +143,46 @@ export async function rewriteModelReferences(
   return { ...stored, conversations };
 }
 
-function tasksNaming(ids: ReadonlySet<string>): TaskNamingModel[] {
+function tasksWithStoredModel(): TaskNamingModel[] {
   return readAll().issues.filter(
     (issue): issue is TaskNamingModel =>
-      issue.kind === "task" && issue.model !== undefined && ids.has(issue.model),
+      issue.kind === "task" && issue.model !== undefined,
+  );
+}
+
+function tasksNaming(ids: ReadonlySet<string>): TaskNamingModel[] {
+  return tasksWithStoredModel().filter((task) => ids.has(task.model));
+}
+
+function effortsWithStoredStakeholder(): EffortNamingModel[] {
+  return readableEfforts().filter(
+    (effort): effort is EffortNamingModel => effort.stakeholder !== undefined,
   );
 }
 
 function effortsNaming(ids: ReadonlySet<string>): EffortNamingModel[] {
-  return readableEfforts().filter(
-    (effort): effort is EffortNamingModel =>
-      effort.stakeholder !== undefined && ids.has(effort.stakeholder),
+  return effortsWithStoredStakeholder().filter((effort) =>
+    ids.has(effort.stakeholder),
   );
 }
 
-/** Stored slots only; an unset slot falls back to a built-in pin and names nothing. */
-function decomposerSlotsNaming(
-  ids: ReadonlySet<string>,
-): DecomposerSlotNamingModel[] {
+/**
+ * Stored slots only; `app-config.json` may omit the optional `decomposer`
+ * section or individual slots, which fall back to built-in pins and name
+ * nothing.
+ */
+function decomposerSlotsWithStoredModel(): DecomposerSlotNamingModel[] {
   const stored = readAppConfig().decomposer ?? {};
   return DECOMPOSER_SLOTS.flatMap((slot) => {
     const model = stored[slot];
-    return model !== undefined && ids.has(model) ? [{ slot, model }] : [];
+    return model !== undefined ? [{ slot, model }] : [];
   });
+}
+
+function decomposerSlotsNaming(
+  ids: ReadonlySet<string>,
+): DecomposerSlotNamingModel[] {
+  return decomposerSlotsWithStoredModel().filter(({ model }) => ids.has(model));
 }
 
 function conversationsNaming(ids: ReadonlySet<string>): ConversationMeta[] {
