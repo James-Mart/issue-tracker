@@ -4,8 +4,8 @@
 // (/root/.cursor/plugins/local/issue-tracker/app).
 //
 // Runs the prebuilt CLI bundle in app/.cli-bundle/, rebuilding it when missing
-// or stale. Falls back to running cli.ts from source via tsx if the build fails
-// so compile errors surface directly.
+// or stale. Falls back to running cli.ts from source via tsx if the build fails,
+// so compile errors surface directly, or if another invocation is building it.
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
