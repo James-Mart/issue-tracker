@@ -819,6 +819,10 @@ issue apply|tree|summary|list|discriminator
   that is neither an app pin name nor a current agent-model catalog id
   appends ` unavailable`. A missing file prints the in-code defaults. A
   malformed file exits nonzero and names the file and the bad entry.
+- **`pin list`** — `issue pin list` prints one tab-separated line per model pin
+  from the [model pin service](#model-pins): id first, then nickname (`-` when
+  unset), base model, comma-separated `key=value` parameter values (`-` when
+  none), and availability (`available`, or `unavailable` with its reason).
 
 <a id="kind-scoped-get--set"></a>
 
@@ -1055,6 +1059,38 @@ write, or delete — whether from the app or a hand edit — publishes
 the multiplexed `/api/ws` socket the same way as for `issues`. Each frame
 invalidates the issue list and issue detail queries so Task `resolvedModel`
 badges refresh after a matrix edit.
+
+### Model pins
+
+The pin service (`app/server/services/model-pins.ts`) is the single source of
+model pins and owns refreshing the on-disk SDK catalog
+(`model-slug-catalog.json`, peer of `issues/`).
+
+- **Built-in pins.** Each built-in pin in code carries an id, a base catalog
+  model id, and one advertised value for every parameter its base model
+  advertises (`composer-2.5`, `cursor-grok-4.7`, `cursor-grok-4.5`,
+  `claude-opus-5-5-thinking-high` with `effort=high`, `context=300k`,
+  `fast=false`, `claude-fable-5-2-thinking-high-fast`, and
+  `gemini-4-neon-high`). The live catalog check
+  (`app/server/services/model-selection.live.test.ts`) iterates every built-in
+  pin and requires full parameter coverage.
+- **Derived availability.** Availability is derived from the catalog on every
+  read, never stored. A pin is `{ state: "available" }` when its base model is
+  in the catalog, every parameter value it sets is advertised, and every
+  parameter its base model advertises is set by the pin. Otherwise it is
+  `{ state: "unavailable", reason, parameter?, value? }` with reason
+  `base-model-gone`, `value-gone` (naming `parameter` and `value`), or
+  `missing-parameter` (naming `parameter`). Unavailable pins stay listed.
+- **Resolution.** `resolvePin(id)` returns the SDK `ModelSelection` with the
+  pin's full parameter set, or throws `PinResolutionError` carrying the reason.
+- **Catalog refresh.** The pin service refreshes the on-disk catalog at server
+  boot, on CLI runs, and when pins are listed, at most once an hour
+  (`MODEL_PIN_CATALOG_TTL_MS`), plus on demand via `refreshCatalog()`. A failed
+  SDK call keeps the last good on-disk copy; when no usable copy exists on disk,
+  refresh fails loud.
+- **HTTP & CLI.** `GET /api/model-pins` refreshes the catalog if stale and
+  answers `{ pins, catalogFetchedAt }`. `issue pin list` prints one line per
+  pin (see [Global ops](#global-ops)).
 
 ## `issue.json` schema
 

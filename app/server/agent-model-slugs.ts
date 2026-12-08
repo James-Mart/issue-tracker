@@ -1,3 +1,4 @@
+import type { ModelParameterDefinition } from "@cursor/sdk";
 import { existsSync, readFileSync } from "fs";
 import { FAKE_MODELS } from "./services/agent-sdk.fake.js";
 import { modelSlugCatalogPath } from "./config.js";
@@ -6,6 +7,8 @@ import { IssueError } from "./services/errors.js";
 export type AgentModelCatalogEntry = {
   id: string;
   displayName: string;
+  aliases?: string[];
+  parameters?: ModelParameterDefinition[];
   [key: string]: unknown;
 };
 
@@ -25,10 +28,36 @@ export function shouldSyncAgentModelSlugsFromSdk(): boolean {
   return process.env[SKIP_AGENT_MODEL_SLUG_SYNC_ENV] !== "1";
 }
 
+function isParameterValue(value: unknown): boolean {
+  if (value === null || typeof value !== "object") return false;
+  const choice = value as Record<string, unknown>;
+  return typeof choice.value === "string";
+}
+
+function isParameterDefinition(value: unknown): boolean {
+  if (value === null || typeof value !== "object") return false;
+  const param = value as Record<string, unknown>;
+  return (
+    typeof param.id === "string" &&
+    Array.isArray(param.values) &&
+    param.values.every(isParameterValue)
+  );
+}
+
 function isCatalogEntry(value: unknown): value is AgentModelCatalogEntry {
   if (value === null || typeof value !== "object") return false;
   const entry = value as Record<string, unknown>;
-  return typeof entry.id === "string" && typeof entry.displayName === "string";
+  if (typeof entry.id !== "string" || typeof entry.displayName !== "string") {
+    return false;
+  }
+  if (
+    entry.parameters !== undefined &&
+    (!Array.isArray(entry.parameters) ||
+      !entry.parameters.every(isParameterDefinition))
+  ) {
+    return false;
+  }
+  return true;
 }
 
 function parseCatalog(raw: unknown): AgentModelCatalogFile | null {

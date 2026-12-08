@@ -44,6 +44,7 @@ import { hasAttention } from "./server/kind.js";
 import { registerKindAdd } from "./cli-create.js";
 import { registerDiscriminatorCommands } from "./cli-discriminator.js";
 import { registerEffortCommands } from "./cli-effort.js";
+import { registerPinCommands } from "./cli-pin.js";
 import { bindCliStdin, readCliFileArg } from "./cli-io.js";
 import {
   askReviewQuestion,
@@ -60,7 +61,7 @@ import { registerRootProposalCommands } from "./cli-root-proposal.js";
 import { taskHeadCommit } from "./server/services/commit-sha.js";
 import { recordTaskCommit } from "./server/services/task-commit-record.js";
 import { resolveTaskModel } from "./server/services/task-model.js";
-import { refreshAgentModelSlugCatalog } from "./server/agent-model-slugs-sync.js";
+import { refreshCatalogIfStale } from "./server/services/model-pins.js";
 import { refreshStorePathsFromEnv } from "./server/config.js";
 import { DELETED_FIELD_VERBS } from "./deleted-field-verbs.js";
 
@@ -605,6 +606,7 @@ function createIssueProgram(run: Run): Command {
 
   registerEffortCommands(program, run);
   registerDiscriminatorCommands(program, run);
+  registerPinCommands(program, run);
   registerBareIdOps(program, run);
 
   program
@@ -828,7 +830,7 @@ export async function runIssueCli(
   const stdio = captureStdio();
   let status = 0;
   try {
-    await refreshAgentModelSlugCatalog();
+    await refreshCatalogIfStale();
     const run: Run = async (action) => {
       try {
         const result = await action();
