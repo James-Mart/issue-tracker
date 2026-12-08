@@ -132,11 +132,15 @@ Every issue has a `kind`, one of:
   the next number, so a number is never used twice. An Effort that already
   holds work roots starts that count at how many it holds, and a number whose
   id is already taken in the store is skipped. Y is the model family of the
-  primary decomposer model (`decomposerModels().primary`): the first
-  hyphen-separated word of the model id, or the second word when the id
-  starts with `claude`. That gives `opus` for `claude-opus-5-5` and `gemini`
-  for `gemini-4-neon`. A work root that already exists keeps its id, and the
-  work root of a pull request review Effort keeps its `pr-<number>` id.
+  base model of the primary decomposer pin (`decomposerModels().primary`).
+  The pin service supplies that base model (`pinBaseModel`): a retired
+  built-in is read through its successor, and a stored legacy catalog id,
+  which is not a pin, is read as that id. The family is the first
+  hyphen-separated word of that id, or the second word when the id starts
+  with `claude`. A settings pin on `claude-opus-5-5` gives `opus` whatever
+  the pin is called, and `gemini-4-neon` gives `gemini`. A work root that
+  already exists keeps its id, and the work root of a pull request review
+  Effort keeps its `pr-<number>` id.
 
   A work root whose shaping model is not known when it is created is named
   `<effortId>-<X>`, with no family: the work root of a decomposition or a
@@ -1616,7 +1620,7 @@ Approve then sends the approved slot's decomposer conversation a fill turn that 
 
 Approve is refused when the slot is not ready (`409` `conflict` with `reason` `not-ready`), when the work root is archived (`reason` `archived`) or superseded (the [superseded refusal](#superseded-work-roots)), and when another process holds a run it would cancel (`reason` `decomposer-running`). A fill turn that does not start leaves the write committed, and the error says so.
 
-**The rename.** When the work root's id is `<effortId>-<X>`, with no model family, and the work root holds no Stories, Approve renames it to `<effortId>-<X>-<Y>` before it applies the proposal, in the same write. Y is the family of the model that shaped the approved slot: its decomposer conversation's model, or that slot's configured decomposer model when the slot records no conversation. The family is read from the model id as at create (see **Work root** under [Kinds](#kinds)). An id that already has a family is unchanged.
+**The rename.** When the work root's id is `<effortId>-<X>`, with no model family, and the work root holds no Stories, Approve renames it to `<effortId>-<X>-<Y>` before it applies the proposal, in the same write. Y is the family of the model that shaped the approved slot: its decomposer conversation's model, or that slot's configured decomposer model when the slot records no conversation. The family is read from that model's base model as at create (see **Work root** under [Kinds](#kinds)). An id that already has a family is unchanged.
 
 The rename moves the work root's directory with everything in it, and repoints what stored the old id: another work root's `source`, the Effort's placement chain, and the conversations anchored on the work root. The Effort's ask is derived, so it names the new id. Transcripts and delegation records are history and keep the old id. The old id is not an alias: it resolves to nothing, and the Effort's `workRootCount` keeps its number from being given out again. This is the only id change in the store (`app/server/services/rename-work-root.ts`).
 

@@ -389,6 +389,33 @@ export function formatPinUnavailableReason(
 }
 
 /**
+ * The pin `id` names, reading a retired built-in through its successor.
+ * `resolvedId` is that successor when `id` is retired, and `id` otherwise.
+ */
+function pinDefinitionForId(
+  id: string,
+  storePath?: string,
+): { resolvedId: string; pin: PinDefinition | undefined } {
+  const resolvedId = resolveRetiredPinId(id);
+  return {
+    resolvedId,
+    pin: findPinDefinition(readModelPinStore(storePath), resolvedId),
+  };
+}
+
+/**
+ * The base model id of pin `id`. A retired built-in is read through its
+ * successor. A value that is not a pin — a stored legacy catalog id — is
+ * `undefined`.
+ */
+export function pinBaseModel(
+  id: string,
+  options: Pick<ReadPinsOptions, "storePath"> = {},
+): string | undefined {
+  return pinDefinitionForId(id, options.storePath).pin?.baseModel;
+}
+
+/**
  * Resolve a pin id to the SDK `ModelSelection` with its full parameter set.
  * A retired built-in id resolves through its successor chain.
  * Throws {@link PinResolutionError} when the pin is unknown or unavailable.
@@ -397,8 +424,7 @@ export function resolvePin(
   id: string,
   options: ReadPinsOptions = {},
 ): ModelSelection {
-  const targetId = resolveRetiredPinId(id);
-  const pin = findPinDefinition(readModelPinStore(options.storePath), targetId);
+  const { resolvedId: targetId, pin } = pinDefinitionForId(id, options.storePath);
   if (!pin) {
     throw new PinResolutionError(id, "unknown-pin", `unknown model pin "${id}"`);
   }

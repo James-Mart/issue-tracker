@@ -40,7 +40,7 @@ import {
   requireWorkRoot,
 } from "./work-root-proposals.js";
 import type { RootIssue } from "./work-root-record.js";
-import { awaitsModelFamily, modelFamily, withModelFamily } from "./work-roots.js";
+import { awaitsModelFamily, modelFamilyOf, withModelFamily } from "./work-roots.js";
 
 /** Approve and Discard cancel decomposer runs and Approve starts the fill turn. */
 export type ShapeGateSessions = ConversationMessageSessions & Pick<AgentSessions, "cancel">;
@@ -157,7 +157,7 @@ function familyRename(
   if (isUpdateTarget(root)) return undefined;
   if (!awaitsModelFamily(root.effort, root.id)) return undefined;
   if (storiesInWorkRoot(issues, root.id).length > 0) return undefined;
-  const id = withModelFamily(root.id, modelFamily(shapingModel(approved)));
+  const id = withModelFamily(root.id, modelFamilyOf(shapingModel(approved)));
   return planWorkRootRename(root, id, issues, now);
 }
 
