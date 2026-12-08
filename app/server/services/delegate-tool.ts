@@ -38,7 +38,7 @@ import {
   recordMockupAuthorPrompt,
   recordMockupAuthorRunEnd,
 } from "./mockup-author-session.js";
-import { formatEffectiveModel } from "./model-selection.js";
+import { formatEffectiveModel, toModelSelection } from "./model-selection.js";
 import { loadRoleModelPin } from "./role-bodies.js";
 import { resolveSpawnModel } from "./task-model.js";
 import {
@@ -691,7 +691,7 @@ export function createDelegateCustomTools(
                   // Re-entry re-selects the model rather than trusting the
                   // agent to carry it: the app names the model on every turn,
                   // and a resumed local agent has no selection of its own.
-                  model,
+                  model: toModelSelection(model),
                   capabilities: agentCapabilities(runtime, nestedCustomTools),
                 },
               );
@@ -719,7 +719,7 @@ export function createDelegateCustomTools(
             );
             handle = await options.sdk.createAgent({
               cwd: options.cwd,
-              model,
+              model: toModelSelection(model),
               agentId,
               storeDir: nestedStoreDir,
               capabilities: agentCapabilities(runtime, nestedCustomTools),

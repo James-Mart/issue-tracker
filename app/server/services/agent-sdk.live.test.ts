@@ -4,7 +4,7 @@ import {
   agentSdk,
   type AgentStreamEvent,
 } from "./agent-sdk.js";
-import { parseModelKey } from "./model-selection.js";
+import { COMPOSER_25_SELECTION } from "./model-pins.test-helpers.js";
 import { agentCapabilities, resolveRoleRuntime } from "./role-runtime.js";
 
 // Live SDK suite: authored and preserved, but excluded from the default
@@ -23,7 +23,7 @@ describe.skipIf(!process.env.CURSOR_SDK_LIVE)("agent-sdk (live)", () => {
     async () => {
       await using agent = await agentSdk.createAgent({
         cwd: process.cwd(),
-        model: parseModelKey("composer-2.5"),
+        model: COMPOSER_25_SELECTION,
         storeDir: STORE_DIR,
         capabilities: agentCapabilities(
           resolveRoleRuntime(undefined, { fresh: true }),

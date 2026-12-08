@@ -5,6 +5,12 @@ import { BUILT_IN_PINS } from "./built-in-model-pins.js";
 
 const DEFAULT_FETCHED_AT = "2026-07-09T14:00:00.000Z";
 
+/** The selection a run on the built-in `composer-2.5` pin sends. */
+export const COMPOSER_25_SELECTION = {
+  id: "composer-2.5",
+  params: [{ id: "fast", value: "true" }],
+};
+
 function buildBuiltInPinCatalogEntries(): readonly AgentModelCatalogEntry[] {
   const byBase = new Map<string, Map<string, Set<string>>>();
   for (const pin of BUILT_IN_PINS) {

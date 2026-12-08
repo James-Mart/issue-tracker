@@ -6,8 +6,8 @@ declare const modelKeyBrand: unique symbol;
 
 /**
  * A model name the app has checked: a pin in {@link MODEL_PINS} or an id the
- * model catalog lists. The SDK boundary accepts nothing else and translates
- * it with {@link toModelSelection}.
+ * model catalog lists. {@link toModelSelection} translates it to the
+ * selection the SDK boundary takes.
  */
 export type ModelKey = string & { readonly [modelKeyBrand]: true };
 

@@ -1140,6 +1140,14 @@ model pins and owns refreshing the on-disk SDK catalog
   successor chain, or throws `PinResolutionError` carrying the reason
   (including the resolved live pin's unavailability reason when the pin at the
   end of a retired chain is unavailable).
+- **Conversation runs.** Every conversation run (first prompt, send, and
+  resume) resolves the conversation's stored model through `resolvePin` and
+  sends that selection, so a retired built-in runs on the live pin its chain
+  ends at. A value `resolvePin` refuses starts nothing: the conversation
+  records an error event naming the value, why it cannot run, and that the fix
+  is picking an available pin or editing the pin in settings, and the start
+  fails where that path reports a failed start. Reading the conversation and
+  its history is unaffected.
 - **Write validation.** `assertWritablePin(value)` returns the pin id when
   `value` names a live, available pin, or throws a `validation` `IssueError`
   (`400` on HTTP, exit `1` on CLI) naming the value, why it was refused (not a

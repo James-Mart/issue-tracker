@@ -426,7 +426,7 @@ export function resolvePin(
 ): ModelSelection {
   const { resolvedId: targetId, pin } = pinDefinitionForId(id, options.storePath);
   if (!pin) {
-    throw new PinResolutionError(id, "unknown-pin", `unknown model pin "${id}"`);
+    throw new PinResolutionError(id, "unknown-pin", `"${id}" is not a model pin`);
   }
   const catalogPath = options.catalogPath ?? modelSlugCatalogPath;
   const disk = readUsableDiskCatalog(catalogPath);

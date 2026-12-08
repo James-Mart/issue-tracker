@@ -9,6 +9,7 @@ import {
   useAgentSessionsTestFixtures,
 } from "./agent-sessions.test-harness.js";
 import type { ConversationFrame } from "./conversation-stream.js";
+import { COMPOSER_25_SELECTION } from "./model-pins.test-helpers.js";
 import { resolveRoleRuntime, withInject } from "./role-runtime.js";
 
 useAgentSessionsTestFixtures();
@@ -76,9 +77,9 @@ describe("pending message firing", () => {
           resolveRoleRuntime(undefined, { fresh: true }).inject,
           "first turn",
         ),
-        options: { model: "composer-2.5" },
+        options: { model: COMPOSER_25_SELECTION },
       },
-      { message: "follow up", options: { model: "composer-2.5" } },
+      { message: "follow up", options: { model: COMPOSER_25_SELECTION } },
     ]);
   });
 });

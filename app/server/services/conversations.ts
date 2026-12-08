@@ -902,7 +902,7 @@ export async function startConversationPrompt(
     ...(assembled.images ? { images: assembled.images } : {}),
   });
   if (!result.ok) {
-    if (result.cause === "scrub_refused") {
+    if (result.cause !== "never_started") {
       return { ok: false, message: result.message };
     }
     const message = result.error.message;

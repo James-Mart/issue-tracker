@@ -291,7 +291,6 @@ describe("guest agent launch refusals", () => {
     const resumeSdkAgent = vi.fn();
     const createPlatform = vi.fn();
     const { createAgentSdk } = await import("./agent-sdk.js");
-    const { parseModelKey } = await import("./model-selection.js");
     const sdk = createAgentSdk({
       createSdkAgent,
       resumeSdkAgent,
@@ -299,7 +298,9 @@ describe("guest agent launch refusals", () => {
       listSdkModels: async () => [],
       apiKey: "test",
     });
-    const model = parseModelKey("composer-2.5");
+    const { COMPOSER_25_SELECTION: model } = await import(
+      "./model-pins.test-helpers.js"
+    );
     const capabilities: AgentCapabilities = {
       settingSources: [],
       customTools: {},

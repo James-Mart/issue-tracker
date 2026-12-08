@@ -51,7 +51,14 @@ describe("createDelegateCustomTools", () => {
     );
 
     expect(fake.created).toHaveLength(1);
-    expect(fake.created[0]!.model).toBe("cursor-grok-4.7");
+    expect(fake.created[0]!.model).toEqual({
+      id: "grok-4.7",
+      params: [
+        { id: "reasoning_effort", value: "high" },
+        { id: "fast", value: "false" },
+        { id: "context", value: "256k" },
+      ],
+    });
     expect(fake.handles[0]!.sends).toHaveLength(1);
     expect(sentText(fake.handles[0]!.sends[0]!)).toBe(
       `${FIXTURE_RULE}\n\n${PINNED_ROLE_BODY}\n\ndo the thing`,
