@@ -114,7 +114,7 @@ export function nearestImplementingWorkRootId(
  */
 export function projectContaining(
   issue: Issue,
-  byId: Map<string, Issue>,
+  byId: ReadonlyMap<string, Issue>,
 ): string | undefined {
   if (issue.kind === "root" || issue.kind === "review") {
     return issue.partOf;
@@ -132,7 +132,7 @@ export function projectContaining(
 }
 
 /** Project trunk for an issue, or `main` when the chain has no Project. */
-export function projectTrunk(issue: Issue, byId: Map<string, Issue>): string {
+export function projectTrunk(issue: Issue, byId: ReadonlyMap<string, Issue>): string {
   const projectId = projectContaining(issue, byId);
   const project = projectId ? byId.get(projectId) : undefined;
   return project?.kind === "project" ? project.trunk : "main";
@@ -141,7 +141,7 @@ export function projectTrunk(issue: Issue, byId: Map<string, Issue>): string {
 /** Configured workspace path for an issue's Project, or undefined when unset. */
 export function projectWorkspace(
   issue: Issue,
-  byId: Map<string, Issue>,
+  byId: ReadonlyMap<string, Issue>,
 ): string | undefined {
   const projectId = projectContaining(issue, byId);
   const project = projectId ? byId.get(projectId) : undefined;

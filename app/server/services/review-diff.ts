@@ -689,9 +689,12 @@ export async function readReviewDiffFileHunks(
 }
 
 /** Unresolvable spans stay on this line so `view` still exits 0. Uses local refs only (`fetch: false`). */
-export async function formatReviewDiffRange(review: ReviewIssue): Promise<string> {
+export async function formatReviewDiffRange(
+  review: ReviewIssue,
+  issues: Issue[],
+): Promise<string> {
   try {
-    const loaded = await loadSpan(review.partOf, review.id, readAll().issues, {
+    const loaded = await loadSpan(review.partOf, review.id, issues, {
       fetch: false,
     });
     const span = reviewSpanFromLoaded(loaded);

@@ -5,13 +5,14 @@ import { UPDATE_FROM_MERGE_BASE_TITLE } from "../issue-constants.js";
 import type { Issue } from "../schemas.js";
 import type { StoryApplyDoc } from "./apply-schema.js";
 import { appendTasks, type AppendSummary } from "./append.js";
+import { deriveStoryMergeBase } from "./derive.js";
 import { IssueError } from "./errors.js";
 import { refIsAncestor } from "./git-read.js";
 import {
   assertGuestAllowsOutwardEffect,
   GUEST_REFUSED_UPDATE_FROM_MERGE_BASE,
 } from "./guest-outward-effects.js";
-import { list } from "./issues.js";
+import { list, readMigratedSnapshot, type IssueSnapshot } from "./issues.js";
 import { resolveMergeBaseRef } from "./resolve-merge-base-ref.js";
 import { idsOccupyingStore } from "./effort-store.js";
 import { uniqueSlug } from "./slug.js";
@@ -94,17 +95,27 @@ function hasOpenMergeBaseTask(storyId: string, issues: Issue[]): boolean {
   );
 }
 
-/** Derived on read from the Story worktree. Not stored. */
-export async function storyBehindMergeBase(storyId: string): Promise<boolean> {
-  const { issues, derived } = list();
-  const detail = issues.find((issue) => issue.id === storyId);
+export type StoryMergeBaseContext = {
+  detail: Extract<Issue, { kind: "story" }>;
+  branchName: string;
+  mergeBase: string;
+  worktree: string;
+};
+
+/** Resolve and validate the Story, derived `mergeBase`, and readable worktree for merge-base git reads. */
+export function requireStoryMergeBaseContext(
+  storyId: string,
+  snapshot: IssueSnapshot,
+): StoryMergeBaseContext {
+  const detail = snapshot.byId.get(storyId);
   if (!detail || detail.kind !== "story") {
     throw new IssueError("not_found", `story "${storyId}" does not exist`);
   }
-  if (!detail.branchName) {
+  const branchName = detail.branchName;
+  if (!branchName) {
     throw new IssueError("validation", BEHIND_MERGE_BASE_NO_BRANCH_ERROR(storyId));
   }
-  const mergeBase = derived[storyId]?.mergeBase;
+  const mergeBase = deriveStoryMergeBase(detail, snapshot.byId);
   if (!mergeBase) {
     throw new IssueError(
       "validation",
@@ -118,8 +129,20 @@ export async function storyBehindMergeBase(storyId: string): Promise<boolean> {
       BEHIND_MERGE_BASE_NO_WORKTREE_ERROR(storyId),
     );
   }
+  return { detail, branchName, mergeBase, worktree };
+}
+
+/** Derived on read from the Story worktree. Not stored. */
+export async function storyBehindMergeBase(
+  storyId: string,
+  snapshot: IssueSnapshot = readMigratedSnapshot(),
+): Promise<boolean> {
+  const { branchName, mergeBase, worktree } = requireStoryMergeBaseContext(
+    storyId,
+    snapshot,
+  );
   const mergeBaseRef = await resolveMergeBaseRef(worktree, mergeBase);
-  return !refIsAncestor(worktree, mergeBaseRef, detail.branchName);
+  return !refIsAncestor(worktree, mergeBaseRef, branchName);
 }
 
 function mergeBaseAppendDoc(

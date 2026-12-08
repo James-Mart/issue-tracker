@@ -19,7 +19,7 @@ function mergePolicyParentId(issue: Issue): string | undefined {
 /** A work root with an explicit non-trunk merge-base override has no ceiling. */
 function isUnceilingedRoot(
   issue: Issue,
-  byId: Map<string, Issue>,
+  byId: ReadonlyMap<string, Issue>,
 ): boolean {
   if (!isWorkRootKind(issue)) return false;
   const project = byId.get(issue.partOf);
@@ -31,7 +31,7 @@ function isUnceilingedRoot(
 /** Effective merge policy: stored value, else parent's effective. A Story's is its work root's. */
 export function effectiveMergePolicy(
   id: string,
-  byId: Map<string, Issue>,
+  byId: ReadonlyMap<string, Issue>,
   cache: Map<string, MergePolicy> = new Map(),
   visiting: Set<string> = new Set(),
 ): MergePolicy {
@@ -69,7 +69,7 @@ export function effectiveMergePolicy(
 /** Parent effective policy, or `undefined` when the node has no ceiling. */
 export function mergePolicyCeiling(
   issue: Issue,
-  byId: Map<string, Issue>,
+  byId: ReadonlyMap<string, Issue>,
   cache: Map<string, MergePolicy> = new Map(),
 ): MergePolicy | undefined {
   if (issue.kind === "project") return undefined;

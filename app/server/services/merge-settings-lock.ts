@@ -35,8 +35,8 @@ function storyHasOpenPullRequest(story: Story): boolean {
 
 function mergedReason(
   story: Story,
-  issues: Issue[],
-  byId: Map<string, Issue>,
+  issues: readonly Issue[],
+  byId: ReadonlyMap<string, Issue>,
 ): string {
   const base = resolveMergeBase(story, issues, undefined, projectTrunk(story, byId), byId);
   if (!base) return "already merged";
@@ -45,8 +45,8 @@ function mergedReason(
 
 function storyLockReason(
   story: Story,
-  issues: Issue[],
-  byId: Map<string, Issue>,
+  issues: readonly Issue[],
+  byId: ReadonlyMap<string, Issue>,
 ): string | undefined {
   if (story.merged) return mergedReason(story, issues, byId);
   if (storyHasOpenPullRequest(story)) {
@@ -62,8 +62,8 @@ function storyLockReason(
  */
 export function mergeSettingsLockFor(
   issue: Issue,
-  issues: Issue[],
-  byId: Map<string, Issue> = new Map(issues.map((item) => [item.id, item])),
+  issues: readonly Issue[],
+  byId: ReadonlyMap<string, Issue> = new Map(issues.map((item) => [item.id, item])),
   containedStories?: readonly Story[],
 ): MergeSettingsLock | undefined {
   if (!isWorkRootKind(issue)) return undefined;
