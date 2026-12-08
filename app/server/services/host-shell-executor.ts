@@ -23,16 +23,24 @@ export interface HostShellDeps {
   decidePortKill?: typeof decidePortKillPermission;
 }
 
+/**
+ * The SDK shell executors a session routes through itself: `execute` stands
+ * in for the shell executor, `executeStream` for the shell-stream executor,
+ * and `executeBackground` for the background-shell executor.
+ */
 export interface SessionShellExecutor extends LocalToolExecutor {
   readonly conversationId: string | undefined;
+  executeStream(...args: never[]): AsyncGenerator<unknown, void, unknown>;
+  executeBackground(...args: never[]): Promise<unknown>;
 }
 
 /**
  * One shell executor for a local session, shared with its Task children.
  *
  * The SDK object registered in its place does not receive the default shell.
- * `execute`'s last argument, when it is a shell, is that default — supplied
- * by `sdk-shell-host-binding` — and an allowed command runs through it.
+ * Each method's last argument, when it is an executor, is the SDK executor it
+ * stands in for — supplied by `sdk-shell-host-binding` — and an allowed
+ * command runs through it.
  */
 export function hostShellExecutor(
   binding: ShellConversationBinding,
@@ -42,6 +50,34 @@ export function hostShellExecutor(
   const decide = deps.decidePortKill ?? decidePortKillPermission;
   const conversationsDir = deps.conversationsDir ?? resolveConversationsDir();
 
+  // A throw from strip or the guard must refuse the command rather than
+  // surface as a tool error. The process does not start, and the model sees
+  // the reason.
+  function admit(request: ShellRequest): string | undefined {
+    let rewritten: string | null;
+    try {
+      rewritten = strip(request.command);
+    } catch {
+      return STRIP_FAILED;
+    }
+    const command = rewritten ?? request.command;
+
+    let decision: PortKillDecision;
+    try {
+      decision = decide({
+        command,
+        conversationId: binding.conversationId,
+        conversationsDir,
+      });
+    } catch {
+      return PORT_KILL_GUARD_FAILED;
+    }
+    if (decision.permission === "deny") return decision.agent_message;
+
+    if (command !== request.command) request.record.command = command;
+    return undefined;
+  }
+
   return {
     get conversationId() {
       return binding.conversationId;
@@ -50,32 +86,27 @@ export function hostShellExecutor(
       const received = args as unknown[];
       const request = shellRequest(received[1]);
       const host = sdkShell(received, deps.host);
-
-      // A throw from strip or the guard must stay a shell result. The process
-      // does not start, and the model sees that reason rather than a tool error.
-      let rewritten: string | null;
-      try {
-        rewritten = strip(request.command);
-      } catch {
-        return refusedShell(request, STRIP_FAILED);
+      const refusal = admit(request);
+      if (refusal !== undefined) return refusedResult(request, refusal);
+      return host.execute(...args);
+    },
+    async *executeStream(...args: never[]): AsyncGenerator<unknown, void, unknown> {
+      const received = args as unknown[];
+      const request = shellRequest(received[1]);
+      const host = sdkShell(received, deps.host);
+      const refusal = admit(request);
+      if (refusal !== undefined) {
+        yield { event: refusedCase(request, refusal) };
+        return;
       }
-      const command = rewritten ?? request.command;
-
-      let decision: PortKillDecision;
-      try {
-        decision = decide({
-          command,
-          conversationId: binding.conversationId,
-          conversationsDir,
-        });
-      } catch {
-        return refusedShell(request, PORT_KILL_GUARD_FAILED);
-      }
-      if (decision.permission === "deny") {
-        return refusedShell(request, decision.agent_message);
-      }
-
-      if (command !== request.command) request.record.command = command;
+      yield* host.execute(...args) as AsyncIterable<unknown>;
+    },
+    async executeBackground(...args: never[]): Promise<unknown> {
+      const received = args as unknown[];
+      const request = shellRequest(received[1]);
+      const host = sdkShell(received, deps.host);
+      const refusal = admit(request);
+      if (refusal !== undefined) return refusedResult(request, refusal);
       return host.execute(...args);
     },
   };
@@ -138,15 +169,18 @@ function isLocalToolExecutor(value: unknown): value is LocalToolExecutor {
   );
 }
 
-function refusedShell(request: ShellRequest, reason: string) {
+function refusedCase(request: ShellRequest, reason: string) {
   return {
-    result: {
-      case: "rejected" as const,
-      value: {
-        command: request.command,
-        workingDirectory: request.workingDirectory,
-        reason,
-      },
+    case: "rejected" as const,
+    value: {
+      command: request.command,
+      workingDirectory: request.workingDirectory,
+      reason,
     },
   };
+}
+
+/** Shell and background-shell results carry the refusal in `result`. */
+function refusedResult(request: ShellRequest, reason: string) {
+  return { result: refusedCase(request, reason) };
 }
