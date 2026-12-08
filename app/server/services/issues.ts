@@ -130,10 +130,6 @@ export function serialize<T>(fn: () => T): Promise<T> {
   return run;
 }
 
-function legacyChatPathOf(id: string): string {
-  return join(issueDir(id), "chat.jsonl");
-}
-
 function requireIssueLocated(id: string): void {
   if (!locateIssue(id)) {
     throw new IssueError("not_found", `unknown issue "${id}"`);
@@ -175,14 +171,10 @@ export function list(): IssuesResponse {
   // Malformed comments.jsonl lines stay on the list. The snapshot revalidates
   // each file's stats and re-parses only files that changed, so an append from
   // any process shows up on the next list.
-  const legacyChatProblems = issues.flatMap((issue) => {
-    if (!existsSync(legacyChatPathOf(issue.id))) return [];
-    return [{ id: issue.id, message: "chat.jsonl" }];
-  });
   const { implement } = readDiscriminator();
   return {
     issues: issues.map((issue) => toIssueRecord(issue, implement)),
-    problems: [...problems, ...commentProblems, ...legacyChatProblems, ...derived.problems],
+    problems: [...problems, ...commentProblems, ...derived.problems],
     derived: derived.byId,
   };
 }
