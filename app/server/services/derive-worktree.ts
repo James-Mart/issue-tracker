@@ -14,12 +14,8 @@ import {
   gitFacts,
   RequestGitFacts,
   type BranchDivergence,
+  type GitFacts,
 } from "./git-facts.js";
-import {
-  porcelainDirtyPaths,
-  readListedWorktrees,
-  type ListedWorktree as GitListedWorktree,
-} from "./git-read.js";
 import { readAll } from "./issues.js";
 import { requireProject } from "./require-project.js";
 import {
@@ -31,14 +27,40 @@ import { deriveStoryUnpushedCommits } from "./unpushed-commits.js";
 
 type Story = Extract<Issue, { kind: "story" }>;
 
-type LockCache = Map<string, Promise<GitListedWorktree[]>>;
-
 interface WorktreeDeriveBatch {
   issues: Issue[];
   byId: Map<string, Issue>;
   storiesById: Map<string, Story>;
-  lockCache: LockCache;
   requestFacts: RequestGitFacts;
+}
+
+function projectGitWorkspace(
+  story: Story,
+  byId: Map<string, Issue>,
+): string | undefined {
+  const workspace = projectWorkspace(story, byId);
+  return workspace && existsSync(join(workspace, ".git"))
+    ? workspace
+    : undefined;
+}
+
+function factsForStory(
+  story: Story,
+  fallbackPath: string,
+  batch: WorktreeDeriveBatch,
+): Promise<GitFacts>;
+function factsForStory(
+  story: Story,
+  fallbackPath: string | undefined,
+  batch: WorktreeDeriveBatch,
+): Promise<GitFacts> | undefined;
+function factsForStory(
+  story: Story,
+  fallbackPath: string | undefined,
+  batch: WorktreeDeriveBatch,
+): Promise<GitFacts> | undefined {
+  const cwd = projectGitWorkspace(story, batch.byId) ?? fallbackPath;
+  return cwd ? batch.requestFacts.forWorkspace(cwd) : undefined;
 }
 
 async function pathIsLocked(
@@ -48,21 +70,23 @@ async function pathIsLocked(
   batch: WorktreeDeriveBatch,
 ): Promise<boolean> {
   if (!path) return false;
-  const workspace = projectWorkspace(story, batch.byId);
-  const cwd =
-    workspace && existsSync(join(workspace, ".git"))
-      ? workspace
-      : gitCheckout
-        ? path
-        : undefined;
-  if (!cwd) return false;
-  let pending = batch.lockCache.get(cwd);
-  if (!pending) {
-    pending = readListedWorktrees(cwd);
-    batch.lockCache.set(cwd, pending);
-  }
-  const listed = await pending;
+  const facts = await factsForStory(
+    story,
+    gitCheckout ? path : undefined,
+    batch,
+  );
+  if (!facts) return false;
+  const listed = await facts.listedWorktrees();
   return listed.some((item) => item.path === path && item.locked);
+}
+
+async function worktreeDirtyPaths(
+  story: Story,
+  path: string,
+  batch: WorktreeDeriveBatch,
+): Promise<string[]> {
+  const facts = await factsForStory(story, path, batch);
+  return facts.dirtyPaths(path);
 }
 
 async function setupRecord(
@@ -92,11 +116,8 @@ async function branchDivergence(
   branchName: string,
   batch: WorktreeDeriveBatch,
 ): Promise<BranchDivergence> {
-  const workspace = projectWorkspace(story, batch.byId);
-  if (!workspace || !existsSync(join(workspace, ".git"))) {
-    return QUIET_DIVERGENCE;
-  }
-  const facts = await batch.requestFacts.forWorkspace(workspace);
+  const facts = await factsForStory(story, undefined, batch);
+  if (!facts) return QUIET_DIVERGENCE;
   return facts.branchDivergence(branchName, projectTrunk(story, batch.byId));
 }
 
@@ -115,7 +136,6 @@ export function deriveStoryWorktree(
     issues,
     byId,
     storiesById: storyById(issues),
-    lockCache: new Map(),
     requestFacts: new RequestGitFacts(freshGitFacts),
   });
 }
@@ -129,7 +149,9 @@ async function deriveStoryWorktreeInBatch(
   const gitCheckout = Boolean(path && exists && existsSync(join(path, ".git")));
   const projectId = projectContaining(story, batch.byId);
   const [dirtyPaths, locked, divergence, unpushed, setup] = await Promise.all([
-    gitCheckout && path ? porcelainDirtyPaths(path) : Promise.resolve([]),
+    gitCheckout && path
+      ? worktreeDirtyPaths(story, path, batch)
+      : Promise.resolve([]),
     pathIsLocked(story, path, gitCheckout, batch),
     gitCheckout && story.branchName
       ? branchDivergence(story, story.branchName, batch)
@@ -161,9 +183,9 @@ async function deriveStoryWorktreeInBatch(
 }
 
 /**
- * One read of every Story worktree in the project. Upstream, ahead/behind and
- * unpushed counts come from each workspace's watched git facts. Callers
- * coalesce.
+ * One read of every Story worktree in the project. Ref-derived counts,
+ * worktree lock state, and per-worktree dirty paths come from each workspace's
+ * watched git facts. Callers coalesce.
  */
 export async function loadProjectWorktrees(
   projectId: string,
@@ -175,7 +197,6 @@ export async function loadProjectWorktrees(
     issues,
     byId,
     storiesById,
-    lockCache: new Map(),
     requestFacts: new RequestGitFacts(gitFacts),
   };
   const stories: Story[] = [];

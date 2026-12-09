@@ -1,12 +1,16 @@
-import { join, relative, sep } from "node:path";
+import { readFileSync, realpathSync, statSync } from "node:fs";
+import { join, relative, resolve, sep } from "node:path";
 import type { FSWatcher } from "chokidar";
 import { cachedPromise } from "@/lib/cached-promise";
 import { IssueError } from "./errors.js";
 import {
   getOriginRemoteUrl,
+  porcelainDirtyPaths,
+  readListedWorktrees,
   revListAheadBehind,
   revListCount,
   runGit,
+  type ListedWorktree,
 } from "./git-read.js";
 
 export interface ResolvedRef {
@@ -130,24 +134,108 @@ class ShaKeyedFacts<T> {
 }
 
 /**
- * Ref-derived facts for the repository at `workspace`: one ref snapshot, and
- * counts computed from the SHAs in it. Reads git only for what it has not
- * already computed from the same SHAs.
+ * One value per key, kept for at most `ttlMs` and cleared on demand.
+ * Concurrent readers share one load; a failed load is retried by the next
+ * reader.
+ */
+class ExpiringReads<T> {
+  private readonly values = new Map<string, Promise<T>>();
+  private readonly expiresAt = new Map<string, number>();
+
+  constructor(private readonly ttlMs: number) {}
+
+  read(key: string, load: () => Promise<T>): Promise<T> {
+    const now = Date.now();
+    const expiry = this.expiresAt.get(key);
+    if (expiry !== undefined && now >= expiry) {
+      this.values.delete(key);
+      this.expiresAt.delete(key);
+    }
+    if (!this.values.has(key)) {
+      this.expiresAt.set(key, now + this.ttlMs);
+    }
+    return cachedPromise(this.values, key, load);
+  }
+
+  markStale(key: string): void {
+    this.values.delete(key);
+    this.expiresAt.delete(key);
+  }
+
+  markAllStale(): void {
+    this.values.clear();
+    this.expiresAt.clear();
+  }
+}
+
+const DIRTY_PATHS_TTL_MS = 5_000;
+
+function isMissingPathError(err: unknown): boolean {
+  const code = (err as NodeJS.ErrnoException | null)?.code;
+  return code === "ENOENT" || code === "ENOTDIR";
+}
+
+function canonicalPath(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch (err) {
+    // A watched directory can be unlinked before its event is handled; fall
+    // back to a lexical absolute path so cache keys still match.
+    if (isMissingPathError(err)) return resolve(path);
+    throw err;
+  }
+}
+
+/**
+ * Resolve a checkout's git directory (`<commonDir>` for a main worktree, or
+ * `<commonDir>/worktrees/<name>` for a linked worktree) without launching git.
+ * Returns `undefined` when `.git` is absent or unreadable as a gitdir pointer.
+ */
+function resolveWorktreeGitDir(worktreePath: string): string | undefined {
+  const dotGit = join(worktreePath, ".git");
+  try {
+    const stats = statSync(dotGit);
+    if (stats.isDirectory()) return canonicalPath(dotGit);
+    if (!stats.isFile()) return undefined;
+    const firstLine = readFileSync(dotGit, "utf8").split("\n", 1)[0]?.trim();
+    if (!firstLine?.startsWith("gitdir:")) return undefined;
+    const target = firstLine.slice("gitdir:".length).trim();
+    if (target.length === 0) return undefined;
+    return canonicalPath(resolve(worktreePath, target));
+  } catch (err) {
+    // A worktree directory can vanish between checks; leave it unmapped so
+    // watcher events invalidate it conservatively.
+    if (isMissingPathError(err)) return undefined;
+    throw err;
+  }
+}
+
+/**
+ * Cached git facts for the repository at `workspace`: one ref snapshot, counts
+ * computed from the SHAs in it, listed worktrees, and per-worktree dirty paths
+ * (kept for at most 5 s between index/ref changes). Reads git only for what is
+ * stale or has not already been computed.
  */
 export class GitFacts {
   private readonly snapshot: CachedRead<RefSnapshot>;
   private readonly origin: CachedRead<boolean>;
+  private readonly worktrees: CachedRead<ListedWorktree[]>;
   private readonly divergences = new ShaKeyedFacts<{
     ahead: number;
     behind: number;
   }>();
   private readonly counts = new ShaKeyedFacts<number>();
+  private readonly dirtyPathsByWorktree = new ExpiringReads<string[]>(
+    DIRTY_PATHS_TTL_MS,
+  );
+  private readonly gitDirByWorktree = new Map<string, string | undefined>();
 
   constructor(private readonly workspace: string) {
     this.snapshot = new CachedRead(() => readRefSnapshot(workspace));
     this.origin = new CachedRead(() =>
       getOriginRemoteUrl(workspace).then((url) => url !== null),
     );
+    this.worktrees = new CachedRead(() => readListedWorktrees(workspace));
   }
 
   refSnapshot(): Promise<RefSnapshot> {
@@ -156,6 +244,23 @@ export class GitFacts {
 
   hasOrigin(): Promise<boolean> {
     return this.origin.read();
+  }
+
+  listedWorktrees(): Promise<ListedWorktree[]> {
+    return this.worktrees.read();
+  }
+
+  /**
+   * Dirty paths in `worktreePath`, cached for at most `DIRTY_PATHS_TTL_MS` and
+   * invalidated earlier when that worktree's index/HEAD or the workspace's refs
+   * change.
+   */
+  dirtyPaths(worktreePath: string): Promise<string[]> {
+    const key = resolve(worktreePath);
+    if (!this.gitDirByWorktree.has(key)) {
+      this.gitDirByWorktree.set(key, resolveWorktreeGitDir(key));
+    }
+    return this.dirtyPathsByWorktree.read(key, () => porcelainDirtyPaths(key));
   }
 
   /**
@@ -191,12 +296,29 @@ export class GitFacts {
 
   markRefsStale(): void {
     this.snapshot.markStale();
+    this.dirtyPathsByWorktree.markAllStale();
+    this.gitDirByWorktree.clear();
   }
 
   /** Git config can change both upstreams and remotes: the next read re-reads both. */
   markConfigStale(): void {
-    this.snapshot.markStale();
     this.origin.markStale();
+    this.markRefsStale();
+  }
+
+  markWorktreesStale(): void {
+    this.worktrees.markStale();
+  }
+
+  markWorktreeDirtyPathsStale(gitDir: string): void {
+    for (const [worktree, knownGitDir] of this.gitDirByWorktree) {
+      // Unmapped entries (`.git` unreadable at load time) cannot be attributed
+      // to a specific worktree, so invalidate them conservatively.
+      if (knownGitDir === gitDir || knownGitDir === undefined) {
+        this.dirtyPathsByWorktree.markStale(worktree);
+        this.gitDirByWorktree.delete(worktree);
+      }
+    }
   }
 }
 
@@ -234,35 +356,89 @@ interface RefWatcherHandlers {
   onError(reason: unknown): void;
 }
 
-const WATCHED_TOP_LEVEL = new Set([
-  "HEAD",
-  "index",
-  "config",
-  "packed-refs",
-  "refs",
-  "worktrees",
-]);
+type GitDirPathEffect =
+  | { kind: "root" }
+  | { kind: "config" }
+  | { kind: "refs" }
+  | { kind: "worktrees" }
+  | { kind: "worktree-dir"; gitDir: string }
+  | { kind: "worktree-dirty"; gitDir: string };
+
+const WORKTREE_DIRTY_FILES = new Set(["HEAD", "index"]);
+const WORKTREE_LIST_FILES = new Set(["locked", "gitdir"]);
 
 /**
- * True for the paths under `commonDir` worth watching: refs, packed refs,
- * config, and each worktree's HEAD and index (the main worktree's sit at the
- * top level). Objects, logs and hooks are left unwatched, and so are the lock
- * files git renames into place.
+ * Classify a path under `commonDir` into its cache-invalidation effect, or
+ * `null` when unwatched (objects, logs, hooks, and `.lock` files git renames
+ * into place). Shared by chokidar filtering and change handling so watch
+ * coverage and invalidation cannot drift.
  */
-function isWatchedGitPath(commonDir: string, path: string): boolean {
+function classifyGitDirPath(
+  commonDir: string,
+  path: string,
+): GitDirPathEffect | null {
   const rel = relative(commonDir, path);
-  if (rel === "") return true;
-  if (rel.endsWith(".lock")) return false;
+  if (rel === "") return { kind: "root" };
+  if (rel.endsWith(".lock")) return null;
   const [top, ...rest] = rel.split(sep);
-  if (rest.length === 0) return WATCHED_TOP_LEVEL.has(top ?? "");
-  if (top === "refs") return true;
-  if (top === "worktrees") {
-    return (
-      rest.length === 1 ||
-      (rest.length === 2 && (rest[1] === "HEAD" || rest[1] === "index"))
-    );
+  if (top === "refs") return { kind: "refs" };
+  if (rest.length === 0) {
+    if (top === "config") return { kind: "config" };
+    if (top === "packed-refs") return { kind: "refs" };
+    if (WORKTREE_DIRTY_FILES.has(top ?? "")) {
+      return { kind: "worktree-dirty", gitDir: commonDir };
+    }
+    if (top === "worktrees") return { kind: "worktrees" };
+    return null;
   }
-  return false;
+  if (top === "worktrees") {
+    const [worktreeName, fileName] = rest;
+    if (!worktreeName) return null;
+    const worktreeGitDir = canonicalPath(
+      join(commonDir, "worktrees", worktreeName),
+    );
+    if (rest.length === 1) {
+      return { kind: "worktree-dir", gitDir: worktreeGitDir };
+    }
+    if (rest.length === 2) {
+      if (WORKTREE_DIRTY_FILES.has(fileName ?? "")) {
+        return { kind: "worktree-dirty", gitDir: worktreeGitDir };
+      }
+      if (WORKTREE_LIST_FILES.has(fileName ?? "")) {
+        return { kind: "worktrees" };
+      }
+    }
+  }
+  return null;
+}
+
+function handleGitDirChange(
+  commonDir: string,
+  changedPath: string,
+  facts: GitFacts,
+): void {
+  const effect = classifyGitDirPath(commonDir, changedPath);
+  if (!effect) return;
+  switch (effect.kind) {
+    case "root":
+      return;
+    case "config":
+      facts.markConfigStale();
+      return;
+    case "refs":
+      facts.markRefsStale();
+      return;
+    case "worktrees":
+      facts.markWorktreesStale();
+      return;
+    case "worktree-dir":
+      facts.markWorktreesStale();
+      facts.markWorktreeDirtyPathsStale(effect.gitDir);
+      return;
+    case "worktree-dirty":
+      facts.markWorktreeDirtyPathsStale(effect.gitDir);
+      return;
+  }
 }
 
 /** Starts watching a git common directory. Resolves once changes are being reported. */
@@ -277,7 +453,7 @@ async function watchRefState(
     // Git replaces files by rename; report that at once instead of waiting to
     // pair the unlink with the add.
     atomic: false,
-    ignored: (path) => !isWatchedGitPath(commonDir, path),
+    ignored: (path) => classifyGitDirPath(commonDir, path) === null,
   });
   watcher.on("all", (event, path) => {
     if (event === "unlinkDir" && path === commonDir) {
@@ -309,19 +485,17 @@ function turnCachingOff(workspace: string, reason: unknown): void {
 
 async function watchWorkspace(workspace: string): Promise<WatchedFacts | null> {
   try {
-    const commonDir = (
-      await runGit(
-        ["rev-parse", "--path-format=absolute", "--git-common-dir"],
-        workspace,
-      )
-    ).trim();
+    const commonDir = canonicalPath(
+      (
+        await runGit(
+          ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+          workspace,
+        )
+      ).trim(),
+    );
     const facts = new GitFacts(workspace);
-    const configPath = join(commonDir, "config");
     const watcher = await watchRefState(commonDir, {
-      onChange: (path) => {
-        if (path === configPath) facts.markConfigStale();
-        else facts.markRefsStale();
-      },
+      onChange: (path) => handleGitDirChange(commonDir, path, facts),
       onError: (reason) => turnCachingOff(workspace, reason),
     });
     return { facts, watcher };

@@ -219,9 +219,12 @@ export async function runGit(
 ): Promise<string> {
   assertReadOnlyGitSubcommand(args);
   const argv = options?.hardened ? [...HARDENED_GIT_READ_ARGS, ...args] : args;
+  // Disable optional locks so read-only commands like `git status` do not
+  // refresh `.git/index` on disk or contend with concurrent git writes.
+  const env = { ...(options?.env ?? process.env), GIT_OPTIONAL_LOCKS: "0" };
   const child = gitSpawner("git", argv, {
     cwd: workspace,
-    env: options?.env ?? process.env,
+    env,
   });
   return readGitProcessOutput(child, options);
 }
