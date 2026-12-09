@@ -283,9 +283,9 @@ export function readSpawnContracts(
 
 /**
  * The capability contract one spawn runs with. `role` is the manifest role
- * id; omit it for spawns with no role (Project chat, manual issue-channel
- * sessions, and server-launched sessions that carry no role), which resolve
- * the `noRole` profile. The role file keeps only the model pin; profile
+ * id; omit it for roleless spawns (only Project chat and manual issue-channel
+ * sessions), which resolve the `noRole` profile. Session-only manifest roles
+ * omit a frontmatter model pin; delegable roles require one. Profile
  * membership comes from the manifest's role entry.
  */
 export function resolveRoleRuntime(

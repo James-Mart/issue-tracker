@@ -3990,12 +3990,12 @@ profile specifies `settingSources`, `inject`
   an entry that matches no role definition. Resolving a role id with no entry
   throws.
 - **No-role entry and `chat` profile.** `noRole` names the profile (`chat`)
-  that sessions with no role resolve: Project chat, manual issue-channel
-  sessions, and server-launched sessions that still carry no role. Manifest
-  load refuses a `noRole` entry that names an unknown profile. `chat` grants
-  every tool a general agent needs (including `file_cursor_sdk_bug`, and none
-  of `issue_read`, `git_read`, or `review_finding`) and carries no task role
-  body, include, or skill. Its chat-only rule is the prose-diff rule
+  that sessions with no role resolve: only Project chat and manual
+  issue-channel sessions. Manifest load refuses a `noRole` entry that names an
+  unknown profile. `chat` grants every tool a general agent needs (including
+  `file_cursor_sdk_bug`, and none of `issue_read`, `git_read`, or
+  `review_finding`) and carries no task role body, include, or skill. Its
+  chat-only rule is the prose-diff rule
   (`agents/_issue-tracker-chat-prose-diffs.md`). `issue-tracker-general` runs
   on `chat`.
 - **Launch kinds.** Each entry in `roles` may carry `launch`, a non-empty list
