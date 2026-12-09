@@ -1,9 +1,9 @@
-import { fork, type ChildProcess } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { installGhSpawner } from "./delivery.js";
-import { describeChildExit, TYPE_STRIPPED_EXEC_ARGV } from "./forked-child.js";
+import { describeChildExit, forkTypeStrippedChild } from "./forked-child.js";
 import { installGitSpawner, type GitSpawner } from "./git-read.js";
 import { installGitWriteSpawner } from "./git-write.js";
 import type {
@@ -98,11 +98,7 @@ class BrokerChild {
       signal: NodeJS.Signals | null,
     ) => void,
   ): BrokerChild {
-    const child = fork(BROKER_ENTRY, [], {
-      execArgv: TYPE_STRIPPED_EXEC_ARGV,
-      serialization: "advanced",
-      stdio: ["ignore", "inherit", "inherit", "ipc"],
-    });
+    const child = forkTypeStrippedChild(BROKER_ENTRY);
     const instance = new BrokerChild(child);
     child.on("message", (event: BrokerEvent) => {
       instance.deliver(event);

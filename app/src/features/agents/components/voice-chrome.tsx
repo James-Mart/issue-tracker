@@ -98,7 +98,11 @@ export function VoiceErrorBar({
   );
 }
 
-export function VoiceTranscribingField() {
+export function VoiceTranscribingField({
+  loadingModel = false,
+}: {
+  loadingModel?: boolean;
+}) {
   return (
     <div
       className="flex min-h-[44px] min-w-0 max-h-40 w-full items-center gap-2 rounded-md border border-border bg-[hsl(var(--panel))] px-3 py-2 text-[hsl(var(--current))]"
@@ -106,7 +110,9 @@ export function VoiceTranscribingField() {
       aria-live="polite"
     >
       <Loader2 className="h-4 w-4 shrink-0 motion-safe:animate-spin" />
-      <span className="text-sm">Transcribing…</span>
+      <span className="text-sm">
+        {loadingModel ? "Loading speech model…" : "Transcribing…"}
+      </span>
     </div>
   );
 }

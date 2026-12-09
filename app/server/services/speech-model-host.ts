@@ -1,6 +1,6 @@
-import { fork, type ChildProcess } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { describeChildExit, TYPE_STRIPPED_EXEC_ARGV } from "./forked-child.js";
+import { describeChildExit, forkTypeStrippedChild } from "./forked-child.js";
 import type { SpeechEvent, SpeechRequest } from "./speech-model-child.js";
 
 const SPEECH_CHILD_ENTRY = fileURLToPath(
@@ -10,11 +10,7 @@ const SPEECH_CHILD_ENTRY = fileURLToPath(
 const SPEECH_MODEL_IDLE_MS = 10 * 60 * 1000;
 
 function startSpeechChild(modelDir: string): ChildProcess {
-  return fork(SPEECH_CHILD_ENTRY, [modelDir], {
-    execArgv: TYPE_STRIPPED_EXEC_ARGV,
-    serialization: "advanced",
-    stdio: ["ignore", "inherit", "inherit", "ipc"],
-  });
+  return forkTypeStrippedChild(SPEECH_CHILD_ENTRY, [modelDir]);
 }
 
 type Settlers<T> = {
@@ -105,11 +101,10 @@ class SpeechChild {
     if (this.ended) return;
     this.ended = true;
     this.settleReady.reject(new Error(`speech model process ${reason} while loading`));
-    const inFlight = [...this.pending.values()];
-    this.pending.clear();
-    for (const pending of inFlight) {
+    for (const pending of this.pending.values()) {
       pending.reject(new Error(`speech model process ${reason} during transcription`));
     }
+    this.pending.clear();
     if (!this.retired) console.warn(`speech model process ${reason}`);
     this.onEnd();
   }

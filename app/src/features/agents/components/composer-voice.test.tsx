@@ -19,6 +19,7 @@ vi.mock("../hooks/use-voice-recording", async (importOriginal) => {
       capturedOnTranscript = options.onTranscript;
       return {
         state: "idle",
+        warming: false,
         elapsedSeconds: 0,
         errorKind: null,
         errorReason: null,

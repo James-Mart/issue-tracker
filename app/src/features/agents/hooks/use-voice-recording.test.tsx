@@ -82,9 +82,11 @@ function mountHook(): {
   root: Root;
   container: HTMLDivElement;
   getView: () => HookView;
+  warm: ReturnType<typeof vi.fn<() => Promise<void>>>;
   transcribe: ReturnType<typeof vi.fn<(samples: Float32Array) => Promise<string>>>;
   onTranscript: ReturnType<typeof vi.fn<(text: string) => void>>;
 } {
+  const warm = vi.fn(async () => {});
   const transcribe = vi.fn(async (_samples: Float32Array) => "hello world");
   const onTranscript = vi.fn((_text: string) => {});
   const container = document.createElement("div");
@@ -94,7 +96,7 @@ function mountHook(): {
 
   function Probe() {
     useRef<HookView | null>(null);
-    view = useVoiceRecording({ transcribe, onTranscript });
+    view = useVoiceRecording({ warm, transcribe, onTranscript });
     return null;
   }
 
@@ -106,6 +108,7 @@ function mountHook(): {
     root,
     container,
     getView: () => view,
+    warm,
     transcribe,
     onTranscript,
   };

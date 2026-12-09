@@ -1,4 +1,4 @@
-import { Router, type RequestHandler } from "express";
+import { Router, type RequestHandler, type Response } from "express";
 import { uploadTranscriptionAudio } from "../middleware/upload-transcription-audio.js";
 import { cleanTranscript } from "../services/transcript-cleanup.js";
 import {
@@ -36,6 +36,11 @@ function float32SamplesFromBuffer(buf: Buffer): Float32Array | { error: string }
   return new Float32Array(buf.buffer, buf.byteOffset, buf.length / 4);
 }
 
+function respondSpeechError(res: Response, err: unknown): void {
+  const message = err instanceof Error ? err.message : String(err);
+  res.status(502).json({ error: message });
+}
+
 export function createTranscriptionsRouter(
   deps: TranscriptionRouteDeps = {
     isTranscriptionAvailable,
@@ -69,8 +74,7 @@ export function createTranscriptionsRouter(
       try {
         await deps.warmSpeechModel();
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        res.status(502).json({ error: message });
+        respondSpeechError(res, err);
         return;
       }
       res.json({ ready: true });
@@ -98,8 +102,7 @@ export function createTranscriptionsRouter(
       try {
         raw = await deps.transcribe(parsed, 16_000);
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        res.status(502).json({ error: message });
+        respondSpeechError(res, err);
         return;
       }
 

@@ -210,6 +210,12 @@ export function fetchTranscriptionCapability(): Promise<TranscriptionCapability>
   return request<TranscriptionCapability>("/api/transcriptions/capability");
 }
 
+export function warmSpeechModel(): Promise<void> {
+  return request<{ ready: true }>("/api/transcriptions/warm", {
+    method: "POST",
+  }).then(() => undefined);
+}
+
 export async function transcribeAudio(
   samples: Float32Array<ArrayBuffer>,
 ): Promise<string> {

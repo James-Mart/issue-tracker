@@ -12,7 +12,6 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils/cn";
 import { insertTextAtCaret } from "@/lib/insert-text-at-caret";
 import { transcriptTextForCaret } from "@/lib/transcript-text-for-caret";
-import { transcribeAudio } from "@/features/agents/api/client";
 import { useTranscriptionCapabilityQuery } from "@/features/agents/api/queries";
 import {
   VoiceErrorBar,
@@ -108,10 +107,7 @@ export function MarkdownEditorField({
     [applyDraft],
   );
 
-  const voice = useVoiceRecording({
-    transcribe: transcribeAudio,
-    onTranscript,
-  });
+  const voice = useVoiceRecording({ onTranscript });
 
   const remoteVoiceOwner = useVoiceSessionActiveOwner();
   const peerHoldsVoiceSession =
@@ -253,7 +249,7 @@ export function MarkdownEditorField({
               onRetry={voice.retry}
             />
           ) : voiceState === "transcribing" ? (
-            <VoiceTranscribingField />
+            <VoiceTranscribingField loadingModel={voice.warming} />
           ) : (
             <Button
               type="button"

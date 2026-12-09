@@ -16,6 +16,7 @@ vi.mock("../api/mutations", () => ({
 
 vi.mock("@/features/agents/api/client", () => ({
   transcribeAudio: vi.fn(),
+  warmSpeechModel: vi.fn(),
 }));
 
 vi.mock("@/features/agents/api/queries", () => ({
@@ -35,6 +36,7 @@ vi.mock("@/features/agents/hooks/use-voice-recording", async (importOriginal) =>
     ...original,
     useVoiceRecording: () => ({
       state: "recording",
+      warming: false,
       elapsedSeconds: 0,
       errorKind: null,
       errorReason: null,
