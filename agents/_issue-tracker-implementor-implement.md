@@ -41,11 +41,10 @@ Absolute path for this file (Read this exact path):
    (`set -o pipefail` in Bash). Require a successful exit and no reported
    failures. Unit-suite runs follow `codingStandards` § Unit
    suite. Self-check may write and run whatever automated tests confirming
-   this change needs (unit, e2e, and lint-script). For build,
-   runtime, and browser checks, **Read**
-   `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-consult-supporting-doc.md`
-   and consult `verification` per that file using the bootstrap summary
-   output. When a tool a check needs is missing from the workspace, run the
+   this change needs (unit, e2e, and lint-script).
+   For build, runtime, and browser checks, consult `verification` per the
+   supporting-doc consult include, using the bootstrap summary output.
+   When a tool a check needs is missing from the workspace, run the
    `build` command from `issue project get <projectId> runtime` there before
    running the check. A `### Verify` section in the Task is context for
    choosing checks.

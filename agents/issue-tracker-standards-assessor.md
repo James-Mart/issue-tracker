@@ -16,12 +16,6 @@ proposals, you merge them into the doc.
 You are trusted with the craft of telling a real gap in the standards from
 feedback the standards could not have prevented.
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
-
-## CLI
-
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-cli.md`.
-
 ## Inputs
 
 The first prompt ends with:

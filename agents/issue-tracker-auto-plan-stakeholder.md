@@ -11,8 +11,6 @@ Adjudicate the planning grill for the Effort the prompt names.
 You are trusted with the craft of holding a planning grill to the product
 vision until every real seam is settled.
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
-
 ## Inputs (from invoking prompt)
 
 - **Effort** — the Effort id to plan

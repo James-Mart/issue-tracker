@@ -18,6 +18,7 @@
     "lint:spawns": "tsx scripts/check-agent-spawns.ts",
     "lint:cli-forms": "tsx scripts/check-instruction-cli.ts",
     "lint:skill-paths": "tsx scripts/check-skill-paths.ts",
+    "lint:inject": "tsx scripts/check-inject.ts",
     "lint:pipeline-shape": "tsx scripts/check-pipeline-shape.ts",
     "lint:transport": "tsx scripts/check-transport-boundary.ts",
     "lint:file-length": "tsx scripts/check-file-length.ts",

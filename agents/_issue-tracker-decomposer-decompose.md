@@ -46,5 +46,7 @@ Absolute path for this file (Read this exact path):
    and follow **Promoted mockup artifacts** for this Effort.
 5. **Polish.** **Read**
    `/root/.cursor/plugins/local/issue-tracker/skills/issue-tracker-plan-polish/SKILL.md`
-   and follow it on the root.
+   and
+   `/root/.cursor/plugins/local/issue-tracker/skills/issue-tracker-plan-polish/references/aggregate-apply-summary.md`
+   and follow them on the root.
 6. Your final message is the root id on its first line.

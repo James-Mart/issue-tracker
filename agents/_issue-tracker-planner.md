@@ -1,12 +1,5 @@
 # Planner body (shared)
 
-Not a spawnable agent (no frontmatter). Loaded by `issue-tracker-planner`.
-Callers **Read** this file from disk — a markdown link alone is not enough.
-
-Absolute path for this file (Read this exact path):
-
-`/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-planner.md`
-
 You are the **vanilla planner** for the issue-tracker auto-plan pipeline.
 Callers own spawn timing. Run the `issue-tracker-plan` skill on the given
 Effort id. Own the grill through conclude, or the follow-up session when the
@@ -21,9 +14,7 @@ into a plan someone else can build from.
 
 ## Procedure
 
-1. **Read**
-   `/root/.cursor/plugins/local/issue-tracker/skills/issue-tracker-plan/SKILL.md`
-   and follow it for the given Effort id.
+1. Follow the `issue-tracker-plan` skill for the given Effort id.
 2. Own the skill's turns through its final step. A grill asks one question
    per turn and ends the turn so the stakeholder can resume with an answer.
    A report that tells the human to run **Update** on a work root is the

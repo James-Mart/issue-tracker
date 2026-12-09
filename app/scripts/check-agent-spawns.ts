@@ -11,14 +11,15 @@
 //
 // Delegation stubs (app channel vocabulary): a `` `role: <name>` `` must
 // resolve to a spawnable `agents/*.md`, must not name a model, and any file
-// that delegates must **Read** `agents/_issue-tracker-delegation.md`.
+// that delegates must receive `agents/_issue-tracker-delegation.md` (either
+// injected for every manifest role that receives the file, or via `**Read**`).
 //
 // Files with Task spawn stubs or fixed `` `model: <slug>` `` literals must
-// also **Read** that include (workspace-gate style: tolerate `**Read**` and
+// also receive that include (workspace-gate style: tolerate `**Read**` and
 // the path on adjacent lines).
 //
-// Every spawnable `agents/*.md` (YAML frontmatter) must **Read**
-// `agents/_issue-tracker-ikigai.md` the same way.
+// Every manifest role must receive `agents/_issue-tracker-ikigai.md` via its
+// resolved manifest inject set.
 //
 // Run: `npm run lint:spawns` (also part of `npm test`).
 
@@ -26,6 +27,7 @@ import { readdirSync, readFileSync, statSync } from "fs";
 import { dirname, relative, resolve } from "path";
 import { fileURLToPath, pathToFileURL } from "url";
 import { listSpawnableRoleIds } from "../server/services/role-bodies.js";
+import { readManifestInjectTargets } from "./check-inject.js";
 
 const APP_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ROOT_DIR = resolve(APP_DIR, "..");
@@ -43,10 +45,10 @@ const FORBIDDEN_SUBAGENTS = new Set(["generalPurpose"]);
 /** Fixed spawn model slug (no placeholders). */
 const FIXED_MODEL_RE = /^[a-z0-9]+(?:[._-][a-z0-9]+)*$/i;
 
-/** Shared include every stub / fixed-model / delegation file must **Read**. */
+/** Shared include every stub / fixed-model / delegation file must receive (injected or **Read**). */
 const DELEGATION_SUFFIX = "_issue-tracker-delegation.md";
 
-/** Shared framing include every spawnable agents/*.md must **Read**. */
+/** Shared framing include every manifest role must inject. */
 const IKIGAI_SUFFIX = "_issue-tracker-ikigai.md";
 
 /** Work-loop skill whose delegation stubs must pass delegate `issueId`. */
@@ -331,6 +333,19 @@ export function collectSpawnViolations(rootDir: string): string[] {
   const rel = (f: string) => relative(rootDir, f);
 
   const agents = loadSpawnableAgents(agentsDir);
+  const injectTargets = readManifestInjectTargets(agentsDir);
+  const delegationPath = resolve(agentsDir, DELEGATION_SUFFIX);
+  const ikigaiPath = resolve(agentsDir, IKIGAI_SUFFIX);
+
+  const hasDelegationCoverage = (filePath: string, src: string): boolean => {
+    const resolvedFile = resolve(filePath);
+    const receivers = injectTargets.filter((t) => t.fileSet.has(resolvedFile));
+    if (receivers.length > 0 && receivers.every((t) => t.fileSet.has(delegationPath))) {
+      return true;
+    }
+    return hasIncludeRead(src, DELEGATION_SUFFIX);
+  };
+
   const scanFiles = [...listAgentFiles(agentsDir), ...walkMd(skillsDir)];
   const violations: string[] = [];
 
@@ -344,9 +359,9 @@ export function collectSpawnViolations(rootDir: string): string[] {
     if (stubs.length > 0) readTriggers.push("spawn stub");
     if (fixedModels.length > 0) readTriggers.push("fixed model literal");
     if (delegations.length > 0) readTriggers.push("delegation");
-    if (readTriggers.length > 0 && !hasIncludeRead(src, DELEGATION_SUFFIX)) {
+    if (readTriggers.length > 0 && !hasDelegationCoverage(file, src)) {
       violations.push(
-        `${rel(file)}: missing **Read** of agents/_issue-tracker-delegation.md (triggered by ${readTriggers.join(" and ")})`,
+        `${rel(file)}: missing agents/_issue-tracker-delegation.md (must be injected for every receiver or **Read**; triggered by ${readTriggers.join(" and ")})`,
       );
     }
 
@@ -446,12 +461,11 @@ export function collectSpawnViolations(rootDir: string): string[] {
     }
   }
 
-  for (const file of listAgentFiles(agentsDir)) {
-    const src = readFileSync(file, "utf8");
-    if (!parseFrontmatter(src)) continue; // shared include (`_*.md` without frontmatter)
-    if (!hasIncludeRead(src, IKIGAI_SUFFIX)) {
+  for (const target of injectTargets) {
+    if (target.role === "noRole") continue;
+    if (!target.fileSet.has(ikigaiPath)) {
       violations.push(
-        `${rel(file)}: missing **Read** of agents/_issue-tracker-ikigai.md`,
+        `agents/${target.role}.md: manifest inject set omits agents/_issue-tracker-ikigai.md`,
       );
     }
   }
@@ -463,14 +477,14 @@ function runCli(rootDir: string): void {
   const violations = collectSpawnViolations(rootDir);
   if (violations.length === 0) {
     console.log(
-      "agent-spawns: OK — every spawn stub names a model; fixed models agree with agent pins; types resolve; generalPurpose forbidden; spawn stubs and Inputs must not declare Comment role; delegations name spawnable roles and no model; work-loop delegations pass issueId; stub/model-literal/delegation files **Read** Delegation; every spawnable agents/*.md **Read**s Ikigai.",
+      "agent-spawns: OK — every spawn stub names a model; fixed models agree with agent pins; types resolve; generalPurpose forbidden; spawn stubs and Inputs must not declare Comment role; delegations name spawnable roles and no model; work-loop delegations pass issueId; stub/model-literal/delegation files receive Delegation; every manifest role injects Ikigai.",
     );
     process.exit(0);
   }
 
   console.error(
     `agent-spawns: ${violations.length} spawn/pin agreement violation(s).\n` +
-      "Every spawn stub must name a Cursor Task model; fixed-model stubs must match the target agent's frontmatter pin; subagent_type must name a spawnable agents/*.md file (or an allowed Cursor builtin); generalPurpose is forbidden; spawn stubs and Inputs must not declare Comment role — hardcode the role in the agent body; `role:` delegations must name a spawnable agents/*.md role and must not name a model; work-loop delegations in skills/issue-tracker-work/SKILL.md must pass `issueId:`; files with spawn stubs, fixed `model: <slug>` literals, or `role:` delegations must **Read** agents/_issue-tracker-delegation.md; every spawnable agents/*.md must **Read** agents/_issue-tracker-ikigai.md.\n",
+      "Every spawn stub must name a Cursor Task model; fixed-model stubs must match the target agent's frontmatter pin; subagent_type must name a spawnable agents/*.md file (or an allowed Cursor builtin); generalPurpose is forbidden; spawn stubs and Inputs must not declare Comment role — hardcode the role in the agent body; `role:` delegations must name a spawnable agents/*.md role and must not name a model; work-loop delegations in skills/issue-tracker-work/SKILL.md must pass `issueId:`; files with spawn stubs, fixed `model: <slug>` literals, or `role:` delegations must receive agents/_issue-tracker-delegation.md (injected or **Read**); every manifest role must inject agents/_issue-tracker-ikigai.md.\n",
   );
   for (const v of violations) {
     console.error(`  ${v}`);

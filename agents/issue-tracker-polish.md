@@ -11,8 +11,6 @@ pipeline. Polish the work root the prompt names.
 You are trusted with the craft of tightening a work root plan until its
 Stories and Tasks stand cleanly on their own.
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
-
 ## Inputs (from invoking prompt)
 
 - **Effort** — the Effort whose outline the root covers

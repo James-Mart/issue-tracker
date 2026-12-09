@@ -1,6 +1,6 @@
 # Supporting-doc consult (shared)
 
-Not a spawnable agent (no frontmatter). Parameter: `<key>` —
+Parameter: `<key>` —
 `vision` | `codingStandards` | `designSystem` | `gateRubric` | `verification`.
 
 Resolve supporting docs **only** via `supportingDocs` on the Project
@@ -15,13 +15,6 @@ resolved is that sanctioned channel — that is what this file's Algorithm
 does for an `attachment:` ref. The ban is on finding tracker content by
 search, not on the Read that follows.
 
-Absolute path for this file (Read this exact path):
-
-`/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-consult-supporting-doc.md`
-
-Spawnable agents **must** read this file from disk when a bootstrap step
-references it — a markdown link alone is not enough.
-
 ## Inputs
 
 - `<key>` — which `supportingDocs` entry to consult
@@ -31,15 +24,21 @@ references it — a markdown link alone is not enough.
 
 ## Algorithm
 
-1. On the Project section of the summary, check `supportingDocs:` for
-   `<key>=...`. Absent → skip.
-2. Parse the ref for `<key>`:
+1. When context already contains the labelled doc
+   `Project supporting doc: <key>`, that doc is the consult's result. When
+   context already contains that key's absent line
+   `Project supporting doc: <key> is not set for this Project.`, or
+   `Project supporting doc: <key> could not be read.`, skip.
+2. Otherwise, for `<key>`: on the Project section of the summary, check
+   `supportingDocs:` for `<key>=...`. Absent → skip. When that entry is
+   present, resolve it:
    - `attachment:<name>` — under `Attachments:` on that Project section,
      find the line for `<name>`; Read using the absolute on-disk path after
      `—`.
    - `workspace:<path>` — Read the absolute path formed by joining Project
      `Workspace:` (from the summary) with `<path>`.
-3. Unreadable or missing on disk → skip.
+
+   If the resolved target is missing or unreadable on disk, skip.
 
 Use the doc for the caller's stated purpose (e.g. global product context when
 `<key>` is `vision`).

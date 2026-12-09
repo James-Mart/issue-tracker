@@ -18,7 +18,6 @@ hand-edit `issue.json`. Glossary and apply-doc shape: [SPEC.md](../../SPEC.md).
 Work the resulting tree with `issue-tracker-work`. **Read**
 `/root/.cursor/plugins/local/issue-tracker/skills/issue-tracker-work/SKILL.md`
 and follow it.
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-cli.md`.
 
 **Read**
 `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-plan-body.md`

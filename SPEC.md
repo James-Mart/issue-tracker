@@ -3939,18 +3939,24 @@ raises `needsAttention` on its issue with `message` as the reason and stops.
 - A file under `agents/` with YAML frontmatter is a **Task-spawnable
   subagent** — the kind coordinators spawn via Task / `subagent_type`.
 - A file whose basename starts with `_` and has **no** YAML frontmatter is a
-  **shared include**: not spawnable on its own. Spawnable agents **Read** it
-  from disk by absolute path; a markdown link alone is not enough.
+  **shared include**: not spawnable on its own. Delivery follows one rule:
+  **inject what every run of a role needs; Read what only some runs reach.**
+  `agents/capabilities.json` (see [Capability manifest](#capability-manifest))
+  declares each role's injected files and Project supporting doc keys; files
+  reached only on some runs stay out of the manifest and are loaded by
+  absolute-path **Read** (a markdown link alone is not enough). The inject lint
+  (`npm run lint:inject`, `app/scripts/check-inject.ts`) enforces that injected
+  files omit Read-from-disk headers and do not tell readers to **Read** a file
+  already in the same injected set.
 
 **Cross-cutting `_issue-tracker-*` includes.** Shared contract files under
-`agents/` (basename `_issue-tracker-*.md`, no frontmatter) are loaded by
-absolute-path **Read**. Among them, `_issue-tracker-ikigai.md` carries the
-universal framing for pipeline agents. Every spawnable role and every
-coordinator skill (`issue-tracker-work`, `issue-tracker-plan`,
-`issue-tracker-auto-plan`, `issue-tracker-plan-polish`, `issue-tracker-retro`,
-`issue-tracker-mockup`, `issue-tracker-project-docs`) **Read**s it. The coding standard that
-sanctions this prose lives in a Project attachment outside version control;
-this SPEC entry is where the invariant is durable.
+`agents/` (basename `_issue-tracker-*.md`, no frontmatter) follow the
+inject-vs-**Read** rule above. Among them, `_issue-tracker-ikigai.md` carries
+the universal framing for pipeline agents: every manifest role receives it via
+injection, and standalone skills invoked outside an already-injected role
+**Read** it. The coding standard that sanctions this prose lives in a Project
+attachment outside version control; this SPEC entry is where the invariant is
+durable.
 
 **Per-role craft line.** What the include cannot say is what a particular role
 is good at, so each role carries one line naming the craft it is trusted with,

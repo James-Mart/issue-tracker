@@ -21,10 +21,6 @@ A retro on the planning session is available on demand through
 [issue-tracker-retro](../issue-tracker-retro/SKILL.md); run one only when
 asked.
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-cli.md`.
-
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
-
 ## Argument
 
 An **Effort** id (`<effortId>`).
@@ -41,13 +37,11 @@ Before grilling:
 
 1. `issue summary <effortId>` — confirm the `Effort:` line; read `Project:`
    and `Workspace:`. Any other target → refuse.
-   **Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-workspace-gate.md`
-   and apply it using this summary output (codebase lookup during the grill
-   needs cwd = `Workspace:`).
-2. **Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-consult-supporting-doc.md`,
-   then consult `codingStandards` per that file using the step-1 summary output
-   (to avoid locking a plan direction the standards forbid — not for
-   implementation detail in Task prose).
+   Apply the workspace gate using this summary output (codebase lookup during
+   the grill needs cwd = `Workspace:`).
+2. Consult `codingStandards` per the supporting-doc consult include, using
+   the step-1 summary output (to avoid locking a plan direction the standards
+   forbid — not for implementation detail in Task prose).
 3. An opening message that carries a `Brief:` line → **## Follow-up
    session**. Every other opening message → **## Grill session**.
 
@@ -117,7 +111,8 @@ message is context.
 
 1. **Write the next body.** **Read**
    `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-publishing-voice.md`
-   and follow it. Revise the latest body so the change is folded into the
+   and `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-plan-body.md`
+   and follow them. Revise the latest body so the change is folded into the
    `##` sections it belongs to, keeping the outline shape from **## Conclude**
    step 1.
 2. **Save it.** `issue effort outline set <effortId> --file <path>`. That
@@ -271,7 +266,8 @@ When the grill is ready (no extra pre-outline confirm):
 
 1. **Write the outline.** **Read**
    `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-publishing-voice.md`
-   and follow it. The body opens with `# Background`, then
+   and `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-plan-body.md`
+   and follow them. The body opens with `# Background`, then
    `# Implementation` with one `##` section per feature area of concern. It
    has no work root or Story headings and no implementation order; slicing
    belongs to the decomposer. The section covering each screen whose round
@@ -280,9 +276,8 @@ When the grill is ready (no extra pre-outline confirm):
 2. **Save it.** `issue effort outline set <effortId> --file <path>`. The
    first save is version 1.
 3. **Judge the code-gate verdict** against the gate rubric's
-   `## Code does not need approval when`. **Read**
-   `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-consult-supporting-doc.md`
-   and consult `gateRubric` per that file using the Bootstrap summary.
+   `## Code does not need approval when`. Consult `gateRubric` per the
+   supporting-doc consult include, using the Bootstrap summary.
    No rubric, or no clause that clearly exempts this outline, is `gated`.
    A clause that clearly exempts it is `start`. The judgment uses that
    section only.
@@ -305,9 +300,6 @@ When the grill is ready (no extra pre-outline confirm):
 Pass these as the Cursor Task `prompt`. Inline the fields each stub lists.
 Children own static behavior via their `agents/*.md` files — do not paste
 workflow instructions here.
-
-**Delegation** — **Read**
-`/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-delegation.md`.
 
 **Focused codebase research** — `role: issue-tracker-research`
 

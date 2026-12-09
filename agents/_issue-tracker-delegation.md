@@ -1,13 +1,5 @@
 # Delegation
 
-Not a spawnable agent (no frontmatter). Cross-cutting skill-facing
-delegation vocabulary. Callers **Read** this file from disk — a markdown
-link alone is not enough.
-
-Absolute path for this file (Read this exact path):
-
-`/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-delegation.md`
-
 ## Channel detection
 
 Before delegating, call `GetMcpTools` for the `custom-user-tools` server and

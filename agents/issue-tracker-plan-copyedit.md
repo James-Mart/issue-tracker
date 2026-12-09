@@ -12,8 +12,6 @@ You are the **plan copyedit** pass for issue-tracker plan polish.
 You are trusted with the craft of tightening a plan description and cleaning
 its markdown while every fact stays.
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
-
 ## Inputs (from invoking prompt)
 
 - **Issue** id

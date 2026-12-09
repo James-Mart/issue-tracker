@@ -1,16 +1,10 @@
 # Publishing voice
 
-Not a spawnable agent (no frontmatter). Cross-cutting voice rules for prose
-published for a reader outside the tracker's agents: outlines. Callers **Read** this file from disk — a markdown link alone is not
-enough.
+Voice rules for prose published for a reader outside the tracker's agents:
+outlines.
 
-Absolute path for this file (Read this exact path):
-
-`/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-publishing-voice.md`
-
-**Read**
-`/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-plan-body.md`
-and follow **Describe the work**, **Compression target**, and **Plan prose**.
+Follow **Describe the work**, **Compression target**, and **Plan prose** in the
+plan-body rules.
 
 - **Reader.** The reader is an implementer who already knows this project.
   Tracker issues stay the detailed plan agents use.

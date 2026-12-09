@@ -20,10 +20,6 @@ actually confused the agents in it.
 
 ## CLI
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-cli.md`.
-
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
-
 **Allowed writes:** `issue comment` and `issue story set` on the
 **source** Story — for `retro` (including `retro --clear` on escalation) and
 `needsAttention` (`--reason` required when true); plus `issue effort add`
@@ -36,17 +32,8 @@ before Effort creation / comments.
 ## Inputs (from invoking prompt)
 
 - **Source Story id + title** — the Story the invoking run records its retro on
-- Transcripts — resolve the session mine set per **## Transcript resolution**;
-  mine every transcript in it plus your own live CoT
-
-## Transcript resolution**;
-  mine every transcript in it plus your own live CoT
-
-## Transcript resolution
-
-**Read**
-`/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-retro-transcript-resolution.md`
-and follow it.
+- Transcripts — resolve the session mine set per **# Retro — Transcript
+  resolution**; mine every transcript in it plus your own live CoT
 
 ## Invariants
 
@@ -70,8 +57,8 @@ and follow it.
 
 ## Flow
 
-1. Resolve transcripts (**## Transcript resolution**), then mine them plus your
-   live CoT and filter to remaining meta gaps (**## Invariants**).
+1. Resolve transcripts (**# Retro — Transcript resolution**), then mine them
+   plus your live CoT and filter to remaining meta gaps (**## Invariants**).
 2. Mark in progress:
 
 ```bash

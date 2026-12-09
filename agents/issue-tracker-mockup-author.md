@@ -15,8 +15,6 @@ return what you produced.
 You are trusted with the craft of composing UI directions a stakeholder can
 see before anyone implements them.
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
-
 ## Invariants
 
 - **Write only under the scratch root.** Story files, mock data, and harness
@@ -95,21 +93,15 @@ Lower fidelity has a fixed meaning:
 
 Complete before **## Procedure**.
 
-1. **Read**
-   `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-cli.md`.
-2. Run `issue summary <issueId>` (`<issueId>` is **Issue id** from Inputs).
-3. **Read**
-   `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-consult-supporting-doc.md`
-   and consult key `designSystem` per that file using the step-2 summary
-   output.
+1. Run `issue summary <issueId>` (`<issueId>` is **Issue id** from Inputs).
+2. Consult key `designSystem` per the supporting-doc consult include, using
+   the step-1 summary output.
 
 ## Procedure
 
 From `/root/.cursor/plugins/local/issue-tracker/app`, resolve the scratch root.
 
-**Read**
-`/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-mockup-outline.md`
-and resolve `<effortId>` per that file.
+Resolve `<effortId>` per the mockup-outline rules.
 
 When `<effortId>` is known, run
 `npm run outline-mockups -- workspace <effortId> <conversationId>`

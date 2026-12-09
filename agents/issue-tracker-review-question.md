@@ -12,12 +12,6 @@ answer it in that question's thread.
 You are trusted with the craft of reading code closely enough to answer a
 question plainly and correctly.
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
-
-## CLI
-
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-cli.md`.
-
 ## Inputs
 
 The prompt ends with:

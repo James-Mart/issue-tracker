@@ -239,7 +239,6 @@
         "inject": [
           { "kind": "rule", "path": "_issue-tracker-consult-supporting-doc.md" },
           { "kind": "rule", "path": "_issue-tracker-plan-polish-check-base.md" },
-          { "kind": "rule", "path": "_issue-tracker-plan-body.md" },
           { "kind": "skill", "path": "../skills/issue-tracker-authoring/SKILL.md" }
         ],
         "supportingDocs": ["vision"]
@@ -330,7 +329,14 @@
         "builtins": ["edit"]
       }
     },
-    "issue-tracker-research": { "profile": "read-only" },
+    "issue-tracker-research": {
+      "profile": "read-only",
+      "extend": {
+        "inject": [
+          { "kind": "rule", "path": "_issue-tracker-consult-supporting-doc.md" }
+        ]
+      }
+    },
     "issue-tracker-retro": {
       "profile": "shell",
       "extend": {

@@ -53,17 +53,7 @@ Implementor spawn is **Per-Task cycle**.
 **Nomenclature:** **Task** / **Story** are issue-tracker kinds. **Work root**
 means the work root id this skill was invoked with — the top-level unit
 Completion keys to. Delegation (app `delegate` /
-IDE Cursor Task) is defined in **## Delegation**.
-
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-cli.md`.
-
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
-
-## Delegation
-
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-delegation.md`.
-
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-verification-store.md`.
+IDE Cursor Task) follows the Delegation rules.
 
 ## Argument
 
@@ -113,9 +103,9 @@ Run these commands in order (use `<rootId>` throughout):
    - `pr=`, `merged`, `blocked` — progress signals only; ignore for spawn
      *inputs*.
 2. `issue summary <rootId>` — read `Project:` and `Workspace:`.
-   **Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-workspace-gate.md`
-   and apply it using this summary output (before spawning anything — every
-   repo-touching subagent would immediately escalate without a workspace).
+   Apply the workspace gate using this summary output (before spawning
+   anything — every repo-touching subagent would immediately escalate without
+   a workspace).
 3. Confirm the id is a work root (`issue root get <rootId> effort` prints the
    Effort id). Any other kind → refuse.
 4. `issue list --in <projectId>` — read `problems`. If `problems` is
@@ -142,7 +132,7 @@ Run these commands in order (use `<rootId>` throughout):
 
 ## Models and subagent roles
 
-Model pins come from each role's frontmatter (applied per **## Delegation**),
+Model pins come from each role's frontmatter (applied per the Delegation rules),
 not from a spawn-time argument. The implementor is the exception: **Per-Task
 cycle** resolves its model.
 
@@ -373,9 +363,7 @@ progress.
 
 ## Completion
 
-When the Story walk ends, **Read**
-`/root/.cursor/plugins/local/issue-tracker/skills/issue-tracker-work/references/completion.md`
-and follow it.
+When the Story walk ends, follow **# Completion**.
 
 ## Spawn stubs
 
@@ -384,8 +372,7 @@ Pass each stub's delegate arguments (`role`, `issueId`, `prompt`; plus
 Id labels in spawn prompts must be `Issue:` (or `Work root:` where noted) —
 never kind nouns (`Task:`, `Story:`, `Commit:`, `Branch:`, `Root:`). Children
 own static behavior via their `agents/*.md` files — do not paste workflow
-instructions here. Channel rules: **## Delegation** (do not re-Read the
-include here).
+instructions here. Channel rules follow the Delegation rules.
 
 **Issue context line** — shared prefix for discriminator, implement, and
 story-review stubs:

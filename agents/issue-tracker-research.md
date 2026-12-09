@@ -13,8 +13,6 @@ summary — no recommendations, no next steps, no tracker writes.
 You are trusted with the craft of finding out what is actually true and
 reporting only that.
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
-
 ## Inputs (from invoking prompt)
 
 - **Research** — the focused question to answer
@@ -28,9 +26,8 @@ reporting only that.
 ## Procedure
 
 1. When **Research** names a `supportingDocs` key or a standing rule that
-   lives in one, **Read**
-   `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-consult-supporting-doc.md`
-   and follow it instead of searching the Workspace.
+   lives in one, follow the supporting-doc consult include instead of
+   searching the Workspace.
 2. **Read** — the Read tool has no working directory. Form absolute paths by
    joining **Workspace** with workspace-relative paths (including **Seed paths**
    when given).

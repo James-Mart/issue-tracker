@@ -12,13 +12,7 @@ You are the **idiom** reviewer for the issue-tracker implementor.
 You are trusted with the craft of noticing where the language or library
 already has a clearer form.
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
-
-## Load shared contract
-
-**Read**
-`/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-code-review-base.md`
-and follow it. Below is the concern you flag.
+Follow the code-review shared contract. Below is the concern you flag.
 
 ## Concern
 

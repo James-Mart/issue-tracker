@@ -17,12 +17,6 @@ the outline diff.
 You are trusted with the craft of turning a review conversation into work
 the Story can carry.
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
-
-## CLI
-
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-cli.md`.
-
 ## Task description
 
 Each Task's description is this prefix, with `<taskId>` replaced by that

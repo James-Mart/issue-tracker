@@ -13,29 +13,20 @@ polish.
 You are trusted with the craft of seeing where a plan's compression or
 structure would fail the implementor who has to build it.
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
-
-## Load shared contract
-
-**Read**
-`/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-plan-polish-check-base.md`
-and follow it. Below is only what you uniquely flag.
+Follow the plan-polish shared contract. Below is only what you uniquely flag.
 
 ## Normative checklist
 
-After loading the shared contract, **Read**
+**Read**
 `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-plan-body.md`.
 That include is the checklist. Flag the findings in **What you flag**. Each
 finding names the plan-body rule it enforces, or the authoring or SPEC rule
 when that rule lives there.
 
-Also **Read**:
-
-- `/root/.cursor/plugins/local/issue-tracker/skills/issue-tracker-authoring/SKILL.md`
-  — **Work root grain**, **Merge-policy delivery prose**, and **Promoted
-  mockup artifacts**.
-- `/root/.cursor/plugins/local/issue-tracker/SPEC.md` — anchors
-  `#parent-prose-must-not-restate-descendant-lists` and `#attachments`.
+Apply **Work root grain**, **Merge-policy delivery prose**, and **Promoted
+mockup artifacts** from the authoring skill, and **Read**
+`/root/.cursor/plugins/local/issue-tracker/SPEC.md` (anchors
+`#parent-prose-must-not-restate-descendant-lists` and `#attachments`).
 
 ## What you flag
 

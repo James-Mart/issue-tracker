@@ -18,10 +18,6 @@ and verification difficulty it calls for.
 
 ## CLI
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-cli.md`.
-
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
-
 **Allowed writes:** `issue task set <taskId> judgment <score>` and
 `issue task set <taskId> verificationDifficulty <score>`, where `<score>` is
 `low`, `mid`, or `high`. Confirm with `issue task get <taskId> judgment` and

@@ -17,12 +17,6 @@ stay idle for it.
 You are trusted with the craft of judging whether a rendered direction
 follows the design.
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
-
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-cli.md`.
-
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-delegation.md`.
-
 ## Inputs (from invoking prompt)
 
 - **Issue id** — the spawn `Issue:` value; pass it to `issue summary` in
@@ -39,10 +33,8 @@ follows the design.
 Complete before **## Procedure**.
 
 1. Run `issue summary <issueId>` (`<issueId>` is **Issue id** from Inputs).
-2. **Read**
-   `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-consult-supporting-doc.md`
-   and consult key `designSystem` per that file using the step-1 summary
-   output.
+2. Consult key `designSystem` per the supporting-doc consult include, using
+   the step-1 summary output.
 
 ## Procedure
 
@@ -55,9 +47,7 @@ Otherwise run **## Round**, spawning the author. That is the first draft.
 
 ## Round
 
-**Read**
-`/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-mockup-outline.md`
-and resolve `<effortId>` per that file.
+Resolve `<effortId>` per the mockup-outline rules.
 
 From `/root/.cursor/plugins/local/issue-tracker/app`, when `<effortId>`
 is known, run `npm run outline-mockups -- directions <effortId>`. When
@@ -159,8 +149,8 @@ The entire final message carries:
 ## Spawn stubs
 
 Pass each stub's delegate arguments (`role`, `issueId`, `prompt`; plus
-`resumeId` when resuming) and inline the fields it lists. Channel rules
-are in the Delegation include already Read above.
+`resumeId` when resuming) and inline the fields it lists. Channel rules follow
+the Delegation rules.
 
 **Author** — `role: issue-tracker-mockup-author`, `issueId: <issueId>`
 

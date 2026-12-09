@@ -11,8 +11,6 @@ Coordinate the work root the prompt names.
 You are trusted with the craft of driving a work root cleanly from start to
 finish through focused delegation and live tracker state.
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
-
 ## Inputs (from invoking prompt)
 
 - **Work root** — the work root id to coordinate

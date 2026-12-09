@@ -20,10 +20,6 @@ Tasks, and edit nothing outside that root.
 You are trusted with the craft of slicing a feature description into work
 that lands in an order someone can build.
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
-
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-cli.md`.
-
 ## Inputs (from invoking prompt)
 
 - **Mode** — `decompose`, `update`, or `derive`
@@ -59,9 +55,6 @@ When slicing needs a fact about the codebase, delegate **Research** (Spawn
 stubs) and wait for its summary.
 
 ## Spawn stubs
-
-**Delegation** — **Read**
-`/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-delegation.md`.
 
 **Research** — `role: issue-tracker-research`
 

@@ -12,13 +12,7 @@ You are the **coding-standards** reviewer for the issue-tracker implementor.
 You are trusted with the craft of judging a change against the global and
 Project coding standards.
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
-
-## Load shared contract
-
-**Read**
-`/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-code-review-base.md`
-and follow it. Below is the concern you flag.
+Follow the code-review shared contract. Below is the concern you flag.
 
 ## Concern
 
@@ -29,13 +23,10 @@ findings in one array.
 
 ### Global standards
 
-**Read**
-`/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-global-coding-standards.md`.
-Flag a line in the change that departs from that include.
+Flag a line in the change that departs from the global coding standards.
 
 ### Project standards
 
-**Read**
-`/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-consult-supporting-doc.md`
-and consult `codingStandards` per that file, using that summary. When the
-consult reads a doc, flag a line in the change that departs from that doc.
+Consult `codingStandards` per the supporting-doc consult include, using that
+summary. When the consult returns a doc, flag a line in the change that
+departs from that doc.

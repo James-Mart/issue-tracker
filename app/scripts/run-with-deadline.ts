@@ -22,6 +22,7 @@ const LINT_SCRIPTS = [
   "lint:spawns",
   "lint:cli-forms",
   "lint:skill-paths",
+  "lint:inject",
   "lint:pipeline-shape",
   "lint:transport",
   "lint:file-length",
