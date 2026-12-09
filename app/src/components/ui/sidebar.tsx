@@ -97,13 +97,18 @@ const SidebarProvider = React.forwardRef<
       [setOpenProp, open, onOpening]
     )
 
+    // Read through a ref so the setter keeps one identity, as a state setter
+    // does: effects that close the sheet list it as a dependency.
+    const openMobileRef = React.useRef(openMobile)
     const setOpenMobile = React.useCallback(
       (value: boolean | ((value: boolean) => boolean)) => {
-        const openState = typeof value === "function" ? value(openMobile) : value
-        if (!openMobile && openState) onOpening?.()
+        const wasOpen = openMobileRef.current
+        const openState = typeof value === "function" ? value(wasOpen) : value
+        if (!wasOpen && openState) onOpening?.()
+        openMobileRef.current = openState
         _setOpenMobile(openState)
       },
-      [openMobile, onOpening]
+      [onOpening]
     )
 
     // Helper to toggle the sidebar.

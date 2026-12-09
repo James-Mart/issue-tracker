@@ -139,3 +139,15 @@ export function readSegment<T>(segment: TraceSegment, schema: z.ZodType<T>): Seg
   }
   return { records, malformedLines };
 }
+
+/**
+ * A marker segment's markers, each as its last record states it: saving a
+ * note appends the marker again, and every record of a marker lands in the
+ * segment of the day it was placed.
+ */
+export function readSegmentMarkers(segment: TraceSegment): SegmentRecords<TraceMarker> {
+  const read = readSegment(segment, traceMarkerSchema);
+  const markersById = new Map<string, TraceMarker>();
+  for (const marker of read.records) markersById.set(marker.id, marker);
+  return { records: [...markersById.values()], malformedLines: read.malformedLines };
+}

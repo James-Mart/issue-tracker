@@ -29,7 +29,7 @@ export function useMarkSlow(): () => void {
       request<{ id: string }>("/api/traces/markers", { method: "POST", body: placement }),
     // Callbacks given here, unlike `mutate`'s, still run after the caller
     // unmounts, as the phone sidebar sheet does when marking closes it.
-    onSuccess: (_marker, { interaction }) => showMarkedSlowToast(interaction),
+    onSuccess: (marker, { interaction }) => showMarkedSlowToast(marker.id, interaction),
     onError: (err) => toast.error(`Not marked slow: ${err.message}`),
   });
 

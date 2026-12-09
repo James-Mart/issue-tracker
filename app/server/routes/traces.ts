@@ -1,9 +1,13 @@
 import { Router } from "express";
 import { formatZodError } from "../schemas.js";
-import { clientTraceBatchSchema, traceMarkerPlacementSchema } from "../schemas/trace.js";
+import {
+  clientTraceBatchSchema,
+  traceMarkerNoteSchema,
+  traceMarkerPlacementSchema,
+} from "../schemas/trace.js";
 import { recordClientTraces } from "../services/client-traces.js";
 import { IssueError } from "../services/errors.js";
-import { placeTraceMarker } from "../services/trace-markers.js";
+import { placeTraceMarker, saveTraceMarkerNote } from "../services/trace-markers.js";
 import { parseTraceListFilter, parseTraceStatsFilter } from "../services/trace-query.js";
 import { listTraces, showTrace, traceStats } from "../services/trace-read.js";
 
@@ -41,6 +45,15 @@ export function createTracesRouter(): Router {
       throw new IssueError("validation", formatZodError(parsed.error, "invalid marker body"));
     }
     res.status(201).json({ id: placeTraceMarker(parsed.data).id });
+  });
+
+  router.patch("/markers/:id", (req, res) => {
+    const parsed = traceMarkerNoteSchema.safeParse(req.body);
+    if (!parsed.success) {
+      throw new IssueError("validation", formatZodError(parsed.error, "invalid marker note body"));
+    }
+    saveTraceMarkerNote(req.params.id, parsed.data.note);
+    res.status(204).end();
   });
 
   return router;

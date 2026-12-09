@@ -1124,7 +1124,9 @@ traces/
   durationMs, attrs? }] }`; marker `{ id, at, traceId?, note? }`. `sha` is
   the app git sha, null when the app is not a git checkout. `traceId` links a
   client interaction to the server spans it caused. A marker covers the trace
-  it names and every trace that overlaps the 15 s before `at`. A route
+  it names and every trace that overlaps the 15 s before `at`. A note is
+  saved by appending the marker again with `note`, so a reader keeps the last
+  record of each marker `id`. A route
   records at most 50 distinct interaction names. A further distinct name is
   stored as `other` for that route, and the summary carries `attrs.route`
   and `attrs.foldedName` (the real name).
@@ -1233,7 +1235,11 @@ sends the held detail of its interactions in that window, and the server stores
 the held detail of its requests in it, so the traces that ended in it keep full
 detail. On a phone, Mark slow closes the sidebar sheet. A toast names the
 interaction (`Marked slow: <name>`, or `Marked slow: no recent interaction` with
-"The moment is recorded.") and dismisses on its own.
+"The moment is recorded.") and dismisses on its own, except while its one-line
+note field has focus or text. Enter or **Save** in that field saves the note
+through `PATCH /api/traces/markers/:id` with `{ note }` (non-empty after
+trimming), which appends the marker again with `note` and answers `204`; an
+unknown marker id is `404`.
 
 ### Model pins
 

@@ -1,6 +1,5 @@
 import {
   traceDetailSchema,
-  traceMarkerSchema,
   traceSummarySchema,
   type TraceDetail,
   type TraceMarker,
@@ -24,6 +23,7 @@ import {
   detailSegments,
   markerSegments,
   readSegment,
+  readSegmentMarkers,
   summarySegments,
   traceDay,
   type SegmentRecords,
@@ -141,7 +141,7 @@ function readMarkers(): { markers: TraceMarker[]; malformedLines: number } {
   const markers: TraceMarker[] = [];
   let malformedLines = 0;
   for (const segment of markerSegments()) {
-    const read = readSegment(segment, traceMarkerSchema);
+    const read = readSegmentMarkers(segment);
     markers.push(...read.records);
     malformedLines += read.malformedLines;
   }
