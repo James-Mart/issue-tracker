@@ -1,7 +1,11 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import type { CapabilityCatalog } from "@server/services/capability-catalog";
+import type {
+  CapabilityCatalog,
+  CatalogProfile,
+  CatalogRole,
+} from "@server/services/capability-catalog";
 import { PageShell } from "@/components/page-shell";
 import {
   DetailEyebrow,
@@ -28,16 +32,32 @@ import {
   agentsCatalogEntryPath,
   type AgentsCatalogSelection,
 } from "../lib/links";
-import {
-  CapabilityCatalogContract,
-  type CatalogContractTarget,
-} from "./capability-catalog-contract";
+import { CapabilityCatalogContract } from "./capability-catalog-contract";
 import { ProfileComparison } from "./profile-comparison";
+import { ProfilePage } from "./profile-page";
 
 type ResolvedDetail =
   | { kind: "compare" }
-  | { kind: "contract"; target: CatalogContractTarget }
+  | { kind: "profile"; profile: CatalogProfile; usedByRoles: CatalogRole[] }
+  | { kind: "role"; role: CatalogRole; profile: CatalogProfile }
   | { kind: "missing" };
+
+interface ResolvedDetailMeta {
+  mobileTitle: string;
+  tabTitle: string;
+  ariaLabel: string;
+  showDesktopBar: boolean;
+}
+
+function rolesForProfile(
+  profile: CatalogProfile,
+  roles: readonly CatalogRole[],
+): CatalogRole[] {
+  const byId = new Map(roles.map((role) => [role.id, role]));
+  return profile.roleIds
+    .map((id) => byId.get(id))
+    .filter((role): role is CatalogRole => role !== undefined);
+}
 
 function resolveDetail(
   catalog: CapabilityCatalog,
@@ -53,14 +73,51 @@ function resolveDetail(
   if (selection.kind === "profile") {
     const profile = catalog.profiles.find((entry) => entry.id === selection.id);
     return profile
-      ? { kind: "contract", target: { kind: "profile", profile } }
+      ? {
+          kind: "profile",
+          profile,
+          usedByRoles: rolesForProfile(profile, catalog.roles),
+        }
       : { kind: "missing" };
   }
   const role = catalog.roles.find((entry) => entry.id === selection.id);
   if (!role) return { kind: "missing" };
   const profile = catalog.profiles.find((entry) => entry.id === role.profileId);
   if (!profile) return { kind: "missing" };
-  return { kind: "contract", target: { kind: "role", role, profile } };
+  return { kind: "role", role, profile };
+}
+
+function resolvedDetailMeta(detail: ResolvedDetail): ResolvedDetailMeta {
+  switch (detail.kind) {
+    case "compare":
+      return {
+        mobileTitle: "Compare profiles",
+        tabTitle: "Compare profiles",
+        ariaLabel: "Compare profiles",
+        showDesktopBar: false,
+      };
+    case "profile":
+      return {
+        mobileTitle: detail.profile.title,
+        tabTitle: tabTitleEntityName(detail.profile.title, detail.profile.id),
+        ariaLabel: `${detail.profile.title} profile`,
+        showDesktopBar: false,
+      };
+    case "role":
+      return {
+        mobileTitle: detail.role.id,
+        tabTitle: tabTitleEntityName(detail.role.id, detail.role.id),
+        ariaLabel: "Resolved contract",
+        showDesktopBar: true,
+      };
+    case "missing":
+      return {
+        mobileTitle: "Missing entry",
+        tabTitle: "Agents",
+        ariaLabel: "Resolved contract",
+        showDesktopBar: true,
+      };
+  }
 }
 
 function CatalogHeader() {
@@ -212,32 +269,23 @@ function CatalogList({
   );
 }
 
-function detailTitle(detail: ResolvedDetail): string {
-  if (detail.kind === "compare") return "Compare profiles";
-  if (detail.kind === "missing") return "Missing entry";
-  if (detail.target.kind === "role") return detail.target.role.id;
-  return detail.target.profile.title;
-}
-
 function DetailPane({
   catalog,
   detail,
+  meta,
   isMobile,
 }: {
   catalog: CapabilityCatalog;
   detail: ResolvedDetail;
+  meta: ResolvedDetailMeta;
   isMobile: boolean;
 }) {
   const navigate = useNavigate();
-  const showDesktopBar = !isMobile && detail.kind !== "compare";
-  const showHeaderBar = isMobile || showDesktopBar;
-  const mobileTitle = detailTitle(detail);
+  const showHeaderBar = isMobile || meta.showDesktopBar;
 
   return (
     <section
-      aria-label={
-        detail.kind === "compare" ? "Compare profiles" : "Resolved contract"
-      }
+      aria-label={meta.ariaLabel}
       className="flex min-h-0 min-w-0 flex-1 flex-col"
     >
       {showHeaderBar ? (
@@ -256,13 +304,18 @@ function DetailPane({
             </Button>
           ) : null}
           <h2 className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
-            {isMobile ? mobileTitle : "Resolved contract"}
+            {isMobile ? meta.mobileTitle : "Resolved contract"}
           </h2>
         </div>
       ) : null}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {detail.kind === "compare" ? (
           <ProfileComparison catalog={catalog} />
+        ) : detail.kind === "profile" ? (
+          <ProfilePage
+            profile={detail.profile}
+            usedByRoles={detail.usedByRoles}
+          />
         ) : detail.kind === "missing" ? (
           <ShellState
             className="m-4 border-0 bg-transparent px-4 py-8 shadow-none"
@@ -271,7 +324,9 @@ function DetailPane({
             detail="It is not a profile or a role."
           />
         ) : (
-          <CapabilityCatalogContract target={detail.target} />
+          <CapabilityCatalogContract
+            target={{ role: detail.role, profile: detail.profile }}
+          />
         )}
       </div>
     </section>
@@ -289,18 +344,6 @@ function catalogSelection(
   return { kind: "list" };
 }
 
-function tabTitleForDetail(detail: ResolvedDetail | null): string {
-  if (!detail || detail.kind === "missing") return "Agents";
-  if (detail.kind === "compare") return "Compare profiles";
-  if (detail.target.kind === "role") {
-    return tabTitleEntityName(detail.target.role.id, detail.target.role.id);
-  }
-  return tabTitleEntityName(
-    detail.target.profile.title,
-    detail.target.profile.id,
-  );
-}
-
 function CapabilityCatalogView({ catalog }: { catalog: CapabilityCatalog }) {
   const { pathname } = useLocation();
   const { profileId, roleId } = useParams<{
@@ -310,9 +353,9 @@ function CapabilityCatalogView({ catalog }: { catalog: CapabilityCatalog }) {
   const isMobile = useIsMobile();
   const selection = catalogSelection(pathname, profileId, roleId);
   const detail = resolveDetail(catalog, selection, isMobile);
+  const detailMeta = detail ? resolvedDetailMeta(detail) : null;
   const showList = !isMobile || selection.kind === "list";
-  const showDetail = detail !== null;
-  useTabTitle(tabTitleForDetail(detail), detail ? "Agents" : undefined);
+  useTabTitle(detailMeta ? detailMeta.tabTitle : "Agents", detail ? "Agents" : undefined);
   const frameRef = useRef<HTMLDivElement>(null);
   useFillViewportBelow(frameRef);
 
@@ -333,10 +376,11 @@ function CapabilityCatalogView({ catalog }: { catalog: CapabilityCatalog }) {
               isMobile={isMobile}
             />
           ) : null}
-          {showDetail ? (
+          {detail && detailMeta ? (
             <DetailPane
               catalog={catalog}
               detail={detail}
+              meta={detailMeta}
               isMobile={isMobile}
             />
           ) : null}

@@ -210,6 +210,14 @@ function contract(container: HTMLElement): HTMLElement {
   return node;
 }
 
+function profilePage(container: HTMLElement): HTMLElement {
+  const node = container.querySelector('[data-testid="profile-page"]');
+  if (!(node instanceof HTMLElement)) {
+    throw new Error("missing profile page");
+  }
+  return node;
+}
+
 describe("CapabilityCatalogPage", () => {
   it("shows the list and profile comparison together on desktop /agents and /agents/compare", () => {
     for (const path of ["/agents", "/agents/compare"]) {
@@ -269,11 +277,11 @@ describe("CapabilityCatalogPage", () => {
 
   it("opens a profile contract without a role body", () => {
     const container = mount("/agents/profiles/read-only");
-    const resolved = contract(container);
-    expect(resolved.textContent).toContain("Read-only");
-    expect(resolved.textContent).toContain("issue_read");
-    expect(resolved.textContent).not.toContain("ROLE BODY");
-    expect(resolved.textContent).toContain("None");
+    const page = profilePage(container);
+    expect(page.textContent).toContain("Read-only");
+    expect(page.textContent).toContain("issue_read");
+    expect(page.textContent).not.toContain("ROLE BODY");
+    expect(page.textContent).toContain("None");
   });
 
   it("uses the list, then comparison or contract with a back button, on mobile", async () => {

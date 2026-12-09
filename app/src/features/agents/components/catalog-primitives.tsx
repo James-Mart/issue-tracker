@@ -13,7 +13,10 @@ import { cn } from "@/lib/utils/cn";
 import {
   abilityLabel,
   CATALOG_ABILITIES,
+  instructionKindLabel,
+  instructionShortName,
   READS_ONLY_LABEL,
+  type InstructionKind,
 } from "../lib/catalog-display";
 
 const ABILITY_ICONS: Record<Ability, ComponentType<{ className?: string }>> = {
@@ -106,6 +109,74 @@ export function AddedMark({ className }: { className?: string }) {
     >
       +
     </span>
+  );
+}
+
+/** Shared `session` tag for roles launched directly by the server. */
+export function SessionTag({ className }: { className?: string }) {
+  return (
+    <Badge
+      variant="secondary"
+      className={cn(
+        "shrink-0 px-1.5 py-0.5 font-mono text-[10px] leading-none text-muted-foreground",
+        className,
+      )}
+    >
+      session
+    </Badge>
+  );
+}
+
+export function InstructionLabel({
+  kind,
+  path,
+  className,
+}: {
+  kind: InstructionKind;
+  path: string;
+  className?: string;
+}) {
+  return (
+    <span
+      className={cn("inline-flex items-baseline gap-2", className)}
+      title={path}
+    >
+      <span className="min-w-0 truncate font-mono text-xs text-foreground">
+        {instructionShortName(kind, path)}
+      </span>
+      <span className="shrink-0 text-[11px] text-muted-foreground">
+        {instructionKindLabel(kind)}
+      </span>
+    </span>
+  );
+}
+
+export function CatalogEmptyValue({ className }: { className?: string }) {
+  return (
+    <p className={cn("text-sm text-muted-foreground", className)}>None</p>
+  );
+}
+
+export function CatalogChipList({
+  items,
+  className,
+}: {
+  items: readonly string[];
+  className?: string;
+}) {
+  if (items.length === 0) {
+    return <CatalogEmptyValue />;
+  }
+  return (
+    <ul className={cn("flex flex-wrap gap-1.5", className)}>
+      {items.map((item) => (
+        <li key={item}>
+          <Badge variant="secondary" className="font-mono font-normal">
+            {item}
+          </Badge>
+        </li>
+      ))}
+    </ul>
   );
 }
 

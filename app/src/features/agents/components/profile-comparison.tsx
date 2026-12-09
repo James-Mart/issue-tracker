@@ -12,11 +12,9 @@ import { cn } from "@/lib/utils/cn";
 import {
   CATALOG_ABILITIES,
   formatRoleCount,
-  instructionKindLabel,
-  instructionShortName,
 } from "../lib/catalog-display";
 import { agentsCatalogProfilePath } from "../lib/links";
-import { AbilityLabel } from "./catalog-primitives";
+import { AbilityLabel, InstructionLabel } from "./catalog-primitives";
 
 type ComparisonGroupId =
   | "abilities"
@@ -104,19 +102,7 @@ function buildComparisonGroups(
       countFor: (profile) => profile.set.inject.length,
       rows: instructions.map((entry) => ({
         key: `${entry.kind}:${entry.path}`,
-        label: (
-          <span
-            className="inline-flex items-baseline gap-2"
-            title={entry.path}
-          >
-            <span className="font-mono text-xs text-foreground">
-              {instructionShortName(entry.kind, entry.path)}
-            </span>
-            <span className="text-[11px] text-muted-foreground">
-              {instructionKindLabel(entry.kind)}
-            </span>
-          </span>
-        ),
+        label: <InstructionLabel kind={entry.kind} path={entry.path} />,
         grantedBy: (profile) =>
           profile.set.inject.some(
             (candidate) =>

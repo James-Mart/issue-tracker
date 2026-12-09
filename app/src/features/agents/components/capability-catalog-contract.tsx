@@ -9,6 +9,7 @@ import {
   instructionKindLabel,
   type InstructionKind,
 } from "../lib/catalog-display";
+import { CatalogChipList, CatalogEmptyValue } from "./catalog-primitives";
 
 const EMPTY_SETTING_SOURCES =
   "None. Host rules, project rules, and plugin skills do not load.";
@@ -18,9 +19,10 @@ interface ContractInjectRow {
   path: string;
 }
 
-export type CatalogContractTarget =
-  | { kind: "profile"; profile: CatalogProfile }
-  | { kind: "role"; role: CatalogRole; profile: CatalogProfile };
+export interface CatalogContractTarget {
+  role: CatalogRole;
+  profile: CatalogProfile;
+}
 
 function ContractSection({
   title,
@@ -37,12 +39,8 @@ function ContractSection({
   );
 }
 
-function None() {
-  return <p className="text-sm text-muted-foreground">None</p>;
-}
-
 function NameList({ names }: { names: readonly string[] }) {
-  if (names.length === 0) return <None />;
+  if (names.length === 0) return <CatalogEmptyValue />;
   return (
     <ul className="space-y-1">
       {names.map((name) => (
@@ -55,7 +53,7 @@ function NameList({ names }: { names: readonly string[] }) {
 }
 
 function InjectList({ rows }: { rows: readonly ContractInjectRow[] }) {
-  if (rows.length === 0) return <None />;
+  if (rows.length === 0) return <CatalogEmptyValue />;
   return (
     <ul className="space-y-2">
       {rows.map((row) => (
@@ -79,21 +77,6 @@ function SettingSources({ sources }: { sources: readonly string[] }) {
     );
   }
   return <NameList names={sources} />;
-}
-
-function BuiltinList({ names }: { names: readonly string[] }) {
-  if (names.length === 0) return <None />;
-  return (
-    <ul className="flex flex-wrap gap-1.5">
-      {names.map((name) => (
-        <li key={name}>
-          <Badge variant="secondary" className="font-mono font-normal">
-            {name}
-          </Badge>
-        </li>
-      ))}
-    </ul>
-  );
 }
 
 function partitionRoleEffective(role: CatalogRole): {
@@ -131,44 +114,24 @@ export function CapabilityCatalogContract({
 }: {
   target: CatalogContractTarget;
 }) {
-  const fields =
-    target.kind === "profile"
-      ? {
-          settingSources: target.profile.set.settingSources,
-          inject: target.profile.set.inject,
-          customTools: target.profile.set.customTools,
-          builtins: target.profile.set.builtins,
-          mcp: target.profile.set.mcp,
-        }
-      : {
-          settingSources: target.profile.set.settingSources,
-          ...partitionRoleEffective(target.role),
-        };
-  const description =
-    target.kind === "profile"
-      ? target.profile.description
-      : target.role.description;
+  const fields = {
+    settingSources: target.profile.set.settingSources,
+    ...partitionRoleEffective(target.role),
+  };
 
   return (
     <div data-testid="capability-catalog-contract">
       <header className="px-4 py-3">
-        {target.kind === "role" ? (
-          <>
-            <h2 className="break-all font-mono text-sm font-medium text-foreground">
-              {target.role.id}
-            </h2>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Profile{" "}
-              <span className="text-foreground">{target.profile.title}</span>
-            </p>
-          </>
-        ) : (
-          <h2 className="text-sm font-medium text-foreground">
-            {target.profile.title}
-          </h2>
-        )}
-        {description ? (
-          <p className="mt-2 text-sm text-muted-foreground">{description}</p>
+        <h2 className="break-all font-mono text-sm font-medium text-foreground">
+          {target.role.id}
+        </h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Profile <span className="text-foreground">{target.profile.title}</span>
+        </p>
+        {target.role.description ? (
+          <p className="mt-2 text-sm text-muted-foreground">
+            {target.role.description}
+          </p>
         ) : null}
       </header>
       <ContractSection title="Setting sources">
@@ -181,7 +144,7 @@ export function CapabilityCatalogContract({
         <NameList names={fields.customTools} />
       </ContractSection>
       <ContractSection title="Builtins">
-        <BuiltinList names={fields.builtins} />
+        <CatalogChipList items={fields.builtins} />
       </ContractSection>
       <ContractSection title="MCP">
         <NameList names={fields.mcp} />
