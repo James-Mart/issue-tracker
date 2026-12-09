@@ -1,4 +1,3 @@
-import { skillPath } from "@/lib/plugin-paths";
 import type { ConversationChannel, IssueDetail } from "../schemas.js";
 
 export type ImplementingWorkRoot = Extract<IssueDetail, { kind: "root" }>;
@@ -8,14 +7,12 @@ export function implementingSessionTitle(issueTitle: string): string {
   return `Implement ${issueTitle}`;
 }
 
-/** First prompt naming the work-root id and skill to load, then any resume note. */
+/** First prompt naming the work-root id, then any resume note. */
 export function implementingSessionMessage(
   issueId: string,
   resumeNote?: string,
 ): string {
-  const message =
-    `Work root: \`${issueId}\`. Work it in the issue tracker using the issue-tracker-work skill. ` +
-    `Read ${skillPath("issue-tracker-work")} and follow it.`;
+  const message = `Work root: \`${issueId}\`.`;
   return resumeNote ? `${message}\n\nMessage from the human:\n${resumeNote}` : message;
 }
 

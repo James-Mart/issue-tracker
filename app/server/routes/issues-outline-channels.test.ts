@@ -10,7 +10,6 @@ import {
 import type { AgentSessions } from "../services/agent-sessions.js";
 import { writeEffortRecord } from "../services/effort-store.test-helpers.js";
 import { seedBuiltInPinCatalog } from "../services/model-pins.test-helpers.js";
-import { skillPath } from "../../src/lib/plugin-paths.js";
 
 const AT = "2026-08-10T12:00:00.000Z";
 
@@ -148,9 +147,7 @@ describe("Effort planning and decomposition channels", () => {
     );
     const line = readFileSync(transcriptPathOf(body.id), "utf8").trim();
     expect(JSON.parse(line).text).toBe(
-      "Start a new planning session on spec in the issue tracker. " +
-        `Read ${skillPath("issue-tracker-plan")} and follow it. ` +
-        "Effort: `spec`. Version: `3`. Decomposition gate: `false`. " +
+      "Effort: `spec`. Version: `3`. Decomposition gate: `false`. " +
         "Execution gate: `auto`. Code approval required: `false`. " +
         "Merge base: `main`. Merge policy: `manual`. Out of band: `false`.\n" +
         "Brief:\nTighten the lock copy",

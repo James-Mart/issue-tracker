@@ -126,6 +126,23 @@
   },
   "roles": {
     "issue-tracker-auto-plan-discriminator": { "profile": "shell" },
+    "issue-tracker-auto-plan-stakeholder": {
+      "profile": "coordinator",
+      "launch": ["session"],
+      "extend": {
+        "inject": [
+          { "kind": "rule", "path": "_issue-tracker-workspace-gate.md" },
+          { "kind": "rule", "path": "_issue-tracker-consult-supporting-doc.md" },
+          { "kind": "skill", "path": "../skills/issue-tracker-auto-plan/SKILL.md" },
+          {
+            "kind": "rule",
+            "path": "../skills/issue-tracker-auto-plan/references/finalize.md"
+          }
+        ],
+        "builtins": ["edit"],
+        "supportingDocs": ["vision", "gateRubric"]
+      }
+    },
     "issue-tracker-code-reviewer": {
       "profile": "read-only",
       "extend": { "customTools": ["review_finding"] }
@@ -155,6 +172,22 @@
     "issue-tracker-git": {
       "profile": "shell",
       "extend": { "builtins": ["edit"] }
+    },
+    "issue-tracker-implementing-coordinator": {
+      "profile": "coordinator",
+      "launch": ["session"],
+      "extend": {
+        "inject": [
+          { "kind": "rule", "path": "_issue-tracker-verification-store.md" },
+          { "kind": "rule", "path": "_issue-tracker-workspace-gate.md" },
+          { "kind": "skill", "path": "../skills/issue-tracker-work/SKILL.md" },
+          {
+            "kind": "rule",
+            "path": "../skills/issue-tracker-work/references/completion.md"
+          }
+        ],
+        "builtins": ["updateTodos"]
+      }
     },
     "issue-tracker-implementor": {
       "profile": "workspace",
@@ -237,6 +270,7 @@
     },
     "issue-tracker-planner": {
       "profile": "coordinator",
+      "launch": ["delegable", "session"],
       "extend": {
         "inject": [
           { "kind": "rule", "path": "_issue-tracker-workspace-gate.md" },
