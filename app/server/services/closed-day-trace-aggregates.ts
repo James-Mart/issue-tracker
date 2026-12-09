@@ -8,15 +8,26 @@ import {
 } from "../schemas/trace.js";
 import { readSegment, type TraceSegment } from "./trace-store.js";
 
+export interface DurationPercentiles {
+  p50: number;
+  p95: number;
+}
+
 export interface DurationHistogram {
   /** Sorted ascending `[durationMs, count]` pairs. */
   entries: Array<readonly [number, number]>;
   totalCount: number;
 }
 
+export interface SegmentHistogramAggregate {
+  histogram: DurationHistogram;
+  /** Precomputed nearest-rank percentiles; `null` when `histogram.totalCount === 0`. */
+  percentiles: DurationPercentiles | null;
+}
+
 export interface SegmentNameAggregate {
-  all: DurationHistogram;
-  withoutTraceId: DurationHistogram;
+  all: SegmentHistogramAggregate;
+  withoutTraceId: SegmentHistogramAggregate;
 }
 
 export interface ClosedDaySegmentAggregate {
@@ -48,6 +59,35 @@ export function toHistogram(counts: Map<number, number>): DurationHistogram {
   let totalCount = 0;
   for (const [, count] of entries) totalCount += count;
   return { entries, totalCount };
+}
+
+/** Nearest-rank p50 and p95 in one walk over an ascending non-empty histogram. */
+export function percentilesFromHistogram(histogram: DurationHistogram): DurationPercentiles {
+  const p50Index = Math.ceil((50 * histogram.totalCount) / 100) - 1;
+  const p95Index = Math.ceil((95 * histogram.totalCount) / 100) - 1;
+  let seen = 0;
+  let p50: number | undefined;
+  let p95: number | undefined;
+  for (const [duration, count] of histogram.entries) {
+    seen += count;
+    if (p50 === undefined && seen > p50Index) p50 = duration;
+    if (seen > p95Index) {
+      p95 = duration;
+      break;
+    }
+  }
+  if (p50 === undefined || p95 === undefined) {
+    throw new Error(`percentiles out of range for histogram count ${histogram.totalCount}`);
+  }
+  return { p50, p95 };
+}
+
+export function toSegmentHistogramAggregate(counts: Map<number, number>): SegmentHistogramAggregate {
+  const histogram = toHistogram(counts);
+  return {
+    histogram,
+    percentiles: histogram.totalCount === 0 ? null : percentilesFromHistogram(histogram),
+  };
 }
 
 export function addFoldedName(
@@ -108,8 +148,10 @@ function buildClosedDayAggregate(
 
   const names = new Map<string, SegmentNameAggregate>();
   for (const [name, bucket] of perName) {
-    const all = toHistogram(bucket.all);
-    const withoutTraceId = bucket.hasLinked ? toHistogram(bucket.withoutTraceId) : all;
+    const all = toSegmentHistogramAggregate(bucket.all);
+    const withoutTraceId = bucket.hasLinked
+      ? toSegmentHistogramAggregate(bucket.withoutTraceId)
+      : all;
     names.set(name, { all, withoutTraceId });
   }
 

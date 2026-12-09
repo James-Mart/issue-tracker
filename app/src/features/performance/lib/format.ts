@@ -3,13 +3,25 @@ import type { TraceNameStats } from "@server/services/trace-read";
 export type SlowestNamesSort = "p95" | "p50";
 
 export const STATS_WINDOW_DAYS = 30;
-const DAY_MS = 86_400_000;
+export const DAY_MS = 86_400_000;
 
-/** Inclusive UTC start day (`YYYY-MM-DD`) for the last 30 UTC days including `now`. */
-export function statsWindowStartDay(now: Date = new Date()): string {
-  return new Date(now.getTime() - (STATS_WINDOW_DAYS - 1) * DAY_MS)
+export interface StatsWindowRange {
+  from: string;
+  to: string;
+}
+
+/** Inclusive UTC `[from, to]` days (`YYYY-MM-DD`) covering the last 30 UTC days through `now`. */
+export function statsWindowRange(now: Date = new Date()): StatsWindowRange {
+  const to = now.toISOString().slice(0, 10);
+  const from = new Date(now.getTime() - (STATS_WINDOW_DAYS - 1) * DAY_MS)
     .toISOString()
     .slice(0, 10);
+  return { from, to };
+}
+
+/** UTC midnight timestamp (ms) for a canonical `YYYY-MM-DD` day string. */
+export function utcDayStartMs(day: string): number {
+  return Date.parse(`${day}T00:00:00.000Z`);
 }
 
 /** Concise tabular-friendly latency display, e.g. `0ms`, `4.2ms`, `890ms`, `2.1s`, `1m 12s`. */

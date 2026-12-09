@@ -13,9 +13,10 @@ import {
   formatDurationMs,
   sortTraceNames,
   STATS_WINDOW_DAYS,
-  statsWindowStartDay,
+  statsWindowRange,
   type SlowestNamesSort,
 } from "../lib/format";
+import { TrendSparkline } from "./trend-sparkline";
 
 interface SourceOption {
   id: TraceSource;
@@ -176,13 +177,17 @@ function SlowestNameRow({
   rank,
   entry,
   sortBy,
+  windowStartDay,
+  windowEndDay,
 }: {
   rank: number;
   entry: TraceNameStats;
   sortBy: SlowestNamesSort;
+  windowStartDay: string;
+  windowEndDay: string;
 }) {
   return (
-    <li className="px-4 py-3 shell:flex shell:items-baseline shell:gap-3">
+    <li className="px-4 py-3 shell:flex shell:items-center shell:gap-3">
       <span className="block font-mono text-xs tabular-nums text-muted-foreground shell:w-7 shell:shrink-0">
         #{rank}
       </span>
@@ -192,7 +197,7 @@ function SlowestNameRow({
       >
         {entry.name}
       </span>
-      <div className="mt-1.5 flex flex-wrap items-baseline gap-x-4 gap-y-1 font-mono text-xs tabular-nums shell:mt-0 shell:grid shell:shrink-0 shell:grid-cols-[5.5rem_5.5rem_5.5rem] shell:justify-items-end shell:gap-x-3">
+      <div className="mt-1.5 flex flex-wrap items-baseline gap-x-4 gap-y-1 font-mono text-xs tabular-nums shell:mt-0 shell:grid shell:shrink-0 shell:grid-cols-[5rem_5rem_4.5rem] shell:justify-items-end shell:gap-x-3">
         <span className="inline-flex items-baseline gap-1.5">
           <span className="text-muted-foreground">p50</span>
           <span
@@ -221,6 +226,14 @@ function SlowestNameRow({
           n={formatCount(entry.count)}
         </span>
       </div>
+      <TrendSparkline
+        name={entry.name}
+        trend={entry.trend}
+        metric={sortBy}
+        windowStartDay={windowStartDay}
+        windowEndDay={windowEndDay}
+        className="mt-2 shell:mt-0"
+      />
     </li>
   );
 }
@@ -230,11 +243,15 @@ function SlowestNamesCard({
   names,
   sortBy,
   onSortChange,
+  windowStartDay,
+  windowEndDay,
 }: {
   source: SourceOption;
   names: readonly TraceNameStats[];
   sortBy: SlowestNamesSort;
   onSortChange: (next: SlowestNamesSort) => void;
+  windowStartDay: string;
+  windowEndDay: string;
 }) {
   const ranked = useMemo(() => sortTraceNames(names, sortBy), [names, sortBy]);
   const secondaryMetric = sortBy === "p95" ? "p50" : "p95";
@@ -253,7 +270,8 @@ function SlowestNamesCard({
             Slowest names · {STATS_WINDOW_DAYS} days
           </h2>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Ranked by {sortBy}, with {secondaryMetric} and count.
+            Ranked by {sortBy}, with {secondaryMetric}, count, and{" "}
+            {STATS_WINDOW_DAYS}-day {sortBy} trend.
           </p>
         </div>
         <SortSwitch sortBy={sortBy} onChange={onSortChange} />
@@ -270,6 +288,8 @@ function SlowestNamesCard({
               rank={index + 1}
               entry={entry}
               sortBy={sortBy}
+              windowStartDay={windowStartDay}
+              windowEndDay={windowEndDay}
             />
           ))}
         </ol>
@@ -283,7 +303,7 @@ export function PerformancePage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const activeSource = parseSourceParam(searchParams.get("source"));
   const [sortBy, setSortBy] = useState<SlowestNamesSort>("p95");
-  const from = statsWindowStartDay();
+  const { from, to } = statsWindowRange();
 
   const query = useTraceStatsQuery({
     source: activeSource,
@@ -352,6 +372,8 @@ export function PerformancePage() {
               names={query.data.names}
               sortBy={sortBy}
               onSortChange={setSortBy}
+              windowStartDay={from}
+              windowEndDay={to}
             />
           )}
         </div>

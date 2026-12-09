@@ -853,8 +853,9 @@ issue apply|tree|summary|list|discriminator|trace
 - **`trace stats`** — `issue trace stats` prints
   `{ names, folded, malformedLines }` JSON from the [trace store](#trace-store)
   of the store this process serves: `names` holds
-  `{ name, source, count, p50, p95 }` per `(source, name)` (nearest-rank
-  milliseconds, slowest `p95` first, stream-flagged traces excluded), `folded`
+  `{ name, source, count, p50, p95, trend: [{ day, p50, p95 }] }` per
+  `(source, name)` (nearest-rank milliseconds, slowest `p95` first,
+  stream-flagged traces excluded, `trend` sorted ascending by UTC day), `folded`
   holds `{ route, names }` for interaction names folded into `other` (read from
   `attrs.route` and `attrs.foldedName`), and `malformedLines` counts skipped
   lines. Filters: `--source`, `--since` / `--until` (ISO time or a span ago

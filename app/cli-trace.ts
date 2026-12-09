@@ -148,8 +148,9 @@ Output shape:
 Output shape:
   names           per-(source, name) latency stats, slowest p95 first (stream-flagged
                   traces excluded):
-                    { name, source, count, p50, p95 }
-                  p50 and p95 are nearest-rank percentiles in milliseconds
+                    { name, source, count, p50, p95, trend: [{ day, p50, p95 }] }
+                  p50 and p95 are nearest-rank percentiles in milliseconds; trend
+                  holds per-UTC-day percentiles sorted ascending by day
   folded          per-route interaction names folded into "other" (from summaries carrying
                   attrs.route and attrs.foldedName), sorted by route:
                     { route, names }
