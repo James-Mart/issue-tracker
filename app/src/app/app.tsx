@@ -12,6 +12,7 @@ import { useProjectPrSync } from "@/features/issues/api/pr-sync-live";
 import { useIssueEvents } from "@/features/issues/hooks/use-issue-events";
 import { APP_ROUTES } from "@/app/routes";
 import { useCursorServiceNotices } from "@/app/use-cursor-service-notices";
+import { passOverOpenInteraction } from "@/lib/trace/interactions";
 
 const LEGACY_SELECTED_PROJECT_KEY = "issue-tracker.selectedProject";
 
@@ -25,7 +26,9 @@ export function App() {
   }, []);
 
   return (
-    <SidebarProvider>
+    // Opening the sidebar reaches for what it holds; a slow marker attaches
+    // to the interaction before it.
+    <SidebarProvider onOpening={passOverOpenInteraction}>
       <ProjectSidebar />
       <SidebarInset>
         <TopBar />

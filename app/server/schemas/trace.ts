@@ -110,3 +110,7 @@ export const traceMarkerSchema = z
   })
   .strict();
 export type TraceMarker = z.infer<typeof traceMarkerSchema>;
+
+/** Body of `POST /api/traces/markers`: the moment marked slow, and the interaction it attaches to when one was recent. */
+export const traceMarkerPlacementSchema = traceMarkerSchema.pick({ at: true, traceId: true }).strict();
+export type TraceMarkerPlacement = z.infer<typeof traceMarkerPlacementSchema>;

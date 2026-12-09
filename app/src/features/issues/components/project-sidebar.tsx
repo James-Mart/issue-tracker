@@ -6,6 +6,7 @@ import {
   isAgentsCatalogPath,
   isChatAreaPath,
 } from "@/features/agents/lib/links";
+import { MarkSlowMenuItem } from "@/features/performance/components/mark-slow-menu-item";
 import {
   Bot,
   ChevronRight,
@@ -312,6 +313,7 @@ export function ProjectSidebar() {
             label="Performance"
             icon={Gauge}
           />
+          <MarkSlowMenuItem />
           <NavItem
             to="/settings"
             isActive={isSettings}

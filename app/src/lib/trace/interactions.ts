@@ -53,10 +53,19 @@ interface OpenInteraction {
   unsettledTimer: ReturnType<typeof setTimeout>;
   /** Milliseconds tracing itself has spent on this interaction. */
   overheadMs: number;
+  /** Never the interaction a slow marker attaches to. */
+  passedOver: boolean;
+}
+
+/** A finished interaction, as a slow marker attaches to it. */
+export interface MarkableInteraction {
+  traceId: string;
+  name: string;
 }
 
 interface RecentInteraction {
-  summary: { traceId: string; name: string; startedAt: string };
+  summary: MarkableInteraction;
+  passedOver: boolean;
   endedAtMs: number;
   /** Null once the detail has been queued for the server. */
   unsentDetail: (() => InteractionDetail) | null;
@@ -169,7 +178,8 @@ function finish(interaction: OpenInteraction, state: InteractionState, endedAt: 
   const endedAtMs = interaction.startedAtMs + durationMs;
   dropExpiredRecent(endedAtMs);
   recent.push({
-    summary: { traceId, name, startedAt: startedAtIso },
+    summary: { traceId, name },
+    passedOver: interaction.passedOver,
     endedAtMs,
     unsentDetail: keepsDetail ? null : detail,
   });
@@ -218,6 +228,7 @@ export function beginInteraction(startedAt: number, describe: () => InteractionD
       UNSETTLED_AFTER_MS - (entered - startedAt),
     ),
     overheadMs: 0,
+    passedOver: false,
   };
   open = interaction;
   watchNextFrame(interaction);
@@ -306,19 +317,31 @@ export function isBackgroundWork(): boolean {
 }
 
 /**
- * Interactions that ended at or after `sinceMs` (epoch milliseconds), within
- * the last 15 s, oldest first. The one still open is not among them.
+ * Keep the open interaction from ever being the one a slow marker attaches
+ * to. For an input that reaches for the marker rather than one that may
+ * have been slow, such as opening the sidebar to press "Mark slow".
  */
-export function recentInteractions(
-  sinceMs: number,
-): { traceId: string; name: string; startedAt: string }[] {
-  dropExpiredRecent(Date.now());
-  return recent.filter((held) => held.endedAtMs >= sinceMs).map((held) => held.summary);
+export function passOverOpenInteraction(): void {
+  if (open) open.passedOver = true;
 }
 
 /**
- * Send the server the full detail of every interaction `recentInteractions`
- * returns for `sinceMs` that ended too quickly to have sent it already.
+ * The interaction a slow marker placed now attaches to: the latest to end
+ * within the last 15 s that was not passed over. Null when there is none.
+ * The one still open is never it.
+ */
+export function interactionToMark(): MarkableInteraction | null {
+  dropExpiredRecent(Date.now());
+  for (let i = recent.length - 1; i >= 0; i -= 1) {
+    if (!recent[i].passedOver) return recent[i].summary;
+  }
+  return null;
+}
+
+/**
+ * Send the server the full detail of every interaction that ended at or
+ * after `sinceMs` (epoch milliseconds), within the last 15 s, too quickly to
+ * have sent it already.
  */
 export function sendRecentDetail(sinceMs: number): void {
   dropExpiredRecent(Date.now());

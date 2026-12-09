@@ -5,8 +5,10 @@ import { tracesDir } from "../config.js";
 import {
   TRACE_SOURCES,
   traceDetailSchema,
+  traceMarkerSchema,
   traceSummarySchema,
   type TraceDetail,
+  type TraceMarker,
   type TraceSource,
   type TraceSummary,
 } from "../schemas/trace.js";
@@ -66,6 +68,12 @@ export function appendTraceDetail(
 ): void {
   const record = traceDetailSchema.parse(detail);
   appendRecord("details", source, traceDay(startedAt), record);
+}
+
+/** Append a slow marker to its source's marker segment for the day it was placed. */
+export function appendTraceMarker(source: TraceSource, marker: TraceMarker): void {
+  const record = traceMarkerSchema.parse(marker);
+  appendRecord("markers", source, traceDay(record.at), record);
 }
 
 function listSegments(kind: SegmentKind): TraceSegment[] {

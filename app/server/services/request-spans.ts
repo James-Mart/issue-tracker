@@ -39,10 +39,11 @@ interface SpanOutcome {
 }
 
 /** Span detail of a finished request that the trace store does not hold. */
-export interface RecentDetail {
+interface UnstoredDetail {
   /** The request's `startedAt`, which names the detail segment it belongs in. */
   startedAt: string;
   detail: TraceDetail;
+  endedAtMs: number;
 }
 
 interface LoopDelaySample {
@@ -59,7 +60,8 @@ interface LoopDelaySample {
 const inFlight = new Set<OpenSpan>();
 /** Broker restarts that happened with no request in flight, for the next request's span. */
 const unclaimedBrokerRestarts: BrokerRestartInfo[] = [];
-const unstoredDetail: (RecentDetail & { endedAtMs: number })[] = [];
+/** Oldest end first. */
+const unstoredDetail: UnstoredDetail[] = [];
 /** The sampler's latest tick; null in a process that does not sample event-loop delay. */
 let loopDelaySample: LoopDelaySample | null = null;
 
@@ -143,16 +145,18 @@ function dropExpiredDetail(now: number): void {
 }
 
 /**
- * Detail of each request that finished at or after `sinceMs` (epoch
- * milliseconds) too quickly to keep it in the trace store, oldest first. The
- * server holds it for 15 s so a slow marker placed after the request can
- * still keep it.
+ * Write to the trace store the detail of each request that finished at or
+ * after `sinceMs` (epoch milliseconds) too quickly to have kept it. The
+ * server holds that detail for 15 s so a slow marker placed after the
+ * request can still keep it.
  */
-export function recentDetail(sinceMs: number): RecentDetail[] {
+export function storeRecentDetail(sinceMs: number): void {
   dropExpiredDetail(Date.now());
-  return unstoredDetail
-    .filter((held) => held.endedAtMs >= sinceMs)
-    .map(({ startedAt, detail }) => ({ startedAt, detail }));
+  const firstKept = unstoredDetail.findIndex((held) => held.endedAtMs >= sinceMs);
+  if (firstKept === -1) return;
+  for (const { startedAt, detail } of unstoredDetail.splice(firstKept)) {
+    appendTraceDetail("server", startedAt, detail);
+  }
 }
 
 /** Write the span's summary, and send its detail to the trace store or the 15 s hold. */
