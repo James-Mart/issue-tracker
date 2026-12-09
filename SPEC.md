@@ -1689,7 +1689,7 @@ Unless a planning start names a `model`, the planner model is the built-in pin `
 
 A follow-up, and a grill on an Effort with no `stakeholder`, take the planner model rule above. The start archives each idle session on that channel, and an archived session stays listed read-only. A Project with no workspace is an error. The response is `201` `{ id, title, model }`. A follow-up saves later versions with `issue effort outline set` and does not conclude. The grill concludes the Effort after it saves outline version 1 ([Conclude](#conclude)).
 
-**Write outline from code.** `POST /api/issues/:effortId/outline/describe` with `{}` calls `startDescriber` (`app/server/services/effort-describer.ts`) and answers `201` `{ sessionId }`. It starts a session with `outlineRole` `describer` on the Effort's `decomposition` channel, titled `Describe <effort title>`, on the outline planner model rule above. Its first prompt names `_issue-tracker-describer.md` and states `Effort`. There is no grill. The describer writes the outline from the Effort's work roots, Stories, and Tasks, saves it as version 1 with `issue effort outline set`, and stamps every Story and Task in those roots `coversOutlineVersion` 1, so a later outline version shows the roots behind. `# Background` describes the codebase without the work and the shortcoming it addresses; `# Implementation` describes what the work roots implement. A body with any field, an Effort with no work root, or a Project with no workspace is an error; an Effort that already has an outline, or a busy session on any of its outline channels, is `409` `conflict`; an id that is not an Effort is `404`. The Outline stage offers **Write outline from code** only while the Effort has a work root and no outline, and nothing on its outline channels is live.
+**Write outline from code.** `POST /api/issues/:effortId/outline/describe` with `{}` calls `startDescriber` (`app/server/services/effort-describer.ts`) and answers `201` `{ sessionId }`. It starts a session as role `issue-tracker-describer` (`outlineRole` `describer`) on the Effort's `decomposition` channel, titled `Describe <effort title>`, on the outline planner model rule above. Its first prompt states `Effort`. There is no grill. The describer writes the outline from the Effort's work roots, Stories, and Tasks, saves it as version 1 with `issue effort outline set`, and stamps every Story and Task in those roots `coversOutlineVersion` 1, so a later outline version shows the roots behind. `# Background` describes the codebase without the work and the shortcoming it addresses; `# Implementation` describes what the work roots implement. A body with any field, an Effort with no work root, or a Project with no workspace is an error; an Effort that already has an outline, or a busy session on any of its outline channels, is `409` `conflict`; an id that is not an Effort is `404`. The Outline stage offers **Write outline from code** only while the Effort has a work root and no outline, and nothing on its outline channels is live.
 
 A mockup round in an Effort planning session takes the Effort id as both its issue and its outline id. `npm run mockup-promote -- --mode chosen` onto an Effort stores the chosen captures and live bundle in the Effort's `outline/` directory under their exact names; the live bundle is a replay bundle packed from the planning scratch, so the Effort's Storybook can restore it. It prints no embed lines, since that directory has no attachments route.
 
@@ -2548,22 +2548,23 @@ its own `findingCount`.
 **Outline check.** A submission on a Story that stores `coversOutlineVersion`
 records `outlineCheck` `{ outline, status: "checking" }`, where `outline` is
 the Effort id of the Story's work root, and the server starts a check session
-before any tasker: role `check` on that Effort's `decomposition` channel,
-titled `Check <effort title>`, on the planner model rule
-([Outline channels](#outline-channels)). Its first prompt names
-`_issue-tracker-outline-check.md` and states `Effort`, `Review`,
-`Submission`, `Story`, and `Threads`. A new check session is refused while
-the Effort has a pending draft. An outline save is refused while that draft
-is open, and the error names the review stored on the draft. The planner
-amends the outline only for threads that change what the outline states, and
-reports with `issue review outline-check <verdict> <reviewId> <submissionId>`:
+before any tasker as role `issue-tracker-outline-check` (`outlineRole`
+`check`) on that Effort's `decomposition` channel, titled
+`Check <effort title>`, on the planner model rule
+([Outline channels](#outline-channels)). Its first prompt states `Effort`,
+`Review`, `Submission`, `Story`, and `Threads`. A new check session is
+refused while the Effort has a pending draft. An outline save is refused
+while that draft is open, and the error names the review stored on the
+draft. The outline check amends the outline
+only for threads that change what the outline states, and reports with
+`issue review outline-check <verdict> <reviewId> <submissionId>`:
 
 - `unchanged` moves `checking` to `settled` at the latest version. It is
   refused while a pending draft exists.
-- `proposed` moves `checking` or `waiting` to `waiting` once the planner
-  has written the pending draft. The planner then asks the outline gate in
-  that session, always for the human. Amend revises the draft and asks
-  again.
+- `proposed` moves `checking` or `waiting` to `waiting` once the outline
+  check has written the pending draft. The outline check then asks the
+  outline gate in that session, always for the human. Amend revises the
+  draft and asks again.
 - `yes` saves the pending draft as the next version without starting
   reconciliation, and moves `waiting` to `settled` at that version with
   `amended: true`.
@@ -4001,8 +4002,9 @@ profile specifies `settingSources`, `inject`
   throws `role "<id>" is launched by the server only`. `issue-tracker-planner`
   carries `launch: ["delegable", "session"]`. Server-launched session roles
   (`issue-tracker-auto-plan-stakeholder`, `issue-tracker-decomposer`,
-  `issue-tracker-implementing-coordinator`, `issue-tracker-reconciler`,
-  `issue-tracker-polish`) carry `launch: ["session"]` and omit a frontmatter
+  `issue-tracker-describer`, `issue-tracker-implementing-coordinator`,
+  `issue-tracker-outline-check`, `issue-tracker-polish`,
+  `issue-tracker-reconciler`) carry `launch: ["session"]` and omit a frontmatter
   `model:` pin because their launch selects the model; `validateRoleBodies()`
   requires a live built-in `model:` pin for delegable roles and validates any
   `model:` pin that is present. The Agents catalog reads `launch` from here.

@@ -1,16 +1,13 @@
-# Outline check
+---
+name: issue-tracker-outline-check
+description: >-
+  Checks an Effort's outline against submitted review feedback before the review tasker turns that feedback into Tasks.
+readonly: false
+---
 
-Not a spawnable agent (no frontmatter). Named by the first prompt of the
-check session that review submission starts on an Effort's decomposition
-channel. Callers **Read** this file from disk — a markdown link alone is not
-enough.
-
-Absolute path for this file (Read this exact path):
-
-`/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-outline-check.md`
-
-You are the **planner** checking an Effort's outline against submitted review
-feedback before the review tasker turns that feedback into Tasks.
+You are the **outline check** for the issue-tracker review flow. Check an
+Effort's outline against submitted review feedback before the review tasker
+turns that feedback into Tasks.
 
 You are trusted with the craft of keeping a feature description true to what
 the product owner has decided.

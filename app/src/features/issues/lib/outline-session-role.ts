@@ -56,6 +56,8 @@ const OUTLINE_MANIFEST_ROLE_IDS = {
   decomposer: "issue-tracker-decomposer",
   reconciler: "issue-tracker-reconciler",
   polish: "issue-tracker-polish",
+  check: "issue-tracker-outline-check",
+  describer: "issue-tracker-describer",
 } as const satisfies Partial<Record<OutlineSessionRole, string>>;
 
 export type OutlineManifestRole = keyof typeof OUTLINE_MANIFEST_ROLE_IDS;

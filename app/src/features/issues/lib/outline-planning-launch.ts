@@ -1,4 +1,3 @@
-import { agentBodyPath } from "@/lib/plugin-paths";
 import type { DecomposerSlot } from "@server/decomposer-slots";
 import type { OutlineSessionRole } from "@server/schemas";
 import type { ShapeGate } from "@server/schemas/work-root-proposal";
@@ -243,11 +242,7 @@ export function outlinePlacementStepMessage(
 
 /** First prompt for the describer writing an Effort's outline version 1 from its work roots. */
 export function outlineDescriberSessionMessage(effortId: string): string {
-  return (
-    `Describe ${effortId}'s work as its outline in the issue tracker. ` +
-    `Read ${agentBodyPath("_issue-tracker-describer")} and follow it. ` +
-    `Effort: \`${effortId}\`.`
-  );
+  return `Effort: \`${effortId}\`.`;
 }
 
 /** First prompt for checking an Effort's outline against submitted review threads. */
@@ -259,8 +254,6 @@ export function outlineCheckSessionMessage(input: {
   threadIds: readonly string[];
 }): string {
   return (
-    `Check ${input.effortId} against review feedback in the issue tracker. ` +
-    `Read ${agentBodyPath("_issue-tracker-outline-check")} and follow it. ` +
     `Effort: \`${input.effortId}\`. Review: \`${input.reviewId}\`. ` +
     `Submission: \`${input.submissionId}\`. Story: \`${input.storyId}\`. ` +
     `Threads: ${input.threadIds.map((id) => `\`${id}\``).join(", ")}.`

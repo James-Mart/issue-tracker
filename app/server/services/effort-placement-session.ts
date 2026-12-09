@@ -322,6 +322,7 @@ export async function createEffortCheckSession(
       model: outlinePlanningSessionModel(effort.stakeholder),
       issueId: effort.id,
       channel: outlineChannelForRole("check"),
+      role: outlineManifestRoleId("check"),
       outlineRole: "check",
       message: outlineCheckSessionMessage({ effortId: effort.id, ...input }),
     },

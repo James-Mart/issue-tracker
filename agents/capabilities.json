@@ -168,6 +168,18 @@
         "supportingDocs": ["designSystem"]
       }
     },
+    "issue-tracker-describer": {
+      "profile": "coordinator",
+      "launch": ["session"],
+      "extend": {
+        "inject": [
+          { "kind": "rule", "path": "_issue-tracker-workspace-gate.md" },
+          { "kind": "rule", "path": "_issue-tracker-publishing-voice.md" },
+          { "kind": "rule", "path": "_issue-tracker-plan-body.md" }
+        ],
+        "builtins": ["edit"]
+      }
+    },
     "issue-tracker-general": { "profile": "chat" },
     "issue-tracker-git": {
       "profile": "shell",
@@ -214,6 +226,13 @@
       }
     },
     "issue-tracker-model-discriminator": { "profile": "shell" },
+    "issue-tracker-outline-check": {
+      "profile": "shell",
+      "launch": ["session"],
+      "extend": {
+        "builtins": ["edit"]
+      }
+    },
     "issue-tracker-plan-authoring-conformance": {
       "profile": "read-only",
       "extend": {
