@@ -5,6 +5,7 @@ import {
   isTranscriptionAvailable,
   transcribe,
   transcriptionCapability,
+  warmSpeechModel,
 } from "../services/transcription.js";
 
 const UNAVAILABLE_REASON = "ASR model is not provisioned";
@@ -20,6 +21,7 @@ export type TranscriptionRouteDeps = {
     available: boolean;
     reason?: string;
   }>;
+  warmSpeechModel: () => Promise<void>;
   transcribe: (samples: Float32Array, sampleRate: number) => Promise<string>;
   cleanTranscript: (text: string) => Promise<string>;
 };
@@ -38,11 +40,20 @@ export function createTranscriptionsRouter(
   deps: TranscriptionRouteDeps = {
     isTranscriptionAvailable,
     transcriptionCapability,
+    warmSpeechModel,
     transcribe,
     cleanTranscript,
   },
 ): Router {
   const router = Router();
+
+  const requireProvisionedModel = asyncRoute(async (_req, res, next) => {
+    if (await deps.isTranscriptionAvailable()) {
+      next();
+      return;
+    }
+    res.status(503).json({ error: UNAVAILABLE_REASON });
+  });
 
   router.get(
     "/capability",
@@ -52,15 +63,25 @@ export function createTranscriptionsRouter(
   );
 
   router.post(
-    "/",
-    uploadTranscriptionAudio,
-    asyncRoute(async (req, res) => {
-      const available = await deps.isTranscriptionAvailable();
-      if (!available) {
-        res.status(503).json({ error: UNAVAILABLE_REASON });
+    "/warm",
+    requireProvisionedModel,
+    asyncRoute(async (_req, res) => {
+      try {
+        await deps.warmSpeechModel();
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        res.status(502).json({ error: message });
         return;
       }
+      res.json({ ready: true });
+    }),
+  );
 
+  router.post(
+    "/",
+    uploadTranscriptionAudio,
+    requireProvisionedModel,
+    asyncRoute(async (req, res) => {
       const file = req.file;
       if (!file?.buffer) {
         res.status(400).json({ error: "audio is required" });
