@@ -1,4 +1,8 @@
 import { ABILITIES, type Ability } from "@server/capability-abilities";
+import type {
+  CatalogProfile,
+  CatalogRole,
+} from "@server/services/capability-catalog";
 
 export const CATALOG_ABILITIES: readonly Ability[] = ABILITIES;
 
@@ -10,6 +14,8 @@ export const ABILITY_LABELS: Record<Ability, string> = {
   driveBrowser: "Drive a browser",
   searchWeb: "Search the web",
 };
+
+export const AGENTS_PAGE_TITLE = "Agents";
 
 export const READS_ONLY_LABEL = "Reads only";
 
@@ -25,12 +31,45 @@ export function abilityLabel(ability: Ability): string {
   return ABILITY_LABELS[ability];
 }
 
+function formatLabeledCount(
+  count: number,
+  singular: string,
+  plural: string,
+): string {
+  return count === 1 ? `1 ${singular}` : `${count} ${plural}`;
+}
+
+export function formatProfileCount(count: number): string {
+  return formatLabeledCount(count, "profile", "profiles");
+}
+
 export function formatRoleCount(count: number): string {
-  return count === 1 ? "1 role" : `${count} roles`;
+  return formatLabeledCount(count, "role", "roles");
 }
 
 export function formatAdditionCount(count: number): string {
-  return count === 1 ? "1 addition" : `${count} additions`;
+  return formatLabeledCount(count, "addition", "additions");
+}
+
+export function rolesForProfile(
+  profile: CatalogProfile,
+  roles: readonly CatalogRole[] | ReadonlyMap<string, CatalogRole>,
+): CatalogRole[] {
+  const byId =
+    roles instanceof Map
+      ? roles
+      : new Map(
+          (roles as readonly CatalogRole[]).map((role) => [role.id, role]),
+        );
+  return profile.roleIds.map((id) => {
+    const role = byId.get(id);
+    if (!role) {
+      throw new Error(
+        `Catalog profile "${profile.id}" references missing role "${id}".`,
+      );
+    }
+    return role;
+  });
 }
 
 export function instructionKindLabel(kind: InstructionKind): string {

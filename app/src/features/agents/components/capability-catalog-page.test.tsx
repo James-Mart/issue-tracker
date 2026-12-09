@@ -216,8 +216,16 @@ function profilePage(container: HTMLElement): HTMLElement {
   return node;
 }
 
+function expandWorkspaceProfile(container: HTMLElement) {
+  const toggle = container.querySelector(
+    '[data-testid="catalog-group-toggle-workspace"]',
+  );
+  if (!toggle) throw new Error("missing workspace toggle");
+  return click(toggle);
+}
+
 describe("CapabilityCatalogPage", () => {
-  it("shows the list and profile comparison together on desktop /agents and /agents/compare", () => {
+  it("shows the list and profile comparison together on desktop /agents and /agents/compare", async () => {
     for (const path of ["/agents", "/agents/compare"]) {
       const container = mount(path);
       const selected = container.querySelector(
@@ -241,6 +249,8 @@ describe("CapabilityCatalogPage", () => {
       expect(
         container.querySelector('[data-testid="catalog-entry-default-default"]'),
       ).toBeNull();
+
+      await expandWorkspaceProfile(container);
 
       const roleRow = container.querySelector(
         '[data-testid="catalog-entry-role-issue-tracker-implementor"]',
@@ -322,6 +332,8 @@ describe("CapabilityCatalogPage", () => {
     expect(
       container.querySelector('[data-testid="capability-catalog-list"]'),
     ).not.toBeNull();
+
+    await expandWorkspaceProfile(container);
 
     const role = container.querySelector(
       '[data-testid="catalog-entry-role-issue-tracker-implementor"]',
