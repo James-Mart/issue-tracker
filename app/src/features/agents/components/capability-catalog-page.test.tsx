@@ -9,56 +9,136 @@ import { CapabilityCatalogPage } from "./capability-catalog-page";
 const state = vi.hoisted(() => ({
   mobile: false,
   catalog: {
-  sharedDefault: {
-    id: "default",
-    kind: "default",
-    title: "Shared default",
-    contract: {
-      settingSources: [],
-      inject: [
-        { kind: "skill", path: "skills/issue-tracker/SKILL.md" },
-        { kind: "rule", path: "agents/_issue-tracker-cli.md" },
-      ],
-      customTools: ["delegate", "agent_stack_start"],
-      builtins: ["read", "shell"],
-      mcp: ["playwright"],
-    },
-  },
-  profiles: [
-    {
-      id: "read-only",
-      kind: "profile",
-      title: "Read-only profile",
-      contract: {
-        settingSources: [],
-        inject: [{ kind: "rule", path: "agents/_issue-tracker-cli.md" }],
-        customTools: ["issue_read", "git_read"],
-        builtins: ["read", "grep"],
-        mcp: [],
+    profiles: [
+      {
+        id: "read-only",
+        title: "Read-only",
+        description: "Reads files, git, and the tracker without writing.",
+        abilities: [],
+        set: {
+          settingSources: [],
+          inject: [
+            { kind: "rule", path: "agents/_issue-tracker-ikigai.md" },
+            { kind: "rule", path: "agents/_issue-tracker-cli.md" },
+          ],
+          customTools: ["issue_read", "git_read"],
+          builtins: ["read", "grep"],
+          mcp: [],
+        },
+        roleIds: ["issue-tracker-research"],
       },
-    },
-  ],
-  roles: [
-    {
-      id: "issue-tracker-implementor",
-      kind: "role",
-      title: "implementor",
-      roleId: "issue-tracker-implementor",
-      profileTitle: "Shared default",
-      description: "Implements one Task.",
-      contract: {
-        settingSources: [],
-        inject: [
-          { kind: "skill", path: "skills/issue-tracker/SKILL.md" },
-          { kind: "role", path: "agents/issue-tracker-implementor.md" },
+      {
+        id: "workspace",
+        title: "Workspace",
+        description: "Edits a worktree and verifies it on a live stack.",
+        abilities: [
+          "editFiles",
+          "runCommands",
+          "verificationStack",
+          "driveBrowser",
         ],
-        customTools: ["delegate"],
-        builtins: ["read"],
-        mcp: ["playwright"],
+        set: {
+          settingSources: [],
+          inject: [
+            { kind: "rule", path: "agents/_issue-tracker-ikigai.md" },
+            { kind: "rule", path: "agents/_issue-tracker-cli.md" },
+          ],
+          customTools: ["agent_stack_start"],
+          builtins: ["read", "shell", "edit"],
+          mcp: ["playwright"],
+        },
+        roleIds: ["issue-tracker-implementor"],
       },
-    },
-  ],
-} satisfies CapabilityCatalog,
+    ],
+    roles: [
+      {
+        id: "issue-tracker-implementor",
+        title: "implementor",
+        description: "Implements one Task.",
+        profileId: "workspace",
+        launch: ["delegable"],
+        extension: {
+          settingSources: [],
+          inject: [
+            { kind: "skill", path: "skills/issue-tracker/SKILL.md" },
+          ],
+          customTools: ["delegate"],
+          builtins: [],
+          mcp: [],
+          supportingDocs: ["vision"],
+        },
+        effective: [
+          {
+            kind: "rule",
+            value: "agents/_issue-tracker-ikigai.md",
+            source: "profile",
+          },
+          {
+            kind: "skill",
+            value: "skills/issue-tracker/SKILL.md",
+            source: "extension",
+          },
+          {
+            kind: "roleBody",
+            value: "agents/issue-tracker-implementor.md",
+            source: "role",
+          },
+          {
+            kind: "customTool",
+            value: "agent_stack_start",
+            source: "profile",
+          },
+          { kind: "customTool", value: "delegate", source: "extension" },
+          { kind: "builtin", value: "read", source: "profile" },
+          { kind: "builtin", value: "shell", source: "profile" },
+          { kind: "builtin", value: "edit", source: "profile" },
+          { kind: "mcp", value: "playwright", source: "profile" },
+          { kind: "supportingDoc", value: "vision", source: "extension" },
+        ],
+        abilities: [
+          "editFiles",
+          "runCommands",
+          "delegate",
+          "verificationStack",
+          "driveBrowser",
+        ],
+        addedAbilities: ["delegate"],
+        additionCount: 3,
+      },
+      {
+        id: "issue-tracker-research",
+        title: "research",
+        description: "Answers one question.",
+        profileId: "read-only",
+        launch: ["delegable"],
+        extension: {
+          settingSources: [],
+          inject: [],
+          customTools: [],
+          builtins: [],
+          mcp: [],
+          supportingDocs: [],
+        },
+        effective: [
+          {
+            kind: "rule",
+            value: "agents/_issue-tracker-ikigai.md",
+            source: "profile",
+          },
+          {
+            kind: "roleBody",
+            value: "agents/issue-tracker-research.md",
+            source: "role",
+          },
+          { kind: "customTool", value: "issue_read", source: "profile" },
+          { kind: "builtin", value: "read", source: "profile" },
+        ],
+        abilities: [],
+        addedAbilities: [],
+        additionCount: 0,
+      },
+    ],
+  } satisfies CapabilityCatalog,
 }));
 
 vi.mock("@/hooks/use-mobile", () => ({
@@ -85,12 +165,15 @@ function mount(path: string): HTMLElement {
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route path="/agents" element={<CapabilityCatalogPage />} />
-          <Route path="/agents/default" element={<CapabilityCatalogPage />} />
+          <Route path="/agents/compare" element={<CapabilityCatalogPage />} />
           <Route
             path="/agents/profiles/:profileId"
             element={<CapabilityCatalogPage />}
           />
-          <Route path="/agents/roles/:roleId" element={<CapabilityCatalogPage />} />
+          <Route
+            path="/agents/roles/:roleId"
+            element={<CapabilityCatalogPage />}
+          />
         </Routes>
       </MemoryRouter>,
     );
@@ -128,41 +211,53 @@ function contract(container: HTMLElement): HTMLElement {
 }
 
 describe("CapabilityCatalogPage", () => {
-  it("shows the list and the shared default contract together on desktop", () => {
-    const container = mount("/agents");
-    const selected = container.querySelector(
-      '[data-testid="catalog-entry-default-default"]',
-    );
-    expect(selected?.getAttribute("aria-current")).toBe("true");
-    expect(container.querySelector('[data-testid="capability-catalog-list"]')).not.toBeNull();
-    const resolved = contract(container);
-    expect(resolved.textContent).toContain("Shared default");
-    expect(resolved.textContent).toContain("SKILL");
-    expect(resolved.textContent).toContain("RULE");
-    expect(resolved.textContent).toContain("agent_stack_start");
-    expect(resolved.textContent).toContain("playwright");
-    expect(resolved.textContent).toContain(
-      "Host rules, project rules, and plugin skills do not load.",
-    );
-    expect(resolved.textContent).not.toMatch(/disallowed/i);
-    expect(resolved.textContent).not.toMatch(/worktree/i);
+  it("shows the list and profile comparison together on desktop /agents and /agents/compare", () => {
+    for (const path of ["/agents", "/agents/compare"]) {
+      const container = mount(path);
+      const selected = container.querySelector(
+        '[data-testid="catalog-entry-compare"]',
+      );
+      expect(selected?.getAttribute("aria-current")).toBe("true");
+      expect(
+        container.querySelector('[data-testid="capability-catalog-list"]'),
+      ).not.toBeNull();
+      const comparison = container.querySelector(
+        '[data-testid="profile-comparison"]',
+      );
+      expect(comparison).not.toBeNull();
+      expect(comparison?.textContent).toContain("Compare profiles");
+      expect(comparison?.textContent).toContain(
+        "What each profile grants before a role adds to it.",
+      );
+      expect(comparison?.textContent).toContain("Read-only");
+      expect(comparison?.textContent).toContain("Workspace");
+      expect(comparison?.textContent).toContain("1 role");
+      expect(
+        container.querySelector('[data-testid="catalog-entry-default-default"]'),
+      ).toBeNull();
 
-    const roleRow = container.querySelector(
-      '[data-testid="catalog-entry-role-issue-tracker-implementor"]',
-    );
-    expect(roleRow?.textContent).toContain("implementor");
-    expect(roleRow?.textContent).not.toContain("issue-tracker-implementor");
+      const roleRow = container.querySelector(
+        '[data-testid="catalog-entry-role-issue-tracker-implementor"]',
+      );
+      expect(roleRow?.textContent).toContain("implementor");
+      expect(roleRow?.textContent).not.toContain("issue-tracker-implementor");
+
+      act(() => root?.unmount());
+      root = undefined;
+      document.body.innerHTML = "";
+    }
   });
 
-  it("shows a role's full id, profile, and one role-body inject row", () => {
+  it("shows a role's full id, profile title, and one role-body inject row", () => {
     const container = mount("/agents/roles/issue-tracker-implementor");
     const resolved = contract(container);
     expect(resolved.textContent).toContain("issue-tracker-implementor");
-    expect(resolved.textContent).toContain("Shared default");
+    expect(resolved.textContent).toContain("Workspace");
     expect(resolved.textContent).toContain("ROLE BODY");
     expect(resolved.textContent?.match(/ROLE BODY/g)).toHaveLength(1);
-    expect(resolved.textContent).not.toMatch(/disallowed/i);
-    expect(resolved.textContent).not.toMatch(/worktree/i);
+    expect(resolved.textContent).toContain("delegate");
+    expect(resolved.textContent).toContain("agent_stack_start");
+    expect(resolved.textContent).toContain("playwright");
     expect(
       container
         .querySelector(
@@ -175,18 +270,43 @@ describe("CapabilityCatalogPage", () => {
   it("opens a profile contract without a role body", () => {
     const container = mount("/agents/profiles/read-only");
     const resolved = contract(container);
-    expect(resolved.textContent).toContain("Read-only profile");
+    expect(resolved.textContent).toContain("Read-only");
     expect(resolved.textContent).toContain("issue_read");
     expect(resolved.textContent).not.toContain("ROLE BODY");
     expect(resolved.textContent).toContain("None");
   });
 
-  it("uses the list, then the contract with a back button, on mobile", async () => {
+  it("uses the list, then comparison or contract with a back button, on mobile", async () => {
     state.mobile = true;
     const container = mount("/agents");
-    expect(container.querySelector('[data-testid="capability-catalog-list"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="capability-catalog-contract"]')).toBeNull();
+    expect(
+      container.querySelector('[data-testid="capability-catalog-list"]'),
+    ).not.toBeNull();
+    expect(
+      container.querySelector('[data-testid="profile-comparison"]'),
+    ).toBeNull();
     expect(container.querySelector('[data-testid="catalog-back"]')).toBeNull();
+
+    const compare = container.querySelector(
+      '[data-testid="catalog-entry-compare"]',
+    );
+    if (!compare) throw new Error("missing compare row");
+    await click(compare);
+
+    expect(
+      container.querySelector('[data-testid="capability-catalog-list"]'),
+    ).toBeNull();
+    expect(
+      container.querySelector('[data-testid="profile-comparison"]'),
+    ).not.toBeNull();
+
+    const back = container.querySelector('[data-testid="catalog-back"]');
+    if (!back) throw new Error("missing back button");
+    await click(back);
+
+    expect(
+      container.querySelector('[data-testid="capability-catalog-list"]'),
+    ).not.toBeNull();
 
     const role = container.querySelector(
       '[data-testid="catalog-entry-role-issue-tracker-implementor"]',
@@ -194,16 +314,8 @@ describe("CapabilityCatalogPage", () => {
     if (!role) throw new Error("missing role row");
     await click(role);
 
-    expect(container.querySelector('[data-testid="capability-catalog-list"]')).toBeNull();
     expect(contract(container).textContent).toContain(
       "issue-tracker-implementor",
     );
-    const back = container.querySelector('[data-testid="catalog-back"]');
-    if (!back) throw new Error("missing back button");
-    expect(back.getAttribute("aria-label")).toBe("Back to catalog");
-    await click(back);
-
-    expect(container.querySelector('[data-testid="capability-catalog-list"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="capability-catalog-contract"]')).toBeNull();
   });
 });
