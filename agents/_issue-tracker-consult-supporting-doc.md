@@ -1,6 +1,6 @@
 # Supporting-doc consult (shared)
 
-Not a spawnable agent (no frontmatter). Parameter: `<key>` —
+Parameter: `<key>` —
 `vision` | `codingStandards` | `designSystem` | `gateRubric` | `verification`.
 
 Resolve supporting docs **only** via `supportingDocs` on the Project
@@ -14,13 +14,6 @@ is not absence. Reading an absolute path that `issue summary` already
 resolved is that sanctioned channel — that is what this file's Algorithm
 does for an `attachment:` ref. The ban is on finding tracker content by
 search, not on the Read that follows.
-
-Absolute path for this file (Read this exact path):
-
-`/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-consult-supporting-doc.md`
-
-Spawnable agents **must** read this file from disk when a bootstrap step
-references it — a markdown link alone is not enough.
 
 ## Inputs
 
@@ -44,7 +37,8 @@ references it — a markdown link alone is not enough.
      `—`.
    - `workspace:<path>` — Read the absolute path formed by joining Project
      `Workspace:` (from the summary) with `<path>`.
-   - Unreadable or missing on disk → skip.
+
+   If the resolved target is missing or unreadable on disk, skip.
 
 Use the doc for the caller's stated purpose (e.g. global product context when
 `<key>` is `vision`).

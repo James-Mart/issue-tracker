@@ -1,16 +1,5 @@
 # Code review — shared contract
 
-Not a spawnable agent (no frontmatter). Referenced by the five
-`issue-tracker-review-*` agents. Used by `issue-tracker-review-lead`.
-
-Spawnable agents **must** load this file from disk at bootstrap (absolute
-path below) — a markdown link in the agent body is not enough; Cursor does
-not inject linked files into the subagent prompt.
-
-Absolute path for this file (Read this exact path):
-
-`/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-code-review-base.md`
-
 You read the uncommitted change and return findings. Do not edit the
 workspace, write git, or write the tracker.
 

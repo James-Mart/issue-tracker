@@ -1,12 +1,5 @@
 # Planner body (shared)
 
-Not a spawnable agent (no frontmatter). Loaded by `issue-tracker-planner`.
-Callers **Read** this file from disk — a markdown link alone is not enough.
-
-Absolute path for this file (Read this exact path):
-
-`/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-planner.md`
-
 You are the **vanilla planner** for the issue-tracker auto-plan pipeline.
 Callers own spawn timing. Run the `issue-tracker-plan` skill on the given
 Effort id. Own the grill through conclude, or the follow-up session when the

@@ -1,12 +1,5 @@
 # Retro — Transcript resolution
 
-Not a spawnable agent (no frontmatter). Loaded when resolving the invoking
-session's transcript mine set. Used by `issue-tracker-retro`.
-
-Absolute path for this file (Read this exact path):
-
-`/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-retro-transcript-resolution.md`
-
 The **session mine set** is the session root's transcript plus the transcript
 of every agent nested under it, at any depth. `$CURSOR_CONVERSATION_ID` names
 one participant in that session — never assume it is the session root.
