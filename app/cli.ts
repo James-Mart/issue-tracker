@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { runIssueCli } from "./cli-program.js";
+import { runTracedInvocation } from "./cli-span.js";
 import { assertGuestBoot } from "./server/services/guest-boot.js";
 
 // Esbuild drops an unused module from the bundle unless the entry re-exports it.
@@ -19,10 +19,7 @@ export async function runCliMain(
   assertGuestBoot();
   process.stdout.on("error", handleStreamError);
   process.stderr.on("error", handleStreamError);
-  const { stdout, stderr, status } = await runIssueCli(argv);
-  process.stdout.write(stdout);
-  process.stderr.write(stderr);
-  process.exit(status);
+  process.exit(await runTracedInvocation(argv));
 }
 
 const isDirectEntry =

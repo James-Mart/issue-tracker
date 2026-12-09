@@ -20,6 +20,14 @@ ensureChildReaper();
 const { installBrokerSpawners } = await import("./services/spawn-broker.js");
 installBrokerSpawners();
 
+const { startRequestSpanInstruments } = await import(
+  "./services/request-spans.js"
+);
+startRequestSpanInstruments();
+
+const { startTraceRetention } = await import("./services/trace-retention.js");
+const stopTraceRetention = startTraceRetention();
+
 const { captureRestartSupervision, RESTART_SUPERVISED_ENV_VAR } = await import(
   "./restart-contract.js"
 );
@@ -161,6 +169,7 @@ async function shutdown(signal: string): Promise<void> {
     failed ??= err;
     console.error("shutdown failed", err);
   }
+  stopTraceRetention();
   await new Promise<void>((resolve) => {
     server.close(() => resolve());
   });

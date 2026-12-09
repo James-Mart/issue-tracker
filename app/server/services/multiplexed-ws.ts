@@ -10,6 +10,7 @@ import {
   startDiscriminatorEventsWatcher,
 } from "./discriminator-events.js";
 import { ISSUES_TOPIC, startIssueEventsWatcher } from "./issue-events.js";
+import { openStreamSpan } from "./request-spans.js";
 
 export type ClientToServerMessage =
   | { type: "subscribe"; topic: string; sinceSeq?: number }
@@ -177,6 +178,7 @@ export function attachMultiplexedWebSocket(server: Server): WebSocketServer {
   });
 
   wss.on("connection", (socket) => {
+    const recordSpan = openStreamSpan(`GET ${WS_PATH}`, WS_PATH, 101);
     const conn: ConnectionState = {
       socket,
       subscriptions: new Map(),
@@ -194,6 +196,7 @@ export function attachMultiplexedWebSocket(server: Server): WebSocketServer {
 
     socket.on("close", () => {
       disposeConnection(conn);
+      recordSpan();
     });
   });
 

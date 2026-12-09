@@ -1,5 +1,6 @@
 import type { RequestHandler } from "express";
 import multer, { MulterError } from "multer";
+import { keepAsyncContext } from "./keep-async-context.js";
 
 /** Ten minutes of 16 kHz mono float32 samples (bytes). */
 export const MAX_TRANSCRIPTION_AUDIO_BYTES = 16_000 * 60 * 10 * 4;
@@ -11,7 +12,7 @@ const upload = multer({
 
 /** Multipart `audio` field; raw float32 little-endian samples in memory only. */
 export const uploadTranscriptionAudio: RequestHandler = (req, res, next) => {
-  upload.single("audio")(req, res, (err) => {
+  keepAsyncContext(upload.single("audio"))(req, res, (err) => {
     if (!err) {
       next();
       return;

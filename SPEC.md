@@ -787,7 +787,7 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
 ### Global ops
 
 ```
-issue apply|tree|summary|list|discriminator
+issue apply|tree|summary|list|discriminator|trace
 ```
 
 - **`apply`** — declarative upsert; see [`apply` doc format](#apply-doc-format).
@@ -834,6 +834,32 @@ issue apply|tree|summary|list|discriminator
   none), and availability (`available`, or `unavailable` with its reason).
   Retired built-ins print after the live pins as
   `<id>\t-\t-\t-\tretired -> <resolvesTo>`.
+- **`trace list`** — prints `{ traces, malformedLines }` JSON from the
+  [trace store](#trace-store) of the store this process serves: summaries
+  newest `startedAt` first. Filters: `--source`, `--name` (exact),
+  `--since` / `--until` (ISO time or a span ago like `2h`), `--marked`
+  (traces a slow marker covers), and `--limit` (default 50). `--help`
+  documents the shape. Loads no agent SDK, Playwright, or agent services
+  module.
+- **`trace show`** — `issue trace show <traceId>` prints
+  `{ trace, serverSpans, markers, malformedLines }` JSON from the
+  [trace store](#trace-store) of the store this process serves: `trace` is
+  `{ summary, detail }` (`detail` is null when none was kept), `serverSpans`
+  holds `{ summary, detail }` for each server span sharing a client
+  interaction's `traceId` (earliest `startedAt` first; empty for server and CLI
+  traces), and `markers` holds the slow markers covering them (earliest `at`
+  first). Exits non-zero when `<traceId>` is not found. `--help` documents the
+  shape. Loads no agent SDK, Playwright, or agent services module.
+- **`trace stats`** — `issue trace stats` prints
+  `{ names, folded, malformedLines }` JSON from the [trace store](#trace-store)
+  of the store this process serves: `names` holds
+  `{ name, source, count, p50, p95 }` per `(source, name)` (nearest-rank
+  milliseconds, slowest `p95` first, stream-flagged traces excluded), `folded`
+  holds `{ route, names }` for interaction names folded into `other` (read from
+  `attrs.route` and `attrs.foldedName`), and `malformedLines` counts skipped
+  lines. Filters: `--source`, `--since` / `--until` (ISO time or a span ago
+  like `2h`), and `--sha` (full app git sha or prefix). `--help` documents the
+  shape. Loads no agent SDK, Playwright, or agent services module.
 
 <a id="kind-scoped-get--set"></a>
 
@@ -1073,6 +1099,70 @@ write, or delete — whether from the app or a hand edit — publishes
 the multiplexed `/api/ws` socket the same way as for `issues`. Each frame
 invalidates the issue list and issue detail queries so Task `resolvedModel`
 badges refresh after a matrix edit.
+
+### Trace store
+
+`traces/` is a peer of the `issues/` directory and holds timing traces of the
+processes that serve that store, so each verification stack and test reads
+and writes its own traces.
+
+```
+traces/
+  summaries/<source>-<YYYY-MM-DD>.jsonl   # one summary per trace
+  details/<source>-<YYYY-MM-DD>.jsonl     # full span detail of slow traces
+  markers/<source>-<YYYY-MM-DD>.jsonl     # slow markers
+```
+
+- **Segments.** One file per source (`client`, `server`, `cli`) per UTC day
+  per record kind. A summary or detail lands in the segment of the day the
+  trace started; a marker in the day it was placed.
+- **Writes.** Each record is one JSON line written with a single append call.
+  Writers take no lock.
+- **Records.** Summary `{ id, source, name, startedAt, durationMs, state, sha,
+  traceId?, stream?, attrs }`; detail `{ id, spans: [{ name, offsetMs,
+  durationMs, attrs? }] }`; marker `{ id, at, traceId?, note? }`. `sha` is
+  the app git sha, null when the app is not a git checkout. `traceId` links a
+  client interaction to the server spans it caused. A marker covers the trace
+  it names and every trace that overlaps the 15 s before `at`. Summaries
+  whose interaction name folded into `other` for a route carry `attrs.route`
+  and `attrs.foldedName` (the real name).
+- **Malformed lines.** A reader skips a line that is not a valid record and
+  counts it.
+- **Retention.** At boot and daily, the server deletes whole segments:
+  summaries and markers older than 30 days, details older than 3 days, then the
+  oldest segments first until `traces/` is under 200 MB. Retention never
+  rewrites a segment. The CLI only appends.
+- **CLI spans.** Every `issue` invocation appends one `cli` summary when it
+  exits, with no server involved. Its name is the command without ids or
+  arguments (e.g. `issue story view`); `state` is `ok` or `error` from the
+  exit code. `attrs` carries `exitCode`, `runtime` (`bundle` or `source`),
+  `fileOps`, `launches`, `storeSize` (issue records read, null when the
+  command read no store), and `phases` (`startupMs`, `storeReadMs`,
+  `deriveMs`, `outputMs`). Invocations over 500 ms also append full span
+  detail (`startup`, `storeRead`, `derive`, `launch`, and `output` sub-spans).
+  A span that cannot be written prints a warning to stderr and leaves the exit
+  code unchanged.
+- **Server spans.** Every `/api` request appends one `server` summary when its
+  response closes. Its name is the method and route pattern (e.g.
+  `GET /api/projects/:projectId/worktrees`; `GET (no route)` when no route
+  matched); `state` is `ok` below status 400 and `error` otherwise; `traceId`
+  is the request's `x-trace-id` header when it carried one. `attrs` carries
+  `status` (null when the connection closed before a response started), `path`
+  (the concrete path), `launches`, `launchBlockMs` (the main-thread
+  milliseconds each launch took to start, in launch order), `fileOps`,
+  `eventLoopDelayMs` (the longest event-loop delay sampled while the request
+  ran, and the delay it was already waiting behind when the server reached
+  it), `rssBytes`, `heapUsedBytes`, `storeSize` (issue records read, null when
+  the request read no store), and `brokerRestarts` (`{ at, exitCode, signal }`
+  each) when the spawn broker restarted while the request was in flight, or
+  since the previous request when none was. Launches and file operations count
+  toward the request whose async context caused them. Requests over 100 ms
+  also append full span detail (`storeRead`, `derive`, and `launch`
+  sub-spans); the server holds the detail of faster requests in memory for
+  15 s. The `/api/ws` connection and any `text/event-stream` response are
+  recorded when they close, with `stream: true`.
+
+Read traces with [`issue trace list`, `issue trace show`, and `issue trace stats`](#global-ops).
 
 ### Model pins
 

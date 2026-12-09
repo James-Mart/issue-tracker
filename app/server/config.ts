@@ -35,6 +35,8 @@ export let logsDir = join(dirname(issuesDir), "logs");
 export let reviewRuntimesDir = join(dirname(issuesDir), "review-runtimes");
 /** Peer of `issuesDir` — one directory per outline holding its replay tree, Storybook, and leases. */
 export let outlineMockupsDir = join(dirname(issuesDir), "outline-mockups");
+/** Peer of `issuesDir` — timing traces of the processes that serve this store. */
+export let tracesDir = join(dirname(issuesDir), "traces");
 
 export function refreshStorePathsFromEnv(): void {
   issuesDir = process.env.ISSUES_DIR ?? defaultIssuesDir;
@@ -53,6 +55,7 @@ export function refreshStorePathsFromEnv(): void {
   logsDir = join(dirname(issuesDir), "logs");
   reviewRuntimesDir = join(dirname(issuesDir), "review-runtimes");
   outlineMockupsDir = join(dirname(issuesDir), "outline-mockups");
+  tracesDir = join(dirname(issuesDir), "traces");
 }
 
 // Cursor SDK credential. Read once here so every `@cursor/sdk` call can pass it

@@ -12,6 +12,7 @@ import type {
   BrokerRequest,
 } from "./spawn-broker-child.js";
 import type { SpawnedProcess } from "./spawned-process.js";
+import { meterLaunch } from "./trace-meter.js";
 
 const BROKER_ENTRY = fileURLToPath(
   new URL("./spawn-broker-child.ts", import.meta.url),
@@ -116,16 +117,14 @@ class BrokerChild {
   }
 
   launch(id: number, request: BrokerLaunch): BrokerProcess {
-    const proc = new BrokerProcess(
-      this,
-      id,
-      describeCommand(request.program, request.args),
-      request.stdin,
-    );
-    this.processes.set(id, proc);
-    this.hold(1);
-    this.send({ type: "launch", id, ...request });
-    return proc;
+    const command = describeCommand(request.program, request.args);
+    return meterLaunch("broker", command, () => {
+      const proc = new BrokerProcess(this, id, command, request.stdin);
+      this.processes.set(id, proc);
+      this.hold(1);
+      this.send({ type: "launch", id, ...request });
+      return proc;
+    });
   }
 
   send(request: BrokerRequest, callback?: (err: Error | null) => void): void {

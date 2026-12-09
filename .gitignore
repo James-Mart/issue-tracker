@@ -24,6 +24,9 @@ plans/
 # Outline mockup bundles and their Storybook installs (peer of issues/)
 /outline-mockups/
 
+# Timing traces of the processes serving the store (peer of issues/)
+/traces/
+
 # Dependencies
 node_modules/
 

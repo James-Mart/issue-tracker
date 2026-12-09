@@ -2,6 +2,7 @@ import type { RequestHandler } from "express";
 import multer, { MulterError } from "multer";
 import { MAX_ATTACHMENT_BYTES } from "../services/attachments.js";
 import { IssueError } from "../services/errors.js";
+import { keepAsyncContext } from "./keep-async-context.js";
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -10,7 +11,7 @@ const upload = multer({
 
 /** Multipart `file` field; maps oversize to IssueError (400). */
 export const uploadAttachment: RequestHandler = (req, res, next) => {
-  upload.single("file")(req, res, (err) => {
+  keepAsyncContext(upload.single("file"))(req, res, (err) => {
     if (!err) {
       next();
       return;

@@ -12,6 +12,7 @@ import {
 } from "./issues-file.js";
 import { ensurePullRequestMergePolicyRewritten } from "./merge-policy-pull-request.js";
 import { splitCommentLog } from "./thread-state.js";
+import { noteStoreSize, timePhase } from "./trace-meter.js";
 
 // A parsed view of every issue record (top-level issue.json, and the root.json
 // and issue.json files inside Efforts), shared across reads. Issues are frozen:
@@ -189,6 +190,14 @@ function build(
  * comments.jsonl problem results are revalidated the same way.
  */
 export function readSnapshot(): IssueSnapshot {
+  return timePhase("storeRead", () => {
+    const snapshot = revalidateSnapshot();
+    noteStoreSize(snapshot.issues.length);
+    return snapshot;
+  });
+}
+
+function revalidateSnapshot(): IssueSnapshot {
   ensurePullRequestMergePolicyRewritten();
   // Captured before any stat so a write racing this scan reads as recent.
   const nowMs = Date.now();
