@@ -12,6 +12,7 @@ import { formatRoleCount } from "../lib/catalog-display";
 import { agentsCatalogRolePath } from "../lib/links";
 import {
   AbilityPills,
+  CatalogBorderedList,
   CatalogChipList,
   CatalogEmptyValue,
   InstructionLabel,
@@ -29,7 +30,7 @@ function InstructionsGroup({
       {entries.length === 0 ? (
         <CatalogEmptyValue />
       ) : (
-        <ul className="divide-y divide-border/60 rounded-lg border border-border bg-secondary/20">
+        <CatalogBorderedList>
           {entries.map((entry) => (
             <li key={`${entry.kind}:${entry.path}`} className="px-3 py-2">
               <InstructionLabel
@@ -39,7 +40,7 @@ function InstructionsGroup({
               />
             </li>
           ))}
-        </ul>
+        </CatalogBorderedList>
       )}
     </section>
   );

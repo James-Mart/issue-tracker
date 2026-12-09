@@ -32,9 +32,9 @@ import {
   agentsCatalogEntryPath,
   type AgentsCatalogSelection,
 } from "../lib/links";
-import { CapabilityCatalogContract } from "./capability-catalog-contract";
 import { ProfileComparison } from "./profile-comparison";
 import { ProfilePage } from "./profile-page";
+import { RolePage } from "./role-page";
 
 type ResolvedDetail =
   | { kind: "compare" }
@@ -46,7 +46,6 @@ interface ResolvedDetailMeta {
   mobileTitle: string;
   tabTitle: string;
   ariaLabel: string;
-  showDesktopBar: boolean;
 }
 
 function rolesForProfile(
@@ -94,28 +93,24 @@ function resolvedDetailMeta(detail: ResolvedDetail): ResolvedDetailMeta {
         mobileTitle: "Compare profiles",
         tabTitle: "Compare profiles",
         ariaLabel: "Compare profiles",
-        showDesktopBar: false,
       };
     case "profile":
       return {
         mobileTitle: detail.profile.title,
         tabTitle: tabTitleEntityName(detail.profile.title, detail.profile.id),
         ariaLabel: `${detail.profile.title} profile`,
-        showDesktopBar: false,
       };
     case "role":
       return {
-        mobileTitle: detail.role.id,
-        tabTitle: tabTitleEntityName(detail.role.id, detail.role.id),
-        ariaLabel: "Resolved contract",
-        showDesktopBar: true,
+        mobileTitle: detail.role.title,
+        tabTitle: tabTitleEntityName(detail.role.title, detail.role.id),
+        ariaLabel: `${detail.role.title} role`,
       };
     case "missing":
       return {
         mobileTitle: "Missing entry",
         tabTitle: "Agents",
-        ariaLabel: "Resolved contract",
-        showDesktopBar: true,
+        ariaLabel: "Missing entry",
       };
   }
 }
@@ -281,30 +276,27 @@ function DetailPane({
   isMobile: boolean;
 }) {
   const navigate = useNavigate();
-  const showHeaderBar = isMobile || meta.showDesktopBar;
 
   return (
     <section
       aria-label={meta.ariaLabel}
       className="flex min-h-0 min-w-0 flex-1 flex-col"
     >
-      {showHeaderBar ? (
+      {isMobile ? (
         <div className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-3">
-          {isMobile ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="-ml-2 h-7 gap-1 px-2"
-              onClick={() => navigate(AGENTS_CATALOG_PATH)}
-              aria-label="Back to catalog"
-              data-testid="catalog-back"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Back
-            </Button>
-          ) : null}
+          <Button
+            variant="ghost"
+            size="sm"
+            className="-ml-2 h-7 gap-1 px-2"
+            onClick={() => navigate(AGENTS_CATALOG_PATH)}
+            aria-label="Back to catalog"
+            data-testid="catalog-back"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Back
+          </Button>
           <h2 className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
-            {isMobile ? meta.mobileTitle : "Resolved contract"}
+            {meta.mobileTitle}
           </h2>
         </div>
       ) : null}
@@ -324,8 +316,10 @@ function DetailPane({
             detail="It is not a profile or a role."
           />
         ) : (
-          <CapabilityCatalogContract
-            target={{ role: detail.role, profile: detail.profile }}
+          <RolePage
+            key={detail.role.id}
+            role={detail.role}
+            profile={detail.profile}
           />
         )}
       </div>

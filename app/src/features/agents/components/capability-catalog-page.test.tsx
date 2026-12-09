@@ -200,12 +200,10 @@ afterEach(() => {
   state.mobile = false;
 });
 
-function contract(container: HTMLElement): HTMLElement {
-  const node = container.querySelector(
-    '[data-testid="capability-catalog-contract"]',
-  );
+function rolePage(container: HTMLElement): HTMLElement {
+  const node = container.querySelector('[data-testid="role-page"]');
   if (!(node instanceof HTMLElement)) {
-    throw new Error("missing resolved contract");
+    throw new Error("missing role page");
   }
   return node;
 }
@@ -256,16 +254,25 @@ describe("CapabilityCatalogPage", () => {
     }
   });
 
-  it("shows a role's full id, profile title, and one role-body inject row", () => {
+  it("shows a role's full id, profile title, and one role-body inject row", async () => {
     const container = mount("/agents/roles/issue-tracker-implementor");
-    const resolved = contract(container);
-    expect(resolved.textContent).toContain("issue-tracker-implementor");
-    expect(resolved.textContent).toContain("Workspace");
-    expect(resolved.textContent).toContain("ROLE BODY");
-    expect(resolved.textContent?.match(/ROLE BODY/g)).toHaveLength(1);
-    expect(resolved.textContent).toContain("delegate");
-    expect(resolved.textContent).toContain("agent_stack_start");
-    expect(resolved.textContent).toContain("playwright");
+    const page = rolePage(container);
+    expect(page.textContent).toContain("issue-tracker-implementor");
+    expect(page.textContent).toContain("Workspace");
+    expect(page.textContent).toContain("Role body");
+    expect(page.textContent?.match(/Role body/g)).toHaveLength(1);
+    expect(page.textContent).toContain("delegate");
+
+    const toolsFold = page.querySelector('[data-testid="role-fold-tools"]');
+    if (!toolsFold) throw new Error("missing tools fold");
+    await click(toolsFold);
+    expect(page.textContent).toContain("agent_stack_start");
+
+    const mcpFold = page.querySelector('[data-testid="role-fold-mcp"]');
+    if (!mcpFold) throw new Error("missing mcp fold");
+    await click(mcpFold);
+    expect(page.textContent).toContain("playwright");
+
     expect(
       container
         .querySelector(
@@ -280,11 +287,11 @@ describe("CapabilityCatalogPage", () => {
     const page = profilePage(container);
     expect(page.textContent).toContain("Read-only");
     expect(page.textContent).toContain("issue_read");
-    expect(page.textContent).not.toContain("ROLE BODY");
+    expect(page.textContent).not.toContain("Role body");
     expect(page.textContent).toContain("None");
   });
 
-  it("uses the list, then comparison or contract with a back button, on mobile", async () => {
+  it("uses the list, then comparison or role page with a back button, on mobile", async () => {
     state.mobile = true;
     const container = mount("/agents");
     expect(
@@ -322,7 +329,7 @@ describe("CapabilityCatalogPage", () => {
     if (!role) throw new Error("missing role row");
     await click(role);
 
-    expect(contract(container).textContent).toContain(
+    expect(rolePage(container).textContent).toContain(
       "issue-tracker-implementor",
     );
   });

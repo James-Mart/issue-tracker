@@ -29,6 +29,10 @@ export function formatRoleCount(count: number): string {
   return count === 1 ? "1 role" : `${count} roles`;
 }
 
+export function formatAdditionCount(count: number): string {
+  return count === 1 ? "1 addition" : `${count} additions`;
+}
+
 export function instructionKindLabel(kind: InstructionKind): string {
   return INSTRUCTION_KIND_LABELS[kind];
 }

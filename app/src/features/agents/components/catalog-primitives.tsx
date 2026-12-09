@@ -1,5 +1,7 @@
-import type { ComponentType } from "react";
+import { useId, useState, type ComponentType, type ReactNode } from "react";
 import {
+  ChevronDown,
+  ChevronRight,
   GitBranch,
   Globe,
   Layers,
@@ -130,10 +132,12 @@ export function SessionTag({ className }: { className?: string }) {
 export function InstructionLabel({
   kind,
   path,
+  muted = false,
   className,
 }: {
   kind: InstructionKind;
   path: string;
+  muted?: boolean;
   className?: string;
 }) {
   return (
@@ -141,7 +145,12 @@ export function InstructionLabel({
       className={cn("inline-flex items-baseline gap-2", className)}
       title={path}
     >
-      <span className="min-w-0 truncate font-mono text-xs text-foreground">
+      <span
+        className={cn(
+          "min-w-0 truncate font-mono text-xs",
+          muted ? "text-muted-foreground" : "text-foreground",
+        )}
+      >
         {instructionShortName(kind, path)}
       </span>
       <span className="shrink-0 text-[11px] text-muted-foreground">
@@ -157,11 +166,56 @@ export function CatalogEmptyValue({ className }: { className?: string }) {
   );
 }
 
+export function CatalogBorderedList({
+  className,
+  children,
+}: {
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <ul
+      className={cn(
+        "divide-y divide-border/60 rounded-lg border border-border bg-secondary/20",
+        className,
+      )}
+    >
+      {children}
+    </ul>
+  );
+}
+
+function CatalogAddedBadge({
+  added = false,
+  className,
+  children,
+}: {
+  added?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <Badge
+      variant="secondary"
+      data-added={added ? "true" : undefined}
+      className={cn(
+        added && "gap-1.5 border-[hsl(var(--rail-lit))] text-foreground",
+        className,
+      )}
+    >
+      {added ? <AddedMark /> : null}
+      {children}
+    </Badge>
+  );
+}
+
 export function CatalogChipList({
   items,
+  added = false,
   className,
 }: {
   items: readonly string[];
+  added?: boolean;
   className?: string;
 }) {
   if (items.length === 0) {
@@ -171,12 +225,58 @@ export function CatalogChipList({
     <ul className={cn("flex flex-wrap gap-1.5", className)}>
       {items.map((item) => (
         <li key={item}>
-          <Badge variant="secondary" className="font-mono font-normal">
-            {item}
-          </Badge>
+          <CatalogAddedBadge added={added} className="font-mono font-normal">
+            <span>{item}</span>
+          </CatalogAddedBadge>
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Shared collapsible fold row that starts collapsed and expands in place. */
+export function CatalogFoldRow({
+  label,
+  defaultOpen = false,
+  testId,
+  className,
+  children,
+}: {
+  label: string;
+  defaultOpen?: boolean;
+  testId?: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  const contentId = useId();
+
+  return (
+    <div className={className}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={contentId}
+        data-testid={testId}
+        onClick={() => setOpen((current) => !current)}
+        className={cn(
+          "inline-flex items-center gap-1.5 rounded-sm py-1 text-xs tabular-nums text-muted-foreground transition-colors",
+          "hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11",
+        )}
+      >
+        {open ? (
+          <ChevronDown className="size-3.5 shrink-0" aria-hidden />
+        ) : (
+          <ChevronRight className="size-3.5 shrink-0" aria-hidden />
+        )}
+        <span>{label}</span>
+      </button>
+      {open ? (
+        <div id={contentId} className="mt-2">
+          {children}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -190,21 +290,16 @@ export function AbilityPill({
   className?: string;
 }) {
   return (
-    <Badge
-      variant="secondary"
-      className={cn(
-        "gap-1.5 font-medium",
-        added && "border-[hsl(var(--rail-lit))] text-foreground",
-        className,
-      )}
+    <CatalogAddedBadge
+      added={added}
+      className={cn("gap-1.5 font-medium", className)}
     >
-      {added ? <AddedMark /> : null}
       <AbilityIcon
         ability={ability}
         className={added ? "text-foreground" : "text-muted-foreground"}
       />
       <span>{abilityLabel(ability)}</span>
-    </Badge>
+    </CatalogAddedBadge>
   );
 }
 
