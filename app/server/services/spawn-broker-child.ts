@@ -93,5 +93,6 @@ process.on("message", (request: BrokerRequest) => {
 process.on("SIGINT", () => {});
 process.on("SIGTERM", () => {});
 process.on("disconnect", () => {
+  for (const child of children.values()) child.kill();
   process.exit(0);
 });
