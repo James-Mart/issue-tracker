@@ -38,6 +38,7 @@
   },
   "profiles": {
     "read-only": {
+      "description": "Reads files, git, and the tracker without writing.",
       "settingSources": [],
       "inject": [
         { "kind": "rule", "path": "_issue-tracker-ikigai.md" },
@@ -55,6 +56,7 @@
       "mcp": []
     },
     "code-reviewer": {
+      "description": "Reads files, git, and the tracker, and posts review findings.",
       "settingSources": [],
       "inject": [
         { "kind": "rule", "path": "_issue-tracker-ikigai.md" },
@@ -72,6 +74,7 @@
       "mcp": []
     },
     "liaison": {
+      "description": "Reads files and delegates work to other roles.",
       "settingSources": [],
       "inject": [{ "kind": "rule", "path": "_issue-tracker-ikigai.md" }],
       "customTools": ["delegate"],
