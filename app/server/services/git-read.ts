@@ -18,8 +18,32 @@ const READ_ONLY_GIT_SUBCOMMANDS = new Set([
   "remote",
   "status",
   "ls-files",
+  "ls-tree",
   "worktree",
 ]);
+
+// Disabled helpers and fixed flags prevent Git config or attributes from
+// turning inspection into command execution or extra output.
+const HARDENED_GIT_READ_ARGS = [
+  "--no-pager",
+  "--no-optional-locks",
+  "-c",
+  "core.fsmonitor=false",
+  "-c",
+  "core.hooksPath=/dev/null",
+  "-c",
+  "log.showSignature=false",
+  "-c",
+  "diff.submodule=short",
+] as const;
+
+export type RunGitOptions = {
+  /** Prepend non-interactive flags that disable pager, optional locks, fsmonitor, hooks, signatures, and submodule diffs. */
+  hardened?: boolean;
+  env?: NodeJS.ProcessEnv;
+  timeoutMs?: number;
+  maxBuffer?: number;
+};
 
 export type GitSpawnStdio = ["ignore", "pipe", "pipe"] | ["pipe", "pipe", "pipe"];
 
@@ -88,28 +112,85 @@ export function spawnReadOnlyGit(
   return child as ChildProcessByStdio<Writable, Readable, Readable>;
 }
 
-export async function runGit(
-  args: string[],
-  workspace: string,
+function collectStream(
+  stream: Readable,
+  label: "stdout" | "stderr",
+  maxBuffer: number | undefined,
+  isSettled: () => boolean,
+  onOverflow: (err: IssueError) => void,
+): () => string {
+  const chunks: Buffer[] = [];
+  let bytes = 0;
+  stream.on("data", (chunk: Buffer | string) => {
+    if (isSettled()) return;
+    const buf = typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk;
+    bytes += buf.length;
+    if (maxBuffer !== undefined && bytes > maxBuffer) {
+      onOverflow(
+        new IssueError("git-failed", `git ${label} maxBuffer length exceeded`),
+      );
+      return;
+    }
+    chunks.push(buf);
+  });
+  return () => Buffer.concat(chunks).toString("utf8");
+}
+
+function readGitProcessOutput(
+  child: ChildProcessByStdio<Writable | null, Readable, Readable>,
+  options?: RunGitOptions,
 ): Promise<string> {
-  assertReadOnlyGitSubcommand(args);
-
   return new Promise((resolve, reject) => {
-    let stdout = "";
-    let stderr = "";
-    const child = gitSpawner("git", args, {
-      cwd: workspace,
-      env: process.env,
-    });
+    // Timeout, maxBuffer overflow, error, and close events can race on a child
+    // process; `settled` ensures this promise resolves or rejects once.
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
-    child.stdout.on("data", (chunk: Buffer | string) => {
-      stdout += chunk;
-    });
-    child.stderr.on("data", (chunk: Buffer | string) => {
-      stderr += chunk;
-    });
+    const settle = (): boolean => {
+      if (settled) return false;
+      settled = true;
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
+      return true;
+    };
+
+    const abort = (err: Error): void => {
+      if (settle()) {
+        reject(err);
+        child.kill();
+      }
+    };
+
+    if (options?.timeoutMs !== undefined) {
+      timer = setTimeout(() => {
+        abort(
+          new IssueError(
+            "git-failed",
+            `git timed out after ${options.timeoutMs}ms`,
+          ),
+        );
+      }, options.timeoutMs);
+    }
+
+    const readStdout = collectStream(
+      child.stdout,
+      "stdout",
+      options?.maxBuffer,
+      () => settled,
+      abort,
+    );
+    const readStderr = collectStream(
+      child.stderr,
+      "stderr",
+      options?.maxBuffer,
+      () => settled,
+      abort,
+    );
 
     child.on("error", (err: NodeJS.ErrnoException) => {
+      if (!settle()) return;
       if (err.code === "ENOENT") {
         reject(new IssueError("git-missing", "git binary not found"));
         return;
@@ -118,14 +199,29 @@ export async function runGit(
     });
 
     child.on("close", (code) => {
+      if (!settle()) return;
       if (code === 0) {
-        resolve(stdout);
+        resolve(readStdout());
         return;
       }
-      const errText = stderr.trim() || `git exited with code ${code}`;
+      const errText = readStderr().trim() || `git exited with code ${code}`;
       reject(new IssueError("git-failed", errText));
     });
   });
+}
+
+export async function runGit(
+  args: string[],
+  workspace: string,
+  options?: RunGitOptions,
+): Promise<string> {
+  assertReadOnlyGitSubcommand(args);
+  const argv = options?.hardened ? [...HARDENED_GIT_READ_ARGS, ...args] : args;
+  const child = gitSpawner("git", argv, {
+    cwd: workspace,
+    env: options?.env ?? process.env,
+  });
+  return readGitProcessOutput(child, options);
 }
 
 /** Return the checked-out branch name in `workspace`, or null when detached. */
