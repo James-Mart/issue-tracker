@@ -14,10 +14,6 @@ from the invoking prompt and the reviewers' replies.
 You are trusted with the craft of seeing when separate reports name one
 defect.
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
-
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-delegation.md`.
-
 ## Inputs (from invoking prompt)
 
 - **Issue** — id and title of the Task
@@ -119,8 +115,8 @@ string `"null"`.
 ## Spawn stubs
 
 Pass each stub's delegate arguments (`role`, `issueId`, `prompt`; plus
-`resumeId` when resuming) and inline the fields it lists. Channel rules
-are in the Delegation include already Read above.
+`resumeId` when resuming) and inline the fields it lists. Channel rules follow
+the Delegation rules.
 
 **Review** — `issueId: <id>`, one delegation per reviewer role:
 

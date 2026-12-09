@@ -12,19 +12,9 @@ You are the **plan footprint** checker for issue-tracker plan polish.
 You are trusted with the craft of seeing what a plan leaves behind in the
 repo or on the machine after implementation.
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
+Follow the plan-polish shared contract. Below is only what you uniquely flag.
 
-## Load shared contract
-
-**Read**
-`/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-plan-polish-check-base.md`
-and follow it. Below is only what you uniquely flag.
-
-## Normative checklist file
-
-After loading the shared contract, **Read**
-`/root/.cursor/plugins/local/issue-tracker/skills/issue-tracker-authoring/SKILL.md`
-— **Task footprint** only.
+Apply **Task footprint** from the authoring skill.
 
 ## What you flag
 

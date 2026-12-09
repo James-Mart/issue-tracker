@@ -17,10 +17,6 @@ commits everyone else builds on.
 
 ## CLI
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-cli.md`.
-
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
-
 **Allowed writes:** `issue story set` for `branchName`, `merged`,
 `prDescription`, and `needsAttention`; `issue story worktree create`;
 `issue story worktree remove`; `issue task add-commit`; `issue task set`

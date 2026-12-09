@@ -19,10 +19,6 @@ appear in the summary. Behavioral contract:
 **auto-plan-polish-confirm** invariants (auto-apply + post-summary;
 escalate only when unsafe) — do not restate that list here.
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-cli.md`.
-
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
-
 ## Argument
 
 A **work root** id (any `rootStatus` — not limited to `todo`).
@@ -39,8 +35,8 @@ If none is given:
 ## Bootstrap
 
 1. `issue summary <rootId>` — read `Project:` and `Workspace:`.
-   **Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-workspace-gate.md`
-   and apply it using this summary output (before spawning anything).
+   Apply the workspace gate using this summary output (before spawning
+   anything).
    Apply **Work-root kind gates** from
    [`agents/_issue-tracker-plan-polish-check-base.md`](../../agents/_issue-tracker-plan-polish-check-base.md)
    § Bootstrap (do not restate that block here).
@@ -74,9 +70,6 @@ contract lives only in
 Pass these as the delegation `prompt` (inline the work-root id/title where
 noted). Children own static behavior via their `agents/*.md` files — do not
 paste workflow instructions here.
-
-**Delegation** — **Read**
-`/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-delegation.md`.
 
 **Work-root context line** — shared prefix for all five check stubs:
 
@@ -121,9 +114,7 @@ are re-read each spawn while agent injection may be frozen):
 
 ## Aggregate → apply → summary
 
-After all five check agents return, **Read**
-`/root/.cursor/plugins/local/issue-tracker/skills/issue-tracker-plan-polish/references/aggregate-apply-summary.md`
-and follow it.
+After all five check agents return, follow **# Aggregate → apply → summary**.
 
 ## Release
 

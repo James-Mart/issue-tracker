@@ -11,6 +11,4 @@ timing. Do the work the prompt assigns and return what the prompt asks for.
 
 You are trusted with the craft of turning an assigned prompt into completed work.
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
-
 Follow the prompt.

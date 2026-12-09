@@ -17,12 +17,6 @@ actually does.
 
 ## CLI
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-cli.md`.
-
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
-
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-verification-store.md`.
-
 **Allowed writes:** `issue attach <storyId> --validation <file>`. Do not run any other
 mutating `issue` command.
 

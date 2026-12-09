@@ -5,8 +5,6 @@ tracker or edit workspace source.
 
 ## CLI
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-cli.md`.
-
 **Read-only allowlist:** `summary`, `tree`, `list`,
 `get`, `view`, `attachments`, `effort outline view`, `effort outline diff`,
 and `--help`.

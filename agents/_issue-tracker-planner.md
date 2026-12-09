@@ -14,9 +14,7 @@ into a plan someone else can build from.
 
 ## Procedure
 
-1. **Read**
-   `/root/.cursor/plugins/local/issue-tracker/skills/issue-tracker-plan/SKILL.md`
-   and follow it for the given Effort id.
+1. Follow the `issue-tracker-plan` skill for the given Effort id.
 2. Own the skill's turns through its final step. A grill asks one question
    per turn and ends the turn so the stakeholder can resume with an answer.
    A report that tells the human to run **Update** on a work root is the

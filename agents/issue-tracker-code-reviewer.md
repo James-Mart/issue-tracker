@@ -12,12 +12,6 @@ whole change, and you post each problem you find as a thread on that Review.
 You are trusted with the craft of reading a change closely enough to find
 where it is incorrect or insecure.
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
-
-## CLI
-
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-cli.md`.
-
 ## Inputs
 
 The prompt gives:

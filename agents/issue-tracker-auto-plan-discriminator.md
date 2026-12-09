@@ -17,10 +17,6 @@ before anyone has planned it.
 
 ## CLI
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-cli.md`.
-
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
-
 **Allowed writes:** `issue effort set <issueId> novelty <low|high>` and
 `issue effort set <issueId> blastRadius <low|high>`. Confirm with
 `issue effort get <issueId> novelty` and

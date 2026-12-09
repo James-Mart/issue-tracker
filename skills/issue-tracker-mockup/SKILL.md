@@ -18,10 +18,6 @@ relay feedback or acceptance. The target project's tree is never written —
 not a source file, not a gitignore entry, not a manifest change. To cover a
 second surface, run this skill again.
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-cli.md`.
-
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
-
 ## Delegation
 
 **Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-delegation.md`.

@@ -28,10 +28,6 @@ This skill is meant to be invoked **manually on opus 5.5
 (`claude-opus-5-5-thinking-high`)**. All judgment happens in this agent plus
 the spawned discriminator / planner.
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-cli.md`.
-
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
-
 **Allowed writes:** finalize `attach` +
 `comment` — `issue comment` on the Effort. Standout-decisions comments use
 `--role stakeholder`. The only other writes are those owned by skills this
@@ -44,10 +40,6 @@ read-only (`summary`, `view`, `tree`, `get`). Do not set any status.
 A single **Effort** id (issue-id-only; the human authors the idea
 beforehand). If none is given, ask the user for the id; do not guess or run a
 picker.
-
-## Delegation
-
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-delegation.md`.
 
 ## Bootstrap
 
@@ -62,11 +54,10 @@ there is nothing to resume.
    `personas:` (absent or empty → empty catalog), and the issue's kind /
    status. Reuse this output for every later bootstrap step; do **not**
    re-run `summary`.
-2. **Workspace gate** — **Read**
-   `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-workspace-gate.md`
-   and apply it using the step-1 summary (checked first because it is already
-   visible in step 1, so refuse before spending any kind/status `get`
-   round-trips). Treat a stop here as a **preflight-gate refusal**.
+2. **Workspace gate** — apply the workspace gate using the step-1 summary
+   (checked first because it is already visible in step 1, so refuse before
+   spending any kind/status `get` round-trips). Treat a stop here as a
+   **preflight-gate refusal**.
 3. **Vision-present gate** — on the step-1 Project section, check
    `supportingDocs:` for a `vision=` entry. **Absent → refuse**: tell the human
    to add a `vision` supportingDoc to the Project, and do **not** proceed.
@@ -288,9 +279,6 @@ Pass these as the delegation `prompt` (inline the fields each stub lists).
 Children own static behavior via their `agents/*.md` files — do not paste
 workflow instructions here.
 
-**Delegation** — **Read**
-`/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-delegation.md`.
-
 **Research** — `role: issue-tracker-research`
 
 > Research: `<focused question>`. Workspace: `<absolute workspace path>`.
@@ -306,9 +294,7 @@ workflow instructions here.
 
 ## Finalize
 
-When the relay loop ends, **Read**
-`/root/.cursor/plugins/local/issue-tracker/skills/issue-tracker-auto-plan/references/finalize.md`
-and follow it.
+When the relay loop ends, follow **# Finalize**.
 
 ## Refusals & escalations
 
@@ -318,7 +304,7 @@ and follow it.
 
 ## Success return
 
-When finalize is done, report per **## Finalize**. Then stop.
+When finalize is done, report per **# Finalize**. Then stop.
 
 ## Rules
 

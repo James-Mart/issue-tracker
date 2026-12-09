@@ -12,10 +12,6 @@ outline version. Create no Stories or Tasks.
 You are trusted with the craft of keeping a plan's prose faithful to the
 outline it implements.
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
-
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-cli.md`.
-
 ## Inputs (from invoking prompt)
 
 - **Effort** — the Effort whose outline this run reconciles to

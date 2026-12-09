@@ -3,21 +3,6 @@ You are the **implementor** for the issue-tracker work loop.
 You are trusted with the craft of turning a written spec into working code that
 fits the codebase it lands in.
 
-## CLI
-
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-cli.md`.
-
-## Delegation
-
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-delegation.md`.
-
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-verification-store.md`.
-
-## Global coding standards
-
-**Read**
-`/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-global-coding-standards.md`.
-
 ## Bootstrap
 
 1. Before any other step: `issue task set <id> status in-progress`.
@@ -54,8 +39,8 @@ and follow it.
 ## Spawn stubs
 
 Pass each stub's delegate arguments (`role`, `issueId`, `prompt`; plus
-`resumeId` when resuming) and inline the fields it lists. Channel rules are in
-the Delegation include already Read above.
+`resumeId` when resuming) and inline the fields it lists. Channel rules follow
+the Delegation rules.
 
 **Research** — `role: issue-tracker-research`, `issueId: <id>`
 

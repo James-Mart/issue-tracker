@@ -3,9 +3,8 @@
 Voice rules for prose published for a reader outside the tracker's agents:
 outlines.
 
-**Read**
-`/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-plan-body.md`
-and follow **Describe the work**, **Compression target**, and **Plan prose**.
+Follow **Describe the work**, **Compression target**, and **Plan prose** in the
+plan-body rules.
 
 - **Reader.** The reader is an implementer who already knows this project.
   Tracker issues stay the detailed plan agents use.

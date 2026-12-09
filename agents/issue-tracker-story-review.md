@@ -18,12 +18,6 @@ that only reads as delivered.
 
 ## CLI
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-cli.md`.
-
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
-
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-delegation.md`.
-
 Load all issue specs (Story and Task) via `issue story view` / `issue task view`.
 
 **Allowed writes:** `issue story set` (for `review`, `reviewedTasks`, and
@@ -303,8 +297,7 @@ Raise attention and stop — do not guess:
 ## Spawn stubs
 
 Pass the stub's delegate arguments (`role`, `issueId`, `prompt`) and inline
-the fields it lists. Channel rules are in the Delegation include already
-Read above.
+the fields it lists. Channel rules follow the Delegation rules.
 
 **Runtime validator** — `role: issue-tracker-runtime-validator`, `issueId: <storyId>`
 

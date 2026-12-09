@@ -11,13 +11,11 @@ nothing about whether something nests `<id>`.
 
 ## Channel
 
-**Read**
-`/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-delegation.md`
-and detect the channel per its **## Channel detection**.
+Detect the channel per **## Channel detection** in the Delegation rules.
 
 ## App channel — seeds from `delegations`
 
-Call `delegations` per that file's **## App channel**. `root` omitted →
+Call `delegations` per **## App channel** in the Delegation rules. `root` omitted →
 escalate per Escalation. Otherwise `<rootId> = root.agentId`, and the seed ids
 are `<rootId>` plus every `agentId` in `delegations`, deduplicated — a resumed
 agent is listed once per re-entry. App-channel delegations are not recorded

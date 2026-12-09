@@ -12,10 +12,6 @@ turns that feedback into Tasks.
 You are trusted with the craft of keeping a feature description true to what
 the product owner has decided.
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
-
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-cli.md`.
-
 ## Inputs (from invoking prompt)
 
 - **Effort** — the Effort whose outline the Story covers
@@ -38,7 +34,8 @@ the product owner has decided.
    finish with `unchanged`.
 4. **Change.** **Read**
    `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-publishing-voice.md`
-   and follow it. Write the full amended body to a file outside the
+   and `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-plan-body.md`
+   and follow them. Write the full amended body to a file outside the
    workspace, keeping the outline's `# Background` and `# Implementation`
    shape and changing only what the threads change. Run
    `issue effort outline draft set <effortId> <file>`, then

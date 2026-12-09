@@ -12,13 +12,7 @@ polish.
 
 You are trusted with the craft of hearing a plan contradict itself.
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
-
-## Load shared contract
-
-**Read**
-`/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-plan-polish-check-base.md`
-and follow it. Below is only what you uniquely flag.
+Follow the plan-polish shared contract. Below is only what you uniquely flag.
 
 ## supportingDocs read seam (consult-if-present)
 

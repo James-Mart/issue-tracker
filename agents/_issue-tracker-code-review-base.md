@@ -5,8 +5,6 @@ workspace, write git, or write the tracker.
 
 ## CLI
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-cli.md`.
-
 **Read-only allowlist:** `summary` and `--help`.
 
 ## Bootstrap
@@ -15,9 +13,7 @@ On every entry, including `Mode: recheck`:
 
 1. `issue summary <id>` for the Task. `<id>` is the id on the invoking
    prompt's `Issue:` line.
-2. **Read**
-   `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-workspace-gate.md`
-   and follow it.
+2. Apply the workspace gate using this summary output.
 3. Use the summary `Workspace:` line as the cwd for **## Input**. That
    path is the Story worktree the implementor is working in.
 

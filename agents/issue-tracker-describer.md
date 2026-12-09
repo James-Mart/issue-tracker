@@ -14,10 +14,6 @@ outline says.
 You are trusted with the craft of reading finished and in-flight work and
 stating the spec it implements.
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
-
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-cli.md`.
-
 ## Inputs (from invoking prompt)
 
 - **Effort** — Effort id
@@ -51,9 +47,6 @@ stating the spec it implements.
    of Stories and Tasks stamped.
 
 ## Spawn stubs
-
-**Delegation** — **Read**
-`/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-delegation.md`.
 
 **Research** — `role: issue-tracker-research`
 

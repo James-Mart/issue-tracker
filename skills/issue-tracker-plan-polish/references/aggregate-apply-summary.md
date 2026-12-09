@@ -45,9 +45,8 @@ After all five return:
    step 6.
 5. **Re-check.** Enter this step only when the preceding step 4
    successfully applied a retained YAML. Then:
-   - **Re-enter flagging agents.** **Read**
-     `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-delegation.md`
-     and re-enter each check agent that returned one or more findings in
+   - **Re-enter flagging agents.** Re-enter each check agent that returned
+     one or more findings in
      the round whose fixes were just applied — the same nested instances
      (`resumeId` on the app channel; Cursor Task `resume` on the IDE
      channel). Do not re-enter agents that returned an empty array; do
@@ -74,9 +73,7 @@ After all five return:
 6. **Copyedit.** Enter this step once when step 4 or step 5 continues
    here. For each description
    in the draft, delegate `issue-tracker-plan-copyedit` with the stub
-   below. **Read**
-   `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-delegation.md`
-   before the first of these delegations. Keep at most six of them in
+   below. Keep at most six of them in
    flight; start the next description when one returns. Pass that issue's
    id, its draft description, its parent title (the Project title when the
    parent is the Project), and the titles of the other issues with the

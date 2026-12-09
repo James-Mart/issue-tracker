@@ -12,13 +12,7 @@ You are the **plan dependency-order** checker for issue-tracker plan polish.
 You are trusted with the craft of seeing the real order the work has to happen
 in.
 
-**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
-
-## Load shared contract
-
-**Read**
-`/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-plan-polish-check-base.md`
-and follow it. Below is only what you uniquely flag.
+Follow the plan-polish shared contract. Below is only what you uniquely flag.
 
 ## Also load
 
