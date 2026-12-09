@@ -28,6 +28,27 @@ export const traceSummarySchema = z
   .strict();
 export type TraceSummary = z.infer<typeof traceSummarySchema>;
 
+export const traceDetailSpanSchema = z
+  .object({
+    name: z.string().min(1),
+    /** Milliseconds from the owning trace's `startedAt` when this child span started. */
+    offsetMs: z.number(),
+    durationMs: z.number().nonnegative(),
+    attrs: z.record(z.string(), z.unknown()).optional(),
+  })
+  .strict();
+export type TraceDetailSpan = z.infer<typeof traceDetailSpanSchema>;
+
+/** Child-span timeline for one trace. */
+export const traceDetailSchema = z
+  .object({
+    /** Matches `TraceSummary.id`. */
+    id: z.string().min(1),
+    spans: z.array(traceDetailSpanSchema),
+  })
+  .strict();
+export type TraceDetail = z.infer<typeof traceDetailSchema>;
+
 /** A human's "that was slow": it covers the trace it names and every trace in the 15 s before `at`. */
 export const traceMarkerSchema = z
   .object({

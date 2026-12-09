@@ -841,6 +841,15 @@ issue apply|tree|summary|list|discriminator|trace
   (traces a slow marker covers), and `--limit` (default 50). `--help`
   documents the shape. Loads no agent SDK, Playwright, or agent services
   module.
+- **`trace show`** — `issue trace show <traceId>` prints
+  `{ trace, serverSpans, markers, malformedLines }` JSON from the
+  [trace store](#trace-store) of the store this process serves: `trace` is
+  `{ summary, detail }` (`detail` is null when none was kept), `serverSpans`
+  holds `{ summary, detail }` for each server span sharing a client
+  interaction's `traceId` (earliest `startedAt` first; empty for server and CLI
+  traces), and `markers` holds the slow markers covering them (earliest `at`
+  first). Exits non-zero when `<traceId>` is not found. `--help` documents the
+  shape. Loads no agent SDK, Playwright, or agent services module.
 
 <a id="kind-scoped-get--set"></a>
 
@@ -1095,12 +1104,13 @@ traces/
 ```
 
 - **Segments.** One file per source (`client`, `server`, `cli`) per UTC day
-  per record kind. A summary lands in the segment of the day it started; a
-  marker in the day it was placed.
+  per record kind. A summary or detail lands in the segment of the day the
+  trace started; a marker in the day it was placed.
 - **Writes.** Each record is one JSON line written with a single append call.
   Writers take no lock.
 - **Records.** Summary `{ id, source, name, startedAt, durationMs, state, sha,
-  traceId?, stream?, attrs }`; marker `{ id, at, traceId?, note? }`. `sha` is
+  traceId?, stream?, attrs }`; detail `{ id, spans: [{ name, offsetMs,
+  durationMs, attrs? }] }`; marker `{ id, at, traceId?, note? }`. `sha` is
   the app git sha, null when the app is not a git checkout. `traceId` links a
   client interaction to the server spans it caused. A marker covers the trace
   it names and every trace that overlaps the 15 s before `at`.
@@ -1112,10 +1122,12 @@ traces/
   exit code. `attrs` carries `exitCode`, `runtime` (`bundle` or `source`),
   `fileOps`, `launches`, `storeSize` (issue records read, null when the
   command read no store), and `phases` (`startupMs`, `storeReadMs`,
-  `deriveMs`, `outputMs`). A span that cannot be written prints a warning to
-  stderr and leaves the exit code unchanged.
+  `deriveMs`, `outputMs`). Invocations over 500 ms also append full span
+  detail (`startup`, `storeRead`, `derive`, `launch`, and `output` sub-spans).
+  A span that cannot be written prints a warning to stderr and leaves the exit
+  code unchanged.
 
-Read traces with [`issue trace list`](#global-ops).
+Read traces with [`issue trace list` and `issue trace show`](#global-ops).
 
 ### Model pins
 

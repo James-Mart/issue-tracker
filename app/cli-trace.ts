@@ -1,7 +1,7 @@
 import { Option, type Command } from "commander";
 import { coercePositiveInt } from "./cli-coerce.js";
 import { TRACE_SOURCES, type TraceSource } from "./server/schemas/trace.js";
-import { listTraces } from "./server/services/trace-read.js";
+import { DAY_MS, listTraces, showTrace } from "./server/services/trace-read.js";
 
 type Run = (action: () => unknown) => Promise<void>;
 
@@ -11,7 +11,7 @@ const AGO_UNIT_MS: Record<string, number> = {
   s: 1_000,
   m: 60_000,
   h: 3_600_000,
-  d: 86_400_000,
+  d: DAY_MS,
 };
 
 /** An ISO date or date-time, or a span ago such as `30m`, `2h`, or `7d`. */
@@ -77,5 +77,34 @@ CLI attrs:
           });
           console.log(JSON.stringify(traces, null, 2));
         }),
+    );
+
+  trace
+    .command("show")
+    .argument("<traceId>", "span id or client interaction trace id")
+    .description("print one trace with its detail and covering slow markers as JSON")
+    .addHelpText(
+      "after",
+      `
+Output shape:
+  trace           { summary, detail } for the requested trace:
+                    summary: { id, source, name, startedAt, durationMs, state, sha, traceId?, stream?, attrs }
+                    detail:  { id, spans: [{ name, offsetMs, durationMs, attrs? }] } or null
+  serverSpans     array of { summary, detail } for server spans sharing a client
+                  interaction's traceId, earliest startedAt first ([] for server
+                  and cli traces)
+  markers         slow markers covering the trace or its serverSpans, earliest
+                  at first: { id, at, traceId?, note? }
+  malformedLines  lines skipped as malformed in the trace segments read
+`,
+    )
+    .action((traceId: string) =>
+      run(() => {
+        const result = showTrace(traceId);
+        if (!result) {
+          throw new Error(`unknown trace "${traceId}"`);
+        }
+        console.log(JSON.stringify(result, null, 2));
+      }),
     );
 }

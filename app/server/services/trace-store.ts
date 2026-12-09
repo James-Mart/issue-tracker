@@ -4,7 +4,9 @@ import type { z } from "zod";
 import { tracesDir } from "../config.js";
 import {
   TRACE_SOURCES,
+  traceDetailSchema,
   traceSummarySchema,
+  type TraceDetail,
   type TraceSource,
   type TraceSummary,
 } from "../schemas/trace.js";
@@ -51,6 +53,16 @@ export function appendTraceSummary(summary: TraceSummary): void {
   appendRecord("summaries", record.source, traceDay(record.startedAt), record);
 }
 
+/** Append full span detail for a trace to its source's detail segment for the day it started. */
+export function appendTraceDetail(
+  source: TraceSource,
+  startedAt: string,
+  detail: TraceDetail,
+): void {
+  const record = traceDetailSchema.parse(detail);
+  appendRecord("details", source, traceDay(startedAt), record);
+}
+
 function listSegments(kind: SegmentKind): TraceSegment[] {
   const dir = join(tracesDir, kind);
   let names: string[];
@@ -72,6 +84,10 @@ function listSegments(kind: SegmentKind): TraceSegment[] {
 
 export function summarySegments(): TraceSegment[] {
   return listSegments("summaries");
+}
+
+export function detailSegments(): TraceSegment[] {
+  return listSegments("details");
 }
 
 export function markerSegments(): TraceSegment[] {

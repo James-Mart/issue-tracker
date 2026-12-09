@@ -2,8 +2,17 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import childProcess from "node:child_process";
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
+import type { TraceDetailSpan } from "../schemas/trace.js";
 
 export type MeteredPhase = "storeRead" | "derive";
+
+/** `performance.now()` origin matching `performance.timeOrigin` (process start), used by CLI spans. */
+export const PROCESS_START_ORIGIN_MS = 0;
+
+/** A span duration or offset as recorded: milliseconds to one decimal. */
+export function recordedMs(ms: number): number {
+  return Math.round(ms * 10) / 10;
+}
 
 /** What one traced unit of work cost, accrued while it runs. */
 export class TraceMeter {
@@ -13,6 +22,12 @@ export class TraceMeter {
   /** Issue records in the latest store read; null when the work never read the store. */
   storeSize: number | null = null;
   readonly openPhases = new Set<MeteredPhase>();
+  readonly spans: TraceDetailSpan[] = [];
+  readonly originMs: number;
+
+  constructor(originMs = performance.now()) {
+    this.originMs = originMs;
+  }
 }
 
 const activeMeters = new AsyncLocalStorage<TraceMeter>();
@@ -32,11 +47,27 @@ export function timePhase<T>(phase: MeteredPhase, work: () => T): T {
   if (!meter || meter.openPhases.has(phase)) return work();
   meter.openPhases.add(phase);
   const startedAt = performance.now();
+  const fileOpsBefore = meter.fileOps;
+  const launchesBefore = meter.launches;
   try {
     return work();
   } finally {
-    meter.phaseMs[phase] += performance.now() - startedAt;
+    const durationMs = performance.now() - startedAt;
+    meter.phaseMs[phase] += durationMs;
     meter.openPhases.delete(phase);
+    const attrs: Record<string, unknown> = {
+      fileOps: meter.fileOps - fileOpsBefore,
+      launches: meter.launches - launchesBefore,
+    };
+    if (phase === "storeRead" && meter.storeSize !== null) {
+      attrs.storeSize = meter.storeSize;
+    }
+    meter.spans.push({
+      name: phase,
+      offsetMs: recordedMs(startedAt - meter.originMs),
+      durationMs: recordedMs(durationMs),
+      attrs,
+    });
   }
 }
 
@@ -90,12 +121,26 @@ function countCalls(target: object, key: string, counter: Counter): void {
   const counted = function (this: unknown, ...args: unknown[]): unknown {
     if (inCountedCall[counter]) return Reflect.apply(original, this, args);
     const meter = activeMeters.getStore();
-    if (meter) meter[counter] += 1;
+    if (!meter) return Reflect.apply(original, this, args);
+    meter[counter] += 1;
     inCountedCall[counter] = true;
+    const startedAt = counter === "launches" ? performance.now() : 0;
     try {
       return Reflect.apply(original, this, args);
     } finally {
       inCountedCall[counter] = false;
+      if (counter === "launches") {
+        const durationMs = performance.now() - startedAt;
+        const raw = typeof args[0] === "string" ? args[0] : String(args[0] ?? "");
+        const command =
+          key === "exec" || key === "execSync" ? raw.trim().split(/\s+/, 1)[0] : raw;
+        meter.spans.push({
+          name: "launch",
+          offsetMs: recordedMs(startedAt - meter.originMs),
+          durationMs: recordedMs(durationMs),
+          attrs: { launcher: key, command },
+        });
+      }
     }
   };
   // Keep attached members such as `realpathSync.native` and promisify hooks.
