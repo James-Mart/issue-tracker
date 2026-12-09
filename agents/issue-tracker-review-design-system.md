@@ -24,9 +24,8 @@ and follow it. Below is the concern you flag.
 
 Concern key: `design-system`.
 
-After the shared-contract bootstrap, **Read**
-`/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-consult-supporting-doc.md`
-and consult `designSystem` per that file, using that summary. When that
-consult skips, return `[]`. When the change has no UI, return `[]`.
+After the shared-contract bootstrap, consult `designSystem` per the
+supporting-doc consult include, using that summary. When that consult
+skips, return `[]`. When the change has no UI, return `[]`.
 
 Flag UI in the change that departs from that doc.

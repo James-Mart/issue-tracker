@@ -39,9 +39,8 @@ mutating `issue` command.
    token on `Project: <projectId> — <title>` in the summary, and run
    `issue project get <projectId> runtime` for the Project `runtime`
    declaration: the phases that boot the stack and the `baseUrl` it serves.
-2. **Read**
-   `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-consult-supporting-doc.md`.
-   Consult per that file using the step-1 summary output:
+2. Consult per the supporting-doc consult include, using the step-1 summary
+   output:
    - `vision`
    - `designSystem` when the Story changes UI (see ## UI changes)
    - `verification` — the Project's playbook for how to boot, reach, and

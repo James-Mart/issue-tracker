@@ -35,7 +35,6 @@ Flag a line in the change that departs from that include.
 
 ### Project standards
 
-**Read**
-`/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-consult-supporting-doc.md`
-and consult `codingStandards` per that file, using that summary. When the
-consult reads a doc, flag a line in the change that departs from that doc.
+Consult `codingStandards` per the supporting-doc consult include, using that
+summary. When the consult returns a doc, flag a line in the change that
+departs from that doc.

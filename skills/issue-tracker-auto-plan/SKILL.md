@@ -80,9 +80,8 @@ there is nothing to resume.
    `true` → the human answers the append outline gate; `false` → the gate
    rubric decides who answers it. Carry the value through the run; do not
    re-read it.
-7. **Read**
-   `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-consult-supporting-doc.md`.
-   Consult per that file using the step-1 summary output:
+7. Consult per the supporting-doc consult include, using the step-1 summary
+   output:
    - `gateRubric` — the exemptions for the append outline gate
      (**## Flow** step 3). An absent or unreadable doc exempts nothing.
    - `vision`

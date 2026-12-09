@@ -31,15 +31,20 @@ references it — a markdown link alone is not enough.
 
 ## Algorithm
 
-1. On the Project section of the summary, check `supportingDocs:` for
-   `<key>=...`. Absent → skip.
-2. Parse the ref for `<key>`:
+1. When context already contains the labelled doc
+   `Project supporting doc: <key>`, that doc is the consult's result. When
+   context already contains that key's absent line
+   `Project supporting doc: <key> is not set for this Project.`, or
+   `Project supporting doc: <key> could not be read.`, skip.
+2. Otherwise, for `<key>`: on the Project section of the summary, check
+   `supportingDocs:` for `<key>=...`. Absent → skip. When that entry is
+   present, resolve it:
    - `attachment:<name>` — under `Attachments:` on that Project section,
      find the line for `<name>`; Read using the absolute on-disk path after
      `—`.
    - `workspace:<path>` — Read the absolute path formed by joining Project
      `Workspace:` (from the summary) with `<path>`.
-3. Unreadable or missing on disk → skip.
+   - Unreadable or missing on disk → skip.
 
 Use the doc for the caller's stated purpose (e.g. global product context when
 `<key>` is `vision`).

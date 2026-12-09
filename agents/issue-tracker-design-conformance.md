@@ -39,10 +39,8 @@ follows the design.
 Complete before **## Procedure**.
 
 1. Run `issue summary <issueId>` (`<issueId>` is **Issue id** from Inputs).
-2. **Read**
-   `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-consult-supporting-doc.md`
-   and consult key `designSystem` per that file using the step-1 summary
-   output.
+2. Consult key `designSystem` per the supporting-doc consult include, using
+   the step-1 summary output.
 
 ## Procedure
 

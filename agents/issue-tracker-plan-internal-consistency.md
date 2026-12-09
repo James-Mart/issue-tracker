@@ -22,10 +22,9 @@ and follow it. Below is only what you uniquely flag.
 
 ## supportingDocs read seam (consult-if-present)
 
-After the shared-contract bootstrap (which already consults `vision`), **Read**
-`/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-consult-supporting-doc.md`
-and consult `vision` and `codingStandards` per that file
-(reuse vision if already loaded). Missing key or unreadable target → skip.
+After the shared-contract bootstrap (which already consults `vision`), consult
+`codingStandards` per the supporting-doc consult include. Missing key or
+unreadable target → skip.
 
 ## What you flag
 

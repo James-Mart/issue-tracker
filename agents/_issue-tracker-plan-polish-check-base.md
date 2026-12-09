@@ -35,9 +35,8 @@ Load issue specs via `issue view <id>` (and `get` for scalars).
    `issue root get <rootId> effort` prints the Effort id (capture it as
    `<effortId>`); any other id → refuse. On refuse: check agents return `[]` and stop; the coordinator stops and
    hands back to the user (does not delegate checks).
-3. **Read**
-   `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-consult-supporting-doc.md`.
-   Consult `vision` per that file using the step-1 summary output.
+3. Consult `vision` per the supporting-doc consult include, using the
+   step-1 summary output.
 4. `issue tree <rootId>` for the Story/Task tree.
 5. `issue view <id>` on every Story/Task you review (plus any extra `get` /
    sibling reads your agent file calls for). A work root has no description;

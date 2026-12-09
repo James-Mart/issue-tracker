@@ -28,9 +28,8 @@ fits the codebase it lands in.
    (`Story: <parentStoryId> — …`) and run
    `issue story view <parentStoryId>`. A work root has no description.
    Take `<projectId>` from the id token on `Project: <projectId> — <title>`.
-3. **Read**
-   `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-consult-supporting-doc.md`.
-   Consult per that file using the step-2 summary output:
+3. Consult per the supporting-doc consult include, using the step-2 summary
+   output:
    - `vision`
    - `codingStandards`
    - `designSystem` when this Task appears UI-related (judgment from Task prose

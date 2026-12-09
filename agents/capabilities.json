@@ -330,7 +330,14 @@
         "builtins": ["edit"]
       }
     },
-    "issue-tracker-research": { "profile": "read-only" },
+    "issue-tracker-research": {
+      "profile": "read-only",
+      "extend": {
+        "inject": [
+          { "kind": "rule", "path": "_issue-tracker-consult-supporting-doc.md" }
+        ]
+      }
+    },
     "issue-tracker-retro": {
       "profile": "shell",
       "extend": {

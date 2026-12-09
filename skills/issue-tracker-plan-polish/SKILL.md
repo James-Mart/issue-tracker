@@ -44,8 +44,8 @@ If none is given:
    Apply **Work-root kind gates** from
    [`agents/_issue-tracker-plan-polish-check-base.md`](../../agents/_issue-tracker-plan-polish-check-base.md)
    § Bootstrap (do not restate that block here).
-2. **Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-consult-supporting-doc.md`,
-   then consult `vision` per that file using the step-1 summary output.
+2. Consult `vision` per the supporting-doc consult include, using the
+   step-1 summary output.
 3. `issue tree <rootId>` — full Story/Task tree (implementation order).
 4. `issue view <id>` for each Story and Task description that preparing
    the retained plan uses. A work root has no description.

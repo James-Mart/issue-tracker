@@ -44,10 +44,9 @@ Before grilling:
    **Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-workspace-gate.md`
    and apply it using this summary output (codebase lookup during the grill
    needs cwd = `Workspace:`).
-2. **Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-consult-supporting-doc.md`,
-   then consult `codingStandards` per that file using the step-1 summary output
-   (to avoid locking a plan direction the standards forbid — not for
-   implementation detail in Task prose).
+2. Consult `codingStandards` per the supporting-doc consult include, using
+   the step-1 summary output (to avoid locking a plan direction the standards
+   forbid — not for implementation detail in Task prose).
 3. An opening message that carries a `Brief:` line → **## Follow-up
    session**. Every other opening message → **## Grill session**.
 
@@ -280,9 +279,8 @@ When the grill is ready (no extra pre-outline confirm):
 2. **Save it.** `issue effort outline set <effortId> --file <path>`. The
    first save is version 1.
 3. **Judge the code-gate verdict** against the gate rubric's
-   `## Code does not need approval when`. **Read**
-   `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-consult-supporting-doc.md`
-   and consult `gateRubric` per that file using the Bootstrap summary.
+   `## Code does not need approval when`. Consult `gateRubric` per the
+   supporting-doc consult include, using the Bootstrap summary.
    No rubric, or no clause that clearly exempts this outline, is `gated`.
    A clause that clearly exempts it is `start`. The judgment uses that
    section only.
