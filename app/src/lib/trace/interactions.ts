@@ -55,6 +55,8 @@ interface OpenInteraction {
   overheadMs: number;
   /** Never the interaction a slow marker attaches to. */
   passedOver: boolean;
+  /** Closed the sidebar. Opening it later passes this interaction over. */
+  closedSidebar: boolean;
 }
 
 /** A finished interaction, as a slow marker attaches to it. */
@@ -66,6 +68,7 @@ export interface MarkableInteraction {
 interface RecentInteraction {
   summary: MarkableInteraction;
   passedOver: boolean;
+  closedSidebar: boolean;
   endedAtMs: number;
   /** Null once the detail has been queued for the server. */
   unsentDetail: (() => InteractionDetail) | null;
@@ -180,6 +183,7 @@ function finish(interaction: OpenInteraction, state: InteractionState, endedAt: 
   recent.push({
     summary: { traceId, name },
     passedOver: interaction.passedOver,
+    closedSidebar: interaction.closedSidebar,
     endedAtMs,
     unsentDetail: keepsDetail ? null : detail,
   });
@@ -229,6 +233,7 @@ export function beginInteraction(startedAt: number, describe: () => InteractionD
     ),
     overheadMs: 0,
     passedOver: false,
+    closedSidebar: false,
   };
   open = interaction;
   watchNextFrame(interaction);
@@ -323,6 +328,26 @@ export function isBackgroundWork(): boolean {
  */
 export function passOverOpenInteraction(): void {
   if (open) open.passedOver = true;
+}
+
+/**
+ * Remember that the open interaction closed the sidebar. It stays eligible
+ * for a slow marker until the sidebar opens, which passes it over.
+ */
+export function noteSidebarClose(): void {
+  if (open) open.closedSidebar = true;
+}
+
+/**
+ * Pass over opening the sidebar and any close still in the marker window,
+ * before either can be the interaction a marker attaches to.
+ */
+export function passOverSidebarOpen(): void {
+  passOverOpenInteraction();
+  dropExpiredRecent(Date.now());
+  for (const held of recent) {
+    if (held.closedSidebar) held.passedOver = true;
+  }
 }
 
 /**

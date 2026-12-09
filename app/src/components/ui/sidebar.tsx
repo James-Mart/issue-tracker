@@ -59,6 +59,8 @@ const SidebarProvider = React.forwardRef<
     onOpenChange?: (open: boolean) => void
     /** Runs when the closed sidebar opens, before it renders open. */
     onOpening?: () => void
+    /** Runs when the open sidebar closes, before it renders closed. */
+    onClosing?: () => void
   }
 >(
   (
@@ -67,6 +69,7 @@ const SidebarProvider = React.forwardRef<
       open: openProp,
       onOpenChange: setOpenProp,
       onOpening,
+      onClosing,
       className,
       style,
       children,
@@ -81,10 +84,17 @@ const SidebarProvider = React.forwardRef<
     // We use openProp and setOpenProp for control from outside the component.
     const [_open, _setOpen] = React.useState(defaultOpen)
     const open = openProp ?? _open
+    const notifySidebarTransition = React.useCallback(
+      (wasOpen: boolean, willBeOpen: boolean) => {
+        if (!wasOpen && willBeOpen) onOpening?.()
+        else if (wasOpen && !willBeOpen) onClosing?.()
+      },
+      [onOpening, onClosing]
+    )
     const setOpen = React.useCallback(
       (value: boolean | ((value: boolean) => boolean)) => {
         const openState = typeof value === "function" ? value(open) : value
-        if (!open && openState) onOpening?.()
+        notifySidebarTransition(open, openState)
         if (setOpenProp) {
           setOpenProp(openState)
         } else {
@@ -94,7 +104,7 @@ const SidebarProvider = React.forwardRef<
         // This sets the cookie to keep the sidebar state.
         document.cookie = `${SIDEBAR_COOKIE_NAME}=${openState}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}`
       },
-      [setOpenProp, open, onOpening]
+      [setOpenProp, open, notifySidebarTransition]
     )
 
     // Read through a ref so the setter keeps one identity, as a state setter
@@ -104,11 +114,11 @@ const SidebarProvider = React.forwardRef<
       (value: boolean | ((value: boolean) => boolean)) => {
         const wasOpen = openMobileRef.current
         const openState = typeof value === "function" ? value(wasOpen) : value
-        if (!wasOpen && openState) onOpening?.()
+        notifySidebarTransition(wasOpen, openState)
         openMobileRef.current = openState
         _setOpenMobile(openState)
       },
-      [onOpening]
+      [notifySidebarTransition]
     )
 
     // Helper to toggle the sidebar.
