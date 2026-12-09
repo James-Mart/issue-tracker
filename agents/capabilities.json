@@ -1,41 +1,5 @@
 {
-  "default": {
-    "settingSources": [],
-    "inject": [
-      { "kind": "skill", "path": "../skills/issue-tracker/SKILL.md" },
-      { "kind": "rule", "path": "_issue-tracker-global-coding-standards.md" },
-      { "kind": "rule", "path": "_issue-tracker-cli.md" },
-      { "kind": "rule", "path": "_issue-tracker-ikigai.md" }
-    ],
-    "customTools": [
-      "delegate",
-      "delegations",
-      "file_cursor_sdk_bug",
-      "agent_stack_start",
-      "agent_stack_stop",
-      "agent_stack_redeploy"
-    ],
-    "builtins": [
-      "shell",
-      "read",
-      "edit",
-      "delete",
-      "grep",
-      "glob",
-      "await",
-      "readLints",
-      "updateTodos",
-      "webSearch",
-      "webFetch",
-      "generateImage",
-      "switchMode",
-      "createPlan",
-      "createGoal",
-      "updateGoal",
-      "mcp"
-    ],
-    "mcp": ["playwright"]
-  },
+  "noRole": { "profile": "chat" },
   "profiles": {
     "read-only": {
       "description": "Reads files, git, and the tracker without writing.",
@@ -55,24 +19,6 @@
       ],
       "mcp": []
     },
-    "code-reviewer": {
-      "description": "Reads files, git, and the tracker, and posts review findings.",
-      "settingSources": [],
-      "inject": [
-        { "kind": "rule", "path": "_issue-tracker-ikigai.md" },
-        { "kind": "rule", "path": "_issue-tracker-cli.md" }
-      ],
-      "customTools": ["issue_read", "git_read", "review_finding"],
-      "builtins": [
-        "read",
-        "grep",
-        "glob",
-        "ls",
-        "get_mcp_tools_tool_call",
-        "mcp_tool_call"
-      ],
-      "mcp": []
-    },
     "liaison": {
       "description": "Reads files and delegates work to other roles.",
       "settingSources": [],
@@ -80,22 +26,313 @@
       "customTools": ["delegate"],
       "builtins": ["read", "get_mcp_tools_tool_call", "mcp_tool_call"],
       "mcp": []
+    },
+    "shell": {
+      "description": "Runs commands and reads files without editing or delegating.",
+      "settingSources": [],
+      "inject": [
+        { "kind": "rule", "path": "_issue-tracker-ikigai.md" },
+        { "kind": "rule", "path": "_issue-tracker-cli.md" }
+      ],
+      "customTools": [],
+      "builtins": ["shell", "read", "grep", "glob", "await"],
+      "mcp": []
+    },
+    "coordinator": {
+      "description": "Runs commands and delegates work to other roles.",
+      "settingSources": [],
+      "inject": [
+        { "kind": "rule", "path": "_issue-tracker-ikigai.md" },
+        { "kind": "rule", "path": "_issue-tracker-cli.md" },
+        { "kind": "rule", "path": "_issue-tracker-delegation.md" }
+      ],
+      "customTools": ["delegate", "delegations"],
+      "builtins": [
+        "shell",
+        "read",
+        "grep",
+        "glob",
+        "await",
+        "get_mcp_tools_tool_call",
+        "mcp_tool_call"
+      ],
+      "mcp": []
+    },
+    "workspace": {
+      "description": "Edits a worktree and verifies it on a live stack.",
+      "settingSources": [],
+      "inject": [
+        { "kind": "rule", "path": "_issue-tracker-ikigai.md" },
+        { "kind": "rule", "path": "_issue-tracker-cli.md" },
+        { "kind": "rule", "path": "_issue-tracker-verification-store.md" }
+      ],
+      "customTools": [
+        "agent_stack_start",
+        "agent_stack_stop",
+        "agent_stack_redeploy"
+      ],
+      "builtins": [
+        "shell",
+        "read",
+        "edit",
+        "delete",
+        "grep",
+        "glob",
+        "await",
+        "readLints",
+        "mcp"
+      ],
+      "mcp": ["playwright"]
+    },
+    "chat": {
+      "description": "General chat agent with shell, editing, web, delegation, verification stack, and browser.",
+      "settingSources": [],
+      "inject": [
+        { "kind": "skill", "path": "../skills/issue-tracker/SKILL.md" },
+        { "kind": "rule", "path": "_issue-tracker-global-coding-standards.md" },
+        { "kind": "rule", "path": "_issue-tracker-cli.md" },
+        { "kind": "rule", "path": "_issue-tracker-ikigai.md" },
+        { "kind": "rule", "path": "_issue-tracker-chat-prose-diffs.md" }
+      ],
+      "customTools": [
+        "delegate",
+        "delegations",
+        "file_cursor_sdk_bug",
+        "agent_stack_start",
+        "agent_stack_stop",
+        "agent_stack_redeploy"
+      ],
+      "builtins": [
+        "shell",
+        "read",
+        "edit",
+        "delete",
+        "grep",
+        "glob",
+        "await",
+        "readLints",
+        "updateTodos",
+        "webSearch",
+        "webFetch",
+        "generateImage",
+        "switchMode",
+        "createPlan",
+        "createGoal",
+        "updateGoal",
+        "mcp"
+      ],
+      "mcp": ["playwright"]
     }
   },
   "roles": {
-    "issue-tracker-code-reviewer": { "profile": "code-reviewer" },
-    "issue-tracker-plan-authoring-conformance": { "profile": "read-only" },
+    "issue-tracker-auto-plan-discriminator": { "profile": "shell" },
+    "issue-tracker-code-reviewer": {
+      "profile": "read-only",
+      "extend": { "customTools": ["review_finding"] }
+    },
+    "issue-tracker-design-conformance": {
+      "profile": "coordinator",
+      "extend": {
+        "inject": [
+          { "kind": "rule", "path": "_issue-tracker-consult-supporting-doc.md" },
+          { "kind": "rule", "path": "_issue-tracker-mockup-outline.md" }
+        ],
+        "supportingDocs": ["designSystem"]
+      }
+    },
+    "issue-tracker-general": { "profile": "chat" },
+    "issue-tracker-git": {
+      "profile": "shell",
+      "extend": { "builtins": ["edit"] }
+    },
+    "issue-tracker-implementor": {
+      "profile": "workspace",
+      "extend": {
+        "inject": [
+          { "kind": "rule", "path": "_issue-tracker-delegation.md" },
+          { "kind": "rule", "path": "_issue-tracker-global-coding-standards.md" },
+          { "kind": "rule", "path": "_issue-tracker-consult-supporting-doc.md" },
+          { "kind": "rule", "path": "_issue-tracker-implementor.md" }
+        ],
+        "customTools": ["delegate", "delegations"],
+        "supportingDocs": ["vision", "codingStandards", "verification"]
+      }
+    },
+    "issue-tracker-mockup-author": {
+      "profile": "shell",
+      "extend": {
+        "inject": [
+          { "kind": "rule", "path": "_issue-tracker-consult-supporting-doc.md" },
+          { "kind": "rule", "path": "_issue-tracker-mockup-outline.md" }
+        ],
+        "builtins": ["edit"],
+        "supportingDocs": ["designSystem"]
+      }
+    },
+    "issue-tracker-model-discriminator": { "profile": "shell" },
+    "issue-tracker-plan-authoring-conformance": {
+      "profile": "read-only",
+      "extend": {
+        "inject": [
+          { "kind": "rule", "path": "_issue-tracker-consult-supporting-doc.md" },
+          { "kind": "rule", "path": "_issue-tracker-plan-polish-check-base.md" },
+          { "kind": "rule", "path": "_issue-tracker-plan-body.md" },
+          { "kind": "skill", "path": "../skills/issue-tracker-authoring/SKILL.md" }
+        ],
+        "supportingDocs": ["vision"]
+      }
+    },
     "issue-tracker-plan-copyedit": { "profile": "read-only" },
-    "issue-tracker-plan-dependency-order": { "profile": "read-only" },
-    "issue-tracker-plan-dry": { "profile": "read-only" },
-    "issue-tracker-plan-footprint": { "profile": "read-only" },
-    "issue-tracker-plan-internal-consistency": { "profile": "read-only" },
+    "issue-tracker-plan-dependency-order": {
+      "profile": "read-only",
+      "extend": {
+        "inject": [
+          { "kind": "rule", "path": "_issue-tracker-consult-supporting-doc.md" },
+          { "kind": "rule", "path": "_issue-tracker-plan-polish-check-base.md" }
+        ],
+        "supportingDocs": ["vision"]
+      }
+    },
+    "issue-tracker-plan-dry": {
+      "profile": "read-only",
+      "extend": {
+        "inject": [
+          { "kind": "rule", "path": "_issue-tracker-consult-supporting-doc.md" },
+          { "kind": "rule", "path": "_issue-tracker-plan-polish-check-base.md" }
+        ],
+        "supportingDocs": ["vision"]
+      }
+    },
+    "issue-tracker-plan-footprint": {
+      "profile": "read-only",
+      "extend": {
+        "inject": [
+          { "kind": "rule", "path": "_issue-tracker-consult-supporting-doc.md" },
+          { "kind": "rule", "path": "_issue-tracker-plan-polish-check-base.md" },
+          { "kind": "skill", "path": "../skills/issue-tracker-authoring/SKILL.md" }
+        ],
+        "supportingDocs": ["vision"]
+      }
+    },
+    "issue-tracker-plan-internal-consistency": {
+      "profile": "read-only",
+      "extend": {
+        "inject": [
+          { "kind": "rule", "path": "_issue-tracker-consult-supporting-doc.md" },
+          { "kind": "rule", "path": "_issue-tracker-plan-polish-check-base.md" }
+        ],
+        "supportingDocs": ["vision"]
+      }
+    },
+    "issue-tracker-planner": {
+      "profile": "coordinator",
+      "extend": {
+        "inject": [
+          { "kind": "rule", "path": "_issue-tracker-workspace-gate.md" },
+          { "kind": "rule", "path": "_issue-tracker-consult-supporting-doc.md" },
+          { "kind": "skill", "path": "../skills/issue-tracker-plan/SKILL.md" },
+          { "kind": "rule", "path": "_issue-tracker-planner.md" }
+        ],
+        "builtins": ["edit"],
+        "supportingDocs": ["codingStandards"]
+      }
+    },
     "issue-tracker-research": { "profile": "read-only" },
-    "issue-tracker-review-coding-standards": { "profile": "read-only" },
-    "issue-tracker-review-design-system": { "profile": "read-only" },
-    "issue-tracker-review-duplication": { "profile": "read-only" },
-    "issue-tracker-review-idiom": { "profile": "read-only" },
-    "issue-tracker-review-lead": { "profile": "liaison" },
-    "issue-tracker-review-structure": { "profile": "read-only" }
+    "issue-tracker-retro": {
+      "profile": "shell",
+      "extend": {
+        "inject": [
+          { "kind": "rule", "path": "_issue-tracker-delegation.md" },
+          { "kind": "rule", "path": "_issue-tracker-retro-transcript-resolution.md" }
+        ],
+        "customTools": ["delegate", "delegations"],
+        "builtins": ["edit", "get_mcp_tools_tool_call", "mcp_tool_call"]
+      }
+    },
+    "issue-tracker-review-coding-standards": {
+      "profile": "read-only",
+      "extend": {
+        "inject": [
+          { "kind": "rule", "path": "_issue-tracker-workspace-gate.md" },
+          { "kind": "rule", "path": "_issue-tracker-code-review-base.md" },
+          { "kind": "rule", "path": "_issue-tracker-global-coding-standards.md" },
+          { "kind": "rule", "path": "_issue-tracker-consult-supporting-doc.md" }
+        ],
+        "supportingDocs": ["codingStandards"]
+      }
+    },
+    "issue-tracker-review-design-system": {
+      "profile": "read-only",
+      "extend": {
+        "inject": [
+          { "kind": "rule", "path": "_issue-tracker-workspace-gate.md" },
+          { "kind": "rule", "path": "_issue-tracker-code-review-base.md" },
+          { "kind": "rule", "path": "_issue-tracker-consult-supporting-doc.md" }
+        ]
+      }
+    },
+    "issue-tracker-review-duplication": {
+      "profile": "read-only",
+      "extend": {
+        "inject": [
+          { "kind": "rule", "path": "_issue-tracker-workspace-gate.md" },
+          { "kind": "rule", "path": "_issue-tracker-code-review-base.md" }
+        ]
+      }
+    },
+    "issue-tracker-review-idiom": {
+      "profile": "read-only",
+      "extend": {
+        "inject": [
+          { "kind": "rule", "path": "_issue-tracker-workspace-gate.md" },
+          { "kind": "rule", "path": "_issue-tracker-code-review-base.md" }
+        ]
+      }
+    },
+    "issue-tracker-review-lead": {
+      "profile": "liaison",
+      "extend": {
+        "inject": [{ "kind": "rule", "path": "_issue-tracker-delegation.md" }]
+      }
+    },
+    "issue-tracker-review-question": {
+      "profile": "read-only",
+      "extend": { "builtins": ["shell"] }
+    },
+    "issue-tracker-review-structure": {
+      "profile": "read-only",
+      "extend": {
+        "inject": [
+          { "kind": "rule", "path": "_issue-tracker-workspace-gate.md" },
+          { "kind": "rule", "path": "_issue-tracker-code-review-base.md" }
+        ]
+      }
+    },
+    "issue-tracker-review-tasker": {
+      "profile": "shell",
+      "extend": { "builtins": ["edit"] }
+    },
+    "issue-tracker-runtime-validator": {
+      "profile": "workspace",
+      "extend": {
+        "inject": [
+          { "kind": "rule", "path": "_issue-tracker-consult-supporting-doc.md" }
+        ],
+        "supportingDocs": ["vision", "verification"]
+      }
+    },
+    "issue-tracker-standards-assessor": {
+      "profile": "shell",
+      "extend": { "builtins": ["edit"] }
+    },
+    "issue-tracker-story-review": {
+      "profile": "coordinator",
+      "extend": {
+        "inject": [
+          { "kind": "rule", "path": "_issue-tracker-consult-supporting-doc.md" }
+        ],
+        "builtins": ["edit"]
+      }
+    }
   }
 }

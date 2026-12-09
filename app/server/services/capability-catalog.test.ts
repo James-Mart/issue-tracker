@@ -35,16 +35,7 @@ describe("readCapabilityCatalog", () => {
     writeFileSync(
       join(agentsDir, "capabilities.json"),
       JSON.stringify({
-        default: {
-          settingSources: [],
-          inject: [
-            { kind: "skill", path: "../skills/issue-tracker/SKILL.md" },
-            { kind: "rule", path: "_issue-tracker-cli.md" },
-          ],
-          customTools: ["delegate", "agent_stack_start"],
-          builtins: ["read", "edit"],
-          mcp: ["playwright"],
-        },
+        noRole: { profile: "chat" },
         profiles: {
           "read-only": {
             description: "Reads files and tracker without writing.",
@@ -62,8 +53,20 @@ describe("readCapabilityCatalog", () => {
             builtins: ["read"],
             mcp: [],
           },
+          chat: {
+            description: "General chat agent.",
+            settingSources: [],
+            inject: [
+              { kind: "skill", path: "../skills/issue-tracker/SKILL.md" },
+              { kind: "rule", path: "_issue-tracker-cli.md" },
+            ],
+            customTools: ["delegate", "agent_stack_start"],
+            builtins: ["read", "edit"],
+            mcp: ["playwright"],
+          },
         },
         roles: {
+          "issue-tracker-implementor": { profile: "audit" },
           "issue-tracker-research": { profile: "read-only" },
           "custom-role": { profile: "audit" },
         },
@@ -85,6 +88,7 @@ describe("readCapabilityCatalog", () => {
     expect(catalog.profiles.map((profile) => profile.title)).toEqual([
       "Read-only profile",
       "audit",
+      "Chat profile",
     ]);
     expect(catalog.roles.map((role) => role.title)).toEqual([
       "custom-role",
@@ -96,18 +100,15 @@ describe("readCapabilityCatalog", () => {
     const implementor = catalog.roles.find(
       (role) => role.roleId === "issue-tracker-implementor",
     );
-    expect(implementor?.profileTitle).toBe("Shared default");
-    expect(implementor?.profileId).toBeUndefined();
+    expect(implementor?.profileTitle).toBe("audit");
+    expect(implementor?.profileId).toBe("audit");
     expect(implementor?.description).toBe("Implements one Task.");
     expect(implementor?.contract.inject.at(-1)).toEqual({
       kind: "role",
       path: "agents/issue-tracker-implementor.md",
     });
     expect(implementor?.contract.inject.filter((row) => row.kind === "role")).toHaveLength(1);
-    expect(implementor?.contract.customTools).toEqual([
-      "delegate",
-      "agent_stack_start",
-    ]);
+    expect(implementor?.contract.customTools).toEqual(["git_read"]);
 
     const research = catalog.roles.find(
       (role) => role.roleId === "issue-tracker-research",

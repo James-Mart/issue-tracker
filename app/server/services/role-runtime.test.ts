@@ -1,47 +1,32 @@
-import { readdirSync, readFileSync } from "fs";
+import { readFileSync } from "fs";
 import { join } from "path";
 import { describe, expect, it } from "vitest";
-import { splitFrontmatter } from "./agent-definitions.js";
-import { defaultAgentsDir } from "./role-bodies.js";
+import { defaultAgentsDir, listSpawnableRoleIds } from "./role-bodies.js";
 
 describe("capability manifest", () => {
-  it("names a no-write profile for exactly the roles whose file is read-only", () => {
+  it("gives every role definition an entry on a named profile", () => {
     const agentsDir = defaultAgentsDir();
     const manifest = JSON.parse(
       readFileSync(join(agentsDir, "capabilities.json"), "utf8"),
     ) as {
       profiles: Record<string, { description: string; customTools: string[] }>;
-      roles: Record<string, { profile: string }>;
+      roles: Record<
+        string,
+        { profile: string; extend?: { customTools?: string[] } }
+      >;
     };
-    const readOnlyRoles = readdirSync(agentsDir)
-      .filter((entry) => entry.endsWith(".md") && !entry.startsWith("_"))
-      .filter(
-        (entry) =>
-          splitFrontmatter(readFileSync(join(agentsDir, entry), "utf8"))
-            ?.frontmatter.readonly === true,
-      )
-      .map((entry) => entry.slice(0, -".md".length));
-    expect(readOnlyRoles.length).toBeGreaterThan(0);
 
-    const readOnlyProfileExceptions: Record<string, string> = {
-      "issue-tracker-code-reviewer": "code-reviewer",
-      "issue-tracker-review-lead": "liaison",
-    };
-    expect(manifest.roles).toEqual(
-      Object.fromEntries(
-        readOnlyRoles.map((role) => [
-          role,
-          { profile: readOnlyProfileExceptions[role] ?? "read-only" },
-        ]),
-      ),
+    expect(new Set(Object.keys(manifest.roles))).toEqual(
+      new Set(listSpawnableRoleIds(agentsDir)),
     );
-    const readOnly = manifest.profiles["read-only"]!;
-    const codeReviewer = manifest.profiles["code-reviewer"]!;
+    for (const entry of Object.values(manifest.roles)) {
+      expect(Object.keys(manifest.profiles)).toContain(entry.profile);
+    }
+
     const liaison = manifest.profiles.liaison!;
-    expect(codeReviewer).toEqual({
-      ...readOnly,
-      description: codeReviewer.description,
-      customTools: [...readOnly.customTools, "review_finding"],
+    expect(manifest.roles["issue-tracker-code-reviewer"]).toEqual({
+      profile: "read-only",
+      extend: { customTools: ["review_finding"] },
     });
     expect(liaison).toEqual({
       description: liaison.description,

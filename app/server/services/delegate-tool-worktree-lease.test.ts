@@ -11,15 +11,15 @@ import {
   teardownDelegateToolTest,
   teardownNestedRunPublishTest,
   waitForHandleSend,
-  writeAgent,
   writeNestedRunIssue as writeIssue,
+  writeRole,
 } from "./delegate-tool.fixtures.js";
 
 const S1_WORKTREE = "/tmp/issue-tracker-worktrees-test/platform/s1";
 
-function writeRole(name: string, exclusive: boolean): void {
-  writeAgent(
-    `${name}.md`,
+function writeLeaseRole(name: string, exclusive: boolean): void {
+  writeRole(
+    name,
     `---
 name: ${name}
 model: composer-2.5
@@ -44,9 +44,9 @@ async function loadTools(sdk: ReturnType<typeof createFakeAgentSdk>) {
 beforeEach(() => {
   setupDelegateToolTest();
   setupNestedRunPublishTest();
-  writeRole("implementor", true);
-  writeRole("git", true);
-  writeRole("reviewer", false);
+  writeLeaseRole("implementor", true);
+  writeLeaseRole("git", true);
+  writeLeaseRole("reviewer", false);
   writeIssue("s1", {
     kind: "story",
     title: "Story one",

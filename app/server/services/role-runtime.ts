@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "fs";
+import { readFileSync } from "fs";
 import { basename, dirname, join, resolve } from "path";
 import type {
   McpServerConfig,
@@ -16,7 +16,7 @@ import type { AgentCapabilities } from "./agent-sdk.js";
 import { IssueError } from "./errors.js";
 import { readIssueOrThrow } from "./issues.js";
 import { playwrightMcpServer } from "./playwright-mcp.js";
-import { defaultAgentsDir } from "./role-bodies.js";
+import { defaultAgentsDir, listSpawnableRoleIds } from "./role-bodies.js";
 import { readSupportingDocBlock } from "./supporting-docs.js";
 
 const MANIFEST_FILE = "capabilities.json";
@@ -97,8 +97,12 @@ const roleEntrySchema = z.strictObject({
   extend: extendSchema.optional(),
 });
 
+const noRoleEntrySchema = z.strictObject({
+  profile: z.string(),
+});
+
 const manifestSchema = z.strictObject({
-  default: capabilitiesSchema,
+  noRole: noRoleEntrySchema,
   profiles: z.record(z.string(), profileSchema),
   roles: z.record(z.string(), roleEntrySchema),
 });
@@ -107,6 +111,7 @@ export type CapabilitySet = z.infer<typeof capabilitiesSchema>;
 type ManifestInjectEntry = CapabilitySet["inject"][number];
 type RoleExtension = z.infer<typeof extendSchema>;
 type ManifestRoleEntry = z.infer<typeof roleEntrySchema>;
+type ManifestNoRoleEntry = z.infer<typeof noRoleEntrySchema>;
 
 export interface ResolvedCapabilitySet extends CapabilitySet {
   supportingDocs: SupportingDocKey[];
@@ -117,7 +122,7 @@ interface ManifestProfile extends CapabilitySet {
 }
 
 export interface CapabilityManifest {
-  default: CapabilitySet;
+  noRole: ManifestNoRoleEntry;
   profiles: Record<string, ManifestProfile>;
   roles: Record<string, ManifestRoleEntry>;
 }
@@ -264,8 +269,14 @@ function loadCapabilityManifest(agentsDir: string): CapabilityManifest {
       description: rawDescription.trim(),
     };
   }
+  if (!Object.hasOwn(profiles, raw.noRole.profile)) {
+    throw new Error(
+      `${path}: noRole names unknown profile "${raw.noRole.profile}"`,
+    );
+  }
+  const definitionsWithoutEntry = new Set(listSpawnableRoleIds(agentsDir));
   for (const [role, entry] of Object.entries(raw.roles)) {
-    if (role.startsWith("_") || !existsSync(join(agentsDir, `${role}.md`))) {
+    if (!definitionsWithoutEntry.delete(role)) {
       throw new Error(`${path}: "${role}" matches no spawnable role`);
     }
     if (!Object.hasOwn(profiles, entry.profile)) {
@@ -282,8 +293,14 @@ function loadCapabilityManifest(agentsDir: string): CapabilityManifest {
       );
     }
   }
+  const [definitionWithoutEntry] = definitionsWithoutEntry;
+  if (definitionWithoutEntry !== undefined) {
+    throw new Error(
+      `${path}: role definition ${join(agentsDir, `${definitionWithoutEntry}.md`)} has no manifest entry`,
+    );
+  }
   return {
-    default: raw.default,
+    noRole: raw.noRole,
     profiles,
     roles: raw.roles,
   };
@@ -296,28 +313,37 @@ function injectRow(agentsDir: string, row: ManifestInjectEntry): InjectRow {
   return { kind: row.kind, name, path };
 }
 
+function manifestRoleEntry(
+  manifest: CapabilityManifest,
+  roleId: string,
+): ManifestRoleEntry {
+  if (!Object.hasOwn(manifest.roles, roleId)) {
+    throw new Error(`role "${roleId}" has no capability manifest entry`);
+  }
+  return manifest.roles[roleId]!;
+}
+
 /**
  * Resolve the capability set for a role: its profile's entries followed by its
- * extension's entries, field by field. Unlisted roles and roleless spawns
- * resolve the shared default.
+ * extension's entries, field by field. Roleless spawns resolve the `noRole`
+ * profile. A role id with no manifest entry throws; nothing falls back to an
+ * unnamed set.
  */
 export function resolveRoleSet(
   manifest: CapabilityManifest,
   roleId: string | undefined,
 ): ResolvedCapabilitySet {
-  const entry =
-    roleId !== undefined && Object.hasOwn(manifest.roles, roleId)
-      ? manifest.roles[roleId]!
-      : undefined;
+  const roleEntry =
+    roleId === undefined ? undefined : manifestRoleEntry(manifest, roleId);
   const base =
-    entry === undefined ? manifest.default : manifest.profiles[entry.profile]!;
+    manifest.profiles[roleEntry?.profile ?? manifest.noRole.profile]!;
   const {
     inject = [],
     customTools = [],
     builtins = [],
     mcp = [],
     supportingDocs = [],
-  } = entry?.extend ?? {};
+  } = roleEntry?.extend ?? {};
   return {
     settingSources: [...base.settingSources],
     inject: [...base.inject, ...inject],
@@ -382,7 +408,7 @@ function freshPreamble(
   if (capabilities.supportingDocs.length > 0) {
     if (projectId === undefined) {
       throw new Error(
-        `role "${role ?? "(default)"}" declares supportingDocs but no projectId was provided`,
+        `role "${role ?? "(no role)"}" declares supportingDocs but no projectId was provided`,
       );
     }
     for (const text of projectDocsPreamble(projectId, capabilities.supportingDocs)) {
@@ -411,15 +437,15 @@ function documentSlice(
 }
 
 /**
- * The capability document the catalog shows: shared default, each profile,
- * and one slice per spawnable role id. Custom tools are the manifest
- * allowlist. MCP is the allowed server names.
+ * The capability document the catalog shows: the set a session with no role
+ * resolves, each profile, and one slice per spawnable role id. Custom tools
+ * are the manifest allowlist. MCP is the allowed server names.
  */
 export function readSpawnContracts(
   roleIds: readonly string[],
   agentsDir: string = defaultAgentsDir(),
 ): {
-  sharedDefault: CapabilityDocumentSlice;
+  noRole: CapabilityDocumentSlice;
   profiles: {
     id: string;
     description: string;
@@ -427,13 +453,13 @@ export function readSpawnContracts(
   }[];
   roles: {
     id: string;
-    profileId: string | undefined;
+    profileId: string;
     slice: CapabilityDocumentSlice;
   }[];
 } {
   const manifest = loadCapabilityManifest(agentsDir);
   return {
-    sharedDefault: documentSlice(agentsDir, manifest.default),
+    noRole: documentSlice(agentsDir, resolveRoleSet(manifest, undefined)),
     profiles: Object.entries(manifest.profiles).map(([id, profile]) => ({
       id,
       description: profile.description,
@@ -441,9 +467,7 @@ export function readSpawnContracts(
     })),
     roles: roleIds.map((id) => ({
       id,
-      profileId: Object.hasOwn(manifest.roles, id)
-        ? manifest.roles[id]!.profile
-        : undefined,
+      profileId: manifestRoleEntry(manifest, id).profile,
       slice: documentSlice(agentsDir, resolveRoleSet(manifest, id), id),
     })),
   };
@@ -451,10 +475,10 @@ export function readSpawnContracts(
 
 /**
  * The capability contract one spawn runs with. `role` is the spawnable role
- * id; omit it for spawns with no role (the implementing coordinator, outline
- * planning, a manual message on an issue channel), which resolve the shared
- * default. The role file keeps only the model pin; profile membership comes
- * from the manifest's role entry.
+ * id; omit it for spawns with no role (Project chat, manual issue-channel
+ * sessions, and server-launched sessions that carry no role), which resolve
+ * the `noRole` profile. The role file keeps only the model pin; profile
+ * membership comes from the manifest's role entry.
  */
 export function resolveRoleRuntime(
   role: string | undefined,

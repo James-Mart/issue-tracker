@@ -31,7 +31,7 @@ export interface CatalogEntry {
   title: string;
   /** Full spawnable role id. Present on role entries. */
   roleId?: string;
-  /** Manifest profile id. Absent when the role resolves the shared default. */
+  /** Manifest profile id. Present on role entries. */
   profileId?: string;
   /** Profile the role uses, titled for the catalog. Present on role entries. */
   profileTitle?: string;
@@ -40,6 +40,7 @@ export interface CatalogEntry {
 }
 
 export interface CapabilityCatalog {
+  /** The set a session with no role resolves. */
   sharedDefault: CatalogEntry;
   profiles: CatalogEntry[];
   roles: CatalogEntry[];
@@ -53,8 +54,11 @@ export function roleCatalogTitle(roleId: string): string {
 
 const PROFILE_CATALOG_TITLES: Record<string, string> = {
   "read-only": "Read-only profile",
-  "code-reviewer": "Code reviewer profile",
   liaison: "Liaison profile",
+  shell: "Shell profile",
+  coordinator: "Coordinator profile",
+  workspace: "Workspace profile",
+  chat: "Chat profile",
 };
 
 export function profileCatalogTitle(profileId: string): string {
@@ -92,7 +96,7 @@ export function readCapabilityCatalog(
       id: "default",
       kind: "default",
       title: "Shared default",
-      contract: catalogContract(agentsDir, document.sharedDefault),
+      contract: catalogContract(agentsDir, document.noRole),
     },
     profiles: document.profiles.map((profile) => ({
       id: profile.id,
@@ -108,10 +112,8 @@ export function readCapabilityCatalog(
         kind: "role" as const,
         title: roleCatalogTitle(role.id),
         roleId: role.id,
-        ...(role.profileId ? { profileId: role.profileId } : {}),
-        profileTitle: role.profileId
-          ? profileCatalogTitle(role.profileId)
-          : "Shared default",
+        profileId: role.profileId,
+        profileTitle: profileCatalogTitle(role.profileId),
         ...(description ? { description } : {}),
         contract: catalogContract(agentsDir, role.slice),
       };

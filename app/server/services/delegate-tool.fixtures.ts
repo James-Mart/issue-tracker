@@ -18,7 +18,7 @@ export let storeDir: string;
 export let cwd: string;
 let delegateTestStoreRoot: string;
 
-export function writeAgent(name: string, content: string): void {
+function writeAgent(name: string, content: string): void {
   writeFileSync(join(agentsDir, name), content, "utf8");
 }
 
@@ -85,24 +85,52 @@ export function holdAfterStream(): { hold: Promise<void>; release: () => void } 
 
 export const FIXTURE_RULE = "Follow the fixture rule.";
 
-const FIXTURE_CAPABILITIES = {
-  default: {
-    settingSources: [],
-    inject: [{ kind: "rule", path: "_fixture-rule.md" }],
-    customTools: [
-      "delegate",
-      "delegations",
-      "file_cursor_sdk_bug",
-      "agent_stack_start",
-      "agent_stack_stop",
-      "agent_stack_redeploy",
-    ],
-    builtins: ["shell", "read", "edit", "mcp"],
-    mcp: ["playwright"],
-  },
-  profiles: {},
-  roles: {},
+const FIXTURE_CAPABILITY_GRANT = {
+  settingSources: [],
+  inject: [{ kind: "rule", path: "_fixture-rule.md" }],
+  customTools: [
+    "delegate",
+    "delegations",
+    "file_cursor_sdk_bug",
+    "agent_stack_start",
+    "agent_stack_stop",
+    "agent_stack_redeploy",
+  ],
+  builtins: ["shell", "read", "edit", "mcp"],
+  mcp: ["playwright"],
 };
+
+const FIXTURE_PROFILE = "chat";
+
+const fixtureRoleIds = new Set<string>();
+
+function writeFixtureManifest(): void {
+  writeAgent(
+    "capabilities.json",
+    JSON.stringify({
+      noRole: { profile: FIXTURE_PROFILE },
+      profiles: {
+        [FIXTURE_PROFILE]: {
+          description: "Fixture chat profile.",
+          ...FIXTURE_CAPABILITY_GRANT,
+        },
+      },
+      roles: Object.fromEntries(
+        [...fixtureRoleIds].map((roleId) => [
+          roleId,
+          { profile: FIXTURE_PROFILE },
+        ]),
+      ),
+    }),
+  );
+}
+
+/** Write a role definition and its manifest entry on the fixture profile. */
+export function writeRole(roleId: string, content: string): void {
+  writeAgent(`${roleId}.md`, content);
+  fixtureRoleIds.add(roleId);
+  writeFixtureManifest();
+}
 
 function createPinSeededIssuesRoot(prefix: string): {
   root: string;
@@ -127,9 +155,9 @@ export function setupDelegateToolTest(): void {
   mkdirSync(agentsDir, { recursive: true });
 
   writeAgent("_fixture-rule.md", FIXTURE_RULE);
-  writeAgent("capabilities.json", JSON.stringify(FIXTURE_CAPABILITIES));
-  writeAgent(
-    "pinned-role.md",
+  fixtureRoleIds.clear();
+  writeRole(
+    "pinned-role",
     `---
 name: pinned-role
 model: cursor-grok-4.7
