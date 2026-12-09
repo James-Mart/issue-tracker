@@ -102,8 +102,9 @@ export async function storyCommitSync(storyId: string): Promise<StoryCommitSync>
 }
 
 /**
- * Append one done Task per branch commit no Task records yet, oldest first,
- * each recording its commit. Refuses unless the Story's sync state is `ready`.
+ * Append one done, `manual` Task per branch commit no Task records yet, oldest
+ * first, each recording its commit. Refuses unless the Story's sync state is
+ * `ready`.
  */
 export async function syncTasksFromCommits(storyId: string): Promise<{ created: string[] }> {
   const branch = await readStoryBranchCommits(storyId);
@@ -137,6 +138,7 @@ export async function syncTasksFromCommits(storyId: string): Promise<{ created: 
         status: "done",
         commits: [commit.sha],
         appended: true,
+        manual: true,
         order: order++,
         createdAt: now,
         updatedAt: now,

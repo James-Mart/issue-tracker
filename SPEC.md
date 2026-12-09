@@ -643,8 +643,8 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
   commits. When the commits the Story's Tasks record, in Task order, are
   exactly the oldest commits of that list, appends one `done` Task per
   remaining commit, titled by its subject, with that commit in `commits`,
-  `appended: true`, and `coversOutlineVersion` at the Effort's latest outline
-  version. Refuses with `409` when there are no such commits, when a recorded
+  `appended: true`, `manual: true`, and `coversOutlineVersion` at the
+  Effort's latest outline version. Refuses with `409` when there are no such commits, when a recorded
   commit is no longer on the branch (history rewritten), or when an
   unrecorded commit sits below a recorded one. Refuses with `400` merged or
   `locked` Stories and Stories without `branchName`, a derived `mergeBase`, or
@@ -2118,6 +2118,7 @@ Task — the work root / Story / Task needs-attention common fields plus:
 | `noDiff` | boolean? | absent until set; signals no source-controlled implementor changes |
 | `coversOutlineVersion` | positive integer? | optional; the Effort outline version this Task covers (see [Relationships](#relationships)) |
 | `appended` | boolean? | readable via kind [`get`](#kind-scoped-get--set); not settable — `issue story append` and `issue story update-from-merge-base` set it on created Tasks |
+| `manual` | boolean? | readable via kind [`get`](#kind-scoped-get--set); not settable — `issue story sync-from-commits` sets it on created Tasks, which record commits made outside the work loop |
 | `judgment` | `"low"` \| `"mid"` \| `"high"`? | absent until set; the `implement` matrix row for this Task; any other value is refused; clear with `--clear` |
 | `verificationDifficulty` | `"low"` \| `"mid"` \| `"high"`? | absent until set; the `implement` matrix column for this Task; any other value is refused; clear with `--clear` |
 | `model` | string? | absent until set; a model pin pinned over the matrix. A write must name an available model pin (validated via `assertWritablePin`); a refusal names the value, why it was refused, the closest available pin ids, and `issue pin list`. Clear with `--clear` |
@@ -3415,9 +3416,9 @@ so cannot drift:
   the Story's stack from the Project `runtime` declaration, and returns
   `clean`, `findings`, or `needs-human`. A diff finding that would undo or
   rework a human-directed change (the human's comments on the Story's
-  review, the Tasks linked from those threads, and Tasks the human
-  appended, as the agent defines) is a reversal and appends no Task;
-  every other diff finding is a gap and becomes a remediation Task. When
+  review, the Tasks linked from those threads, and the `manual` Tasks
+  `sync-from-commits` created, as the agent defines) is a reversal and
+  appends no Task; every other diff finding is a gap and becomes a remediation Task. When
   story review cannot tell whether a finding is a reversal, it asks with
   `issue story ask-review-question` and stops. A run that both files diff
   gaps and stops below files the gaps first. When the runtime check

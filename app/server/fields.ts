@@ -113,6 +113,7 @@ export const TASK_RUNTIME_OPTIONAL_KEYS = [
   "noDiff",
   "coversOutlineVersion",
   "appended",
+  "manual",
   "judgment",
   "verificationDifficulty",
   "model",
