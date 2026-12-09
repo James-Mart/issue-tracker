@@ -1,11 +1,8 @@
-import {
-  spawn,
-  spawnSync,
-  type ChildProcessByStdio,
-} from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { IssueError } from "./errors.js";
+import type { SpawnedProcess } from "./spawned-process.js";
 
 const READ_ONLY_GIT_SUBCOMMANDS = new Set([
   "show",
@@ -47,12 +44,12 @@ export type RunGitOptions = {
 
 export type GitSpawnStdio = ["ignore", "pipe", "pipe"] | ["pipe", "pipe", "pipe"];
 
-/** @internal Test seam for stubbing git spawn. */
+/** Launches one git process for a read. The server installs a broker-backed one at boot. */
 export type GitSpawner = (
   command: string,
   args: string[],
   options: { cwd: string; env: NodeJS.ProcessEnv; stdio?: GitSpawnStdio },
-) => ChildProcessByStdio<Writable | null, Readable, Readable>;
+) => SpawnedProcess;
 
 const defaultGitSpawner: GitSpawner = (command, args, options) => {
   if (options.stdio?.[0] === "pipe") {
@@ -70,6 +67,10 @@ const defaultGitSpawner: GitSpawner = (command, args, options) => {
 };
 
 let gitSpawner: GitSpawner = defaultGitSpawner;
+
+export function installGitSpawner(spawner: GitSpawner): void {
+  gitSpawner = spawner;
+}
 
 /** @internal Restore default spawn after tests. */
 export function setGitSpawnerForTests(next: GitSpawner | null): void {
@@ -102,14 +103,14 @@ function assertReadOnlyGitSubcommand(args: string[]): void {
 export function spawnReadOnlyGit(
   args: string[],
   workspace: string,
-): ChildProcessByStdio<Writable, Readable, Readable> {
+): SpawnedProcess<Writable> {
   assertReadOnlyGitSubcommand(args);
   const child = gitSpawner("git", args, {
     cwd: workspace,
     env: process.env,
     stdio: ["pipe", "pipe", "pipe"],
   });
-  return child as ChildProcessByStdio<Writable, Readable, Readable>;
+  return child as SpawnedProcess<Writable>;
 }
 
 function collectStream(
@@ -137,7 +138,7 @@ function collectStream(
 }
 
 function readGitProcessOutput(
-  child: ChildProcessByStdio<Writable | null, Readable, Readable>,
+  child: SpawnedProcess,
   options?: RunGitOptions,
 ): Promise<string> {
   return new Promise((resolve, reject) => {
