@@ -8,6 +8,7 @@ import { ReviewComposer } from "./review-composer";
 
 const voiceRecording = vi.hoisted(() => ({
   state: "idle" as VoiceRecordingState,
+  warming: false,
   elapsedSeconds: 0,
   errorKind: null,
   errorReason: null,

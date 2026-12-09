@@ -15,6 +15,7 @@ vi.mock("../hooks/use-voice-recording", async (importOriginal) => {
     ...original,
     useVoiceRecording: () => ({
       state: "idle" as const,
+      warming: false,
       elapsedSeconds: 0,
       errorKind: null,
       errorReason: null,

@@ -17,7 +17,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { transcribeAudio } from "@/features/agents/api/client";
 import { useTranscriptionCapabilityQuery } from "@/features/agents/api/queries";
 import {
   VoiceErrorBar,
@@ -254,10 +253,7 @@ export function ReviewComposer({
     [setDraft],
   );
 
-  const voice = useVoiceRecording({
-    transcribe: transcribeAudio,
-    onTranscript,
-  });
+  const voice = useVoiceRecording({ onTranscript });
 
   const {
     data: transcriptionCapability,
@@ -423,7 +419,7 @@ export function ReviewComposer({
           onRetry={voice.retry}
         />
       ) : voiceLocked ? (
-        <VoiceTranscribingField />
+        <VoiceTranscribingField loadingModel={voice.warming} />
       ) : (
         <>
           <Textarea

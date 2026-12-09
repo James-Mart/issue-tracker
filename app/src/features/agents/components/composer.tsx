@@ -26,7 +26,6 @@ import { useIsCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils/cn";
 import { insertTextAtCaret } from "@/lib/insert-text-at-caret";
-import { transcribeAudio } from "../api/client";
 import { useTranscriptionCapabilityQuery } from "../api/queries";
 import { useVoiceRecording } from "../hooks/use-voice-recording";
 import {
@@ -292,10 +291,7 @@ export function Composer({
     });
   }, []);
 
-  const voice = useVoiceRecording({
-    transcribe: transcribeAudio,
-    onTranscript,
-  });
+  const voice = useVoiceRecording({ onTranscript });
 
   const remoteVoiceOwner = useVoiceSessionActiveOwner();
   const peerHoldsVoiceSession =
@@ -678,7 +674,7 @@ export function Composer({
           <>
             <div className="w-full">
               {voiceLocked ? (
-                <VoiceTranscribingField />
+                <VoiceTranscribingField loadingModel={voice.warming} />
               ) : (
                 <Textarea
                   ref={textareaRef}

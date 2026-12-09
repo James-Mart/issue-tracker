@@ -1,8 +1,9 @@
-import { fork, type ChildProcess } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { installGhSpawner } from "./delivery.js";
+import { describeChildExit, forkTypeStrippedChild } from "./forked-child.js";
 import { installGitSpawner, type GitSpawner } from "./git-read.js";
 import { installGitWriteSpawner } from "./git-write.js";
 import type {
@@ -15,12 +16,6 @@ import type { SpawnedProcess } from "./spawned-process.js";
 const BROKER_ENTRY = fileURLToPath(
   new URL("./spawn-broker-child.ts", import.meta.url),
 );
-
-// Explicit `execArgv` keeps the server's tsx loader out of the broker.
-const BROKER_EXEC_ARGV = [
-  "--experimental-strip-types",
-  "--disable-warning=ExperimentalWarning",
-];
 
 const GIT_FLAGS_WITH_VALUE = new Set([
   "-C",
@@ -82,15 +77,6 @@ function describeCommand(program: string, args: string[]): string {
     : program;
 }
 
-function formatBrokerExit(
-  exitCode: number | null,
-  signal: NodeJS.Signals | null,
-): string {
-  if (exitCode !== null) return `code ${exitCode}`;
-  if (signal !== null) return `signal ${signal}`;
-  return "unknown status";
-}
-
 function isExpectedBrokerTeardownError(err: Error): boolean {
   const code = (err as NodeJS.ErrnoException).code;
   return code === "ERR_IPC_CHANNEL_CLOSED" || code === "EPIPE";
@@ -112,11 +98,7 @@ class BrokerChild {
       signal: NodeJS.Signals | null,
     ) => void,
   ): BrokerChild {
-    const child = fork(BROKER_ENTRY, [], {
-      execArgv: BROKER_EXEC_ARGV,
-      serialization: "advanced",
-      stdio: ["ignore", "inherit", "inherit", "ipc"],
-    });
+    const child = forkTypeStrippedChild(BROKER_ENTRY);
     const instance = new BrokerChild(child);
     child.on("message", (event: BrokerEvent) => {
       instance.deliver(event);
@@ -355,7 +337,7 @@ export class SpawnBroker {
   ): void {
     if (this.stopped) return;
 
-    const exitReason = formatBrokerExit(exitCode, signal);
+    const exitReason = describeChildExit(exitCode, signal);
     this.current = this.spawnChild();
     console.warn(
       `spawn broker exited (${exitReason}); restarted (pid ${this.current.child.pid ?? "unknown"})`,

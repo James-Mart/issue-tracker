@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { transcribeAudio, warmSpeechModel } from "../api/client";
 
 export type VoiceRecordingState =
   | "idle"
@@ -13,12 +14,14 @@ export const VOICE_RECORDING_CAP_SECONDS = 600;
 export const VOICE_RECORDING_SAMPLE_RATE = 16_000;
 
 type UseVoiceRecordingOptions = {
-  transcribe: (samples: Float32Array<ArrayBuffer>) => Promise<string>;
+  warm?: () => Promise<void>;
+  transcribe?: (samples: Float32Array<ArrayBuffer>) => Promise<string>;
   onTranscript: (text: string) => void;
 };
 
 type UseVoiceRecordingResult = {
   state: VoiceRecordingState;
+  warming: boolean;
   elapsedSeconds: number;
   errorKind: VoiceRecordingErrorKind | null;
   errorReason: string | null;
@@ -88,15 +91,19 @@ export async function convertRecordingBlobTo16kHzMono(
 }
 
 export function useVoiceRecording({
-  transcribe,
+  warm = warmSpeechModel,
+  transcribe = transcribeAudio,
   onTranscript,
 }: UseVoiceRecordingOptions): UseVoiceRecordingResult {
+  const warmRef = useRef(warm);
   const transcribeRef = useRef(transcribe);
   const onTranscriptRef = useRef(onTranscript);
+  warmRef.current = warm;
   transcribeRef.current = transcribe;
   onTranscriptRef.current = onTranscript;
 
   const [state, setState] = useState<VoiceRecordingState>("idle");
+  const [warming, setWarming] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [errorKind, setErrorKind] = useState<VoiceRecordingErrorKind | null>(
     null,
@@ -112,6 +119,7 @@ export function useVoiceRecording({
   const stopCapturePromiseRef = useRef<Promise<Blob> | null>(null);
   const captureStartingRef = useRef(false);
   const captureRequestRef = useRef(0);
+  const warmRequestRef = useRef(0);
   const permissionPendingRef = useRef(false);
   const confirmInFlightRef = useRef(false);
   const transcriptionInFlightRef = useRef(false);
@@ -128,18 +136,45 @@ export function useVoiceRecording({
     mediaStreamRef.current = null;
   }, []);
 
-  const resetRecordingSession = useCallback(() => {
+  const clearCaptureSession = useCallback(() => {
     clearElapsedInterval();
     releaseMicrophoneTrack();
+    warmRequestRef.current += 1;
     mediaRecorderRef.current = null;
     chunksRef.current = [];
     recordedBlobRef.current = null;
     convertedSamplesRef.current = null;
     stopCapturePromiseRef.current = null;
+  }, [clearElapsedInterval, releaseMicrophoneTrack]);
+
+  const resetRecordingSession = useCallback(() => {
+    clearCaptureSession();
+    setWarming(false);
     setElapsedSeconds(0);
     setErrorKind(null);
     setErrorReason(null);
-  }, [clearElapsedInterval, releaseMicrophoneTrack]);
+  }, [clearCaptureSession]);
+
+  const failTranscription = useCallback((reason: string) => {
+    warmRequestRef.current += 1;
+    setWarming(false);
+    setErrorKind("transcription");
+    setErrorReason(reason);
+    setState("error");
+  }, []);
+
+  const startWarming = useCallback(() => {
+    const request = ++warmRequestRef.current;
+    setWarming(true);
+    const finish = () => {
+      if (warmRequestRef.current === request) {
+        setWarming(false);
+      }
+    };
+    // Warm is best-effort while recording: a failure must not interrupt audio
+    // capture; the transcription request surfaces any failure on confirm.
+    void warmRef.current().then(finish, finish);
+  }, []);
 
   const stopCapture = useCallback((): Promise<Blob> => {
     if (stopCapturePromiseRef.current) {
@@ -218,6 +253,7 @@ export function useVoiceRecording({
       recorder.start();
       setState("recording");
       startElapsedTimer();
+      startWarming();
     } catch (error) {
       if (discardIfStale()) return;
       resetRecordingSession();
@@ -227,7 +263,7 @@ export function useVoiceRecording({
     } finally {
       permissionPendingRef.current = false;
     }
-  }, [resetRecordingSession, startElapsedTimer]);
+  }, [resetRecordingSession, startElapsedTimer, startWarming]);
 
   const startCapture = useCallback(async () => {
     if (captureStartingRef.current) return;
@@ -274,21 +310,17 @@ export function useVoiceRecording({
       resetRecordingSession();
       setState("idle");
     } catch (error) {
-      setErrorKind("transcription");
-      setErrorReason(errorMessage(error));
-      setState("error");
+      failTranscription(errorMessage(error));
     } finally {
       transcriptionInFlightRef.current = false;
     }
-  }, [resetRecordingSession]);
+  }, [failTranscription, resetRecordingSession]);
 
   const convertAndTranscribeBlob = useCallback(
     async (blob: Blob) => {
       if (blob.size === 0) {
         recordedBlobRef.current = blob;
-        setErrorKind("transcription");
-        setErrorReason("No audio was captured");
-        setState("error");
+        failTranscription("No audio was captured");
         return;
       }
       recordedBlobRef.current = blob;
@@ -296,12 +328,10 @@ export function useVoiceRecording({
         const samples = await convertRecordingBlobTo16kHzMono(blob);
         await runTranscription(samples);
       } catch (error) {
-        setErrorKind("transcription");
-        setErrorReason(errorMessage(error));
-        setState("error");
+        failTranscription(errorMessage(error));
       }
     },
-    [runTranscription],
+    [failTranscription, runTranscription],
   );
 
   const confirm = useCallback(() => {
@@ -351,19 +381,14 @@ export function useVoiceRecording({
   useEffect(() => {
     return () => {
       captureRequestRef.current += 1;
-      clearElapsedInterval();
       void stopCapture();
-      releaseMicrophoneTrack();
-      mediaRecorderRef.current = null;
-      chunksRef.current = [];
-      recordedBlobRef.current = null;
-      convertedSamplesRef.current = null;
-      stopCapturePromiseRef.current = null;
+      clearCaptureSession();
     };
-  }, [clearElapsedInterval, releaseMicrophoneTrack, stopCapture]);
+  }, [clearCaptureSession, stopCapture]);
 
   return {
     state,
+    warming,
     elapsedSeconds,
     errorKind,
     errorReason,
