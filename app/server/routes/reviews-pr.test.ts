@@ -196,6 +196,8 @@ async function boot(
 }
 
 async function teardown(): Promise<void> {
+  const { resetGitFactsForTests } = await import("../services/git-facts.js");
+  await resetGitFactsForTests();
   if (repo) forceRemoveWorktree(repo, "p", STORY_ID);
   if (setGhSpawnerForTests) setGhSpawnerForTests(null);
   if (setGitSpawnerForTests) setGitSpawnerForTests(null);

@@ -12,6 +12,7 @@ const READ_ONLY_GIT_SUBCOMMANDS = new Set([
   "rev-list",
   "rev-parse",
   "merge-base",
+  "for-each-ref",
   "remote",
   "status",
   "ls-files",
@@ -218,9 +219,12 @@ export async function runGit(
 ): Promise<string> {
   assertReadOnlyGitSubcommand(args);
   const argv = options?.hardened ? [...HARDENED_GIT_READ_ARGS, ...args] : args;
+  // Disable optional locks so read-only commands like `git status` do not
+  // refresh `.git/index` on disk or contend with concurrent git writes.
+  const env = { ...(options?.env ?? process.env), GIT_OPTIONAL_LOCKS: "0" };
   const child = gitSpawner("git", argv, {
     cwd: workspace,
-    env: options?.env ?? process.env,
+    env,
   });
   return readGitProcessOutput(child, options);
 }
@@ -411,59 +415,6 @@ export async function porcelainDirtyPaths(
     }),
   );
   return parts.flat();
-}
-
-// `git rev-parse --verify <branch>@{upstream}` fails with one of these messages
-// when no upstream is configured, the remote lacks a tracking refspec, the
-// tracking ref has not been fetched or was pruned, or the branch is absent.
-// Callers treat all of those as "no resolvable upstream ref" (`undefined`);
-// any other git error still propagates.
-const MISSING_UPSTREAM_PATTERNS = [
-  "no upstream configured",
-  "not stored as a remote-tracking branch",
-  "Needed a single revision",
-  "no such branch",
-];
-
-async function readBranchUpstream(
-  workspace: string,
-  branchName: string,
-  formatFlag: "--abbrev-ref" | "--symbolic-full-name",
-): Promise<string | undefined> {
-  try {
-    const ref = (
-      await runGit(
-        ["rev-parse", "--verify", formatFlag, `${branchName}@{upstream}`],
-        workspace,
-      )
-    ).trim();
-    return ref.length > 0 ? ref : undefined;
-  } catch (err) {
-    if (
-      err instanceof IssueError &&
-      err.code === "git-failed" &&
-      MISSING_UPSTREAM_PATTERNS.some((pattern) => err.message.includes(pattern))
-    ) {
-      return undefined;
-    }
-    throw err;
-  }
-}
-
-/** Abbrev `branch@{upstream}` when configured and locally resolvable, else undefined. */
-export function branchUpstream(
-  workspace: string,
-  branchName: string,
-): Promise<string | undefined> {
-  return readBranchUpstream(workspace, branchName, "--abbrev-ref");
-}
-
-/** Full ref for `branch@{upstream}` when configured and locally resolvable, else undefined. */
-export function branchUpstreamRef(
-  workspace: string,
-  branchName: string,
-): Promise<string | undefined> {
-  return readBranchUpstream(workspace, branchName, "--symbolic-full-name");
 }
 
 /**

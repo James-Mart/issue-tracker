@@ -1,4 +1,4 @@
-import { execFileSync } from "child_process";
+import { execFileSync, spawn, type ChildProcessByStdio } from "child_process";
 import {
   existsSync,
   mkdirSync,
@@ -8,10 +8,12 @@ import {
 } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
+import type { Readable, Writable } from "stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WORKTREE_ROOT } from "../worktree-constants.js";
 import type { ProjectStoryWorktree } from "../schemas.js";
 import { writeWorkRoot } from "./effort-store.test-helpers.js";
+import type { GitSpawner } from "./git-read.js";
 
 const AT = "2026-07-09T14:00:00.000Z";
 const GIT = [
@@ -95,6 +97,21 @@ async function loadWorktrees() {
   return mod.loadProjectWorktrees(PROJECT_ID);
 }
 
+function recordGitLaunches(
+  setSpawner: (spawner: GitSpawner | null) => void,
+): string[][] {
+  const launches: string[][] = [];
+  setSpawner((command, args, options) => {
+    launches.push(args);
+    return spawn(command, args, {
+      cwd: options.cwd,
+      env: options.env,
+      stdio: options.stdio ?? ["ignore", "pipe", "pipe"],
+    }) as ChildProcessByStdio<Writable | null, Readable, Readable>;
+  });
+  return launches;
+}
+
 function worktreeOf(
   worktrees: Record<string, ProjectStoryWorktree>,
   id: string,
@@ -110,7 +127,13 @@ beforeEach(() => {
   vi.stubEnv("ISSUES_DIR", dir);
 });
 
-afterEach(() => {
+afterEach(async () => {
+  // `vi.resetModules()` gives each test its own git-facts instance; a static
+  // import would reset a different one.
+  const { resetGitFactsForTests } = await import("./git-facts.js");
+  await resetGitFactsForTests();
+  const { setGitSpawnerForTests } = await import("./git-read.js");
+  setGitSpawnerForTests(null);
   for (const { workspace, path } of trackedWorktrees.splice(0)) {
     if (!existsSync(path)) continue;
     try {
@@ -162,5 +185,27 @@ describe("derived worktree", () => {
     expect(worktree.behind).toBe(0);
     expect(worktree.dirty).toBe(false);
     expect(worktree.upstream).toBeUndefined();
+  });
+
+  it("launches no git on a repeat project worktree read inside the 5 s window with unchanged refs", async () => {
+    const workspace = initRepo();
+    addOrigin(workspace);
+    const path = addWorktree(workspace, "feat-cached");
+    writeFileSync(join(path, "wip.txt"), "wip\n");
+    git(path, ["add", "wip.txt"]);
+    git(path, ["commit", "-m", "wip"]);
+    writeFileSync(join(path, "README"), "changed\n");
+    seedProject({ workspace });
+    writeStory("s", { branchName: "feat-cached", worktreePath: path });
+
+    const first = worktreeOf((await loadWorktrees()).worktrees, "s");
+    const { setGitSpawnerForTests } = await import("./git-read.js");
+    const launches = recordGitLaunches(setGitSpawnerForTests);
+
+    const second = worktreeOf((await loadWorktrees()).worktrees, "s");
+    expect(second).toEqual(first);
+    expect(second.dirtyPaths).toEqual(["README"]);
+    expect(second.unpushedCommitCount).toBe(1);
+    expect(launches).toEqual([]);
   });
 });

@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { cachedPromise } from "@/lib/cached-promise";
 import { existsSync } from "fs";
 import {
   indexIssues,
@@ -10,12 +9,14 @@ import type { DerivedState, Issue } from "../schemas.js";
 import { IssueError, refuseConflict } from "./errors.js";
 import { refuseSupersededStoryWorkRoot } from "./superseded-work-root.js";
 import {
-  branchUpstreamRef,
-  getOriginRemoteUrl,
-  refSha,
-  revListCount,
-  revListShas,
-} from "./git-read.js";
+  branchUpstream,
+  freshGitFacts,
+  RequestGitFacts,
+  resolveRef,
+  type GitFacts,
+  type RefSnapshot,
+  type ResolvedRef,
+} from "./git-facts.js";
 import { readAll } from "./issues.js";
 import { projectTrunk, projectWorkspace } from "./subtree.js";
 
@@ -26,40 +27,11 @@ export interface UnpushedCommitsResult {
   pushBlockedByStoryId?: string;
 }
 
-/** Per-request cache of read-only workspace checks shared across Stories in one Project. */
-export class UnpushedWorkspaceCache {
-  private readonly originCache = new Map<string, Promise<boolean>>();
-  private readonly refShaCache = new Map<string, Promise<string | null>>();
-  private readonly ownUnpushedCountCache = new Map<string, Promise<number>>();
-
-  hasOrigin(workspace: string): Promise<boolean> {
-    return cachedPromise(this.originCache, workspace, () =>
-      getOriginRemoteUrl(workspace).then((url) => url !== null),
-    );
-  }
-
-  refSha(workspace: string, ref: string): Promise<string | null> {
-    return cachedPromise(this.refShaCache, `${workspace}\0${ref}`, () =>
-      refSha(workspace, ref),
-    );
-  }
-
-  refExists(workspace: string, ref: string): Promise<boolean> {
-    return this.refSha(workspace, ref).then((sha) => sha !== null);
-  }
-
-  resolveOwnUnpushedCount(
-    storyId: string,
-    compute: () => Promise<number>,
-  ): Promise<number> {
-    return cachedPromise(this.ownUnpushedCountCache, storyId, compute);
-  }
-}
-
 export interface DeriveStoryUnpushedOptions {
   byId?: Map<string, Issue>;
   storiesById?: Map<string, Story>;
-  cache?: UnpushedWorkspaceCache;
+  /** Defaults to facts read from git for this call alone. */
+  requestFacts?: RequestGitFacts;
   workspace?: string;
   mergeBase?: string;
 }
@@ -70,12 +42,7 @@ interface UnpushedContext {
   storiesById: Map<string, Story>;
   workspace: string;
   trunk: string;
-  cache: UnpushedWorkspaceCache;
-}
-
-interface ResolvedRef {
-  ref: string;
-  sha: string;
+  requestFacts: RequestGitFacts;
 }
 
 interface ResolvedStoryWorkspace {
@@ -84,13 +51,13 @@ interface ResolvedStoryWorkspace {
   workspace: string;
   trunk: string;
   mergeBase?: string;
-  cache: UnpushedWorkspaceCache;
+  requestFacts: RequestGitFacts;
 }
 
 type StoryRemoteRefsState =
   | { status: "no-workspace" }
   | { status: "no-origin" }
-  | { status: "ready"; workspace: string; remoteRefs: ResolvedRef[] };
+  | { status: "ready"; facts: GitFacts; remoteRefs: ResolvedRef[] };
 
 function resolveStoryWorkspace(
   story: Story,
@@ -118,19 +85,18 @@ function resolveStoryWorkspace(
     workspace,
     trunk,
     mergeBase,
-    cache: options.cache ?? new UnpushedWorkspaceCache(),
+    requestFacts: options.requestFacts ?? new RequestGitFacts(freshGitFacts),
   };
 }
 
-async function resolveRemoteRefs(
-  workspace: string,
+function resolveRemoteRefs(
+  snapshot: RefSnapshot,
   opts: {
     branchName?: string;
     mergeBase?: string;
     trunk: string;
   },
-  cache: UnpushedWorkspaceCache,
-): Promise<ResolvedRef[]> {
+): ResolvedRef[] {
   const candidates = new Set<string>([`refs/remotes/origin/${opts.trunk}`]);
   if (opts.branchName) {
     candidates.add(`refs/remotes/origin/${opts.branchName}`);
@@ -138,26 +104,16 @@ async function resolveRemoteRefs(
   if (opts.mergeBase) {
     candidates.add(`refs/remotes/origin/${opts.mergeBase}`);
   }
-
-  const candidateList = [...candidates];
-  const [shas, upstreamRef] = await Promise.all([
-    Promise.all(candidateList.map((ref) => cache.refSha(workspace, ref))),
-    opts.branchName
-      ? branchUpstreamRef(workspace, opts.branchName)
-      : Promise.resolve(undefined),
-  ]);
-
-  const resolved: ResolvedRef[] = candidateList.flatMap((ref, index) => {
-    const sha = shas[index];
-    return sha ? [{ ref, sha }] : [];
-  });
-  if (upstreamRef && !resolved.some((entry) => entry.ref === upstreamRef)) {
-    const upstreamSha = await cache.refSha(workspace, upstreamRef);
-    if (upstreamSha) {
-      resolved.push({ ref: upstreamRef, sha: upstreamSha });
-    }
+  const upstream = opts.branchName
+    ? branchUpstream(snapshot, opts.branchName)
+    : undefined;
+  if (upstream) {
+    candidates.add(upstream.ref);
   }
-  return resolved;
+  return [...candidates].flatMap((ref) => {
+    const resolved = resolveRef(snapshot, ref);
+    return resolved ? [resolved] : [];
+  });
 }
 
 async function loadStoryRemoteRefs(
@@ -169,43 +125,39 @@ async function loadStoryRemoteRefs(
   if (!resolvedWorkspace) {
     return { status: "no-workspace" };
   }
-  const { workspace, trunk, mergeBase, cache } = resolvedWorkspace;
-  if (!(await cache.hasOrigin(workspace))) {
+  const { workspace, trunk, mergeBase, requestFacts } = resolvedWorkspace;
+  const facts = await requestFacts.forWorkspace(workspace);
+  if (!(await facts.hasOrigin())) {
     return { status: "no-origin" };
   }
-  const remoteRefs = await resolveRemoteRefs(
-    workspace,
-    { branchName: story.branchName, mergeBase, trunk },
-    cache,
-  );
-  return { status: "ready", workspace, remoteRefs };
+  const remoteRefs = resolveRemoteRefs(await facts.refSnapshot(), {
+    branchName: story.branchName,
+    mergeBase,
+    trunk,
+  });
+  return { status: "ready", facts, remoteRefs };
 }
 
-async function resolveExcludedRefs(
-  workspace: string,
+function resolveExcludedRefs(
+  snapshot: RefSnapshot,
   opts: {
     branchName: string;
     mergeBase?: string;
     unmergedParentBranch?: string;
     trunk: string;
   },
-  cache: UnpushedWorkspaceCache,
-): Promise<string[]> {
-  const parentRef = opts.unmergedParentBranch
-    ? `refs/heads/${opts.unmergedParentBranch}`
+): ResolvedRef[] {
+  const excluded = resolveRemoteRefs(snapshot, opts);
+  const parent = opts.unmergedParentBranch
+    ? resolveRef(snapshot, `refs/heads/${opts.unmergedParentBranch}`)
     : undefined;
-  const [remoteRefs, parentExists] = await Promise.all([
-    resolveRemoteRefs(workspace, opts, cache),
-    parentRef ? cache.refExists(workspace, parentRef) : Promise.resolve(false),
-  ]);
-  const excluded = remoteRefs.map((entry) => entry.ref);
-  if (parentRef && parentExists && !excluded.includes(parentRef)) {
-    excluded.push(parentRef);
+  if (parent && !excluded.some((entry) => entry.ref === parent.ref)) {
+    excluded.push(parent);
   }
   return excluded;
 }
 
-async function computeOwnUnpushedCount(
+async function ownUnpushedCount(
   story: Story,
   context: UnpushedContext,
   precomputedMergeBase?: string,
@@ -214,8 +166,10 @@ async function computeOwnUnpushedCount(
     return 0;
   }
 
-  const branchRef = `refs/heads/${story.branchName}`;
-  if (!(await context.cache.refExists(context.workspace, branchRef))) {
+  const facts = await context.requestFacts.forWorkspace(context.workspace);
+  const snapshot = await facts.refSnapshot();
+  const branch = resolveRef(snapshot, `refs/heads/${story.branchName}`);
+  if (!branch) {
     return 0;
   }
 
@@ -232,31 +186,14 @@ async function computeOwnUnpushedCount(
       context.trunk,
       context.byId,
     );
-  const excludedRefs = await resolveExcludedRefs(
-    context.workspace,
-    {
+  return facts.unreachableCount(
+    branch,
+    resolveExcludedRefs(snapshot, {
       branchName: story.branchName,
       mergeBase,
       unmergedParentBranch,
       trunk: context.trunk,
-    },
-    context.cache,
-  );
-
-  const revs =
-    excludedRefs.length > 0
-      ? [branchRef, "--not", ...excludedRefs]
-      : [branchRef];
-  return revListCount(context.workspace, revs);
-}
-
-function cachedOwnUnpushedCount(
-  story: Story,
-  context: UnpushedContext,
-  precomputedMergeBase?: string,
-): Promise<number> {
-  return context.cache.resolveOwnUnpushedCount(story.id, () =>
-    computeOwnUnpushedCount(story, context, precomputedMergeBase),
+    }),
   );
 }
 
@@ -265,9 +202,7 @@ async function findPushBlocker(
   context: UnpushedContext,
 ): Promise<string | undefined> {
   const counts = await Promise.all(
-    ancestorsBottomUp.map((ancestor) =>
-      cachedOwnUnpushedCount(ancestor, context),
-    ),
+    ancestorsBottomUp.map((ancestor) => ownUnpushedCount(ancestor, context)),
   );
   const blockerIndex = counts.findIndex((count) => count > 0);
   return blockerIndex === -1 ? undefined : ancestorsBottomUp[blockerIndex]?.id;
@@ -295,7 +230,7 @@ export async function refuseStoryRemotePrBlocked(
   const derivedById = refuseSupersededStoryWorkRoot(story, issues);
   const { unpushedCommitCount } = await deriveStoryUnpushedCommits(story, issues, {
     ...scope,
-    cache: new UnpushedWorkspaceCache(),
+    requestFacts: new RequestGitFacts(freshGitFacts),
   });
   if (unpushedCommitCount > 0) {
     refuseConflict(
@@ -324,8 +259,10 @@ export async function deriveStoryUnpushedCommits(
   if (!resolvedWorkspace) {
     return { unpushedCommitCount: 0 };
   }
-  const { byId, storiesById, workspace, trunk, mergeBase, cache } = resolvedWorkspace;
-  if (!(await cache.hasOrigin(workspace))) {
+  const { byId, storiesById, workspace, trunk, mergeBase, requestFacts } =
+    resolvedWorkspace;
+  const facts = await requestFacts.forWorkspace(workspace);
+  if (!(await facts.hasOrigin())) {
     return { unpushedCommitCount: 0 };
   }
 
@@ -335,12 +272,12 @@ export async function deriveStoryUnpushedCommits(
     storiesById,
     workspace,
     trunk,
-    cache,
+    requestFacts,
   };
 
   const ancestors = unmergedStackAncestors(story, storiesById);
   const [unpushedCommitCount, pushBlockedByStoryId] = await Promise.all([
-    cachedOwnUnpushedCount(story, context, mergeBase),
+    ownUnpushedCount(story, context, mergeBase),
     findPushBlocker(ancestors, context),
   ]);
 
@@ -390,14 +327,7 @@ export async function deriveStoryUnpushedCommitShas(
     return new Set(shas);
   }
 
-  const unpushedFromGit = new Set(
-    await revListShas(loaded.workspace, [
-      ...shas,
-      "--not",
-      ...loaded.remoteRefs.map((entry) => entry.ref),
-    ]),
-  );
-  return new Set(shas.filter((sha) => unpushedFromGit.has(sha)));
+  return new Set(await loaded.facts.unreachableShas(shas, loaded.remoteRefs));
 }
 
 /**
