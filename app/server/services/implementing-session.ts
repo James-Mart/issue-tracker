@@ -6,6 +6,8 @@ import {
 import { COMPOSER_25_PIN_ID } from "./model-pins.js";
 import { requireProjectWorkspace } from "./project-workspace.js";
 
+const IMPLEMENTING_COORDINATOR_ROLE = "issue-tracker-implementing-coordinator";
+
 /**
  * Open an implementing session and start its first turn.
  * The caller supplies the full first-prompt text.
@@ -27,6 +29,7 @@ export async function startImplementingChannelSession(
       model: COMPOSER_25_PIN_ID,
       issueId: input.issueId,
       channel: "implementing",
+      role: IMPLEMENTING_COORDINATOR_ROLE,
       message: input.message,
     },
     sessions,

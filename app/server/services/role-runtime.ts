@@ -6,34 +6,34 @@ import type {
   SettingSource,
   ToolName,
 } from "@cursor/sdk";
-import { z } from "zod";
-import {
-  SUPPORTING_DOC_KEYS,
-  type SupportingDocKey,
-} from "../issue-constants.js";
+import type { SupportingDocKey } from "../issue-constants.js";
 import { splitFrontmatter } from "./agent-definitions.js";
 import type { AgentCapabilities } from "./agent-sdk.js";
 import { IssueError } from "./errors.js";
 import { readIssueOrThrow } from "./issues.js";
 import { playwrightMcpServer } from "./playwright-mcp.js";
-import { defaultAgentsDir, listSpawnableRoleIds } from "./role-bodies.js";
+import { defaultAgentsDir, listRoleDefinitionIds } from "./role-bodies.js";
+import {
+  loadCapabilityManifest,
+  ROLE_LAUNCH_KINDS,
+  type CapabilityManifest,
+  type CapabilitySet,
+  type CustomToolName,
+  type ManifestInjectEntry,
+  type ManifestRoleEntry,
+  type ResolvedCapabilitySet,
+  type RoleLaunchKind,
+} from "./role-manifest.js";
 import { readSupportingDocBlock } from "./supporting-docs.js";
 
-const MANIFEST_FILE = "capabilities.json";
-
-const CUSTOM_TOOL_NAMES = [
-  "delegate",
-  "delegations",
-  "file_cursor_sdk_bug",
-  "agent_stack_start",
-  "agent_stack_stop",
-  "agent_stack_redeploy",
-  "issue_read",
-  "git_read",
-  "review_finding",
-] as const;
-
-export type CustomToolName = (typeof CUSTOM_TOOL_NAMES)[number];
+export {
+  ROLE_LAUNCH_KINDS,
+  type CapabilityManifest,
+  type CapabilitySet,
+  type CustomToolName,
+  type ResolvedCapabilitySet,
+  type RoleLaunchKind,
+};
 
 /** The verification stack belongs to a conversation; spawns without one omit it. */
 const AGENT_STACK_TOOLS: ReadonlySet<CustomToolName> = new Set([
@@ -48,84 +48,6 @@ const MCP_SERVERS: Record<
 > = {
   playwright: playwrightMcpServer,
 };
-
-const settingSourceSchema = z.enum([
-  "project",
-  "user",
-  "team",
-  "mdm",
-  "plugins",
-  "all",
-]) satisfies z.ZodType<SettingSource>;
-
-const capabilitiesSchema = z.strictObject({
-  settingSources: z.array(settingSourceSchema),
-  inject: z.array(
-    z.strictObject({
-      kind: z.enum(["skill", "rule"]),
-      path: z.string().min(1),
-    }),
-  ),
-  customTools: z.array(z.enum(CUSTOM_TOOL_NAMES)),
-  builtins: z.array(z.string().min(1)),
-  mcp: z.array(z.enum(["playwright"])),
-});
-
-const supportingDocKeySchema = z.enum(SUPPORTING_DOC_KEYS);
-
-const profileSchema = capabilitiesSchema
-  .extend({
-    description: z.string().optional(),
-  })
-  .strict();
-
-const extendSchema = capabilitiesSchema
-  .pick({
-    inject: true,
-    customTools: true,
-    builtins: true,
-    mcp: true,
-  })
-  .extend({
-    supportingDocs: z.array(supportingDocKeySchema),
-  })
-  .partial()
-  .strict();
-
-const roleEntrySchema = z.strictObject({
-  profile: z.string(),
-  extend: extendSchema.optional(),
-});
-
-const noRoleEntrySchema = z.strictObject({
-  profile: z.string(),
-});
-
-const manifestSchema = z.strictObject({
-  noRole: noRoleEntrySchema,
-  profiles: z.record(z.string(), profileSchema),
-  roles: z.record(z.string(), roleEntrySchema),
-});
-
-export type CapabilitySet = z.infer<typeof capabilitiesSchema>;
-type ManifestInjectEntry = CapabilitySet["inject"][number];
-type RoleExtension = z.infer<typeof extendSchema>;
-type ManifestRoleEntry = z.infer<typeof roleEntrySchema>;
-type ManifestNoRoleEntry = z.infer<typeof noRoleEntrySchema>;
-
-export interface ResolvedCapabilitySet extends CapabilitySet {
-  supportingDocs: SupportingDocKey[];
-}
-
-interface ManifestProfile extends CapabilitySet {
-  description: string;
-}
-
-export interface CapabilityManifest {
-  noRole: ManifestNoRoleEntry;
-  profiles: Record<string, ManifestProfile>;
-  roles: Record<string, ManifestRoleEntry>;
-}
 
 /** Document contract before a spawn filters tools or scopes MCP. */
 export interface CapabilityDocumentSlice {
@@ -172,138 +94,8 @@ export interface RoleRuntime {
   mcp: Record<string, McpServerConfig>;
 }
 
-function assertDisjointExtensionEntries<T>(
-  manifestPath: string,
-  role: string,
-  field: string,
-  profileId: string,
-  granted: readonly T[],
-  added: readonly T[] | undefined,
-  key: (item: T) => string,
-  label: (item: T) => string,
-): void {
-  if (!added) return;
-  const grantedKeys = new Set(granted.map(key));
-  const seenKeys = new Set<string>();
-  for (const item of added) {
-    const itemKey = key(item);
-    if (grantedKeys.has(itemKey)) {
-      throw new Error(
-        `${manifestPath}: role "${role}": extend.${field} "${label(item)}" is already granted by profile "${profileId}"`,
-      );
-    }
-    if (seenKeys.has(itemKey)) {
-      throw new Error(
-        `${manifestPath}: role "${role}": duplicate extend.${field} "${label(item)}"`,
-      );
-    }
-    seenKeys.add(itemKey);
-  }
-}
-
-function validateRoleExtension(
-  manifestPath: string,
-  agentsDir: string,
-  role: string,
-  profileId: string,
-  profile: ManifestProfile,
-  extend: RoleExtension,
-): void {
-  assertDisjointExtensionEntries(
-    manifestPath,
-    role,
-    "inject",
-    profileId,
-    profile.inject,
-    extend.inject,
-    (row) => resolve(agentsDir, row.path),
-    (row) => row.path,
-  );
-  const identity = (item: string) => item;
-  const stringFields = [
-    ["customTools", profile.customTools, extend.customTools],
-    ["builtins", profile.builtins, extend.builtins],
-    ["mcp", profile.mcp, extend.mcp],
-    ["supportingDocs", [], extend.supportingDocs],
-  ] as const;
-  for (const [field, granted, added] of stringFields) {
-    assertDisjointExtensionEntries(
-      manifestPath,
-      role,
-      field,
-      profileId,
-      granted,
-      added,
-      identity,
-      identity,
-    );
-  }
-}
-
-function loadCapabilityManifest(agentsDir: string): CapabilityManifest {
-  const path = join(agentsDir, MANIFEST_FILE);
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(readFileSync(path, "utf8"));
-  } catch (err) {
-    throw new Error(`${path}: unreadable capability manifest`, { cause: err });
-  }
-  const result = manifestSchema.safeParse(parsed);
-  if (!result.success) {
-    throw new Error(`${path}: ${z.prettifyError(result.error)}`);
-  }
-  const raw = result.data;
-  const profiles: Record<string, ManifestProfile> = {};
-  for (const [profileId, profile] of Object.entries(raw.profiles)) {
-    const rawDescription = profile.description;
-    if (rawDescription === undefined || rawDescription.trim().length === 0) {
-      throw new Error(`${path}: profile "${profileId}" has no description`);
-    }
-    if (/[\r\n]/.test(rawDescription)) {
-      throw new Error(
-        `${path}: profile "${profileId}" description must be one line`,
-      );
-    }
-    profiles[profileId] = {
-      ...profile,
-      description: rawDescription.trim(),
-    };
-  }
-  if (!Object.hasOwn(profiles, raw.noRole.profile)) {
-    throw new Error(
-      `${path}: noRole names unknown profile "${raw.noRole.profile}"`,
-    );
-  }
-  const definitionsWithoutEntry = new Set(listSpawnableRoleIds(agentsDir));
-  for (const [role, entry] of Object.entries(raw.roles)) {
-    if (!definitionsWithoutEntry.delete(role)) {
-      throw new Error(`${path}: "${role}" matches no spawnable role`);
-    }
-    if (!Object.hasOwn(profiles, entry.profile)) {
-      throw new Error(`${path}: "${role}" names unknown profile "${entry.profile}"`);
-    }
-    if (entry.extend) {
-      validateRoleExtension(
-        path,
-        agentsDir,
-        role,
-        entry.profile,
-        profiles[entry.profile]!,
-        entry.extend,
-      );
-    }
-  }
-  const [definitionWithoutEntry] = definitionsWithoutEntry;
-  if (definitionWithoutEntry !== undefined) {
-    throw new Error(
-      `${path}: role definition ${join(agentsDir, `${definitionWithoutEntry}.md`)} has no manifest entry`,
-    );
-  }
-  return {
-    noRole: raw.noRole,
-    profiles,
-    roles: raw.roles,
-  };
+function readManifest(agentsDir: string): CapabilityManifest {
+  return loadCapabilityManifest(agentsDir, listRoleDefinitionIds(agentsDir));
 }
 
 function injectRow(agentsDir: string, row: ManifestInjectEntry): InjectRow {
@@ -321,6 +113,17 @@ function manifestRoleEntry(
     throw new Error(`role "${roleId}" has no capability manifest entry`);
   }
   return manifest.roles[roleId]!;
+}
+
+/** Reject roles the manifest marks as server-launched session-only. */
+export function assertDelegableRole(
+  roleId: string,
+  agentsDir: string = defaultAgentsDir(),
+): void {
+  const entry = manifestRoleEntry(readManifest(agentsDir), roleId);
+  if (!entry.launch.includes("delegable")) {
+    throw new Error(`role "${roleId}" is launched by the server only`);
+  }
 }
 
 /**
@@ -438,8 +241,8 @@ function documentSlice(
 
 /**
  * The capability document the catalog shows: the set a session with no role
- * resolves, each profile, and one slice per spawnable role id. Custom tools
- * are the manifest allowlist. MCP is the allowed server names.
+ * resolves, each profile, and one slice per role id. Custom tools are the
+ * manifest allowlist. MCP is the allowed server names.
  */
 export function readSpawnContracts(
   roleIds: readonly string[],
@@ -454,10 +257,11 @@ export function readSpawnContracts(
   roles: {
     id: string;
     profileId: string;
+    launch: RoleLaunchKind[];
     slice: CapabilityDocumentSlice;
   }[];
 } {
-  const manifest = loadCapabilityManifest(agentsDir);
+  const manifest = readManifest(agentsDir);
   return {
     noRole: documentSlice(agentsDir, resolveRoleSet(manifest, undefined)),
     profiles: Object.entries(manifest.profiles).map(([id, profile]) => ({
@@ -465,19 +269,23 @@ export function readSpawnContracts(
       description: profile.description,
       slice: documentSlice(agentsDir, profile),
     })),
-    roles: roleIds.map((id) => ({
-      id,
-      profileId: manifestRoleEntry(manifest, id).profile,
-      slice: documentSlice(agentsDir, resolveRoleSet(manifest, id), id),
-    })),
+    roles: roleIds.map((id) => {
+      const entry = manifestRoleEntry(manifest, id);
+      return {
+        id,
+        profileId: entry.profile,
+        launch: [...entry.launch],
+        slice: documentSlice(agentsDir, resolveRoleSet(manifest, id), id),
+      };
+    }),
   };
 }
 
 /**
- * The capability contract one spawn runs with. `role` is the spawnable role
- * id; omit it for spawns with no role (Project chat, manual issue-channel
- * sessions, and server-launched sessions that carry no role), which resolve
- * the `noRole` profile. The role file keeps only the model pin; profile
+ * The capability contract one spawn runs with. `role` is the manifest role
+ * id; omit it for roleless spawns (only Project chat and manual issue-channel
+ * sessions), which resolve the `noRole` profile. Session-only manifest roles
+ * omit a frontmatter model pin; delegable roles require one. Profile
  * membership comes from the manifest's role entry.
  */
 export function resolveRoleRuntime(
@@ -485,7 +293,7 @@ export function resolveRoleRuntime(
   context: RoleRuntimeContext,
   agentsDir: string = defaultAgentsDir(),
 ): RoleRuntime {
-  const manifest = loadCapabilityManifest(agentsDir);
+  const manifest = readManifest(agentsDir);
   const capabilities = resolveRoleSet(manifest, role);
   const hasConversation = context.conversationId !== undefined;
 

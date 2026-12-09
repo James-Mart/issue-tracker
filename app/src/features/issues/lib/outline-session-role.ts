@@ -51,3 +51,18 @@ const OUTLINE_ROLE_CHANNELS = {
 export function outlineChannelForRole(role: OutlineSessionRole): OutlineChannel {
   return OUTLINE_ROLE_CHANNELS[role];
 }
+
+const OUTLINE_MANIFEST_ROLE_IDS = {
+  decomposer: "issue-tracker-decomposer",
+  reconciler: "issue-tracker-reconciler",
+  polish: "issue-tracker-polish",
+  check: "issue-tracker-outline-check",
+  describer: "issue-tracker-describer",
+} as const satisfies Partial<Record<OutlineSessionRole, string>>;
+
+export type OutlineManifestRole = keyof typeof OUTLINE_MANIFEST_ROLE_IDS;
+
+/** Capability manifest role id for an outline session role. */
+export function outlineManifestRoleId(role: OutlineManifestRole): string {
+  return OUTLINE_MANIFEST_ROLE_IDS[role];
+}

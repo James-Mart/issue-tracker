@@ -1,36 +1,28 @@
-import { skillPath } from "@/lib/plugin-paths";
 import { planSettingsPrompt, type PlanSettings } from "./outline-planning-launch";
-import { planningSessionMessage } from "./planning-launch";
 
-/** A follow-up planning session: the brief and the outline version it was written against. */
-export type EffortPlanningFollowUp = { version: number; brief: string };
+/** Mode of a server-launched planning session on an Effort. */
+export type EffortPlanningMode =
+  | { kind: "grill" }
+  | { kind: "auto-plan"; stakeholder: string }
+  | { kind: "follow-up"; version: number; brief: string };
 
-/**
- * First prompt for a planning session on an Effort. Without a follow-up the
- * session grills the Effort's idea, under auto-plan when the Effort has a
- * stakeholder.
- */
+/** First prompt carrying the Effort's arguments for one planning mode. */
 export function effortPlanningSessionMessage(
-  effort: PlanSettings & {
-    id: string;
-    decompositionGate: boolean;
-    stakeholder?: string;
-  },
-  followUp?: EffortPlanningFollowUp,
+  effort: PlanSettings & { id: string; decompositionGate: boolean },
+  mode: EffortPlanningMode,
 ): string {
+  const prefix = `Effort: \`${effort.id}\`.`;
   const settings =
     `Decomposition gate: \`${effort.decompositionGate}\`. ` +
     planSettingsPrompt(effort);
-  if (followUp === undefined) {
+  if (mode.kind === "auto-plan") {
+    return `${prefix} Stakeholder model: ${mode.stakeholder}. ${settings}`;
+  }
+  if (mode.kind === "follow-up") {
     return (
-      `${planningSessionMessage(effort.id, effort.stakeholder)} ` +
-      `Effort: \`${effort.id}\`. ${settings}`
+      `${prefix} Version: \`${mode.version}\`. ${settings}\n` +
+      `Brief:\n${mode.brief}`
     );
   }
-  return (
-    `Start a new planning session on ${effort.id} in the issue tracker. ` +
-    `Read ${skillPath("issue-tracker-plan")} and follow it. ` +
-    `Effort: \`${effort.id}\`. Version: \`${followUp.version}\`. ${settings}\n` +
-    `Brief:\n${followUp.brief}`
-  );
+  return `${prefix} ${settings}`;
 }

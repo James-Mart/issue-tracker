@@ -42,6 +42,7 @@ import { resolveDelegateModel } from "./delegate-model.js";
 import { formatModelSelection } from "./model-pins.js";
 import {
   agentCapabilities,
+  assertDelegableRole,
   resolveRoleRuntime,
   withInject,
   type CustomToolName,
@@ -619,6 +620,7 @@ export function createDelegateCustomTools(
 
         const agentsDir = options.agentsDir;
 
+        assertDelegableRole(role, agentsDir);
         const resolvedModel = resolveDelegateModel(role, issueId, agentsDir);
         if (!resolvedModel.ok) {
           return resolvedModel;

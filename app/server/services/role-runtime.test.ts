@@ -1,7 +1,7 @@
 import { readFileSync } from "fs";
 import { join } from "path";
 import { describe, expect, it } from "vitest";
-import { defaultAgentsDir, listSpawnableRoleIds } from "./role-bodies.js";
+import { defaultAgentsDir, listRoleDefinitionIds } from "./role-bodies.js";
 
 describe("capability manifest", () => {
   it("gives every role definition an entry on a named profile", () => {
@@ -17,7 +17,7 @@ describe("capability manifest", () => {
     };
 
     expect(new Set(Object.keys(manifest.roles))).toEqual(
-      new Set(listSpawnableRoleIds(agentsDir)),
+      new Set(listRoleDefinitionIds(agentsDir)),
     );
     for (const entry of Object.values(manifest.roles)) {
       expect(Object.keys(manifest.profiles)).toContain(entry.profile);

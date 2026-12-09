@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "fs";
+import { existsSync, readdirSync, readFileSync } from "fs";
 import { join } from "path";
 import { pluginDir } from "../config.js";
 import {
@@ -9,6 +9,7 @@ import {
   BUILT_IN_PINS_BY_ID,
   findRetiredBuiltIn,
 } from "./built-in-model-pins.js";
+import { loadCapabilityManifest, MANIFEST_FILE } from "./role-manifest.js";
 
 export function defaultAgentsDir(): string {
   return join(pluginDir, "agents");
@@ -54,8 +55,8 @@ function readRoleFile(
   return { fileName, frontmatter: parsed.frontmatter };
 }
 
-/** Spawnable role ids: `agents/*.md` except includes (`_*`). */
-export function listSpawnableRoleIds(
+/** All role definition ids on disk: `agents/*.md` except includes (`_*`). */
+export function listRoleDefinitionIds(
   agentsDir: string = defaultAgentsDir(),
 ): string[] {
   let entries: string[];
@@ -70,6 +71,15 @@ export function listSpawnableRoleIds(
     .filter((entry) => entry.endsWith(".md") && !entry.startsWith("_"))
     .map((entry) => entry.slice(0, -".md".length))
     .sort((a, b) => a.localeCompare(b));
+}
+
+/** Role ids that `delegate` may spawn (omits server-launched session-only roles). */
+export function listSpawnableRoleIds(
+  agentsDir: string = defaultAgentsDir(),
+): string[] {
+  const roleIds = listRoleDefinitionIds(agentsDir);
+  const manifest = loadCapabilityManifest(agentsDir, roleIds);
+  return roleIds.filter((id) => manifest.roles[id]!.launch.includes("delegable"));
 }
 
 /** Read a spawnable role's frontmatter model pin without checking built-in membership. */
@@ -118,11 +128,15 @@ export function loadRoleDescription(
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
-/** Fail fast when a spawnable role is missing required frontmatter. */
+/** Fail fast when a role definition is missing required frontmatter. */
 export function validateRoleBodies(
   agentsDir: string = defaultAgentsDir(),
 ): void {
-  for (const roleId of listSpawnableRoleIds(agentsDir)) {
+  const roleIds = listRoleDefinitionIds(agentsDir);
+  const manifest = existsSync(join(agentsDir, MANIFEST_FILE))
+    ? loadCapabilityManifest(agentsDir, roleIds)
+    : undefined;
+  for (const roleId of roleIds) {
     const entry = `${roleId}.md`;
     const source = readFileSync(join(agentsDir, entry), "utf8");
     const parsed = splitFrontmatter(source);
@@ -134,7 +148,12 @@ export function validateRoleBodies(
     if (typeof name !== "string" || name.length === 0) {
       throw new Error(`${entry}: missing name`);
     }
-    requireModelPin(entry, model);
+    const delegable =
+      manifest === undefined ||
+      manifest.roles[roleId]!.launch.includes("delegable");
+    if (delegable || model !== undefined) {
+      requireModelPin(entry, model);
+    }
     requireReadOnlyFlag(entry, parsed.frontmatter.readonly);
     if (worktree !== undefined && worktree !== "exclusive") {
       throw new Error(`${entry}: worktree must be "exclusive" when set`);

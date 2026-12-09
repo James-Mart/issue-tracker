@@ -3,6 +3,7 @@ import {
   outlinePlanningSessionModel,
   outlinePlanningSessionTitle,
 } from "../../src/features/issues/lib/outline-planning-launch.js";
+import { outlineManifestRoleId } from "../../src/features/issues/lib/outline-session-role.js";
 import { outlineChannelForRole } from "../schemas.js";
 import type { ConversationMessageSessions } from "./conversation-message.js";
 import { startIssueChannelSession } from "./conversations.js";
@@ -41,6 +42,7 @@ export async function startDescriber(
       model: outlinePlanningSessionModel(effort.stakeholder),
       issueId: effort.id,
       channel: outlineChannelForRole("describer"),
+      role: outlineManifestRoleId("describer"),
       outlineRole: "describer",
       message: outlineDescriberSessionMessage(effort.id),
     },

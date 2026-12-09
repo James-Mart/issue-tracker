@@ -1,12 +1,13 @@
 import { dirname, relative } from "path";
 import {
   defaultAgentsDir,
-  listSpawnableRoleIds,
+  listRoleDefinitionIds,
   loadRoleDescription,
 } from "./role-bodies.js";
 import {
   readSpawnContracts,
   type CapabilityDocumentSlice,
+  type RoleLaunchKind,
 } from "./role-runtime.js";
 
 const ROLE_TITLE_PREFIX = "issue-tracker-";
@@ -35,6 +36,8 @@ export interface CatalogEntry {
   profileId?: string;
   /** Profile the role uses, titled for the catalog. Present on role entries. */
   profileTitle?: string;
+  /** How the role may be launched. Present on role entries. */
+  launch?: RoleLaunchKind[];
   description?: string;
   contract: CatalogContract;
 }
@@ -85,11 +88,11 @@ function catalogContract(
   };
 }
 
-/** Read-only catalog of the capability document and every spawnable role. */
+/** Read-only catalog of the capability document and every manifest role. */
 export function readCapabilityCatalog(
   agentsDir: string = defaultAgentsDir(),
 ): CapabilityCatalog {
-  const roleIds = listSpawnableRoleIds(agentsDir);
+  const roleIds = listRoleDefinitionIds(agentsDir);
   const document = readSpawnContracts(roleIds, agentsDir);
   return {
     sharedDefault: {
@@ -114,6 +117,7 @@ export function readCapabilityCatalog(
         roleId: role.id,
         profileId: role.profileId,
         profileTitle: profileCatalogTitle(role.profileId),
+        launch: role.launch,
         ...(description ? { description } : {}),
         contract: catalogContract(agentsDir, role.slice),
       };

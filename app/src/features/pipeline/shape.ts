@@ -114,7 +114,7 @@ const planning: Pipeline = {
       name: "Decomposer",
       kind: "step",
       pipeline: "planning",
-      source: "agents/_issue-tracker-decomposer.md",
+      source: "agents/issue-tracker-decomposer.md",
     },
     {
       id: "polish",

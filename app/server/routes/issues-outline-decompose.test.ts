@@ -128,6 +128,7 @@ describe("POST /api/issues/:id/outline/decompose", () => {
       id: body.id,
       issueId: "spec",
       channel: "decomposition",
+      role: "issue-tracker-decomposer",
       outlineRole: "decomposer",
       model: expectedModel,
       title: "Decompose Feature",

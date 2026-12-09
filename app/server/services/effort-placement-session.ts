@@ -15,6 +15,7 @@ import {
   type OutlineExecutionGate,
   type OutlinePlacementStep,
 } from "../../src/features/issues/lib/outline-planning-launch.js";
+import { outlineManifestRoleId } from "../../src/features/issues/lib/outline-session-role.js";
 import type { DecomposerSlot } from "../decomposer-slots.js";
 import type { Effort } from "../schemas/effort.js";
 import { shapeGateSchema, type ShapeGate } from "../schemas/work-root-proposal.js";
@@ -245,6 +246,7 @@ function placementSessionInput(effort: Effort, input: EffortPlacementSession) {
     ),
     issueId: effort.id,
     channel: outlineChannelForRole(input.role),
+    role: outlineManifestRoleId(input.role),
     outlineRole: input.role,
     message: placementMessage(effort.id, input),
   };
@@ -320,6 +322,7 @@ export async function createEffortCheckSession(
       model: outlinePlanningSessionModel(effort.stakeholder),
       issueId: effort.id,
       channel: outlineChannelForRole("check"),
+      role: outlineManifestRoleId("check"),
       outlineRole: "check",
       message: outlineCheckSessionMessage({ effortId: effort.id, ...input }),
     },

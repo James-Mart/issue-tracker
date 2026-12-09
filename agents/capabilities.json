@@ -126,9 +126,37 @@
   },
   "roles": {
     "issue-tracker-auto-plan-discriminator": { "profile": "shell" },
+    "issue-tracker-auto-plan-stakeholder": {
+      "profile": "coordinator",
+      "launch": ["session"],
+      "extend": {
+        "inject": [
+          { "kind": "rule", "path": "_issue-tracker-workspace-gate.md" },
+          { "kind": "rule", "path": "_issue-tracker-consult-supporting-doc.md" },
+          { "kind": "skill", "path": "../skills/issue-tracker-auto-plan/SKILL.md" },
+          {
+            "kind": "rule",
+            "path": "../skills/issue-tracker-auto-plan/references/finalize.md"
+          }
+        ],
+        "builtins": ["edit"],
+        "supportingDocs": ["vision", "gateRubric"]
+      }
+    },
     "issue-tracker-code-reviewer": {
       "profile": "read-only",
       "extend": { "customTools": ["review_finding"] }
+    },
+    "issue-tracker-decomposer": {
+      "profile": "coordinator",
+      "launch": ["session"],
+      "extend": {
+        "inject": [
+          { "kind": "rule", "path": "_issue-tracker-workspace-gate.md" },
+          { "kind": "skill", "path": "../skills/issue-tracker-authoring/SKILL.md" }
+        ],
+        "builtins": ["edit"]
+      }
     },
     "issue-tracker-design-conformance": {
       "profile": "coordinator",
@@ -140,10 +168,38 @@
         "supportingDocs": ["designSystem"]
       }
     },
+    "issue-tracker-describer": {
+      "profile": "coordinator",
+      "launch": ["session"],
+      "extend": {
+        "inject": [
+          { "kind": "rule", "path": "_issue-tracker-workspace-gate.md" },
+          { "kind": "rule", "path": "_issue-tracker-publishing-voice.md" },
+          { "kind": "rule", "path": "_issue-tracker-plan-body.md" }
+        ],
+        "builtins": ["edit"]
+      }
+    },
     "issue-tracker-general": { "profile": "chat" },
     "issue-tracker-git": {
       "profile": "shell",
       "extend": { "builtins": ["edit"] }
+    },
+    "issue-tracker-implementing-coordinator": {
+      "profile": "coordinator",
+      "launch": ["session"],
+      "extend": {
+        "inject": [
+          { "kind": "rule", "path": "_issue-tracker-verification-store.md" },
+          { "kind": "rule", "path": "_issue-tracker-workspace-gate.md" },
+          { "kind": "skill", "path": "../skills/issue-tracker-work/SKILL.md" },
+          {
+            "kind": "rule",
+            "path": "../skills/issue-tracker-work/references/completion.md"
+          }
+        ],
+        "builtins": ["updateTodos"]
+      }
     },
     "issue-tracker-implementor": {
       "profile": "workspace",
@@ -170,6 +226,13 @@
       }
     },
     "issue-tracker-model-discriminator": { "profile": "shell" },
+    "issue-tracker-outline-check": {
+      "profile": "shell",
+      "launch": ["session"],
+      "extend": {
+        "builtins": ["edit"]
+      }
+    },
     "issue-tracker-plan-authoring-conformance": {
       "profile": "read-only",
       "extend": {
@@ -226,6 +289,7 @@
     },
     "issue-tracker-planner": {
       "profile": "coordinator",
+      "launch": ["delegable", "session"],
       "extend": {
         "inject": [
           { "kind": "rule", "path": "_issue-tracker-workspace-gate.md" },
@@ -235,6 +299,35 @@
         ],
         "builtins": ["edit"],
         "supportingDocs": ["codingStandards"]
+      }
+    },
+    "issue-tracker-polish": {
+      "profile": "coordinator",
+      "launch": ["session"],
+      "extend": {
+        "inject": [
+          { "kind": "rule", "path": "_issue-tracker-workspace-gate.md" },
+          { "kind": "rule", "path": "_issue-tracker-consult-supporting-doc.md" },
+          { "kind": "rule", "path": "_issue-tracker-plan-polish-check-base.md" },
+          { "kind": "skill", "path": "../skills/issue-tracker-plan-polish/SKILL.md" },
+          {
+            "kind": "rule",
+            "path": "../skills/issue-tracker-plan-polish/references/aggregate-apply-summary.md"
+          }
+        ],
+        "builtins": ["edit"],
+        "supportingDocs": ["vision"]
+      }
+    },
+    "issue-tracker-reconciler": {
+      "profile": "shell",
+      "launch": ["session"],
+      "extend": {
+        "inject": [
+          { "kind": "rule", "path": "_issue-tracker-workspace-gate.md" },
+          { "kind": "skill", "path": "../skills/issue-tracker-authoring/SKILL.md" }
+        ],
+        "builtins": ["edit"]
       }
     },
     "issue-tracker-research": { "profile": "read-only" },
