@@ -1,7 +1,7 @@
 import { Option, type Command } from "commander";
 import { coercePositiveInt } from "./cli-coerce.js";
 import { TRACE_SOURCES, type TraceSource } from "./server/schemas/trace.js";
-import { DAY_MS, listTraces, showTrace } from "./server/services/trace-read.js";
+import { DAY_MS, listTraces, showTrace, traceStats } from "./server/services/trace-read.js";
 
 type Run = (action: () => unknown) => Promise<void>;
 
@@ -23,6 +23,16 @@ function parseTraceTime(flag: string, value: string, now: number): Date {
     throw new Error(`${flag} "${value}" is not an ISO date-time or a span ago like 30m, 2h, 7d`);
   }
   return new Date(ms);
+}
+
+function parseTimeBounds(
+  opts: { since?: string; until?: string },
+  now: number,
+): { since?: Date; until?: Date } {
+  return {
+    since: opts.since === undefined ? undefined : parseTraceTime("--since", opts.since, now),
+    until: opts.until === undefined ? undefined : parseTraceTime("--until", opts.until, now),
+  };
 }
 
 export function registerTraceCommands(program: Command, run: Run): void {
@@ -70,8 +80,7 @@ CLI attrs:
           const traces = listTraces({
             source: opts.source,
             name: opts.name,
-            since: opts.since === undefined ? undefined : parseTraceTime("--since", opts.since, now),
-            until: opts.until === undefined ? undefined : parseTraceTime("--until", opts.until, now),
+            ...parseTimeBounds(opts, now),
             marked: opts.marked === true,
             limit: coercePositiveInt(opts.limit, "--limit"),
           });
@@ -106,5 +115,44 @@ Output shape:
         }
         console.log(JSON.stringify(result, null, 2));
       }),
+    );
+
+  trace
+    .command("stats")
+    .description("print per-name count, p50, and p95 latency stats as JSON")
+    .addOption(new Option("--source <source>", "only traces from this source").choices(TRACE_SOURCES))
+    .option("--since <time>", "only traces started at or after this ISO time or span ago (30m, 2h, 7d)")
+    .option("--until <time>", "only traces started at or before this ISO time or span ago")
+    .option("--sha <sha>", "only traces whose app git sha equals or starts with this sha")
+    .addHelpText(
+      "after",
+      `
+Output shape:
+  names           per-(source, name) latency stats, slowest p95 first (stream-flagged
+                  traces excluded):
+                    { name, source, count, p50, p95 }
+                  p50 and p95 are nearest-rank percentiles in milliseconds
+  folded          per-route interaction names folded into "other" (from summaries carrying
+                  attrs.route and attrs.foldedName), sorted by route:
+                    { route, names }
+  malformedLines  lines skipped as malformed in the trace segments read
+`,
+    )
+    .action(
+      (opts: {
+        source?: TraceSource;
+        since?: string;
+        until?: string;
+        sha?: string;
+      }) =>
+        run(() => {
+          const now = Date.now();
+          const stats = traceStats({
+            source: opts.source,
+            ...parseTimeBounds(opts, now),
+            sha: opts.sha,
+          });
+          console.log(JSON.stringify(stats, null, 2));
+        }),
     );
 }

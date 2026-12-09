@@ -850,6 +850,16 @@ issue apply|tree|summary|list|discriminator|trace
   traces), and `markers` holds the slow markers covering them (earliest `at`
   first). Exits non-zero when `<traceId>` is not found. `--help` documents the
   shape. Loads no agent SDK, Playwright, or agent services module.
+- **`trace stats`** — `issue trace stats` prints
+  `{ names, folded, malformedLines }` JSON from the [trace store](#trace-store)
+  of the store this process serves: `names` holds
+  `{ name, source, count, p50, p95 }` per `(source, name)` (nearest-rank
+  milliseconds, slowest `p95` first, stream-flagged traces excluded), `folded`
+  holds `{ route, names }` for interaction names folded into `other` (read from
+  `attrs.route` and `attrs.foldedName`), and `malformedLines` counts skipped
+  lines. Filters: `--source`, `--since` / `--until` (ISO time or a span ago
+  like `2h`), and `--sha` (full app git sha or prefix). `--help` documents the
+  shape. Loads no agent SDK, Playwright, or agent services module.
 
 <a id="kind-scoped-get--set"></a>
 
@@ -1113,7 +1123,9 @@ traces/
   durationMs, attrs? }] }`; marker `{ id, at, traceId?, note? }`. `sha` is
   the app git sha, null when the app is not a git checkout. `traceId` links a
   client interaction to the server spans it caused. A marker covers the trace
-  it names and every trace that overlaps the 15 s before `at`.
+  it names and every trace that overlaps the 15 s before `at`. Summaries
+  whose interaction name folded into `other` for a route carry `attrs.route`
+  and `attrs.foldedName` (the real name).
 - **Malformed lines.** A reader skips a line that is not a valid record and
   counts it.
 - **CLI spans.** Every `issue` invocation appends one `cli` summary when it
@@ -1127,7 +1139,7 @@ traces/
   A span that cannot be written prints a warning to stderr and leaves the exit
   code unchanged.
 
-Read traces with [`issue trace list` and `issue trace show`](#global-ops).
+Read traces with [`issue trace list`, `issue trace show`, and `issue trace stats`](#global-ops).
 
 ### Model pins
 

@@ -22,13 +22,16 @@ export const MARKER_WINDOW_MS = 15_000;
 
 export const DAY_MS = 86_400_000;
 
-export interface TraceListFilter {
+export interface TraceSegmentFilter {
   source?: TraceSource;
-  /** Exact trace name, e.g. `issue story view`. */
-  name?: string;
   /** Inclusive bounds on `startedAt`. */
   since?: Date;
   until?: Date;
+}
+
+export interface TraceListFilter extends TraceSegmentFilter {
+  /** Exact trace name, e.g. `issue story view`. */
+  name?: string;
   /** Only traces a slow marker names or whose window covers them. */
   marked?: boolean;
   limit: number;
@@ -56,8 +59,47 @@ export interface TraceShow {
   malformedLines: number;
 }
 
+export interface TraceStatsFilter extends TraceSegmentFilter {
+  /** Matches traces whose `sha` equals or starts with this prefix. */
+  sha?: string;
+}
+
+export interface TraceNameStats {
+  name: string;
+  source: TraceSource;
+  count: number;
+  p50: number;
+  p95: number;
+}
+
+export interface TraceFoldedRoute {
+  route: string;
+  /** Distinct real interaction names folded into `other` on `route`, sorted ascending. */
+  names: string[];
+}
+
+export interface TraceStats {
+  /** Per-(source, name) latency stats, slowest `p95` first. */
+  names: TraceNameStats[];
+  /** Per-route interaction names folded into `other`, sorted by `route`. */
+  folded: TraceFoldedRoute[];
+  /** Lines skipped as malformed in the segments this read opened. */
+  malformedLines: number;
+}
+
 function startMs(trace: TraceSummary): number {
   return Date.parse(trace.startedAt);
+}
+
+function startedInRange(
+  trace: TraceSummary,
+  sinceMs: number | undefined,
+  untilMs: number | undefined,
+): boolean {
+  const start = startMs(trace);
+  if (sinceMs !== undefined && start < sinceMs) return false;
+  if (untilMs !== undefined && start > untilMs) return false;
+  return true;
 }
 
 function markerAtMs(marker: TraceMarker): number {
@@ -96,17 +138,16 @@ function groupSegmentsByDayNewestFirst(segments: TraceSegment[]): TraceSegment[]
     .map(([, daySegments]) => daySegments);
 }
 
-/** Summary segments in the filter's source and day range, grouped by day, newest day first. */
-function segmentsByDayNewestFirst(filter: TraceListFilter): TraceSegment[][] {
+/** Summary segments in the filter's source and day range. */
+function matchingSummarySegments(filter: TraceSegmentFilter): TraceSegment[] {
   const sinceDay = filter.since && traceDay(filter.since.toISOString());
   const untilDay = filter.until && traceDay(filter.until.toISOString());
-  const matching = summarySegments().filter((segment) => {
+  return summarySegments().filter((segment) => {
     if (filter.source && segment.source !== filter.source) return false;
     if (sinceDay && segment.day < sinceDay) return false;
     if (untilDay && segment.day > untilDay) return false;
     return true;
   });
-  return groupSegmentsByDayNewestFirst(matching);
 }
 
 /**
@@ -121,14 +162,12 @@ export function listTraces(filter: TraceListFilter): TraceList {
   const untilMs = filter.until?.getTime();
   const matches = (trace: TraceSummary): boolean => {
     if (filter.name !== undefined && trace.name !== filter.name) return false;
-    const start = startMs(trace);
-    if (sinceMs !== undefined && start < sinceMs) return false;
-    if (untilMs !== undefined && start > untilMs) return false;
+    if (!startedInRange(trace, sinceMs, untilMs)) return false;
     return !marked || marked.markers.some((marker) => markerCovers(marker, trace));
   };
 
   const traces: TraceSummary[] = [];
-  for (const segments of segmentsByDayNewestFirst(filter)) {
+  for (const segments of groupSegmentsByDayNewestFirst(matchingSummarySegments(filter))) {
     for (const segment of segments) {
       const read = readSegment(segment, traceSummarySchema);
       malformedLines += read.malformedLines;
@@ -253,4 +292,86 @@ export function showTrace(traceId: string): TraceShow | null {
     markers,
     malformedLines,
   };
+}
+
+/** Nearest-rank value at `percentile` (1..100) for an ascending non-empty sample array. */
+function valueAtPercentile(sorted: readonly number[], percentile: number): number {
+  const index = Math.ceil((percentile * sorted.length) / 100) - 1;
+  return sorted[index];
+}
+
+/**
+ * Per-(source, name) count, p50, and p95 latency stats across matching summary
+ * segments, excluding stream-flagged records. Also collects per-route real
+ * interaction names folded into `other` from summaries carrying non-empty
+ * `attrs.route` and `attrs.foldedName`.
+ */
+export function traceStats(filter: TraceStatsFilter = {}): TraceStats {
+  if (filter.sha !== undefined && filter.sha.trim() === "") {
+    throw new Error("sha filter must not be empty");
+  }
+  const sinceMs = filter.since?.getTime();
+  const untilMs = filter.until?.getTime();
+  const durationsByKey = new Map<string, { name: string; source: TraceSource; durations: number[] }>();
+  const foldedByRoute = new Map<string, Set<string>>();
+  let malformedLines = 0;
+
+  for (const segment of matchingSummarySegments(filter)) {
+    const read = readSegment(segment, traceSummarySchema);
+    malformedLines += read.malformedLines;
+    for (const trace of read.records) {
+      if (trace.stream === true) continue;
+      if (!startedInRange(trace, sinceMs, untilMs)) continue;
+      if (filter.sha !== undefined && (trace.sha === null || !trace.sha.startsWith(filter.sha))) {
+        continue;
+      }
+
+      const key = `${trace.source}\0${trace.name}`;
+      const bucket = durationsByKey.get(key);
+      if (bucket) bucket.durations.push(trace.durationMs);
+      else durationsByKey.set(key, { name: trace.name, source: trace.source, durations: [trace.durationMs] });
+
+      const route = trace.attrs.route;
+      const foldedName = trace.attrs.foldedName;
+      if (
+        typeof route === "string" &&
+        route.length > 0 &&
+        typeof foldedName === "string" &&
+        foldedName.length > 0
+      ) {
+        const routeNames = foldedByRoute.get(route);
+        if (routeNames) routeNames.add(foldedName);
+        else foldedByRoute.set(route, new Set([foldedName]));
+      }
+    }
+  }
+
+  const names: TraceNameStats[] = [];
+  for (const bucket of durationsByKey.values()) {
+    bucket.durations.sort((a, b) => a - b);
+    names.push({
+      name: bucket.name,
+      source: bucket.source,
+      count: bucket.durations.length,
+      p50: valueAtPercentile(bucket.durations, 50),
+      p95: valueAtPercentile(bucket.durations, 95),
+    });
+  }
+  names.sort(
+    (a, b) =>
+      b.p95 - a.p95 ||
+      b.p50 - a.p50 ||
+      b.count - a.count ||
+      a.source.localeCompare(b.source) ||
+      a.name.localeCompare(b.name),
+  );
+
+  const folded: TraceFoldedRoute[] = [...foldedByRoute.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([route, routeNames]) => ({
+      route,
+      names: [...routeNames].sort((a, b) => a.localeCompare(b)),
+    }));
+
+  return { names, folded, malformedLines };
 }
