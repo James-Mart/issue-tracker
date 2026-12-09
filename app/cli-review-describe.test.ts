@@ -65,7 +65,7 @@ describe("review view", () => {
 
     const bare = await runIssueCli(["view", "r"], { env: env() });
     const named = await runIssueCli(["review", "view", "r"], { env: env() });
-    expect(named).toEqual(bare);
+    expect({ ...named, command: bare.command }).toEqual(bare);
     expect(bare.status).toBe(0);
     const header = bare.stdout.split("\n\n")[0] ?? "";
     expect(header).not.toMatch(/^story: /m);

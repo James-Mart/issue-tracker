@@ -1,0 +1,81 @@
+import { Option, type Command } from "commander";
+import { coercePositiveInt } from "./cli-coerce.js";
+import { TRACE_SOURCES, type TraceSource } from "./server/schemas/trace.js";
+import { listTraces } from "./server/services/trace-read.js";
+
+type Run = (action: () => unknown) => Promise<void>;
+
+const DEFAULT_LIST_LIMIT = 50;
+
+const AGO_UNIT_MS: Record<string, number> = {
+  s: 1_000,
+  m: 60_000,
+  h: 3_600_000,
+  d: 86_400_000,
+};
+
+/** An ISO date or date-time, or a span ago such as `30m`, `2h`, or `7d`. */
+function parseTraceTime(flag: string, value: string, now: number): Date {
+  const ago = /^(\d+)([smhd])$/.exec(value);
+  if (ago) return new Date(now - Number(ago[1]) * AGO_UNIT_MS[ago[2]]);
+  const ms = Date.parse(value);
+  if (!/^\d{4}-\d{2}-\d{2}/.test(value) || Number.isNaN(ms)) {
+    throw new Error(`${flag} "${value}" is not an ISO date-time or a span ago like 30m, 2h, 7d`);
+  }
+  return new Date(ms);
+}
+
+export function registerTraceCommands(program: Command, run: Run): void {
+  const trace = program
+    .command("trace")
+    .description("read timing traces of the store this process serves");
+
+  trace
+    .command("list")
+    .description("print trace summaries as JSON, newest first")
+    .addOption(new Option("--source <source>", "only traces from this source").choices(TRACE_SOURCES))
+    .option("--name <name>", 'only traces with exactly this name, e.g. "issue story view"')
+    .option("--since <time>", "only traces started at or after this ISO time or span ago (30m, 2h, 7d)")
+    .option("--until <time>", "only traces started at or before this ISO time or span ago")
+    .option("--marked", "only traces a slow marker names or whose 15 s window before the marker covers them")
+    .option("--limit <n>", "at most n traces", String(DEFAULT_LIST_LIMIT))
+    .addHelpText(
+      "after",
+      `
+Output shape:
+  traces          array of summaries, newest startedAt first:
+                    { id, source, name, startedAt, durationMs, state, sha, traceId?, stream?, attrs }
+                  source is client | server | cli; state is ok | error for server and cli,
+                  settled | unsettled | superseded for client; sha is the app git sha (null
+                  when the app is not a git checkout)
+  malformedLines  lines skipped as malformed in the trace segments read
+
+CLI attrs:
+  exitCode, runtime (bundle | source), fileOps, launches,
+  storeSize (issue records read; null when the command read no store),
+  phases { startupMs, storeReadMs, deriveMs, outputMs }
+`,
+    )
+    .action(
+      (opts: {
+        source?: TraceSource;
+        name?: string;
+        since?: string;
+        until?: string;
+        marked?: boolean;
+        limit: string;
+      }) =>
+        run(() => {
+          const now = Date.now();
+          const traces = listTraces({
+            source: opts.source,
+            name: opts.name,
+            since: opts.since === undefined ? undefined : parseTraceTime("--since", opts.since, now),
+            until: opts.until === undefined ? undefined : parseTraceTime("--until", opts.until, now),
+            marked: opts.marked === true,
+            limit: coercePositiveInt(opts.limit, "--limit"),
+          });
+          console.log(JSON.stringify(traces, null, 2));
+        }),
+    );
+}

@@ -787,7 +787,7 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
 ### Global ops
 
 ```
-issue apply|tree|summary|list|discriminator
+issue apply|tree|summary|list|discriminator|trace
 ```
 
 - **`apply`** — declarative upsert; see [`apply` doc format](#apply-doc-format).
@@ -834,6 +834,13 @@ issue apply|tree|summary|list|discriminator
   none), and availability (`available`, or `unavailable` with its reason).
   Retired built-ins print after the live pins as
   `<id>\t-\t-\t-\tretired -> <resolvesTo>`.
+- **`trace list`** — prints `{ traces, malformedLines }` JSON from the
+  [trace store](#trace-store) of the store this process serves: summaries
+  newest `startedAt` first. Filters: `--source`, `--name` (exact),
+  `--since` / `--until` (ISO time or a span ago like `2h`), `--marked`
+  (traces a slow marker covers), and `--limit` (default 50). `--help`
+  documents the shape. Loads no agent SDK, Playwright, or agent services
+  module.
 
 <a id="kind-scoped-get--set"></a>
 
@@ -1073,6 +1080,42 @@ write, or delete — whether from the app or a hand edit — publishes
 the multiplexed `/api/ws` socket the same way as for `issues`. Each frame
 invalidates the issue list and issue detail queries so Task `resolvedModel`
 badges refresh after a matrix edit.
+
+### Trace store
+
+`traces/` is a peer of the `issues/` directory and holds timing traces of the
+processes that serve that store, so each verification stack and test reads
+and writes its own traces.
+
+```
+traces/
+  summaries/<source>-<YYYY-MM-DD>.jsonl   # one summary per trace
+  details/<source>-<YYYY-MM-DD>.jsonl     # full span detail of slow traces
+  markers/<source>-<YYYY-MM-DD>.jsonl     # slow markers
+```
+
+- **Segments.** One file per source (`client`, `server`, `cli`) per UTC day
+  per record kind. A summary lands in the segment of the day it started; a
+  marker in the day it was placed.
+- **Writes.** Each record is one JSON line written with a single append call.
+  Writers take no lock.
+- **Records.** Summary `{ id, source, name, startedAt, durationMs, state, sha,
+  traceId?, stream?, attrs }`; marker `{ id, at, traceId?, note? }`. `sha` is
+  the app git sha, null when the app is not a git checkout. `traceId` links a
+  client interaction to the server spans it caused. A marker covers the trace
+  it names and every trace that overlaps the 15 s before `at`.
+- **Malformed lines.** A reader skips a line that is not a valid record and
+  counts it.
+- **CLI spans.** Every `issue` invocation appends one `cli` summary when it
+  exits, with no server involved. Its name is the command without ids or
+  arguments (e.g. `issue story view`); `state` is `ok` or `error` from the
+  exit code. `attrs` carries `exitCode`, `runtime` (`bundle` or `source`),
+  `fileOps`, `launches`, `storeSize` (issue records read, null when the
+  command read no store), and `phases` (`startupMs`, `storeReadMs`,
+  `deriveMs`, `outputMs`). A span that cannot be written prints a warning to
+  stderr and leaves the exit code unchanged.
+
+Read traces with [`issue trace list`](#global-ops).
 
 ### Model pins
 

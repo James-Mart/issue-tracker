@@ -18,6 +18,7 @@ import {
   type TaskProgressCounts,
 } from "./ready-to-land.js";
 import { projectTrunk } from "./subtree.js";
+import { timePhase } from "./trace-meter.js";
 import {
   coversOlderOutline,
   effortOfItem,
@@ -429,19 +430,25 @@ export function deriveIssueField(
   issue: Issue,
   field: SnapshotDerivedField,
 ): DerivedState[SnapshotDerivedField] {
-  if (issue.kind === "story") {
-    return deriveStoryField(snapshot, issue, field as StoryDerivedField);
-  }
-  if (issue.kind === "task") {
-    return deriveTaskField(snapshot, issue, field as TaskDerivedField);
-  }
-  if (issue.kind === "root") {
-    return deriveRootField(snapshot, issue, field as RootDerivedField);
-  }
-  throw new Error(`cannot derive snapshot field "${field}" for ${issue.kind}`);
+  return timePhase("derive", () => {
+    if (issue.kind === "story") {
+      return deriveStoryField(snapshot, issue, field as StoryDerivedField);
+    }
+    if (issue.kind === "task") {
+      return deriveTaskField(snapshot, issue, field as TaskDerivedField);
+    }
+    if (issue.kind === "root") {
+      return deriveRootField(snapshot, issue, field as RootDerivedField);
+    }
+    throw new Error(`cannot derive snapshot field "${field}" for ${issue.kind}`);
+  });
 }
 
 export function derive(issues: Issue[]): DeriveResult {
+  return timePhase("derive", () => deriveAll(issues));
+}
+
+function deriveAll(issues: Issue[]): DeriveResult {
   const problems = checkIntegrity(issues);
   const byId = new Map(issues.map((issue) => [issue.id, issue]));
   const { tasksOf, storiesOf } = indexChildren(issues);

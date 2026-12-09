@@ -26,6 +26,7 @@ import { registerKindAdd } from "./cli-create.js";
 import { registerDiscriminatorCommands } from "./cli-discriminator.js";
 import { registerEffortCommands } from "./cli-effort.js";
 import { registerPinCommands } from "./cli-pin.js";
+import { registerTraceCommands } from "./cli-trace.js";
 import { bindCliStdin, readCliFileArg } from "./cli-io.js";
 import {
   refreshPinCatalogIfStale,
@@ -650,6 +651,7 @@ function createIssueProgram(run: Run): Command {
   registerEffortCommands(program, run);
   registerDiscriminatorCommands(program, run);
   registerPinCommands(program, run);
+  registerTraceCommands(program, run);
   registerBareIdOps(program, run);
 
   program
@@ -849,16 +851,30 @@ function captureStdio(): {
   };
 }
 
-/** Invoke the issue CLI in-process. */
+/** The invoked command's name without its ids, arguments, or options, e.g. `issue story view`. */
+function invokedCommandName(program: Command, args: string[]): string {
+  const names = [program.name()];
+  let command = program;
+  for (const arg of args) {
+    const sub = command.commands.find((c) => c.name() === arg || c.aliases().includes(arg));
+    if (!sub) break;
+    names.push(sub.name());
+    command = sub;
+  }
+  return names.join(" ");
+}
+
+/** Invoke the issue CLI in-process. `command` names the invoked command, e.g. `issue story view`. */
 export async function runIssueCli(
   args: string[],
   opts?: { env?: Record<string, string | undefined>; stdin?: string },
-): Promise<{ stdout: string; stderr: string; status: number }> {
+): Promise<{ stdout: string; stderr: string; status: number; command: string }> {
   const restoreEnv = overlayEnv(opts?.env);
   refreshStorePathsFromEnv();
   const restoreStdin = bindCliStdin(opts?.stdin);
   const stdio = captureStdio();
   let status = 0;
+  let command = "issue";
   try {
     const run: Run = async (action) => {
       try {
@@ -872,7 +888,9 @@ export async function runIssueCli(
       }
     };
     try {
-      await createIssueProgram(run).parseAsync(args, { from: "user" });
+      const program = createIssueProgram(run);
+      command = invokedCommandName(program, args);
+      await program.parseAsync(args, { from: "user" });
     } catch (err) {
       if (err instanceof CommanderError) {
         status = err.exitCode;
@@ -881,10 +899,10 @@ export async function runIssueCli(
         status = 1;
       }
     }
-    return { ...stdio.output(), status };
+    return { ...stdio.output(), status, command };
   } catch (err) {
     console.error(err instanceof Error ? err.message : String(err));
-    return { ...stdio.output(), status: 1 };
+    return { ...stdio.output(), status: 1, command };
   } finally {
     stdio.restore();
     restoreStdin();
