@@ -40,6 +40,9 @@ export interface TraceSegmentFilter {
   withoutTraceId?: boolean;
 }
 
+/** How many traces a list read returns when its caller names no limit. */
+export const DEFAULT_TRACE_LIST_LIMIT = 50;
+
 export interface TraceListFilter extends TraceSegmentFilter {
   /** Exact trace name, e.g. `issue story view`. */
   name?: string;

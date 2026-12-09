@@ -1213,6 +1213,13 @@ traces/
   browser holds the detail of faster interactions in memory for 15 s.
 
 Read traces with [`issue trace list`, `issue trace show`, and `issue trace stats`](#global-ops).
+The Performance page (`/performance`) reads through the same service:
+`GET /api/traces/stats?source=&from=&to=&withoutTraceId=` answers what
+`issue trace stats` prints, `GET /api/traces?source=&name=&withoutTraceId=&limit=`
+what `issue trace list` prints, and `GET /api/traces/:traceId` what
+`issue trace show` prints (`404` for an unknown trace). The page has no Project
+filter. A trace's timeline names the Project it ran under: the segment of its
+`attrs.path` that its route pattern names `:projectId`.
 
 ### Model pins
 

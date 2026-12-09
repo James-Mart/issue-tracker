@@ -1,4 +1,5 @@
 import type { TraceNameStats } from "@server/services/trace-read";
+import { commentDayLabel } from "@/features/issues/components/comments/marker";
 
 export type SlowestNamesSort = "p95" | "p50";
 
@@ -40,8 +41,34 @@ export function formatDurationMs(ms: number): string {
   return seconds === 0 ? `${minutes}m` : `${minutes}m ${seconds}s`;
 }
 
+/** A point on a timeline axis measured from its origin, e.g. `94ms`, `-20ms` for one before it. */
+export function formatOffsetMs(ms: number): string {
+  return ms < 0 ? `-${formatDurationMs(-ms)}` : formatDurationMs(ms);
+}
+
+/** Where an unsettled interaction was cut off, which is not how long it took. */
+export function formatStillPending(ms: number): string {
+  return `still pending at ${formatDurationMs(ms)}`;
+}
+
 export function formatCount(count: number): string {
   return count.toLocaleString("en-US");
+}
+
+/** Memory in whole mebibytes, e.g. `412 MB`. */
+export function formatMemory(bytes: number): string {
+  return `${formatCount(Math.round(bytes / 1_048_576))} MB`;
+}
+
+/** Local day and clock time a trace started, e.g. `Today 09:14:02`, `Dec 4 11:28:09`. */
+export function formatTraceStart(startedAt: string): string {
+  const time = new Date(startedAt).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  });
+  return `${commentDayLabel(startedAt, { year: false })} ${time}`;
 }
 
 /** Rank trace names slowest-first by `sortBy` with deterministic tie-breakers. */
