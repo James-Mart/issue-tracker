@@ -53,10 +53,22 @@ interface OpenInteraction {
   unsettledTimer: ReturnType<typeof setTimeout>;
   /** Milliseconds tracing itself has spent on this interaction. */
   overheadMs: number;
+  /** Never the interaction a slow marker attaches to. */
+  passedOver: boolean;
+  /** Closed the sidebar. Opening it later passes this interaction over. */
+  closedSidebar: boolean;
+}
+
+/** A finished interaction, as a slow marker attaches to it. */
+export interface MarkableInteraction {
+  traceId: string;
+  name: string;
 }
 
 interface RecentInteraction {
-  summary: { traceId: string; name: string; startedAt: string };
+  summary: MarkableInteraction;
+  passedOver: boolean;
+  closedSidebar: boolean;
   endedAtMs: number;
   /** Null once the detail has been queued for the server. */
   unsentDetail: (() => InteractionDetail) | null;
@@ -169,7 +181,9 @@ function finish(interaction: OpenInteraction, state: InteractionState, endedAt: 
   const endedAtMs = interaction.startedAtMs + durationMs;
   dropExpiredRecent(endedAtMs);
   recent.push({
-    summary: { traceId, name, startedAt: startedAtIso },
+    summary: { traceId, name },
+    passedOver: interaction.passedOver,
+    closedSidebar: interaction.closedSidebar,
     endedAtMs,
     unsentDetail: keepsDetail ? null : detail,
   });
@@ -218,6 +232,8 @@ export function beginInteraction(startedAt: number, describe: () => InteractionD
       UNSETTLED_AFTER_MS - (entered - startedAt),
     ),
     overheadMs: 0,
+    passedOver: false,
+    closedSidebar: false,
   };
   open = interaction;
   watchNextFrame(interaction);
@@ -306,26 +322,58 @@ export function isBackgroundWork(): boolean {
 }
 
 /**
- * Interactions that ended at or after `sinceMs` (epoch milliseconds), within
- * the last 15 s, oldest first. The one still open is not among them.
+ * Keep the open interaction from ever being the one a slow marker attaches
+ * to. For an input that reaches for the marker rather than one that may
+ * have been slow, such as opening the sidebar to press "Mark slow".
  */
-export function recentInteractions(
-  sinceMs: number,
-): { traceId: string; name: string; startedAt: string }[] {
-  dropExpiredRecent(Date.now());
-  return recent.filter((held) => held.endedAtMs >= sinceMs).map((held) => held.summary);
+export function passOverOpenInteraction(): void {
+  if (open) open.passedOver = true;
 }
 
 /**
- * Send the server the full detail of every interaction `recentInteractions`
- * returns for `sinceMs` that ended too quickly to have sent it already.
+ * Remember that the open interaction closed the sidebar. It stays eligible
+ * for a slow marker until the sidebar opens, which passes it over.
  */
-export function sendRecentDetail(sinceMs: number): void {
+export function noteSidebarClose(): void {
+  if (open) open.closedSidebar = true;
+}
+
+/**
+ * Pass over opening the sidebar and any close still in the marker window,
+ * before either can be the interaction a marker attaches to.
+ */
+export function passOverSidebarOpen(): void {
+  passOverOpenInteraction();
+  dropExpiredRecent(Date.now());
+  for (const held of recent) {
+    if (held.closedSidebar) held.passedOver = true;
+  }
+}
+
+/**
+ * The interaction a slow marker placed now attaches to: the latest to end
+ * within the last 15 s that was not passed over. Null when there is none.
+ * The one still open is never it.
+ */
+export function interactionToMark(): MarkableInteraction | null {
+  dropExpiredRecent(Date.now());
+  for (let i = recent.length - 1; i >= 0; i -= 1) {
+    if (!recent[i].passedOver) return recent[i].summary;
+  }
+  return null;
+}
+
+/**
+ * Send the server the full detail of every interaction that ended at or
+ * after `sinceMs` (epoch milliseconds), within the last 15 s, too quickly to
+ * have sent it already.
+ */
+export function sendRecentDetail(sinceMs: number): Promise<void> {
   dropExpiredRecent(Date.now());
   for (const held of recent) {
     if (held.endedAtMs < sinceMs || held.unsentDetail === null) continue;
     queueInteractionDetail(held.unsentDetail);
     held.unsentDetail = null;
   }
-  sendPendingTraces();
+  return sendPendingTraces();
 }

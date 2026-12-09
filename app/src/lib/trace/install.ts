@@ -70,7 +70,9 @@ export function installInteractionTracing(routePatternOf: (pathname: string) => 
   // unseen paints nothing to time.
   if (document.visibilityState === "visible") begin("navigation", 0, null);
 
-  const sendBeforeHidden = (): void => sendPendingTraces(true);
+  const sendBeforeHidden = (): void => {
+    void sendPendingTraces(true);
+  };
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") sendBeforeHidden();
   });

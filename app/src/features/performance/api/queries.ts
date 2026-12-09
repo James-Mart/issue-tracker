@@ -1,7 +1,12 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { request } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
-import type { TraceList, TraceShow, TraceStats } from "@server/services/trace-read";
+import type {
+  TraceList,
+  TraceMarkerList,
+  TraceShow,
+  TraceStats,
+} from "@server/services/trace-read";
 import {
   performanceKeys,
   type RecentTracesQueryParams,
@@ -58,5 +63,13 @@ export function useTraceQuery(traceId: string): UseQueryResult<TraceShow, Error>
     queryFn: () => request<TraceShow>(`/api/traces/${encodeURIComponent(traceId)}`),
     retry: (count, error) =>
       !(error instanceof ApiError && error.status === 404) && count < 2,
+  });
+}
+
+/** Human-placed slow markers, newest first, each paired with its attached interaction. */
+export function useTraceMarkersQuery(): UseQueryResult<TraceMarkerList, Error> {
+  return useQuery({
+    queryKey: performanceKeys.markers(),
+    queryFn: () => request<TraceMarkerList>("/api/traces/markers"),
   });
 }

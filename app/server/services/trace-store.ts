@@ -5,8 +5,10 @@ import { tracesDir } from "../config.js";
 import {
   TRACE_SOURCES,
   traceDetailSchema,
+  traceMarkerSchema,
   traceSummarySchema,
   type TraceDetail,
+  type TraceMarker,
   type TraceSource,
   type TraceSummary,
 } from "../schemas/trace.js";
@@ -66,6 +68,12 @@ export function appendTraceDetail(
 ): void {
   const record = traceDetailSchema.parse(detail);
   appendRecord("details", source, traceDay(startedAt), record);
+}
+
+/** Append a slow marker to its source's marker segment for the day it was placed. */
+export function appendTraceMarker(source: TraceSource, marker: TraceMarker): void {
+  const record = traceMarkerSchema.parse(marker);
+  appendRecord("markers", source, traceDay(record.at), record);
 }
 
 function listSegments(kind: SegmentKind): TraceSegment[] {
@@ -130,4 +138,16 @@ export function readSegment<T>(segment: TraceSegment, schema: z.ZodType<T>): Seg
     else malformedLines += 1;
   }
   return { records, malformedLines };
+}
+
+/**
+ * A marker segment's markers, each as its last record states it: saving a
+ * note appends the marker again, and every record of a marker lands in the
+ * segment of the day it was placed.
+ */
+export function readSegmentMarkers(segment: TraceSegment): SegmentRecords<TraceMarker> {
+  const read = readSegment(segment, traceMarkerSchema);
+  const markersById = new Map<string, TraceMarker>();
+  for (const marker of read.records) markersById.set(marker.id, marker);
+  return { records: [...markersById.values()], malformedLines: read.malformedLines };
 }

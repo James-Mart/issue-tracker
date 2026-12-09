@@ -21,4 +21,5 @@ export const performanceKeys = {
   recentTraces: (params: RecentTracesQueryParams) =>
     [...performanceKeys.all, "recent-traces", params] as const,
   trace: (traceId: string) => [...performanceKeys.all, "trace", traceId] as const,
+  markers: () => [...performanceKeys.all, "markers"] as const,
 };

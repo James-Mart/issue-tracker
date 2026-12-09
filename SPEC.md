@@ -1124,7 +1124,9 @@ traces/
   durationMs, attrs? }] }`; marker `{ id, at, traceId?, note? }`. `sha` is
   the app git sha, null when the app is not a git checkout. `traceId` links a
   client interaction to the server spans it caused. A marker covers the trace
-  it names and every trace that overlaps the 15 s before `at`. A route
+  it names and every trace that overlaps the 15 s before `at`. A note is
+  saved by appending the marker again with `note`, so a reader keeps the last
+  record of each marker `id`. A route
   records at most 50 distinct interaction names. A further distinct name is
   stored as `other` for that route, and the summary carries `attrs.route`
   and `attrs.foldedName` (the real name).
@@ -1220,6 +1222,29 @@ what `issue trace list` prints, and `GET /api/traces/:traceId` what
 `issue trace show` prints (`404` for an unknown trace). The page has no Project
 filter. A trace's timeline names the Project it ran under: the segment of its
 `attrs.path` that its route pattern names `:projectId`.
+
+**Mark slow** in the sidebar footer, beside the Performance link — or via
+`Ctrl+Shift+.` (`⌘+Shift+.` on macOS) from any screen, including in text fields
+— places a slow marker at that moment through `POST /api/traces/markers` with
+`{ at, traceId? }`, which appends a `client` marker and answers `201` `{ id }`.
+Its tooltip names only the viewer's platform hotkey (`Mark slow — ⌘⇧.` on macOS,
+`Mark slow — Ctrl+Shift+.` elsewhere). `traceId` is the latest interaction that
+ended in the 15 s before; opening the sidebar and triggering Mark slow are never
+that interaction, and with none the marker carries no `traceId`. The browser
+sends the held detail of its interactions in that window, and the server stores
+the held detail of its requests in it, so the traces that ended in it keep full
+detail. On a phone, Mark slow closes the sidebar sheet. A toast names the
+interaction (`Marked slow: <name>`, or `Marked slow: no recent interaction` with
+"The moment is recorded.") and dismisses on its own, except while its one-line
+note field has focus or text. Enter or **Save** in that field saves the note
+through `PATCH /api/traces/markers/:id` with `{ note }` (non-empty after
+trimming), which appends the marker again with `note` and answers `204`; an
+unknown marker id is `404`. `GET /api/traces/markers` returns stored markers,
+newest `at` first, each paired with the client interaction its `traceId` names
+(or `null` when it named none or that summary is no longer stored). The
+Performance page's Client interactions tab lists those slow markers with time,
+attached interaction, and note; selecting one selects its name and opens its
+trace.
 
 ### Model pins
 

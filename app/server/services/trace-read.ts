@@ -1,6 +1,5 @@
 import {
   traceDetailSchema,
-  traceMarkerSchema,
   traceSummarySchema,
   type TraceDetail,
   type TraceMarker,
@@ -24,6 +23,7 @@ import {
   detailSegments,
   markerSegments,
   readSegment,
+  readSegmentMarkers,
   summarySegments,
   traceDay,
   type SegmentRecords,
@@ -69,6 +69,19 @@ export interface TraceShow {
   serverSpans: TraceWithDetail[];
   /** Slow markers covering the trace or any of its `serverSpans`, earliest `at` first. */
   markers: TraceMarker[];
+  /** Lines skipped as malformed in the segments this read opened. */
+  malformedLines: number;
+}
+
+export interface TraceMarkerEntry {
+  marker: TraceMarker;
+  /** The client interaction the marker attached to, or null when it named none or that trace is no longer stored. */
+  interaction: TraceSummary | null;
+}
+
+export interface TraceMarkerList {
+  /** Newest `marker.at` first. */
+  markers: TraceMarkerEntry[];
   /** Lines skipped as malformed in the segments this read opened. */
   malformedLines: number;
 }
@@ -141,11 +154,23 @@ function readMarkers(): { markers: TraceMarker[]; malformedLines: number } {
   const markers: TraceMarker[] = [];
   let malformedLines = 0;
   for (const segment of markerSegments()) {
-    const read = readSegment(segment, traceMarkerSchema);
+    const read = readSegmentMarkers(segment);
     markers.push(...read.records);
     malformedLines += read.malformedLines;
   }
   return { markers, malformedLines };
+}
+
+/** Return the client-placed slow marker with `id`, or `undefined` if it is not stored. */
+export function findClientMarker(id: string): TraceMarker | undefined {
+  const segments = markerSegments()
+    .filter((segment) => segment.source === "client")
+    .sort((a, b) => b.day.localeCompare(a.day));
+  for (const segment of segments) {
+    const marker = readSegmentMarkers(segment).records.find((record) => record.id === id);
+    if (marker) return marker;
+  }
+  return undefined;
 }
 
 function groupSegmentsByDayNewestFirst(segments: TraceSegment[]): TraceSegment[][] {
@@ -274,6 +299,25 @@ function collectServerSpansForClient(
   return serverSummaries.sort((a, b) => startMs(a) - startMs(b));
 }
 
+function createSummaryLoader(): {
+  loadSummary: (segment: TraceSegment) => SegmentRecords<TraceSummary>;
+  malformedLines: () => number;
+} {
+  const opened = new Map<string, SegmentRecords<TraceSummary>>();
+  let malformedLines = 0;
+  return {
+    loadSummary(segment) {
+      const cached = opened.get(segment.path);
+      if (cached) return cached;
+      const read = readSegment(segment, traceSummarySchema);
+      opened.set(segment.path, read);
+      malformedLines += read.malformedLines;
+      return read;
+    },
+    malformedLines: () => malformedLines,
+  };
+}
+
 /**
  * One trace with its detail and covering slow markers: a single server or CLI
  * span, or a client interaction together with the server spans sharing its
@@ -281,32 +325,20 @@ function collectServerSpansForClient(
  */
 export function showTrace(traceId: string): TraceShow | null {
   const allSummarySegments = summarySegments();
-  const openedSummaries = new Map<string, SegmentRecords<TraceSummary>>();
-  let malformedLines = 0;
+  const summaries = createSummaryLoader();
 
-  const loadSummary = (segment: TraceSegment): SegmentRecords<TraceSummary> => {
-    const cached = openedSummaries.get(segment.path);
-    if (cached) return cached;
-    const read = readSegment(segment, traceSummarySchema);
-    openedSummaries.set(segment.path, read);
-    malformedLines += read.malformedLines;
-    return read;
-  };
-
-  const primary = findPrimarySummary(traceId, allSummarySegments, loadSummary);
+  const primary = findPrimarySummary(traceId, allSummarySegments, summaries.loadSummary);
   if (!primary) return null;
 
   const serverSummaries =
     primary.source === "client"
-      ? collectServerSpansForClient(primary, allSummarySegments, loadSummary)
+      ? collectServerSpansForClient(primary, allSummarySegments, summaries.loadSummary)
       : [];
 
   const allTraces = [primary, ...serverSummaries];
   const { detailsById, malformedLines: detailMalformed } = readDetailsForTraces(allTraces);
-  malformedLines += detailMalformed;
 
   const { markers: allMarkers, malformedLines: markerMalformed } = readMarkers();
-  malformedLines += markerMalformed;
   const markers = allMarkers
     .filter((marker) => allTraces.some((trace) => markerCovers(marker, trace)))
     .sort((a, b) => markerAtMs(a) - markerAtMs(b));
@@ -320,7 +352,36 @@ export function showTrace(traceId: string): TraceShow | null {
     trace: withDetail(primary),
     serverSpans: serverSummaries.map(withDetail),
     markers,
-    malformedLines,
+    malformedLines: summaries.malformedLines() + detailMalformed + markerMalformed,
+  };
+}
+
+/**
+ * Every stored slow marker, newest `at` first, paired with the client
+ * interaction its `traceId` names when that summary is still in the store.
+ */
+export function listTraceMarkers(): TraceMarkerList {
+  const { markers, malformedLines: markerMalformed } = readMarkers();
+  markers.sort((a, b) => markerAtMs(b) - markerAtMs(a) || a.id.localeCompare(b.id));
+
+  const clientSegments = matchingSummarySegments({ source: "client" });
+  const summaries = createSummaryLoader();
+  const interactionsById = new Map<string, TraceSummary | null>();
+  for (const marker of markers) {
+    if (marker.traceId === undefined || interactionsById.has(marker.traceId)) continue;
+    interactionsById.set(
+      marker.traceId,
+      findPrimarySummary(marker.traceId, clientSegments, summaries.loadSummary) ?? null,
+    );
+  }
+
+  return {
+    markers: markers.map((marker) => ({
+      marker,
+      interaction:
+        marker.traceId === undefined ? null : (interactionsById.get(marker.traceId) ?? null),
+    })),
+    malformedLines: markerMalformed + summaries.malformedLines(),
   };
 }
 

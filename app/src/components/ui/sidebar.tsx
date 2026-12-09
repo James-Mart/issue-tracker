@@ -57,6 +57,10 @@ const SidebarProvider = React.forwardRef<
     defaultOpen?: boolean
     open?: boolean
     onOpenChange?: (open: boolean) => void
+    /** Runs when the closed sidebar opens, before it renders open. */
+    onOpening?: () => void
+    /** Runs when the open sidebar closes, before it renders closed. */
+    onClosing?: () => void
   }
 >(
   (
@@ -64,6 +68,8 @@ const SidebarProvider = React.forwardRef<
       defaultOpen = true,
       open: openProp,
       onOpenChange: setOpenProp,
+      onOpening,
+      onClosing,
       className,
       style,
       children,
@@ -72,15 +78,23 @@ const SidebarProvider = React.forwardRef<
     ref
   ) => {
     const isMobile = useIsMobile()
-    const [openMobile, setOpenMobile] = React.useState(false)
+    const [openMobile, _setOpenMobile] = React.useState(false)
 
     // This is the internal state of the sidebar.
     // We use openProp and setOpenProp for control from outside the component.
     const [_open, _setOpen] = React.useState(defaultOpen)
     const open = openProp ?? _open
+    const notifySidebarTransition = React.useCallback(
+      (wasOpen: boolean, willBeOpen: boolean) => {
+        if (!wasOpen && willBeOpen) onOpening?.()
+        else if (wasOpen && !willBeOpen) onClosing?.()
+      },
+      [onOpening, onClosing]
+    )
     const setOpen = React.useCallback(
       (value: boolean | ((value: boolean) => boolean)) => {
         const openState = typeof value === "function" ? value(open) : value
+        notifySidebarTransition(open, openState)
         if (setOpenProp) {
           setOpenProp(openState)
         } else {
@@ -90,7 +104,21 @@ const SidebarProvider = React.forwardRef<
         // This sets the cookie to keep the sidebar state.
         document.cookie = `${SIDEBAR_COOKIE_NAME}=${openState}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}`
       },
-      [setOpenProp, open]
+      [setOpenProp, open, notifySidebarTransition]
+    )
+
+    // Read through a ref so the setter keeps one identity, as a state setter
+    // does: effects that close the sheet list it as a dependency.
+    const openMobileRef = React.useRef(openMobile)
+    const setOpenMobile = React.useCallback(
+      (value: boolean | ((value: boolean) => boolean)) => {
+        const wasOpen = openMobileRef.current
+        const openState = typeof value === "function" ? value(wasOpen) : value
+        notifySidebarTransition(wasOpen, openState)
+        openMobileRef.current = openState
+        _setOpenMobile(openState)
+      },
+      [notifySidebarTransition]
     )
 
     // Helper to toggle the sidebar.
