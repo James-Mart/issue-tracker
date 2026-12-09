@@ -110,7 +110,11 @@ beforeEach(() => {
   vi.stubEnv("ISSUES_DIR", dir);
 });
 
-afterEach(() => {
+afterEach(async () => {
+  // `vi.resetModules()` gives each test its own git-facts instance; a static
+  // import would reset a different one.
+  const { resetGitFactsForTests } = await import("./git-facts.js");
+  await resetGitFactsForTests();
   for (const { workspace, path } of trackedWorktrees.splice(0)) {
     if (!existsSync(path)) continue;
     try {

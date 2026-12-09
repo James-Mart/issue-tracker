@@ -3315,11 +3315,13 @@ so cannot drift:
   unsafe refusal is not an error, and a locked-worktree refusal is absorbed
   the same way. `retained` is how a leftover checkout
   is reported while the Story record still exists.
-  Other removal failures still fail the caller. Checkout counts
-  (`uncommittedCount`, `ahead`, `behind`) are read through
-  `app/server/services/git-read.ts` with the worktree as cwd, using
-  non-blocking git; `unpushedCommitCount` and `pushBlockedByStoryId` are read
-  in the Project workspace through the shared unpushed-commit derivation. A
+  Other removal failures still fail the caller. `uncommittedCount` is read
+  through `app/server/services/git-read.ts` with the worktree as cwd, using
+  non-blocking git; `upstream`, `ahead`, `behind`, `unpushedCommitCount` and
+  `pushBlockedByStoryId` are read from the Project workspace's refs
+  (`app/server/services/git-facts.ts`), which the Story worktree shares as a
+  linked worktree. `ahead` and `behind` are `0` when the Project has no
+  workspace checkout. A
   Story with no `worktreePath`, or whose recorded directory is gone, derives as
   absent (`exists: false`, `uncommittedCount` 0) rather than erroring, while
   still deriving `unpushedCommitCount` and `pushBlockedByStoryId` from the
@@ -3327,7 +3329,18 @@ so cannot drift:
   Served by `GET /api/projects/:projectId/worktrees` as
   `{ worktrees: { [storyId]: state } }` and by `issue story get <storyId>
   worktree`. Concurrent requests for one Project share one in-flight
-  computation; the next request after it settles reads git again. Not
+  computation. The Project read takes `upstream`, `ahead`, `behind`,
+  `unpushedCommitCount` and `pushBlockedByStoryId` from a per-workspace cache.
+  One watcher per Project workspace watches the git common directory: refs,
+  packed refs, config, and each worktree's HEAD and index. A change marks that
+  workspace's ref snapshot stale. The next read takes one snapshot (`git
+  for-each-ref`: every ref with its SHA and upstream) and recomputes a count
+  only when the SHAs it was computed from changed, so a repeat read with
+  unchanged refs launches no git for these fields. A workspace whose watcher
+  fails to start or reports an error is logged, and its fields are then read
+  from git on every request. `issue story get <storyId> worktree` and the
+  checks that refuse a push, a merge or a worktree removal read git directly
+  and never read that cache. Not
   attached by `list()` or the pure `derive()` pass.
 - **Story / Task / work root `behind`** — an unmerged Story or Task is behind
   when its `coversOutlineVersion` is unset or older than its Effort's latest

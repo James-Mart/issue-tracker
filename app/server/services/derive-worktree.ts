@@ -10,10 +10,14 @@ import type {
 } from "../schemas.js";
 import { setupLogPathFor } from "../worktree-constants.js";
 import {
-  branchUpstream,
+  freshGitFacts,
+  gitFacts,
+  RequestGitFacts,
+  type BranchDivergence,
+} from "./git-facts.js";
+import {
   porcelainDirtyPaths,
   readListedWorktrees,
-  revListAheadBehind,
   type ListedWorktree as GitListedWorktree,
 } from "./git-read.js";
 import { readAll } from "./issues.js";
@@ -23,10 +27,7 @@ import {
   projectTrunk,
   projectWorkspace,
 } from "./subtree.js";
-import {
-  deriveStoryUnpushedCommits,
-  UnpushedWorkspaceCache,
-} from "./unpushed-commits.js";
+import { deriveStoryUnpushedCommits } from "./unpushed-commits.js";
 
 type Story = Extract<Issue, { kind: "story" }>;
 
@@ -37,7 +38,7 @@ interface WorktreeDeriveBatch {
   byId: Map<string, Issue>;
   storiesById: Map<string, Story>;
   lockCache: LockCache;
-  unpushedCache: UnpushedWorkspaceCache;
+  requestFacts: RequestGitFacts;
 }
 
 async function pathIsLocked(
@@ -81,45 +82,45 @@ async function setupRecord(
   return recorded;
 }
 
-interface BranchDivergence {
-  upstream?: string;
-  ahead: number;
-  behind: number;
-}
-
+/**
+ * `branchName` against its upstream or trunk, read from the Project
+ * workspace's refs, which the Story worktree shares. Quiet when the Project
+ * has no workspace checkout to read them from.
+ */
 async function branchDivergence(
-  workspace: string,
+  story: Story,
   branchName: string,
-  trunk: string,
+  batch: WorktreeDeriveBatch,
 ): Promise<BranchDivergence> {
-  const upstream = await branchUpstream(workspace, branchName);
-  const base = upstream ?? trunk;
-  const divergence = await revListAheadBehind(workspace, base, branchName);
-  return {
-    ...(upstream ? { upstream } : {}),
-    ahead: divergence.ahead,
-    behind: divergence.behind,
-  };
+  const workspace = projectWorkspace(story, batch.byId);
+  if (!workspace || !existsSync(join(workspace, ".git"))) {
+    return QUIET_DIVERGENCE;
+  }
+  const facts = await batch.requestFacts.forWorkspace(workspace);
+  return facts.branchDivergence(branchName, projectTrunk(story, batch.byId));
 }
 
 const QUIET_DIVERGENCE: BranchDivergence = { ahead: 0, behind: 0 };
 
-/** Derive one Story's worktree. Missing path or vanished directory is absent, not an error. */
+/**
+ * Derive one Story's worktree from git as it is now, never from the watched
+ * cache. Missing path or vanished directory is absent, not an error.
+ */
 export function deriveStoryWorktree(
   story: Story,
   issues: Issue[],
   byId: Map<string, Issue> = new Map(issues.map((issue) => [issue.id, issue])),
 ): Promise<ProjectStoryWorktree> {
-  return deriveStoryWorktreeCached(story, {
+  return deriveStoryWorktreeInBatch(story, {
     issues,
     byId,
     storiesById: storyById(issues),
     lockCache: new Map(),
-    unpushedCache: new UnpushedWorkspaceCache(),
+    requestFacts: new RequestGitFacts(freshGitFacts),
   });
 }
 
-async function deriveStoryWorktreeCached(
+async function deriveStoryWorktreeInBatch(
   story: Story,
   batch: WorktreeDeriveBatch,
 ): Promise<ProjectStoryWorktree> {
@@ -130,13 +131,13 @@ async function deriveStoryWorktreeCached(
   const [dirtyPaths, locked, divergence, unpushed, setup] = await Promise.all([
     gitCheckout && path ? porcelainDirtyPaths(path) : Promise.resolve([]),
     pathIsLocked(story, path, gitCheckout, batch),
-    gitCheckout && path && story.branchName
-      ? branchDivergence(path, story.branchName, projectTrunk(story, batch.byId))
+    gitCheckout && story.branchName
+      ? branchDivergence(story, story.branchName, batch)
       : Promise.resolve(QUIET_DIVERGENCE),
     deriveStoryUnpushedCommits(story, batch.issues, {
       byId: batch.byId,
       storiesById: batch.storiesById,
-      cache: batch.unpushedCache,
+      requestFacts: batch.requestFacts,
     }),
     setupRecord(story, projectId),
   ]);
@@ -159,7 +160,11 @@ async function deriveStoryWorktreeCached(
   };
 }
 
-/** One fresh read of every Story worktree in the project. Callers coalesce. */
+/**
+ * One read of every Story worktree in the project. Upstream, ahead/behind and
+ * unpushed counts come from each workspace's watched git facts. Callers
+ * coalesce.
+ */
 export async function loadProjectWorktrees(
   projectId: string,
 ): Promise<ProjectWorktreesResponse> {
@@ -171,7 +176,7 @@ export async function loadProjectWorktrees(
     byId,
     storiesById,
     lockCache: new Map(),
-    unpushedCache: new UnpushedWorkspaceCache(),
+    requestFacts: new RequestGitFacts(gitFacts),
   };
   const stories: Story[] = [];
   for (const story of storiesById.values()) {
@@ -179,7 +184,7 @@ export async function loadProjectWorktrees(
   }
   const entries = await Promise.all(
     stories.map(async (story) => {
-      const state = await deriveStoryWorktreeCached(story, batch);
+      const state = await deriveStoryWorktreeInBatch(story, batch);
       return [story.id, state] as const;
     }),
   );

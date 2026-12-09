@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { assertEmptyRequestBody } from "./empty-request-body.js";
 import { IssueError, refuseConflict } from "./errors.js";
+import { freshGitFacts, RequestGitFacts, resolveRef } from "./git-facts.js";
 import { pushBranchToOrigin } from "./git-write.js";
 import {
   assertGuestAllowsOutwardEffect,
@@ -9,10 +10,7 @@ import {
 import { refreshRecordedPrFacts } from "./pr-facts-read.js";
 import { resolveStoryProjectWorkspace } from "./story-delivery-workspace.js";
 import { refuseSupersededStoryWorkRoot } from "./superseded-work-root.js";
-import {
-  deriveStoryUnpushedCommits,
-  UnpushedWorkspaceCache,
-} from "./unpushed-commits.js";
+import { deriveStoryUnpushedCommits } from "./unpushed-commits.js";
 
 export interface PushStoryResult {
   storyId: string;
@@ -39,7 +37,7 @@ function remoteBranchDiverged(errorMessage: string): boolean {
 async function assertPushWorkspaceReady(
   workspace: string,
   branchName: string,
-  cache: UnpushedWorkspaceCache,
+  requestFacts: RequestGitFacts,
 ): Promise<void> {
   if (!existsSync(workspace)) {
     throw new IssueError(
@@ -47,13 +45,18 @@ async function assertPushWorkspaceReady(
       `Project workspace "${workspace}" does not exist`,
     );
   }
-  if (!(await cache.refExists(workspace, `refs/heads/${branchName}`))) {
+  const facts = await requestFacts.forWorkspace(workspace);
+  const [snapshot, hasOrigin] = await Promise.all([
+    facts.refSnapshot(),
+    facts.hasOrigin(),
+  ]);
+  if (!resolveRef(snapshot, `refs/heads/${branchName}`)) {
     throw new IssueError(
       "validation",
       `local branch "${branchName}" does not exist in Project workspace`,
     );
   }
-  if (!(await cache.hasOrigin(workspace))) {
+  if (!hasOrigin) {
     throw new IssueError(
       "validation",
       `Project workspace has no configured "origin" remote`,
@@ -94,15 +97,15 @@ export async function pushStory(storyId: string): Promise<PushStoryResult> {
 
   refuseSupersededStoryWorkRoot(story, issues);
 
-  const cache = new UnpushedWorkspaceCache();
-  await assertPushWorkspaceReady(workspace, branchName, cache);
+  const requestFacts = new RequestGitFacts(freshGitFacts);
+  await assertPushWorkspaceReady(workspace, branchName, requestFacts);
 
   const { unpushedCommitCount, pushBlockedByStoryId } =
     await deriveStoryUnpushedCommits(story, issues, {
       byId,
       storiesById,
       workspace,
-      cache,
+      requestFacts,
     });
 
   if (pushBlockedByStoryId) {
