@@ -7,10 +7,17 @@ import type {
   ToolName,
 } from "@cursor/sdk";
 import { z } from "zod";
+import {
+  SUPPORTING_DOC_KEYS,
+  type SupportingDocKey,
+} from "../issue-constants.js";
 import { splitFrontmatter } from "./agent-definitions.js";
 import type { AgentCapabilities } from "./agent-sdk.js";
+import { IssueError } from "./errors.js";
+import { readIssueOrThrow } from "./issues.js";
 import { playwrightMcpServer } from "./playwright-mcp.js";
 import { defaultAgentsDir } from "./role-bodies.js";
+import { readSupportingDocBlock } from "./supporting-docs.js";
 
 const MANIFEST_FILE = "capabilities.json";
 
@@ -64,6 +71,8 @@ const capabilitiesSchema = z.strictObject({
   mcp: z.array(z.enum(["playwright"])),
 });
 
+const supportingDocKeySchema = z.enum(SUPPORTING_DOC_KEYS);
+
 const profileSchema = capabilitiesSchema
   .extend({
     description: z.string().optional(),
@@ -76,6 +85,9 @@ const extendSchema = capabilitiesSchema
     customTools: true,
     builtins: true,
     mcp: true,
+  })
+  .extend({
+    supportingDocs: z.array(supportingDocKeySchema),
   })
   .partial()
   .strict();
@@ -95,6 +107,10 @@ export type CapabilitySet = z.infer<typeof capabilitiesSchema>;
 type ManifestInjectEntry = CapabilitySet["inject"][number];
 type RoleExtension = z.infer<typeof extendSchema>;
 type ManifestRoleEntry = z.infer<typeof roleEntrySchema>;
+
+export interface ResolvedCapabilitySet extends CapabilitySet {
+  supportingDocs: SupportingDocKey[];
+}
 
 interface ManifestProfile extends CapabilitySet {
   description: string;
@@ -117,10 +133,15 @@ export interface CapabilityDocumentSlice {
 }
 
 export interface RoleRuntimeContext {
-  /** A fresh create attaches inject; a resume rebinds everything else. */
+  /**
+   * A fresh create attaches the session preamble (manifest injects, declared
+   * Project docs, role body); a resume rebinds everything else.
+   */
   fresh: boolean;
   /** App conversation that owns the session, when one is present. */
   conversationId?: string;
+  /** Project whose `supportingDocs` are injected when the role declares any. */
+  projectId?: string;
 }
 
 export interface InjectRow {
@@ -130,10 +151,17 @@ export interface InjectRow {
   path: string;
 }
 
+export type PreambleEntry =
+  | InjectRow
+  | {
+      kind: "supportingDoc";
+      text: string;
+    };
+
 export interface RoleRuntime {
   settingSources: SettingSource[];
   /** Empty on a resume: the agent already carries it from its first turn. */
-  inject: InjectRow[];
+  inject: PreambleEntry[];
   customTools: CustomToolName[];
   builtins: ToolName[];
   mcp: Record<string, McpServerConfig>;
@@ -191,6 +219,7 @@ function validateRoleExtension(
     ["customTools", profile.customTools, extend.customTools],
     ["builtins", profile.builtins, extend.builtins],
     ["mcp", profile.mcp, extend.mcp],
+    ["supportingDocs", [], extend.supportingDocs],
   ] as const;
   for (const [field, granted, added] of stringFields) {
     assertDisjointExtensionEntries(
@@ -275,7 +304,7 @@ function injectRow(agentsDir: string, row: ManifestInjectEntry): InjectRow {
 export function resolveRoleSet(
   manifest: CapabilityManifest,
   roleId: string | undefined,
-): CapabilitySet {
+): ResolvedCapabilitySet {
   const entry =
     roleId !== undefined && Object.hasOwn(manifest.roles, roleId)
       ? manifest.roles[roleId]!
@@ -287,6 +316,7 @@ export function resolveRoleSet(
     customTools = [],
     builtins = [],
     mcp = [],
+    supportingDocs = [],
   } = entry?.extend ?? {};
   return {
     settingSources: [...base.settingSources],
@@ -294,7 +324,43 @@ export function resolveRoleSet(
     customTools: [...base.customTools, ...customTools],
     builtins: [...base.builtins, ...builtins],
     mcp: [...base.mcp, ...mcp],
+    supportingDocs: [...supportingDocs],
   };
+}
+
+/**
+ * Render one preamble block per declared Project `supportingDocs` key, in
+ * declared order. Unset keys and unreadable files yield their single-line
+ * absence notice so the spawn can still proceed.
+ */
+export function projectDocsPreamble(
+  projectId: string,
+  keys: readonly SupportingDocKey[],
+): string[] {
+  if (keys.length === 0) return [];
+  const project = readIssueOrThrow(projectId);
+  if (project.kind !== "project") {
+    throw new IssueError("validation", `"${projectId}" is not a project`);
+  }
+  return keys.map((key) =>
+    readSupportingDocBlock(
+      projectId,
+      project.workspace,
+      project.supportingDocs,
+      key,
+    ),
+  );
+}
+
+function manifestInjectRows(
+  agentsDir: string,
+  capabilities: CapabilitySet,
+): InjectRow[] {
+  return capabilities.inject.map((row) => injectRow(agentsDir, row));
+}
+
+function roleInjectRow(agentsDir: string, role: string): InjectRow {
+  return { kind: "role", name: role, path: join(agentsDir, `${role}.md`) };
 }
 
 function freshInject(
@@ -302,11 +368,31 @@ function freshInject(
   capabilities: CapabilitySet,
   role: string | undefined,
 ): InjectRow[] {
-  const rows = capabilities.inject.map((row) => injectRow(agentsDir, row));
-  if (role === undefined) return rows;
+  const rows = manifestInjectRows(agentsDir, capabilities);
+  return role === undefined ? rows : [...rows, roleInjectRow(agentsDir, role)];
+}
+
+function freshPreamble(
+  agentsDir: string,
+  capabilities: ResolvedCapabilitySet,
+  role: string | undefined,
+  projectId: string | undefined,
+): PreambleEntry[] {
+  const docEntries: PreambleEntry[] = [];
+  if (capabilities.supportingDocs.length > 0) {
+    if (projectId === undefined) {
+      throw new Error(
+        `role "${role ?? "(default)"}" declares supportingDocs but no projectId was provided`,
+      );
+    }
+    for (const text of projectDocsPreamble(projectId, capabilities.supportingDocs)) {
+      docEntries.push({ kind: "supportingDoc", text });
+    }
+  }
   return [
-    ...rows,
-    { kind: "role", name: role, path: join(agentsDir, `${role}.md`) },
+    ...manifestInjectRows(agentsDir, capabilities),
+    ...docEntries,
+    ...(role === undefined ? [] : [roleInjectRow(agentsDir, role)]),
   ];
 }
 
@@ -381,7 +467,9 @@ export function resolveRoleRuntime(
 
   return {
     settingSources: [...capabilities.settingSources],
-    inject: context.fresh ? freshInject(agentsDir, capabilities, role) : [],
+    inject: context.fresh
+      ? freshPreamble(agentsDir, capabilities, role, context.projectId)
+      : [],
     customTools: capabilities.customTools.filter(
       (name) => hasConversation || !AGENT_STACK_TOOLS.has(name),
     ),
@@ -419,10 +507,15 @@ function injectBody(row: InjectRow): string {
   return parsed.prompt.trim();
 }
 
-/** Prefix the task message with the inject a fresh create attaches. */
+function preambleBlock(entry: PreambleEntry): string {
+  if (entry.kind === "supportingDoc") return entry.text;
+  return injectBody(entry);
+}
+
+/** Prefix the task message with the preamble a fresh create attaches. */
 export function withInject(
-  inject: readonly InjectRow[],
+  inject: readonly PreambleEntry[],
   message: string,
 ): string {
-  return [...inject.map(injectBody), message].join("\n\n");
+  return [...inject.map(preambleBlock), message].join("\n\n");
 }

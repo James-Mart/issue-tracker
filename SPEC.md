@@ -3968,20 +3968,37 @@ unlisted spawns), named `profiles`, and `roles`. Each capability set specifies
   order, and every surface that lists profiles (including the Agents catalog at
   `/agents` and `GET /api/agent-capabilities`) preserves that order.
 - **Role extensions.** Each entry in `roles` names a `profile` and may carry
-  `extend` with any subset of `inject`, `customTools`, `builtins`, and `mcp`.
-  An extension only adds. Manifest load refuses any extension entry already
-  granted by the role's profile (naming the role, field, entry, and profile)
-  and refuses duplicate entries within an extension.
+  `extend` with any subset of `inject`, `customTools`, `builtins`, `mcp`, and
+  `supportingDocs` (a list of keys from `vision`, `codingStandards`,
+  `designSystem`, `gateRubric`, `verification`). `supportingDocs` is valid only
+  on an extension. An extension only adds. Manifest load refuses
+  `supportingDocs` on `default` or on a profile, unknown `supportingDocs` keys,
+  any extension entry already granted by the role's profile (naming the role,
+  field, entry, and profile), and duplicate entries within an extension.
 - **Resolved set.** A role's resolved set (`resolveRoleSet`) is its profile's
-  entries followed by its extension's entries, field by field. Unlisted roles
-  and roleless spawns resolve `default`. The Agents catalog shows each role's
-  resolved set, including extension entries.
+  entries followed by its extension's entries, field by field, plus its
+  extension's `supportingDocs` keys in declared order. Unlisted roles and
+  roleless spawns resolve `default` with no `supportingDocs`. The Agents catalog
+  shows each role's resolved set, including extension entries.
 - **Injection.** On a fresh session (both app conversations and nested
-  `delegate` spawns), the server prefixes the first prompt with the profile's
-  injected files, then the extension's injected files, then the role definition
-  (`agents/<role>.md` with frontmatter stripped), then the prompt. A resume
-  injects nothing while still rebinding `settingSources`, `customTools`,
-  `builtins`, and `mcp`.
+  `delegate` spawns), the server prefixes the first prompt with, in order: the
+  profile's injected files, the extension's injected files, the Project docs for
+  the declared `supportingDocs` keys, the role definition (`agents/<role>.md`
+  with frontmatter stripped), then the prompt. Project docs come from the
+  conversation's Project (a nested `delegate` runs inside its parent's
+  conversation and uses that Project, so a spawn with no issue still receives
+  them). Each key resolves via the Project's `supportingDocs` entry
+  (`attachment:` or `workspace:`, the same resolution the summary `Mission:`
+  line uses):
+  - Present and readable: heading `Project supporting doc: <key>` followed by
+    the file's text.
+  - Not set on the Project:
+    `Project supporting doc: <key> is not set for this Project.`
+  - Set, but the file cannot be read:
+    `Project supporting doc: <key> could not be read.`
+  Absent keys yield their single line and the spawn proceeds. A resume injects
+  nothing while still rebinding `settingSources`, `customTools`, `builtins`, and
+  `mcp`.
 
 ## Design rationale
 
