@@ -9,7 +9,7 @@ import { recordClientTraces } from "../services/client-traces.js";
 import { IssueError } from "../services/errors.js";
 import { placeTraceMarker, saveTraceMarkerNote } from "../services/trace-markers.js";
 import { parseTraceListFilter, parseTraceStatsFilter } from "../services/trace-query.js";
-import { listTraces, showTrace, traceStats } from "../services/trace-read.js";
+import { listTraceMarkers, listTraces, showTrace, traceStats } from "../services/trace-read.js";
 
 export function createTracesRouter(): Router {
   const router = Router();
@@ -20,6 +20,10 @@ export function createTracesRouter(): Router {
 
   router.get("/stats", (req, res) => {
     res.json(traceStats(parseTraceStatsFilter(req.query)));
+  });
+
+  router.get("/markers", (_req, res) => {
+    res.json(listTraceMarkers());
   });
 
   router.get("/:traceId", (req, res) => {

@@ -31,6 +31,8 @@ export interface PerformanceSelection {
   selectSource: (source: TraceSource) => void;
   selectName: (name: string) => void;
   selectTrace: (traceId: string) => void;
+  /** Select a name and open one of its traces together, as choosing a slow marker does. */
+  selectMarkerTrace: (name: string, traceId: string) => void;
 }
 
 /**
@@ -75,6 +77,13 @@ export function usePerformanceSelection(): PerformanceSelection {
     },
     selectTrace: (traceId) => {
       updateSearchParams((params) => params.set("trace", traceId));
+      setRevealRequest({ panel: "timeline" });
+    },
+    selectMarkerTrace: (name, traceId) => {
+      updateSearchParams((params) => {
+        params.set("name", name);
+        params.set("trace", traceId);
+      });
       setRevealRequest({ panel: "timeline" });
     },
   };

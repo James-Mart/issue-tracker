@@ -37,10 +37,10 @@ export function queueInteractionDetail(detail: () => InteractionDetail): void {
  * Send the pending batch now. `pageHiding` sends it so that it outlives a
  * page that is being hidden or closed.
  */
-export function sendPendingTraces(pageHiding = false): void {
+export function sendPendingTraces(pageHiding = false): Promise<void> {
   clearTimeout(batchTimer);
   batchTimer = undefined;
-  if (pending.records.length === 0 && pending.details.length === 0) return;
+  if (pending.records.length === 0 && pending.details.length === 0) return Promise.resolve();
   const batch: ClientTraceBatch = {
     records: pending.records,
     details: pending.details.map((buildDetail) => buildDetail()),
@@ -50,10 +50,13 @@ export function sendPendingTraces(pageHiding = false): void {
   // traffic and must not join the interaction it reports. A batch the server
   // refuses or never receives is dropped, never sent again: traces must not
   // back up in the page.
-  fetch("/api/traces", {
+  return fetch("/api/traces", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(batch),
     keepalive: pageHiding,
-  }).catch(() => undefined);
+  }).then(
+    () => undefined,
+    () => undefined,
+  );
 }

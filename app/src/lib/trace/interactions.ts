@@ -343,12 +343,12 @@ export function interactionToMark(): MarkableInteraction | null {
  * after `sinceMs` (epoch milliseconds), within the last 15 s, too quickly to
  * have sent it already.
  */
-export function sendRecentDetail(sinceMs: number): void {
+export function sendRecentDetail(sinceMs: number): Promise<void> {
   dropExpiredRecent(Date.now());
   for (const held of recent) {
     if (held.endedAtMs < sinceMs || held.unsentDetail === null) continue;
     queueInteractionDetail(held.unsentDetail);
     held.unsentDetail = null;
   }
-  sendPendingTraces();
+  return sendPendingTraces();
 }

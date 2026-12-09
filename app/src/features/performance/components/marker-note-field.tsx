@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useSaveMarkerNote } from "../api/marker-note";
+import { useSaveMarkerNote } from "../api/mutations";
 
 interface MarkerNoteFieldProps {
   markerId: string;

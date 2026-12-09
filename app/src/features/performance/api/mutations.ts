@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { request } from "@/lib/api/client";
 import {
@@ -11,11 +11,16 @@ import {
 import type { TraceMarkerPlacement } from "@server/schemas/trace";
 import { MARKER_WINDOW_MS } from "@server/services/trace-units";
 import { showMarkedSlowToast } from "../lib/marked-slow-toast";
+import { performanceKeys } from "./keys";
 
 interface SlowMoment {
   placement: TraceMarkerPlacement;
   /** What the marker attaches to; null when no interaction was recent. */
   interaction: MarkableInteraction | null;
+}
+
+function invalidateTraceMarkers(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: performanceKeys.markers() });
 }
 
 /**
@@ -24,7 +29,8 @@ interface SlowMoment {
  * before it, and confirm in a toast.
  */
 export function useMarkSlow(): () => void {
-  const { mutate } = useMutation<{ id: string }, Error, SlowMoment>({
+  const queryClient = useQueryClient();
+  const { mutateAsync } = useMutation<{ id: string }, Error, SlowMoment>({
     mutationFn: ({ placement }) =>
       request<{ id: string }>("/api/traces/markers", { method: "POST", body: placement }),
     // Callbacks given here, unlike `mutate`'s, still run after the caller
@@ -37,13 +43,31 @@ export function useMarkSlow(): () => void {
     passOverOpenInteraction();
     const atMs = Date.now();
     const interaction = interactionToMark();
-    sendRecentDetail(atMs - MARKER_WINDOW_MS);
-    mutate({
+    const detailFlushed = sendRecentDetail(atMs - MARKER_WINDOW_MS);
+    const markerPlaced = mutateAsync({
       placement: {
         at: new Date(atMs).toISOString(),
         ...(interaction && { traceId: interaction.traceId }),
       },
       interaction,
     });
-  }, [mutate]);
+    void Promise.all([markerPlaced, detailFlushed]).then(
+      () => invalidateTraceMarkers(queryClient),
+      () => undefined,
+    );
+  }, [mutateAsync, queryClient]);
+}
+
+/** Save the note a human adds to the slow marker they just placed. */
+export function useSaveMarkerNote(markerId: string) {
+  const queryClient = useQueryClient();
+  return useMutation<void, Error, string>({
+    mutationFn: (note) =>
+      request<void>(`/api/traces/markers/${encodeURIComponent(markerId)}`, {
+        method: "PATCH",
+        body: { note },
+      }),
+    onSuccess: () => invalidateTraceMarkers(queryClient),
+    onError: (err) => toast.error(`Note not saved: ${err.message}`),
+  });
 }

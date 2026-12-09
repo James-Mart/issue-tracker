@@ -3,6 +3,8 @@ type NavigatorWithUAData = Navigator & {
 };
 
 export interface MarkSlowHotkeyConfig {
+  /** Platform hotkey label shown in tooltips and empty-state hints. */
+  readonly shortcut: string;
   /** Tooltip text for the sidebar action, naming only this platform's hotkey. */
   readonly tooltip: string;
   /** WAI-ARIA `aria-keyshortcuts` value for this platform's hotkey. */
@@ -13,12 +15,14 @@ export interface MarkSlowHotkeyConfig {
 
 const PLATFORM_HOTKEYS: Record<"mac" | "other", MarkSlowHotkeyConfig> = {
   mac: {
+    shortcut: "⌘⇧.",
     tooltip: "Mark slow — ⌘⇧.",
     ariaKeyShortcuts: "Meta+Shift+.",
     primaryModifier: "metaKey",
     otherModifier: "ctrlKey",
   },
   other: {
+    shortcut: "Ctrl+Shift+.",
     tooltip: "Mark slow — Ctrl+Shift+.",
     ariaKeyShortcuts: "Control+Shift+.",
     primaryModifier: "ctrlKey",

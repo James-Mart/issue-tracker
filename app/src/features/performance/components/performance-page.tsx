@@ -13,6 +13,7 @@ import {
 } from "../lib/format";
 import { PerformanceQueryFault } from "./performance-panel";
 import { RecentTracesCard } from "./recent-traces-card";
+import { SlowMarkersCard } from "./slow-markers-card";
 import { SlowestNamesCard } from "./slowest-names-card";
 import { TraceTimelineCard } from "./trace-timeline-card";
 import { usePerformanceSelection } from "./use-performance-selection";
@@ -158,26 +159,34 @@ export function PerformancePage() {
           aria-labelledby={`performance-source-tab-${activeSource}`}
           className="grid items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
         >
-          {query.error ? (
-            <PerformanceQueryFault
-              error={query.error}
-              query={query}
-              hint="Check the server, then reload."
-            />
-          ) : query.isLoading || query.data == null ? (
-            <ShellLoadingState label="Loading timing traces…" />
-          ) : (
-            <SlowestNamesCard
-              names={query.data.names}
-              emptyMessage={activeOption.emptyMessage}
-              sortBy={sortBy}
-              onSortChange={setSortBy}
-              windowStartDay={from}
-              windowEndDay={to}
-              selectedName={selection.name}
-              onSelectName={selection.selectName}
-            />
-          )}
+          <div className="min-w-0 space-y-4">
+            {query.error ? (
+              <PerformanceQueryFault
+                error={query.error}
+                query={query}
+                hint="Check the server, then reload."
+              />
+            ) : query.isLoading || query.data == null ? (
+              <ShellLoadingState label="Loading timing traces…" />
+            ) : (
+              <SlowestNamesCard
+                names={query.data.names}
+                emptyMessage={activeOption.emptyMessage}
+                sortBy={sortBy}
+                onSortChange={setSortBy}
+                windowStartDay={from}
+                windowEndDay={to}
+                selectedName={selection.name}
+                onSelectName={selection.selectName}
+              />
+            )}
+            {activeSource === "client" && (
+              <SlowMarkersCard
+                selectedTraceId={selection.traceId}
+                onSelectMarker={selection.selectMarkerTrace}
+              />
+            )}
+          </div>
 
           <div className="min-w-0 space-y-4 xl:sticky xl:top-16 xl:max-h-[calc(100svh-5rem)] xl:overflow-y-auto">
             {selection.name === null ? (

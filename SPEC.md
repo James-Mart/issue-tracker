@@ -1239,7 +1239,12 @@ interaction (`Marked slow: <name>`, or `Marked slow: no recent interaction` with
 note field has focus or text. Enter or **Save** in that field saves the note
 through `PATCH /api/traces/markers/:id` with `{ note }` (non-empty after
 trimming), which appends the marker again with `note` and answers `204`; an
-unknown marker id is `404`.
+unknown marker id is `404`. `GET /api/traces/markers` returns stored markers,
+newest `at` first, each paired with the client interaction its `traceId` names
+(or `null` when it named none or that summary is no longer stored). The
+Performance page's Client interactions tab lists those slow markers with time,
+attached interaction, and note; selecting one selects its name and opens its
+trace.
 
 ### Model pins
 
