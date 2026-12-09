@@ -235,6 +235,7 @@ export const TASK_GET_FIELDS = {
   noDiff: STORED,
   coversOutlineVersion: STORED,
   appended: STORED,
+  manual: STORED,
   judgment: STORED,
   verificationDifficulty: STORED,
   model: STORED,

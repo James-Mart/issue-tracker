@@ -110,11 +110,9 @@ record is:
 - **Linked Tasks.** The Tasks linked from a thread holding one of those
   comments: ` linked=<taskId>` on that thread's line under
   `--- threads ---`.
-- **Appended Tasks.** Each Task on the Story that is none of: a Task the
-  Story was planned with (its `createdAt` equals the Story's
-  `createdAt`), a Task story review appended (linked from a `story-review`
-  comment in the Story log, or titled `Update from merge base`), or a Task
-  linked from a review thread.
+- **Manual Tasks.** Each Task on the Story whose
+  `issue task get <taskId> manual` prints `true`. Each records a commit the
+  human made outside the work loop.
 
 A finding **reverses** a human-directed change when carrying it out would
 put back, narrow, or replace what that comment or Task changed. For a
@@ -164,7 +162,11 @@ when they say to.
    **Intent.** Ask whether the Story achieved what it was for. The Story's
    purpose is what its Tasks were for. Where a human-directed change
    (## Human-directed changes) and the Story description disagree, the
-   human-directed change is the spec. A deviation from the written spec
+   human-directed change is the spec. Where the Story description
+   contradicts a Task that is not human-directed and whose
+   `coversOutlineVersion` is older than the Story's, the Story description
+   is the spec for that point. That Task stays the spec for everything the
+   Story description does not contradict. A deviation from the written spec
    conforms when its rationale is recorded in the tracker — a comment on
    the Story or on the Task that made the change, or that Task's
    description. An undocumented deviation does not conform. A `noDiff`

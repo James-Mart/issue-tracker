@@ -630,6 +630,7 @@ export const taskSchema = z.object({
   noDiff: z.boolean().optional(),
   coversOutlineVersion: coversOutlineVersionField,
   appended: z.boolean().optional(),
+  manual: z.boolean().optional(),
   // Scores locate the Task's `implement` matrix cell; `model` pins a model key over it.
   judgment: z.enum(implementLevels).optional(),
   verificationDifficulty: z.enum(implementLevels).optional(),
