@@ -136,7 +136,8 @@
         "inject": [
           { "kind": "rule", "path": "_issue-tracker-consult-supporting-doc.md" },
           { "kind": "rule", "path": "_issue-tracker-mockup-outline.md" }
-        ]
+        ],
+        "supportingDocs": ["designSystem"]
       }
     },
     "issue-tracker-general": { "profile": "chat" },
@@ -153,7 +154,8 @@
           { "kind": "rule", "path": "_issue-tracker-consult-supporting-doc.md" },
           { "kind": "rule", "path": "_issue-tracker-implementor.md" }
         ],
-        "customTools": ["delegate", "delegations"]
+        "customTools": ["delegate", "delegations"],
+        "supportingDocs": ["vision", "codingStandards", "verification"]
       }
     },
     "issue-tracker-mockup-author": {
@@ -163,7 +165,8 @@
           { "kind": "rule", "path": "_issue-tracker-consult-supporting-doc.md" },
           { "kind": "rule", "path": "_issue-tracker-mockup-outline.md" }
         ],
-        "builtins": ["edit"]
+        "builtins": ["edit"],
+        "supportingDocs": ["designSystem"]
       }
     },
     "issue-tracker-model-discriminator": { "profile": "shell" },
@@ -175,7 +178,8 @@
           { "kind": "rule", "path": "_issue-tracker-plan-polish-check-base.md" },
           { "kind": "rule", "path": "_issue-tracker-plan-body.md" },
           { "kind": "skill", "path": "../skills/issue-tracker-authoring/SKILL.md" }
-        ]
+        ],
+        "supportingDocs": ["vision"]
       }
     },
     "issue-tracker-plan-copyedit": { "profile": "read-only" },
@@ -185,7 +189,8 @@
         "inject": [
           { "kind": "rule", "path": "_issue-tracker-consult-supporting-doc.md" },
           { "kind": "rule", "path": "_issue-tracker-plan-polish-check-base.md" }
-        ]
+        ],
+        "supportingDocs": ["vision"]
       }
     },
     "issue-tracker-plan-dry": {
@@ -194,7 +199,8 @@
         "inject": [
           { "kind": "rule", "path": "_issue-tracker-consult-supporting-doc.md" },
           { "kind": "rule", "path": "_issue-tracker-plan-polish-check-base.md" }
-        ]
+        ],
+        "supportingDocs": ["vision"]
       }
     },
     "issue-tracker-plan-footprint": {
@@ -204,7 +210,8 @@
           { "kind": "rule", "path": "_issue-tracker-consult-supporting-doc.md" },
           { "kind": "rule", "path": "_issue-tracker-plan-polish-check-base.md" },
           { "kind": "skill", "path": "../skills/issue-tracker-authoring/SKILL.md" }
-        ]
+        ],
+        "supportingDocs": ["vision"]
       }
     },
     "issue-tracker-plan-internal-consistency": {
@@ -213,7 +220,8 @@
         "inject": [
           { "kind": "rule", "path": "_issue-tracker-consult-supporting-doc.md" },
           { "kind": "rule", "path": "_issue-tracker-plan-polish-check-base.md" }
-        ]
+        ],
+        "supportingDocs": ["vision"]
       }
     },
     "issue-tracker-planner": {
@@ -225,7 +233,8 @@
           { "kind": "skill", "path": "../skills/issue-tracker-plan/SKILL.md" },
           { "kind": "rule", "path": "_issue-tracker-planner.md" }
         ],
-        "builtins": ["edit"]
+        "builtins": ["edit"],
+        "supportingDocs": ["codingStandards"]
       }
     },
     "issue-tracker-research": { "profile": "read-only" },
@@ -248,7 +257,8 @@
           { "kind": "rule", "path": "_issue-tracker-code-review-base.md" },
           { "kind": "rule", "path": "_issue-tracker-global-coding-standards.md" },
           { "kind": "rule", "path": "_issue-tracker-consult-supporting-doc.md" }
-        ]
+        ],
+        "supportingDocs": ["codingStandards"]
       }
     },
     "issue-tracker-review-design-system": {
@@ -307,7 +317,8 @@
       "extend": {
         "inject": [
           { "kind": "rule", "path": "_issue-tracker-consult-supporting-doc.md" }
-        ]
+        ],
+        "supportingDocs": ["vision", "verification"]
       }
     },
     "issue-tracker-standards-assessor": {
