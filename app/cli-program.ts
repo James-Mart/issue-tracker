@@ -658,15 +658,19 @@ function createIssueProgram(run: Run): Command {
     .command("apply")
     .argument("<file>", "path to the nested YAML doc to apply")
     .description(
-      "upsert a nested YAML tree: a work root in an existing Effort (project + effort + root), or one existing Story inside an Effort and its tasks (project + story); prunes within the declared root's subtree only",
+      "upsert a nested YAML tree: a work root in an existing Effort (project + effort + root), or one existing Story inside an Effort and its tasks (project + story); refuses to delete issues the doc omits unless --allow-deletions, and never deletes done or committed tasks",
     )
-    .action((file) =>
+    .option("--allow-deletions", "delete issues in the declared root's subtree that the doc omits")
+    .action((file: string, opts: { allowDeletions?: boolean }) =>
       run(async () => {
         const [doc, { apply }] = await Promise.all([
           loadValidatedApplyDoc(file),
           import("./server/services/apply.js"),
         ]);
-        await printApplySummaryAndTree(doc, await apply(doc));
+        await printApplySummaryAndTree(
+          doc,
+          await apply(doc, { allowDeletions: opts.allowDeletions }),
+        );
       }),
     );
 

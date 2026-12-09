@@ -51,7 +51,7 @@ describe("apply — story-scoped doc", () => {
         title: "Feat",
         children: [{ kind: "task", id: "feat-new", title: "New commit" }],
       },
-    });
+    }, { allowDeletions: true });
 
     expect(summary.created).toEqual(["feat-new"]);
     expect(summary.deleted).toEqual(["feat-old"]);

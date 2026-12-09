@@ -3249,14 +3249,18 @@ story:
 - **Effort form.** The Effort must already exist and belong to that Project. A
   missing Effort is refused, and the error names the doc shape
   (`project + effort + root`). The doc upserts that work root and its Stories
-  and Tasks, and prunes omitted Stories and Tasks within the root. A new
-  root's merge base and merge policy are the Effort's at mint time; an
-  existing root keeps the settings it was minted with. The root has no title
-  or description in the doc.
+  and Tasks. A new root's merge base and merge policy are the Effort's at
+  mint time; an existing root keeps the settings it was minted with. The root
+  has no title or description in the doc.
 - **Story form.** The Story must already exist inside a work root of an
   Effort; any other target is refused with `"<id>" is not a Story inside an
   Effort; new work goes in an effort-form apply doc (project + effort + root)`.
   `issue story append` takes the same doc and applies the same refusal.
+- **Deletions are opt-in.** Stories and Tasks the doc omits within the
+  declared root are deleted only with `--allow-deletions`; without it,
+  `apply` refuses, names each issue it would delete, and writes nothing. A
+  done Task or one with recorded commits is never pruned, even with the
+  flag; remove it with `issue task delete <id>` first.
 - **`children:` + `kind` only.** `children:` is the only nest key. Every entry
   under it declares `kind`. Legacy nest keys (`epics:`, `stories:`, `tasks:`,
   `stacked:`, `branches`, `commits`) fail as ordinary strict unknown keys.
