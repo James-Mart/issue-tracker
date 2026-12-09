@@ -48,6 +48,11 @@ const AppSettingsPage = lazyPage(() =>
     default: m.AppSettingsPage,
   })),
 );
+const PerformancePage = lazyPage(() =>
+  import("@/features/performance/components/performance-page").then((m) => ({
+    default: m.PerformancePage,
+  })),
+);
 
 export const APP_ROUTES = createRoutesFromElements(
   <>
@@ -76,6 +81,7 @@ export const APP_ROUTES = createRoutesFromElements(
     />
     <Route path="/runs" element={<LegacyPipelineRunsRedirect />} />
     <Route path="/pipeline" element={<LegacyPipelineRedirect />} />
+    <Route path="/performance" element={<PerformancePage />} />
     <Route path="/settings" element={<AppSettingsPage />} />
     <Route
       path="/projects/:projectId"

@@ -10,6 +10,7 @@ import {
   Bot,
   ChevronRight,
   FolderKanban,
+  Gauge,
   LayoutDashboard,
   MessageSquare,
   MoreHorizontal,
@@ -143,6 +144,8 @@ export function ProjectSidebar() {
   const isAgents = isAgentsCatalogPath(pathname);
   const isPipelines =
     pathname === "/pipelines" || pathname.startsWith("/pipelines/");
+  const isPerformance =
+    pathname === "/performance" || pathname.startsWith("/performance/");
   const isSettings =
     pathname === "/settings" || pathname.startsWith("/settings/");
   const showProjectRows =
@@ -302,6 +305,13 @@ export function ProjectSidebar() {
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
+          <NavItem
+            to="/performance"
+            isActive={isPerformance}
+            tooltip="Performance"
+            label="Performance"
+            icon={Gauge}
+          />
           <NavItem
             to="/settings"
             isActive={isSettings}

@@ -1,6 +1,4 @@
 import {
-  foldedInteractionName,
-  interactionRoute,
   traceDetailSchema,
   traceMarkerSchema,
   traceSummarySchema,
@@ -9,6 +7,18 @@ import {
   type TraceSource,
   type TraceSummary,
 } from "../schemas/trace.js";
+import {
+  addDurationCount,
+  mergeFoldedRoutes,
+  percentilesFromHistogram,
+  pruneClosedDayAggregates,
+  readClosedDayAggregate,
+  recordFoldedRoute,
+  toHistogram,
+  toSegmentHistogramAggregate,
+  type ClosedDaySegmentAggregate,
+  type SegmentHistogramAggregate,
+} from "./closed-day-trace-aggregates.js";
 import {
   DAY_MS,
   detailSegments,
@@ -26,7 +36,12 @@ export interface TraceSegmentFilter {
   /** Inclusive bounds on `startedAt`. */
   since?: Date;
   until?: Date;
+  /** Only traces without a `traceId` (e.g. server requests no interaction started). */
+  withoutTraceId?: boolean;
 }
+
+/** How many traces a list read returns when its caller names no limit. */
+export const DEFAULT_TRACE_LIST_LIMIT = 50;
 
 export interface TraceListFilter extends TraceSegmentFilter {
   /** Exact trace name, e.g. `issue story view`. */
@@ -63,12 +78,20 @@ export interface TraceStatsFilter extends TraceSegmentFilter {
   sha?: string;
 }
 
+export interface TraceTrendPoint {
+  day: string;
+  p50: number;
+  p95: number;
+}
+
 export interface TraceNameStats {
   name: string;
   source: TraceSource;
   count: number;
   p50: number;
   p95: number;
+  /** Per-UTC-day percentiles in ascending `day` order (`YYYY-MM-DD`). */
+  trend: TraceTrendPoint[];
 }
 
 export interface TraceFoldedRoute {
@@ -138,15 +161,22 @@ function groupSegmentsByDayNewestFirst(segments: TraceSegment[]): TraceSegment[]
 }
 
 /** Summary segments in the filter's source and day range. */
-function matchingSummarySegments(filter: TraceSegmentFilter): TraceSegment[] {
+function filterSummarySegments(
+  segments: readonly TraceSegment[],
+  filter: TraceSegmentFilter,
+): TraceSegment[] {
   const sinceDay = filter.since && traceDay(filter.since.toISOString());
   const untilDay = filter.until && traceDay(filter.until.toISOString());
-  return summarySegments().filter((segment) => {
+  return segments.filter((segment) => {
     if (filter.source && segment.source !== filter.source) return false;
     if (sinceDay && segment.day < sinceDay) return false;
     if (untilDay && segment.day > untilDay) return false;
     return true;
   });
+}
+
+function matchingSummarySegments(filter: TraceSegmentFilter): TraceSegment[] {
+  return filterSummarySegments(summarySegments(), filter);
 }
 
 /**
@@ -160,6 +190,7 @@ export function listTraces(filter: TraceListFilter): TraceList {
   const sinceMs = filter.since?.getTime();
   const untilMs = filter.until?.getTime();
   const matches = (trace: TraceSummary): boolean => {
+    if (filter.withoutTraceId && trace.traceId !== undefined) return false;
     if (filter.name !== undefined && trace.name !== filter.name) return false;
     if (!startedInRange(trace, sinceMs, untilMs)) return false;
     return !marked || marked.markers.some((marker) => markerCovers(marker, trace));
@@ -293,62 +324,168 @@ export function showTrace(traceId: string): TraceShow | null {
   };
 }
 
-/** Nearest-rank value at `percentile` (1..100) for an ascending non-empty sample array. */
-function valueAtPercentile(sorted: readonly number[], percentile: number): number {
-  const index = Math.ceil((percentile * sorted.length) / 100) - 1;
-  return sorted[index];
+function coversWholeDay(
+  day: string,
+  sinceMs: number | undefined,
+  untilMs: number | undefined,
+): boolean {
+  const dayStartMs = Date.parse(`${day}T00:00:00.000Z`);
+  const dayEndMs = dayStartMs + DAY_MS - 1;
+  if (sinceMs !== undefined && sinceMs > dayStartMs) return false;
+  if (untilMs !== undefined && untilMs < dayEndMs) return false;
+  return true;
+}
+
+interface StatsAccumulator {
+  durationCountsFor: (source: TraceSource, name: string) => Map<number, number>;
+  recordDayTrend: (source: TraceSource, name: string, point: TraceTrendPoint) => void;
+  foldedByRoute: Map<string, Set<string>>;
+  malformedLines: number;
+  sinceMs: number | undefined;
+  untilMs: number | undefined;
+}
+
+function ingestNameDayAggregate(
+  source: TraceSource,
+  name: string,
+  day: string,
+  selected: SegmentHistogramAggregate,
+  acc: StatsAccumulator,
+): void {
+  if (!selected.percentiles) return;
+  const counts = acc.durationCountsFor(source, name);
+  for (const [duration, count] of selected.histogram.entries) {
+    addDurationCount(counts, duration, count);
+  }
+  acc.recordDayTrend(source, name, {
+    day,
+    p50: selected.percentiles.p50,
+    p95: selected.percentiles.p95,
+  });
+}
+
+function ingestClosedDayAggregate(
+  segment: TraceSegment,
+  aggregate: ClosedDaySegmentAggregate,
+  filter: TraceStatsFilter,
+  acc: StatsAccumulator,
+): void {
+  acc.malformedLines += aggregate.malformedLines;
+  for (const [name, nameAgg] of aggregate.names) {
+    const selected = filter.withoutTraceId ? nameAgg.withoutTraceId : nameAgg.all;
+    ingestNameDayAggregate(segment.source, name, segment.day, selected, acc);
+  }
+  mergeFoldedRoutes(acc.foldedByRoute, aggregate.folded);
+}
+
+function ingestSegmentByScan(
+  segment: TraceSegment,
+  filter: TraceStatsFilter,
+  acc: StatsAccumulator,
+): void {
+  const read = readSegment(segment, traceSummarySchema);
+  acc.malformedLines += read.malformedLines;
+  const dayCountsByName = new Map<string, Map<number, number>>();
+  for (const trace of read.records) {
+    if (trace.stream === true) continue;
+    if (filter.withoutTraceId && trace.traceId !== undefined) continue;
+    if (!startedInRange(trace, acc.sinceMs, acc.untilMs)) continue;
+    if (filter.sha !== undefined && (trace.sha === null || !trace.sha.startsWith(filter.sha))) {
+      continue;
+    }
+    let dayCounts = dayCountsByName.get(trace.name);
+    if (!dayCounts) {
+      dayCounts = new Map();
+      dayCountsByName.set(trace.name, dayCounts);
+    }
+    addDurationCount(dayCounts, trace.durationMs);
+    recordFoldedRoute(acc.foldedByRoute, trace);
+  }
+  for (const [name, dayCounts] of dayCountsByName) {
+    ingestNameDayAggregate(
+      segment.source,
+      name,
+      segment.day,
+      toSegmentHistogramAggregate(dayCounts),
+      acc,
+    );
+  }
 }
 
 /**
- * Per-(source, name) count, p50, and p95 latency stats across matching summary
- * segments, excluding stream-flagged records. Also collects per-route real
- * interaction names folded into `other` from summaries carrying non-empty
- * `attrs.route` and `attrs.foldedName`.
+ * Per-(source, name) count, p50, p95, and per-UTC-day trend across matching
+ * summary segments, excluding stream-flagged records. Closed-day segments
+ * (`day < today` UTC) covered fully by the range are aggregated once and reused
+ * across reads. Also collects per-route real interaction names folded into
+ * `other` from summaries carrying non-empty `attrs.route` and `attrs.foldedName`.
  */
 export function traceStats(filter: TraceStatsFilter = {}): TraceStats {
   if (filter.sha !== undefined && filter.sha.trim() === "") {
     throw new Error("sha filter must not be empty");
   }
-  const sinceMs = filter.since?.getTime();
-  const untilMs = filter.until?.getTime();
-  const durationsByKey = new Map<string, { name: string; source: TraceSource; durations: number[] }>();
-  const foldedByRoute = new Map<string, Set<string>>();
-  let malformedLines = 0;
+  const todayUtc = traceDay(new Date().toISOString());
+  const statsBySourceAndName = new Map<
+    string,
+    {
+      name: string;
+      source: TraceSource;
+      counts: Map<number, number>;
+      trend: TraceTrendPoint[];
+    }
+  >();
+  const entryFor = (source: TraceSource, name: string) => {
+    const key = `${source}\0${name}`;
+    let entry = statsBySourceAndName.get(key);
+    if (!entry) {
+      entry = { name, source, counts: new Map(), trend: [] };
+      statsBySourceAndName.set(key, entry);
+    }
+    return entry;
+  };
+  const acc: StatsAccumulator = {
+    durationCountsFor(source, name) {
+      return entryFor(source, name).counts;
+    },
+    recordDayTrend(source, name, point) {
+      entryFor(source, name).trend.push(point);
+    },
+    foldedByRoute: new Map(),
+    malformedLines: 0,
+    sinceMs: filter.since?.getTime(),
+    untilMs: filter.until?.getTime(),
+  };
 
-  for (const segment of matchingSummarySegments(filter)) {
-    const read = readSegment(segment, traceSummarySchema);
-    malformedLines += read.malformedLines;
-    for (const trace of read.records) {
-      if (trace.stream === true) continue;
-      if (!startedInRange(trace, sinceMs, untilMs)) continue;
-      if (filter.sha !== undefined && (trace.sha === null || !trace.sha.startsWith(filter.sha))) {
-        continue;
-      }
+  const allSummary = summarySegments();
+  pruneClosedDayAggregates(allSummary);
 
-      const key = `${trace.source}\0${trace.name}`;
-      const bucket = durationsByKey.get(key);
-      if (bucket) bucket.durations.push(trace.durationMs);
-      else durationsByKey.set(key, { name: trace.name, source: trace.source, durations: [trace.durationMs] });
+  const orderedSegments = filterSummarySegments(allSummary, filter).sort((a, b) =>
+    a.day.localeCompare(b.day),
+  );
+  for (const segment of orderedSegments) {
+    const canReuseAggregate =
+      filter.sha === undefined &&
+      segment.day < todayUtc &&
+      coversWholeDay(segment.day, acc.sinceMs, acc.untilMs);
 
-      const route = interactionRoute(trace.attrs);
-      const foldedName = foldedInteractionName(trace.attrs);
-      if (route && foldedName) {
-        const routeNames = foldedByRoute.get(route);
-        if (routeNames) routeNames.add(foldedName);
-        else foldedByRoute.set(route, new Set([foldedName]));
-      }
+    if (canReuseAggregate) {
+      const aggregate = readClosedDayAggregate(segment);
+      if (aggregate) ingestClosedDayAggregate(segment, aggregate, filter, acc);
+    } else {
+      ingestSegmentByScan(segment, filter, acc);
     }
   }
 
   const names: TraceNameStats[] = [];
-  for (const bucket of durationsByKey.values()) {
-    bucket.durations.sort((a, b) => a - b);
+  for (const entry of statsBySourceAndName.values()) {
+    const histogram = toHistogram(entry.counts);
+    const { p50, p95 } = percentilesFromHistogram(histogram);
     names.push({
-      name: bucket.name,
-      source: bucket.source,
-      count: bucket.durations.length,
-      p50: valueAtPercentile(bucket.durations, 50),
-      p95: valueAtPercentile(bucket.durations, 95),
+      name: entry.name,
+      source: entry.source,
+      count: histogram.totalCount,
+      p50,
+      p95,
+      trend: entry.trend,
     });
   }
   names.sort(
@@ -360,12 +497,12 @@ export function traceStats(filter: TraceStatsFilter = {}): TraceStats {
       a.name.localeCompare(b.name),
   );
 
-  const folded: TraceFoldedRoute[] = [...foldedByRoute.entries()]
+  const folded: TraceFoldedRoute[] = [...acc.foldedByRoute.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([route, routeNames]) => ({
       route,
       names: [...routeNames].sort((a, b) => a.localeCompare(b)),
     }));
 
-  return { names, folded, malformedLines };
+  return { names, folded, malformedLines: acc.malformedLines };
 }

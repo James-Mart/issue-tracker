@@ -1,12 +1,15 @@
 import { Option, type Command } from "commander";
 import { coercePositiveInt } from "./cli-coerce.js";
 import { TRACE_SOURCES, type TraceSource } from "./server/schemas/trace.js";
-import { listTraces, showTrace, traceStats } from "./server/services/trace-read.js";
+import {
+  DEFAULT_TRACE_LIST_LIMIT,
+  listTraces,
+  showTrace,
+  traceStats,
+} from "./server/services/trace-read.js";
 import { DAY_MS } from "./server/services/trace-store.js";
 
 type Run = (action: () => unknown) => Promise<void>;
-
-const DEFAULT_LIST_LIMIT = 50;
 
 const AGO_UNIT_MS: Record<string, number> = {
   s: 1_000,
@@ -49,7 +52,7 @@ export function registerTraceCommands(program: Command, run: Run): void {
     .option("--since <time>", "only traces started at or after this ISO time or span ago (30m, 2h, 7d)")
     .option("--until <time>", "only traces started at or before this ISO time or span ago")
     .option("--marked", "only traces a slow marker names or whose 15 s window before the marker covers them")
-    .option("--limit <n>", "at most n traces", String(DEFAULT_LIST_LIMIT))
+    .option("--limit <n>", "at most n traces", String(DEFAULT_TRACE_LIST_LIMIT))
     .addHelpText(
       "after",
       `
@@ -148,8 +151,9 @@ Output shape:
 Output shape:
   names           per-(source, name) latency stats, slowest p95 first (stream-flagged
                   traces excluded):
-                    { name, source, count, p50, p95 }
-                  p50 and p95 are nearest-rank percentiles in milliseconds
+                    { name, source, count, p50, p95, trend: [{ day, p50, p95 }] }
+                  p50 and p95 are nearest-rank percentiles in milliseconds; trend
+                  holds per-UTC-day percentiles sorted ascending by day
   folded          per-route interaction names folded into "other" (from summaries carrying
                   attrs.route and attrs.foldedName), sorted by route:
                     { route, names }
