@@ -25,6 +25,10 @@ function flagPath(): string {
   return join(issuesDir, MIGRATION_FLAG);
 }
 
+export function reviewThreadsMigrated(): boolean {
+  return existsSync(flagPath());
+}
+
 /**
  * Thread roots code review owns: an anchored root, a root with a thread kind,
  * a root a submission names (its threads or its summary), or a root with a
@@ -69,7 +73,7 @@ function reviewRootIds(lines: readonly LogLine[], review: ReviewIssue | undefine
  * is not appended again.
  */
 export function ensureReviewThreadsMigrated(): void {
-  if (existsSync(flagPath())) return;
+  if (reviewThreadsMigrated()) return;
 
   const issues = [...forEachOnDiskIssue()].map(({ issue }) => issue);
   const taken = new Set(existsSync(issuesDir) ? readdirSync(issuesDir) : []);

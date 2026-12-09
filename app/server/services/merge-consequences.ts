@@ -15,7 +15,7 @@ function mergedAtBackfillFlagPath(): string {
   return join(issuesDir, MERGED_AT_BACKFILL_FLAG);
 }
 
-function mergedAtBackfillDone(): boolean {
+export function mergedAtBackfillDone(): boolean {
   return existsSync(mergedAtBackfillFlagPath());
 }
 

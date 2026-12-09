@@ -18,6 +18,14 @@ import { forEachOnDiskIssue } from "./scan-disk.js";
 
 const RELEASED_AT_BACKFILL_FLAG = ".released-at-backfilled";
 
+function releasedAtFlagPath(): string {
+  return join(issuesDir, RELEASED_AT_BACKFILL_FLAG);
+}
+
+export function releasedAtBackfilled(): boolean {
+  return existsSync(releasedAtFlagPath());
+}
+
 /**
  * One-time: unarchived work roots that predate `releasedAt` and already have a
  * started or merged Story get `releasedAt` set to their `createdAt`, so they
@@ -27,8 +35,7 @@ const RELEASED_AT_BACKFILL_FLAG = ".released-at-backfilled";
 export function ensureReleasedAtBackfilled(
   persistIssue: (issue: Issue) => void,
 ): void {
-  const flagPath = join(issuesDir, RELEASED_AT_BACKFILL_FLAG);
-  if (existsSync(flagPath)) return;
+  if (releasedAtBackfilled()) return;
 
   const onDisk = [...forEachOnDiskIssue()];
   const derived = derive(onDisk.map((entry) => entry.issue)).byId;
@@ -40,7 +47,7 @@ export function ensureReleasedAtBackfilled(
   }
 
   mkdirSync(issuesDir, { recursive: true });
-  writeFileSync(flagPath, "");
+  writeFileSync(releasedAtFlagPath(), "");
 }
 
 /**

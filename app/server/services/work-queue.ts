@@ -28,6 +28,10 @@ function positionFlagPath(): string {
   return join(issuesDir, POSITION_BACKFILL_FLAG);
 }
 
+export function workQueuePositionsBackfilled(): boolean {
+  return existsSync(positionFlagPath());
+}
+
 /** `workQueuedAt` order, then id. Shared by backfill and the launcher tie-break. */
 export function compareWorkQueuedAtThenId(a: WorkRoot, b: WorkRoot): number {
   return (
@@ -212,7 +216,7 @@ export interface WorkQueuePositionBackfillResult {
 export function ensureWorkQueuePositionsBackfilled(
   persistIssue: (issue: Issue) => void,
 ): WorkQueuePositionBackfillResult {
-  if (existsSync(positionFlagPath())) return { updated: [], skipped: true };
+  if (workQueuePositionsBackfilled()) return { updated: [], skipped: true };
 
   const onDisk = [...forEachOnDiskIssue()];
   const issues = onDisk.map((entry) => entry.issue);

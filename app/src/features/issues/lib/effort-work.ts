@@ -35,9 +35,14 @@ export function rootsCountedForDecompose<Root extends { id: string; archived: bo
   roots: readonly Root[],
   issues: readonly { kind: string; partOf?: string }[],
 ): Root[] {
-  const holdingStories = new Set(
-    issues.flatMap((issue) => (issue.kind === "story" && issue.partOf ? [issue.partOf] : [])),
-  );
+  const archivedIds = new Set(roots.filter((root) => root.archived).map((root) => root.id));
+  if (archivedIds.size === 0) return [...roots];
+  const holdingStories = new Set<string>();
+  for (const issue of issues) {
+    if (issue.kind === "story" && issue.partOf && archivedIds.has(issue.partOf)) {
+      holdingStories.add(issue.partOf);
+    }
+  }
   return roots.filter((root) => !root.archived || holdingStories.has(root.id));
 }
 

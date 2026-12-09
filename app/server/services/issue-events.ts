@@ -1,5 +1,5 @@
 import chokidar, { type FSWatcher } from "chokidar";
-import { basename, relative, sep } from "path";
+import { basename, dirname, relative, sep } from "path";
 import { issuesDir } from "../config.js";
 import type {
   IssueEventScope,
@@ -46,11 +46,21 @@ function emit(type: IssueEventType, filePath: string): void {
   });
 }
 
+// The store lock and migration markers (dot-files at the store root) and
+// atomic-write temp files change no issue; each would otherwise refetch every
+// list reader.
+function isWriteScaffolding(filePath: string): boolean {
+  const name = basename(filePath);
+  if (name.endsWith(".issue-tmp")) return true;
+  return dirname(filePath) === issuesDir && name.startsWith(".");
+}
+
 /** Start the issues-dir watcher once; publishes frames on the `issues` topic. */
 export function startIssueEventsWatcher(): void {
   if (watcher) return;
   watcher = chokidar.watch(issuesDir, {
     ignoreInitial: true,
+    ignored: isWriteScaffolding,
     awaitWriteFinish: { stabilityThreshold: 80, pollInterval: 20 },
   });
   watcher

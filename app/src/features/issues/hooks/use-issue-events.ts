@@ -11,6 +11,9 @@ import { isWorkRootProposalsQueryKey } from "../api/work-root-proposals";
 // Cascade writes (e.g. archived) emit one event per issue.json. Coalesce
 // list refetches so a deep subtree does not slam the list query N times.
 const LIST_INVALIDATE_DEBOUNCE_MS = 50;
+// Each worktrees read shells out to git per Story, and most issue writes leave
+// worktree state unchanged; refresh at most this often while writes keep coming.
+const WORKTREES_INVALIDATE_INTERVAL_MS = 5_000;
 const ISSUES_TOPIC = "issues";
 const DISCRIMINATOR_TOPIC = "discriminator";
 
@@ -40,6 +43,8 @@ export function useIssueEvents(): void {
 
   useEffect(() => {
     let listInvalidateTimer: ReturnType<typeof setTimeout> | null = null;
+    let worktreesInvalidateTimer: ReturnType<typeof setTimeout> | null = null;
+    let worktreesInvalidatedAt = -Infinity;
     let disposed = false;
 
     const resync = () => qc.invalidateQueries({ queryKey: issuesKeys.all });
@@ -51,15 +56,30 @@ export function useIssueEvents(): void {
       qc.invalidateQueries({ queryKey: issuesKeys.details() });
     };
 
+    const scheduleWorktreesInvalidate = () => {
+      if (worktreesInvalidateTimer) return;
+      const sinceLast = Date.now() - worktreesInvalidatedAt;
+      worktreesInvalidateTimer = setTimeout(
+        () => {
+          worktreesInvalidateTimer = null;
+          worktreesInvalidatedAt = Date.now();
+          if (!disposed) {
+            qc.invalidateQueries({ queryKey: issuesKeys.projectWorktreesAll() });
+          }
+        },
+        Math.max(LIST_INVALIDATE_DEBOUNCE_MS, WORKTREES_INVALIDATE_INTERVAL_MS - sinceLast),
+      );
+    };
+
     const scheduleListInvalidate = () => {
       if (listInvalidateTimer) clearTimeout(listInvalidateTimer);
       listInvalidateTimer = setTimeout(() => {
         listInvalidateTimer = null;
         if (!disposed) {
           qc.invalidateQueries({ queryKey: issuesKeys.list() });
-          qc.invalidateQueries({ queryKey: issuesKeys.projectWorktreesAll() });
         }
       }, LIST_INVALIDATE_DEBOUNCE_MS);
+      scheduleWorktreesInvalidate();
     };
 
     const applyEvent = (event: IssueEvent) => {
@@ -116,6 +136,7 @@ export function useIssueEvents(): void {
     return () => {
       disposed = true;
       if (listInvalidateTimer) clearTimeout(listInvalidateTimer);
+      if (worktreesInvalidateTimer) clearTimeout(worktreesInvalidateTimer);
       unsubscribe();
       unsubscribeDiscriminator();
     };
