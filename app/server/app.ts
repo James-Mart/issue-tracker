@@ -39,6 +39,7 @@ import {
   attachMultiplexedWebSocket,
   getConnectionDiagnostics,
 } from "./services/multiplexed-ws.js";
+import { recordRequestSpan } from "./services/request-spans.js";
 
 export { attachMultiplexedWebSocket };
 
@@ -83,6 +84,7 @@ export function createApp(
   initiateRestart: InitiateRestart = defaultInitiateRestart(sessions),
 ): Express {
   const app = express();
+  app.use("/api", recordRequestSpan);
   app.use(express.json());
   app.use(compression());
   app.use(requestLogger);

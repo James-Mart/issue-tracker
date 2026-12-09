@@ -64,6 +64,14 @@ CLI attrs:
   exitCode, runtime (bundle | source), fileOps, launches,
   storeSize (issue records read; null when the command read no store),
   phases { startupMs, storeReadMs, deriveMs, outputMs }
+
+Server attrs (name is the method and route pattern; stream is true for the
+/api/ws connection and event-stream responses):
+  status (null when the connection closed before a response started),
+  path, launches, launchBlockMs (main-thread ms per launch), fileOps,
+  eventLoopDelayMs, rssBytes, heapUsedBytes,
+  storeSize (issue records read; null when the request read no store),
+  brokerRestarts? [{ at, exitCode, signal }]
 `,
     )
     .action(

@@ -57,10 +57,9 @@ export async function runTracedInvocation(argv: string[]): Promise<number> {
       },
     });
     if (durationMs > CLI_DETAIL_THRESHOLD_MS) {
-      // Spans are pushed on completion, so a nested span finishes before its enclosing phase.
       const spans: TraceDetailSpan[] = [
         { name: "startup", offsetMs: 0, durationMs: recordedMs(startupMs) },
-        ...[...meter.spans].sort((a, b) => a.offsetMs - b.offsetMs),
+        ...meter.timeline(),
         { name: "output", offsetMs: recordedMs(outputStartedAt), durationMs: recordedMs(outputMs) },
       ];
       appendTraceDetail("cli", startedAt, { id, spans });

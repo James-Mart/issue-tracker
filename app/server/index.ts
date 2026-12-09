@@ -20,6 +20,11 @@ ensureChildReaper();
 const { installBrokerSpawners } = await import("./services/spawn-broker.js");
 installBrokerSpawners();
 
+const { startRequestSpanInstruments } = await import(
+  "./services/request-spans.js"
+);
+startRequestSpanInstruments();
+
 const { captureRestartSupervision, RESTART_SUPERVISED_ENV_VAR } = await import(
   "./restart-contract.js"
 );

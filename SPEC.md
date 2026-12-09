@@ -1138,6 +1138,25 @@ traces/
   detail (`startup`, `storeRead`, `derive`, `launch`, and `output` sub-spans).
   A span that cannot be written prints a warning to stderr and leaves the exit
   code unchanged.
+- **Server spans.** Every `/api` request appends one `server` summary when its
+  response closes. Its name is the method and route pattern (e.g.
+  `GET /api/projects/:projectId/worktrees`; `GET (no route)` when no route
+  matched); `state` is `ok` below status 400 and `error` otherwise; `traceId`
+  is the request's `x-trace-id` header when it carried one. `attrs` carries
+  `status` (null when the connection closed before a response started), `path`
+  (the concrete path), `launches`, `launchBlockMs` (the main-thread
+  milliseconds each launch took to start, in launch order), `fileOps`,
+  `eventLoopDelayMs` (the longest event-loop delay sampled while the request
+  ran, and the delay it was already waiting behind when the server reached
+  it), `rssBytes`, `heapUsedBytes`, `storeSize` (issue records read, null when
+  the request read no store), and `brokerRestarts` (`{ at, exitCode, signal }`
+  each) when the spawn broker restarted while the request was in flight, or
+  since the previous request when none was. Launches and file operations count
+  toward the request whose async context caused them. Requests over 100 ms
+  also append full span detail (`storeRead`, `derive`, and `launch`
+  sub-spans); the server holds the detail of faster requests in memory for
+  15 s. The `/api/ws` connection and any `text/event-stream` response are
+  recorded when they close, with `stream: true`.
 
 Read traces with [`issue trace list`, `issue trace show`, and `issue trace stats`](#global-ops).
 

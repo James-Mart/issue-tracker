@@ -1,4 +1,5 @@
 import { Router, type RequestHandler } from "express";
+import { mountAtPattern } from "../middleware/route-pattern.js";
 import type { AgentSessions } from "../services/agent-sessions.js";
 import {
   cachedProjectPrs,
@@ -113,8 +114,16 @@ export function createProjectsRouter(sessions: AgentSessions): Router {
     }),
   );
 
-  projectsRouter.use("/:projectId/review-candidates", reviewCandidatesRouter);
-  projectsRouter.use("/:projectId/reviews", createReviewsRouter(sessions));
+  mountAtPattern(
+    projectsRouter,
+    "/:projectId/review-candidates",
+    reviewCandidatesRouter,
+  );
+  mountAtPattern(
+    projectsRouter,
+    "/:projectId/reviews",
+    createReviewsRouter(sessions),
+  );
 
   projectsRouter.get(
     "/:projectId/workspace/:relativePath(*)",
