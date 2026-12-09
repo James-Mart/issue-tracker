@@ -213,6 +213,8 @@ export interface DelegateToolOptions {
    * omitted, the handler still runs the nested agent but does not publish.
    */
   conversationId?: string;
+  /** Project owning the parent conversation, used to resolve declared `supportingDocs`. */
+  projectId?: string;
   /**
    * Cursor runtime `conversation_id` for the root agent session (its agentId).
    * Nested delegates pass their own agentId into {@link buildCustomTools}.
@@ -439,6 +441,16 @@ function requireKnownIssue(issueId: string): void {
   }
 }
 
+function resolveDelegateProjectId(
+  options: DelegateToolOptions,
+): string | undefined {
+  if (options.projectId !== undefined) return options.projectId;
+  if (options.conversationId && conversationExists(options.conversationId)) {
+    return readConversationMeta(options.conversationId).projectId;
+  }
+  return undefined;
+}
+
 function nestedStorePath(storeDir: string, agentId: string): string {
   return join(storeDir, "nested", agentId);
 }
@@ -612,6 +624,7 @@ export function createDelegateCustomTools(
           return resolvedModel;
         }
         const { pinId, selection } = resolvedModel;
+        const projectId = resolveDelegateProjectId(options);
         const runtime = resolveRoleRuntime(
           role,
           {
@@ -619,6 +632,7 @@ export function createDelegateCustomTools(
             ...(options.conversationId !== undefined
               ? { conversationId: options.conversationId }
               : {}),
+            ...(projectId !== undefined ? { projectId } : {}),
           },
           agentsDir,
         );

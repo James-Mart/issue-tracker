@@ -3954,6 +3954,52 @@ carries the line once in that body
 each spawnable file. Like the include, the line never modulates scope, effort, or
 thoroughness.
 
+## Capability manifest
+
+`agents/capabilities.json` declares the capability contract for app-channel
+agent sessions. It holds `default` (the shared capability set for roleless and
+unlisted spawns), named `profiles`, and `roles`. Each capability set specifies
+`settingSources`, `inject` (`{ kind: "skill" | "rule", path }`, relative to
+`agents/`), `customTools`, `builtins`, and `mcp`.
+
+- **Profile descriptions and order.** Every profile carries a one-line
+  `description`; manifest load refuses a profile without one (naming the
+  offending profile). Profiles are listed narrowest grant first in manifest
+  order, and every surface that lists profiles (including the Agents catalog at
+  `/agents` and `GET /api/agent-capabilities`) preserves that order.
+- **Role extensions.** Each entry in `roles` names a `profile` and may carry
+  `extend` with any subset of `inject`, `customTools`, `builtins`, `mcp`, and
+  `supportingDocs` (a list of keys from `vision`, `codingStandards`,
+  `designSystem`, `gateRubric`, `verification`). `supportingDocs` is valid only
+  on an extension. An extension only adds. Manifest load refuses
+  `supportingDocs` on `default` or on a profile, unknown `supportingDocs` keys,
+  any extension entry already granted by the role's profile (naming the role,
+  field, entry, and profile), and duplicate entries within an extension.
+- **Resolved set.** A role's resolved set (`resolveRoleSet`) is its profile's
+  entries followed by its extension's entries, field by field, plus its
+  extension's `supportingDocs` keys in declared order. Unlisted roles and
+  roleless spawns resolve `default` with no `supportingDocs`. The Agents catalog
+  shows each role's resolved set, including extension entries.
+- **Injection.** On a fresh session (both app conversations and nested
+  `delegate` spawns), the server prefixes the first prompt with, in order: the
+  profile's injected files, the extension's injected files, the Project docs for
+  the declared `supportingDocs` keys, the role definition (`agents/<role>.md`
+  with frontmatter stripped), then the prompt. Project docs come from the
+  conversation's Project (a nested `delegate` runs inside its parent's
+  conversation and uses that Project, so a spawn with no issue still receives
+  them). Each key resolves via the Project's `supportingDocs` entry
+  (`attachment:` or `workspace:`, the same resolution the summary `Mission:`
+  line uses):
+  - Present and readable: heading `Project supporting doc: <key>` followed by
+    the file's text.
+  - Not set on the Project:
+    `Project supporting doc: <key> is not set for this Project.`
+  - Set, but the file cannot be read:
+    `Project supporting doc: <key> could not be read.`
+  Absent keys yield their single line and the spawn proceeds. A resume injects
+  nothing while still rebinding `settingSources`, `customTools`, `builtins`, and
+  `mcp`.
+
 ## Design rationale
 
 **Directory-per-issue is the source of truth (no database).** Issues are plain

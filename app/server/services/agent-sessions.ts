@@ -78,7 +78,7 @@ import {
   agentCapabilities,
   resolveRoleRuntime,
   withInject,
-  type InjectRow,
+  type PreambleEntry,
   type RoleRuntime,
 } from "./role-runtime.js";
 export type { NormalizedStep };
@@ -152,8 +152,8 @@ type SessionEntry = {
   pumps: Set<Promise<void>>;
   /** Armed only while the session is idle. */
   idleTimer?: ReturnType<typeof setTimeout>;
-  /** A fresh create's inject, attached to the first send that starts a run. */
-  pendingInject: readonly InjectRow[];
+  /** A fresh create's preamble, attached to the first send that starts a run. */
+  pendingInject: readonly PreambleEntry[];
   storeDir: string;
   /**
    * The agent is one another conversation delegated to and resumes from the
@@ -318,16 +318,18 @@ export function createAgentSessions(sdk: AgentSdk = agentSdk): AgentSessions {
           cwd,
           storeDir,
           conversationId,
+          projectId: meta.projectId,
           getCursorConversationId: () => cursorConversationIdRef.current,
           customTools: runtime.customTools,
         }),
       );
 
-    let pendingInject: InjectRow[] = [];
+    let pendingInject: readonly PreambleEntry[] = [];
     const create = async (): Promise<AgentHandle> => {
       const runtime = resolveRoleRuntime(meta.role, {
         fresh: true,
         conversationId,
+        projectId: meta.projectId,
       });
       const created = await sdk.createAgent({
         cwd,
@@ -346,6 +348,7 @@ export function createAgentSessions(sdk: AgentSdk = agentSdk): AgentSessions {
       const runtime = resolveRoleRuntime(meta.role, {
         fresh: false,
         conversationId,
+        projectId: meta.projectId,
       });
       try {
         handle = await sdk.resumeAgent(meta.agentId, storeDir, {

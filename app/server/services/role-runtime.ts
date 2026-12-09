@@ -7,10 +7,17 @@ import type {
   ToolName,
 } from "@cursor/sdk";
 import { z } from "zod";
+import {
+  SUPPORTING_DOC_KEYS,
+  type SupportingDocKey,
+} from "../issue-constants.js";
 import { splitFrontmatter } from "./agent-definitions.js";
 import type { AgentCapabilities } from "./agent-sdk.js";
+import { IssueError } from "./errors.js";
+import { readIssueOrThrow } from "./issues.js";
 import { playwrightMcpServer } from "./playwright-mcp.js";
 import { defaultAgentsDir } from "./role-bodies.js";
+import { readSupportingDocBlock } from "./supporting-docs.js";
 
 const MANIFEST_FILE = "capabilities.json";
 
@@ -64,14 +71,56 @@ const capabilitiesSchema = z.strictObject({
   mcp: z.array(z.enum(["playwright"])),
 });
 
-const manifestSchema = z.strictObject({
-  default: capabilitiesSchema,
-  profiles: z.record(z.string(), capabilitiesSchema),
-  roles: z.record(z.string(), z.strictObject({ profile: z.string() })),
+const supportingDocKeySchema = z.enum(SUPPORTING_DOC_KEYS);
+
+const profileSchema = capabilitiesSchema
+  .extend({
+    description: z.string().optional(),
+  })
+  .strict();
+
+const extendSchema = capabilitiesSchema
+  .pick({
+    inject: true,
+    customTools: true,
+    builtins: true,
+    mcp: true,
+  })
+  .extend({
+    supportingDocs: z.array(supportingDocKeySchema),
+  })
+  .partial()
+  .strict();
+
+const roleEntrySchema = z.strictObject({
+  profile: z.string(),
+  extend: extendSchema.optional(),
 });
 
-type ManifestCapabilities = z.infer<typeof capabilitiesSchema>;
-type CapabilityManifest = z.infer<typeof manifestSchema>;
+const manifestSchema = z.strictObject({
+  default: capabilitiesSchema,
+  profiles: z.record(z.string(), profileSchema),
+  roles: z.record(z.string(), roleEntrySchema),
+});
+
+export type CapabilitySet = z.infer<typeof capabilitiesSchema>;
+type ManifestInjectEntry = CapabilitySet["inject"][number];
+type RoleExtension = z.infer<typeof extendSchema>;
+type ManifestRoleEntry = z.infer<typeof roleEntrySchema>;
+
+export interface ResolvedCapabilitySet extends CapabilitySet {
+  supportingDocs: SupportingDocKey[];
+}
+
+interface ManifestProfile extends CapabilitySet {
+  description: string;
+}
+
+export interface CapabilityManifest {
+  default: CapabilitySet;
+  profiles: Record<string, ManifestProfile>;
+  roles: Record<string, ManifestRoleEntry>;
+}
 
 /** Document contract before a spawn filters tools or scopes MCP. */
 export interface CapabilityDocumentSlice {
@@ -84,10 +133,15 @@ export interface CapabilityDocumentSlice {
 }
 
 export interface RoleRuntimeContext {
-  /** A fresh create attaches inject; a resume rebinds everything else. */
+  /**
+   * A fresh create attaches the session preamble (manifest injects, declared
+   * Project docs, role body); a resume rebinds everything else.
+   */
   fresh: boolean;
   /** App conversation that owns the session, when one is present. */
   conversationId?: string;
+  /** Project whose `supportingDocs` are injected when the role declares any. */
+  projectId?: string;
 }
 
 export interface InjectRow {
@@ -97,16 +151,91 @@ export interface InjectRow {
   path: string;
 }
 
+export type PreambleEntry =
+  | InjectRow
+  | {
+      kind: "supportingDoc";
+      text: string;
+    };
+
 export interface RoleRuntime {
   settingSources: SettingSource[];
   /** Empty on a resume: the agent already carries it from its first turn. */
-  inject: InjectRow[];
+  inject: PreambleEntry[];
   customTools: CustomToolName[];
   builtins: ToolName[];
   mcp: Record<string, McpServerConfig>;
 }
 
-function loadCapabilityManifest(agentsDir: string): z.infer<typeof manifestSchema> {
+function assertDisjointExtensionEntries<T>(
+  manifestPath: string,
+  role: string,
+  field: string,
+  profileId: string,
+  granted: readonly T[],
+  added: readonly T[] | undefined,
+  key: (item: T) => string,
+  label: (item: T) => string,
+): void {
+  if (!added) return;
+  const grantedKeys = new Set(granted.map(key));
+  const seenKeys = new Set<string>();
+  for (const item of added) {
+    const itemKey = key(item);
+    if (grantedKeys.has(itemKey)) {
+      throw new Error(
+        `${manifestPath}: role "${role}": extend.${field} "${label(item)}" is already granted by profile "${profileId}"`,
+      );
+    }
+    if (seenKeys.has(itemKey)) {
+      throw new Error(
+        `${manifestPath}: role "${role}": duplicate extend.${field} "${label(item)}"`,
+      );
+    }
+    seenKeys.add(itemKey);
+  }
+}
+
+function validateRoleExtension(
+  manifestPath: string,
+  agentsDir: string,
+  role: string,
+  profileId: string,
+  profile: ManifestProfile,
+  extend: RoleExtension,
+): void {
+  assertDisjointExtensionEntries(
+    manifestPath,
+    role,
+    "inject",
+    profileId,
+    profile.inject,
+    extend.inject,
+    (row) => resolve(agentsDir, row.path),
+    (row) => row.path,
+  );
+  const identity = (item: string) => item;
+  const stringFields = [
+    ["customTools", profile.customTools, extend.customTools],
+    ["builtins", profile.builtins, extend.builtins],
+    ["mcp", profile.mcp, extend.mcp],
+    ["supportingDocs", [], extend.supportingDocs],
+  ] as const;
+  for (const [field, granted, added] of stringFields) {
+    assertDisjointExtensionEntries(
+      manifestPath,
+      role,
+      field,
+      profileId,
+      granted,
+      added,
+      identity,
+      identity,
+    );
+  }
+}
+
+function loadCapabilityManifest(agentsDir: string): CapabilityManifest {
   const path = join(agentsDir, MANIFEST_FILE);
   let parsed: unknown;
   try {
@@ -118,54 +247,158 @@ function loadCapabilityManifest(agentsDir: string): z.infer<typeof manifestSchem
   if (!result.success) {
     throw new Error(`${path}: ${z.prettifyError(result.error)}`);
   }
-  const manifest = result.data;
-  for (const [role, entry] of Object.entries(manifest.roles)) {
+  const raw = result.data;
+  const profiles: Record<string, ManifestProfile> = {};
+  for (const [profileId, profile] of Object.entries(raw.profiles)) {
+    const rawDescription = profile.description;
+    if (rawDescription === undefined || rawDescription.trim().length === 0) {
+      throw new Error(`${path}: profile "${profileId}" has no description`);
+    }
+    if (/[\r\n]/.test(rawDescription)) {
+      throw new Error(
+        `${path}: profile "${profileId}" description must be one line`,
+      );
+    }
+    profiles[profileId] = {
+      ...profile,
+      description: rawDescription.trim(),
+    };
+  }
+  for (const [role, entry] of Object.entries(raw.roles)) {
     if (role.startsWith("_") || !existsSync(join(agentsDir, `${role}.md`))) {
       throw new Error(`${path}: "${role}" matches no spawnable role`);
     }
-    if (!Object.hasOwn(manifest.profiles, entry.profile)) {
+    if (!Object.hasOwn(profiles, entry.profile)) {
       throw new Error(`${path}: "${role}" names unknown profile "${entry.profile}"`);
     }
+    if (entry.extend) {
+      validateRoleExtension(
+        path,
+        agentsDir,
+        role,
+        entry.profile,
+        profiles[entry.profile]!,
+        entry.extend,
+      );
+    }
   }
-  return manifest;
+  return {
+    default: raw.default,
+    profiles,
+    roles: raw.roles,
+  };
 }
 
-function injectRow(
-  agentsDir: string,
-  row: ManifestCapabilities["inject"][number],
-): InjectRow {
+function injectRow(agentsDir: string, row: ManifestInjectEntry): InjectRow {
   const path = resolve(agentsDir, row.path);
   const name =
     row.kind === "skill" ? basename(dirname(path)) : basename(path, ".md");
   return { kind: row.kind, name, path };
 }
 
-function capabilitiesFor(
+/**
+ * Resolve the capability set for a role: its profile's entries followed by its
+ * extension's entries, field by field. Unlisted roles and roleless spawns
+ * resolve the shared default.
+ */
+export function resolveRoleSet(
   manifest: CapabilityManifest,
-  role: string | undefined,
-): ManifestCapabilities {
-  const entry = role === undefined ? undefined : manifest.roles[role];
-  return entry === undefined
-    ? manifest.default
-    : manifest.profiles[entry.profile]!;
+  roleId: string | undefined,
+): ResolvedCapabilitySet {
+  const entry =
+    roleId !== undefined && Object.hasOwn(manifest.roles, roleId)
+      ? manifest.roles[roleId]!
+      : undefined;
+  const base =
+    entry === undefined ? manifest.default : manifest.profiles[entry.profile]!;
+  const {
+    inject = [],
+    customTools = [],
+    builtins = [],
+    mcp = [],
+    supportingDocs = [],
+  } = entry?.extend ?? {};
+  return {
+    settingSources: [...base.settingSources],
+    inject: [...base.inject, ...inject],
+    customTools: [...base.customTools, ...customTools],
+    builtins: [...base.builtins, ...builtins],
+    mcp: [...base.mcp, ...mcp],
+    supportingDocs: [...supportingDocs],
+  };
+}
+
+/**
+ * Render one preamble block per declared Project `supportingDocs` key, in
+ * declared order. Unset keys and unreadable files yield their single-line
+ * absence notice so the spawn can still proceed.
+ */
+export function projectDocsPreamble(
+  projectId: string,
+  keys: readonly SupportingDocKey[],
+): string[] {
+  if (keys.length === 0) return [];
+  const project = readIssueOrThrow(projectId);
+  if (project.kind !== "project") {
+    throw new IssueError("validation", `"${projectId}" is not a project`);
+  }
+  return keys.map((key) =>
+    readSupportingDocBlock(
+      projectId,
+      project.workspace,
+      project.supportingDocs,
+      key,
+    ),
+  );
+}
+
+function manifestInjectRows(
+  agentsDir: string,
+  capabilities: CapabilitySet,
+): InjectRow[] {
+  return capabilities.inject.map((row) => injectRow(agentsDir, row));
+}
+
+function roleInjectRow(agentsDir: string, role: string): InjectRow {
+  return { kind: "role", name: role, path: join(agentsDir, `${role}.md`) };
 }
 
 function freshInject(
   agentsDir: string,
-  capabilities: ManifestCapabilities,
+  capabilities: CapabilitySet,
   role: string | undefined,
 ): InjectRow[] {
-  const rows = capabilities.inject.map((row) => injectRow(agentsDir, row));
-  if (role === undefined) return rows;
+  const rows = manifestInjectRows(agentsDir, capabilities);
+  return role === undefined ? rows : [...rows, roleInjectRow(agentsDir, role)];
+}
+
+function freshPreamble(
+  agentsDir: string,
+  capabilities: ResolvedCapabilitySet,
+  role: string | undefined,
+  projectId: string | undefined,
+): PreambleEntry[] {
+  const docEntries: PreambleEntry[] = [];
+  if (capabilities.supportingDocs.length > 0) {
+    if (projectId === undefined) {
+      throw new Error(
+        `role "${role ?? "(default)"}" declares supportingDocs but no projectId was provided`,
+      );
+    }
+    for (const text of projectDocsPreamble(projectId, capabilities.supportingDocs)) {
+      docEntries.push({ kind: "supportingDoc", text });
+    }
+  }
   return [
-    ...rows,
-    { kind: "role", name: role, path: join(agentsDir, `${role}.md`) },
+    ...manifestInjectRows(agentsDir, capabilities),
+    ...docEntries,
+    ...(role === undefined ? [] : [roleInjectRow(agentsDir, role)]),
   ];
 }
 
 function documentSlice(
   agentsDir: string,
-  capabilities: ManifestCapabilities,
+  capabilities: CapabilitySet,
   role?: string,
 ): CapabilityDocumentSlice {
   return {
@@ -187,7 +420,11 @@ export function readSpawnContracts(
   agentsDir: string = defaultAgentsDir(),
 ): {
   sharedDefault: CapabilityDocumentSlice;
-  profiles: { id: string; slice: CapabilityDocumentSlice }[];
+  profiles: {
+    id: string;
+    description: string;
+    slice: CapabilityDocumentSlice;
+  }[];
   roles: {
     id: string;
     profileId: string | undefined;
@@ -197,14 +434,17 @@ export function readSpawnContracts(
   const manifest = loadCapabilityManifest(agentsDir);
   return {
     sharedDefault: documentSlice(agentsDir, manifest.default),
-    profiles: Object.entries(manifest.profiles).map(([id, capabilities]) => ({
+    profiles: Object.entries(manifest.profiles).map(([id, profile]) => ({
       id,
-      slice: documentSlice(agentsDir, capabilities),
+      description: profile.description,
+      slice: documentSlice(agentsDir, profile),
     })),
     roles: roleIds.map((id) => ({
       id,
-      profileId: manifest.roles[id]?.profile,
-      slice: documentSlice(agentsDir, capabilitiesFor(manifest, id), id),
+      profileId: Object.hasOwn(manifest.roles, id)
+        ? manifest.roles[id]!.profile
+        : undefined,
+      slice: documentSlice(agentsDir, resolveRoleSet(manifest, id), id),
     })),
   };
 }
@@ -222,12 +462,14 @@ export function resolveRoleRuntime(
   agentsDir: string = defaultAgentsDir(),
 ): RoleRuntime {
   const manifest = loadCapabilityManifest(agentsDir);
-  const capabilities = capabilitiesFor(manifest, role);
+  const capabilities = resolveRoleSet(manifest, role);
   const hasConversation = context.conversationId !== undefined;
 
   return {
     settingSources: [...capabilities.settingSources],
-    inject: context.fresh ? freshInject(agentsDir, capabilities, role) : [],
+    inject: context.fresh
+      ? freshPreamble(agentsDir, capabilities, role, context.projectId)
+      : [],
     customTools: capabilities.customTools.filter(
       (name) => hasConversation || !AGENT_STACK_TOOLS.has(name),
     ),
@@ -265,10 +507,15 @@ function injectBody(row: InjectRow): string {
   return parsed.prompt.trim();
 }
 
-/** Prefix the task message with the inject a fresh create attaches. */
+function preambleBlock(entry: PreambleEntry): string {
+  if (entry.kind === "supportingDoc") return entry.text;
+  return injectBody(entry);
+}
+
+/** Prefix the task message with the preamble a fresh create attaches. */
 export function withInject(
-  inject: readonly InjectRow[],
+  inject: readonly PreambleEntry[],
   message: string,
 ): string {
-  return [...inject.map(injectBody), message].join("\n\n");
+  return [...inject.map(preambleBlock), message].join("\n\n");
 }

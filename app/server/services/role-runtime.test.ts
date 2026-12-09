@@ -10,7 +10,7 @@ describe("capability manifest", () => {
     const manifest = JSON.parse(
       readFileSync(join(agentsDir, "capabilities.json"), "utf8"),
     ) as {
-      profiles: Record<string, { customTools: string[] }>;
+      profiles: Record<string, { description: string; customTools: string[] }>;
       roles: Record<string, { profile: string }>;
     };
     const readOnlyRoles = readdirSync(agentsDir)
@@ -36,11 +36,15 @@ describe("capability manifest", () => {
       ),
     );
     const readOnly = manifest.profiles["read-only"]!;
-    expect(manifest.profiles["code-reviewer"]).toEqual({
+    const codeReviewer = manifest.profiles["code-reviewer"]!;
+    const liaison = manifest.profiles.liaison!;
+    expect(codeReviewer).toEqual({
       ...readOnly,
+      description: codeReviewer.description,
       customTools: [...readOnly.customTools, "review_finding"],
     });
-    expect(manifest.profiles.liaison).toEqual({
+    expect(liaison).toEqual({
+      description: liaison.description,
       settingSources: [],
       inject: [{ kind: "rule", path: "_issue-tracker-ikigai.md" }],
       customTools: ["delegate"],

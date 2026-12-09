@@ -115,23 +115,63 @@ function extractMissionParagraph(content: string): string | undefined {
   return text || undefined;
 }
 
+type SupportingDocReadResult =
+  | { status: "ok"; text: string }
+  | { status: "unset" }
+  | { status: "unreadable" };
+
+function readSupportingDoc(
+  projectId: string,
+  workspace: string | undefined,
+  docs: SupportingDocs | undefined,
+  key: SupportingDocKey,
+): SupportingDocReadResult {
+  const ref = docs?.[key];
+  if (!ref) return { status: "unset" };
+
+  try {
+    const path = resolveSupportingDocPath(projectId, workspace, ref);
+    if (!path || !existsSync(path) || !statSync(path).isFile()) {
+      return { status: "unreadable" };
+    }
+    return { status: "ok", text: readFileSync(path, "utf8") };
+  } catch {
+    // Missing or unreadable supporting docs intentionally degrade: summary
+    // omits Mission, and session injection emits the single-line notice and proceeds.
+    return { status: "unreadable" };
+  }
+}
+
+/**
+ * Render one Project supporting-doc block for fresh-session injection: the
+ * heading plus trimmed body when readable, or the single-line absence notice.
+ */
+export function readSupportingDocBlock(
+  projectId: string,
+  workspace: string | undefined,
+  docs: SupportingDocs | undefined,
+  key: SupportingDocKey,
+): string {
+  const result = readSupportingDoc(projectId, workspace, docs, key);
+  if (result.status === "unset") {
+    return `Project supporting doc: ${key} is not set for this Project.`;
+  }
+  if (result.status === "unreadable") {
+    return `Project supporting doc: ${key} could not be read.`;
+  }
+  const body = result.text.trim();
+  return body.length > 0
+    ? `Project supporting doc: ${key}\n\n${body}`
+    : `Project supporting doc: ${key}`;
+}
+
 export function readMissionParagraph(
   projectId: string,
   workspace: string | undefined,
   docs: SupportingDocs,
 ): string | undefined {
-  const ref = docs.vision;
-  if (!ref) return undefined;
-
-  const path = resolveSupportingDocPath(projectId, workspace, ref);
-  if (!path) return undefined;
-
-  try {
-    if (!existsSync(path) || !statSync(path).isFile()) return undefined;
-    return extractMissionParagraph(readFileSync(path, "utf8"));
-  } catch {
-    return undefined;
-  }
+  const result = readSupportingDoc(projectId, workspace, docs, "vision");
+  return result.status === "ok" ? extractMissionParagraph(result.text) : undefined;
 }
 
 export function formatSupportingDocsLine(docs: SupportingDocs): string {

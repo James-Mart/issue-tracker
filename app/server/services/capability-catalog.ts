@@ -98,6 +98,7 @@ export function readCapabilityCatalog(
       id: profile.id,
       kind: "profile" as const,
       title: profileCatalogTitle(profile.id),
+      description: profile.description,
       contract: catalogContract(agentsDir, profile.slice),
     })),
     roles: document.roles.map((role) => {

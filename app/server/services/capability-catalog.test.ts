@@ -47,6 +47,7 @@ describe("readCapabilityCatalog", () => {
         },
         profiles: {
           "read-only": {
+            description: "Reads files and tracker without writing.",
             settingSources: [],
             inject: [{ kind: "rule", path: "_issue-tracker-cli.md" }],
             customTools: ["issue_read", "git_read"],
@@ -54,6 +55,7 @@ describe("readCapabilityCatalog", () => {
             mcp: [],
           },
           audit: {
+            description: "Reads git history under project settings.",
             settingSources: ["project"],
             inject: [],
             customTools: ["git_read"],
