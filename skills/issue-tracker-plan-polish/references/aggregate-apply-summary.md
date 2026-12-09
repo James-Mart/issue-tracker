@@ -3,7 +3,8 @@
 **Apply the retained draft** is the tracker write both apply steps use.
 Write the draft to a temp file (or stdin) and run `issue apply <file>` so
 tracker writes stay **single-threaded** through this coordinator. Do
-**not** ask yes/no to apply.
+**not** ask yes/no to apply. Add `--allow-deletions` only when the draft
+intentionally drops Stories or Tasks.
 
 Write path is the retained effort-form apply doc per issue-tracker-authoring
 (declarative apply).

@@ -64,9 +64,12 @@ Doc format and field seam: [SPEC.md § `apply` doc format](../../SPEC.md#apply-d
   can't express), linearize it as a stack: stack one of those Stories on the
   other, then the dependent unit on top
   ([SPEC.md § Fan-in](../../SPEC.md#fan-in-why-a-multi-parent-dependency-becomes-a-stack)).
-- **Re-apply as the plan evolves.** `apply` is an idempotent upsert that
-  prunes-by-default within the declared root: nodes you add appear, nodes you
-  drop from the doc are deleted, and unchanged nodes are untouched. It is
+- **Re-apply as the plan evolves.** `apply` is an idempotent upsert within
+  the declared root: nodes you add appear and unchanged nodes are untouched.
+  Dropping a node from the doc deletes it only with `--allow-deletions`;
+  without the flag `apply` refuses and lists what it would delete. Pass the
+  flag only when you mean to remove those issues — to add Tasks to a Story,
+  use `issue story append`. A done or committed Task is never pruned. It is
   atomic (a doc that would break integrity changes nothing) and preserves
   runtime/progress fields and attachment bytes, so re-applying an edited doc
   mid-implementation is safe

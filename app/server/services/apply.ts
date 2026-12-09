@@ -45,6 +45,48 @@ export interface ApplySummary {
   deleted: string[];
 }
 
+export interface ApplyOptions {
+  // Pruning issues the doc omits is refused unless the caller opts in.
+  allowDeletions?: boolean;
+}
+
+function describeForDeletion(issue: Issue | undefined, id: string): string {
+  if (issue?.kind !== "task") return `${id} (${issue?.kind ?? "issue"})`;
+  const commits = issue.commits.length;
+  return commits > 0
+    ? `${id} (task, ${issue.status}, ${commits} commit${commits === 1 ? "" : "s"})`
+    : `${id} (task, ${issue.status})`;
+}
+
+// Refuse a prune the caller did not opt into, and refuse pruning finished
+// Tasks outright: a done or committed Task leaves the plan only through an
+// explicit `issue task delete`.
+function refuseUnsafePrune(
+  deleteSet: Set<string>,
+  onDiskById: Map<string, Issue>,
+  options: ApplyOptions,
+): void {
+  if (deleteSet.size === 0) return;
+  const describe = (ids: string[]) =>
+    ids.map((id) => describeForDeletion(onDiskById.get(id), id)).join(", ");
+  const finished = [...deleteSet].filter((id) => {
+    const issue = onDiskById.get(id);
+    return issue?.kind === "task" && (issue.status === "done" || issue.commits.length > 0);
+  });
+  if (finished.length > 0) {
+    throw new IssueError(
+      "validation",
+      `apply would delete finished tasks: ${describe(finished)}; keep them in the doc, or remove each with \`issue task delete <id>\` first`,
+    );
+  }
+  if (options.allowDeletions) return;
+  const n = deleteSet.size;
+  throw new IssueError(
+    "validation",
+    `apply would delete ${n} issue${n === 1 ? "" : "s"}: ${describe([...deleteSet])}; to add tasks without deleting use \`issue story append <storyId> <file>\`, or rerun with --allow-deletions`,
+  );
+}
+
 // Build the on-disk issue for a desired doc node. Doc-owned fields (title,
 // partOf, stackedOn) come from the doc. Imperative/progress fields (Story
 // `merged`, Task `status`, `needsAttention`, `attentionReason`, `archived`, and
@@ -274,13 +316,14 @@ function stageWorkRoot(
 
 // Reconcile the declared root's subtree to match `doc`: create new nodes, update
 // existing ones (preserving imperative/progress state), and prune on-disk issues
-// in that subtree the doc omits. The root is a Story or a work root (see
+// in that subtree the doc omits (only with `allowDeletions`, and never a
+// finished Task — see `refuseUnsafePrune`). The root is a Story or a work root (see
 // `resolveRoot`), so the scope is one story's tasks or one work root's stories
 // and tasks. The entire prospective set is validated with a single
 // `checkIntegrity` pass before any write, so a doc that would leave the graph
 // broken is refused with no changes on disk. Runs inside the shared write chain
 // and issues-store lock so a second process cannot interleave.
-export function apply(doc: ApplyDoc): Promise<ApplySummary> {
+export function apply(doc: ApplyDoc, options: ApplyOptions = {}): Promise<ApplySummary> {
   return serialize(() => {
     // Same one-time migrations as list/create — strip stored mergeBase before
     // unset on new stacked children; archived before create-under-archived.
@@ -381,6 +424,7 @@ export function apply(doc: ApplyDoc): Promise<ApplySummary> {
       if (!desiredIds.has(id) && onDiskById.get(id)?.kind !== "review") deleteSet.add(id);
     }
     addReviewsOfDeletedStories(issues, deleteSet);
+    refuseUnsafePrune(deleteSet, onDiskById, options);
 
     for (const issue of issues) {
       if (deleteSet.has(issue.id) || desiredIds.has(issue.id)) continue;

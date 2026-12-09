@@ -14,7 +14,7 @@ import {
 
 useApplyTestFixtures();
 
-describe("apply — prune by default", () => {
+describe("apply — prune with allowDeletions", () => {
   it("removes omitted Stories with their Tasks and stacked children, inside the root only", async () => {
     // root-a holds b1 (kept) and b2 (to prune). b2 carries a Task (c2) and a
     // stacked child (b2s), so pruning b2 cascades through both. b2s carries a
@@ -53,7 +53,7 @@ describe("apply — prune by default", () => {
     const summary = await apply({
       ...full,
       root: { id: "root-a", children: [{ kind: "story", id: "b1", title: "B1" }] },
-    });
+    }, { allowDeletions: true });
     expect(summary.deleted.sort()).toEqual(["b2", "b2s", "c2"].sort());
 
     const result = list();
