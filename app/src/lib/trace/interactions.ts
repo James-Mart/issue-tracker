@@ -4,12 +4,19 @@ import type {
   InteractionRecord,
 } from "@server/schemas/trace";
 import { MARKER_WINDOW_MS, recordedMs } from "@server/services/trace-units";
+import { browserEntrySpans } from "./browser-entries";
 import { queueInteraction, queueInteractionDetail, sendPendingTraces } from "./delivery";
 
 /** An interaction still pending this long after its input ends `unsettled`. */
 const UNSETTLED_AFTER_MS = 15_000;
 /** Interactions that take longer than this to end keep their full detail. */
 const DETAIL_THRESHOLD_MS = 200;
+/**
+ * How long a browser timing entry must outlive its end to reach every
+ * interaction it overlaps: an interaction lasts at most `UNSETTLED_AFTER_MS`
+ * and its detail is held `MARKER_WINDOW_MS` after it ends.
+ */
+export const BROWSER_ENTRY_HOLD_MS = UNSETTLED_AFTER_MS + MARKER_WINDOW_MS;
 
 type InteractionState = (typeof INTERACTION_STATES)[number];
 
@@ -52,7 +59,7 @@ interface RecentInteraction {
   summary: { traceId: string; name: string; startedAt: string };
   endedAtMs: number;
   /** Null once the detail has been queued for the server. */
-  unsentDetail: InteractionDetail | null;
+  unsentDetail: (() => InteractionDetail) | null;
 }
 
 /** The open interaction's hold on one piece of work it is waiting for. */
@@ -145,16 +152,19 @@ function finish(interaction: OpenInteraction, state: InteractionState, endedAt: 
   const { traceId, name, startedAt } = interaction;
   const startedAtIso = new Date(interaction.startedAtMs).toISOString();
   const durationMs = recordedMs(endedAt - startedAt);
-  const detail: InteractionDetail = {
+  const detail = (): InteractionDetail => ({
     traceId,
     startedAt: startedAtIso,
-    spans: interaction.spans.map((span) => ({
-      name: span.name,
-      offsetMs: recordedMs(span.startedAt - startedAt),
-      durationMs: recordedMs((span.endedAt ?? endedAt) - span.startedAt),
-      attrs: span.endedAt === null ? { pending: true } : span.attrs,
-    })),
-  };
+    spans: [
+      ...interaction.spans.map((span) => ({
+        name: span.name,
+        offsetMs: recordedMs(span.startedAt - startedAt),
+        durationMs: recordedMs((span.endedAt ?? endedAt) - span.startedAt),
+        attrs: span.endedAt === null ? { pending: true } : span.attrs,
+      })),
+      ...browserEntrySpans(startedAt, endedAt),
+    ],
+  });
   const keepsDetail = durationMs > DETAIL_THRESHOLD_MS;
   const endedAtMs = interaction.startedAtMs + durationMs;
   dropExpiredRecent(endedAtMs);

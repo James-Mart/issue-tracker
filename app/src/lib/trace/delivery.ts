@@ -6,7 +6,11 @@ import type {
 
 const BATCH_DELAY_MS = 5_000;
 
-let pending: ClientTraceBatch = { records: [], details: [] };
+type PendingBatch = Omit<ClientTraceBatch, "details"> & {
+  details: (() => InteractionDetail)[];
+};
+
+let pending: PendingBatch = { records: [], details: [] };
 let batchTimer: ReturnType<typeof setTimeout> | undefined;
 
 function scheduleBatch(): void {
@@ -19,8 +23,12 @@ export function queueInteraction(record: InteractionRecord): void {
   scheduleBatch();
 }
 
-/** Add an interaction's full detail to the pending batch. */
-export function queueInteractionDetail(detail: InteractionDetail): void {
+/**
+ * Add an interaction's full detail to the pending batch. `detail` runs when
+ * the batch is sent, so it can include what the browser reports about the
+ * interaction after it ends.
+ */
+export function queueInteractionDetail(detail: () => InteractionDetail): void {
   pending.details.push(detail);
   scheduleBatch();
 }
@@ -33,7 +41,10 @@ export function sendPendingTraces(pageHiding = false): void {
   clearTimeout(batchTimer);
   batchTimer = undefined;
   if (pending.records.length === 0 && pending.details.length === 0) return;
-  const batch = pending;
+  const batch: ClientTraceBatch = {
+    records: pending.records,
+    details: pending.details.map((buildDetail) => buildDetail()),
+  };
   pending = { records: [], details: [] };
   // Sent outside the shared request client: delivery is the tracer's own
   // traffic and must not join the interaction it reports. A batch the server

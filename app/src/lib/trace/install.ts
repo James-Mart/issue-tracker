@@ -1,14 +1,16 @@
+import { holdBrowserEntries } from "./browser-entries";
 import { sendPendingTraces } from "./delivery";
 import { describeTarget, interactionName, keyName, type InputKind } from "./interaction-name";
-import { beginInteraction, inputAwaitsPaint } from "./interactions";
+import { BROWSER_ENTRY_HOLD_MS, beginInteraction, inputAwaitsPaint } from "./interactions";
 
 /**
  * Trace every discrete input on the page from here on — click, key press,
- * form submit, history navigation, and this page load — as an interaction.
- * `routePatternOf` names the route of a pathname, e.g.
- * `/projects/:projectId`.
+ * form submit, history navigation, and this page load — as an interaction,
+ * with the browser's timing entries that overlap it. `routePatternOf` names
+ * the route of a pathname, e.g. `/projects/:projectId`.
  */
 export function installInteractionTracing(routePatternOf: (pathname: string) => string): void {
+  holdBrowserEntries(BROWSER_ENTRY_HOLD_MS);
   // The router compiles every route pattern on the first match a page makes,
   // whoever asks for it. Asking here keeps that out of the load interaction's
   // own overhead; later inputs ask again only after the path has changed.

@@ -1200,8 +1200,16 @@ traces/
   rendered, when it has one), `nextPaintMs` (input to the next paint, null
   when the interaction ended first), `requests` (how many it waited for), and
   `overheadMs` (the time tracing itself took). Interactions over 200 ms also
-  append full span detail, one span per request; the browser holds the
-  detail of faster ones in memory for 15 s.
+  append full span detail: one span per request it waited for, then one per
+  Long Animation Frames entry (`long animation frame`) and Event Timing entry
+  (`event <type>`, e.g. `event click`) that overlaps the interaction. Event
+  Timing reports events whose next paint took 104 ms or more. Each browser
+  entry span carries `attrs.entryType` (`long-animation-frame` or `event`); a
+  frame adds `blockingMs`, `renderMs`, and the `scripts` the browser
+  attributes it to, and an event adds `inputDelayMs` and `processingMs`. A
+  browser without an entry type records interactions without its spans, and
+  an entry the browser reports after the detail was sent is not in it. The
+  browser holds the detail of faster interactions in memory for 15 s.
 
 Read traces with [`issue trace list`, `issue trace show`, and `issue trace stats`](#global-ops).
 
