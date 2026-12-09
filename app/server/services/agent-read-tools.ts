@@ -1,6 +1,4 @@
-import { execFile } from "node:child_process";
 import { isAbsolute } from "node:path";
-import { promisify } from "node:util";
 import type { SDKCustomTool, SDKJsonValue } from "@cursor/sdk";
 import { z } from "zod";
 import { kindHas } from "../kind.js";
@@ -9,12 +7,11 @@ import { bySequence } from "../order.js";
 import { attachmentPath, listAttachments } from "./attachments.js";
 import { readComments } from "./comment-append.js";
 import { isEffortDirectory } from "./effort-store.js";
+import { runGit } from "./git-read.js";
 import { readAll } from "./issues.js";
 import { readDescription } from "./issues-detail.js";
 import { subtreeIds } from "./subtree.js";
 import { formatSummary, summarize } from "./summary.js";
-
-const execFileAsync = promisify(execFile);
 
 const issueReadSchema = z.strictObject({
   operation: z.enum(["summary", "view", "get", "tree", "list", "attachments"]),
@@ -135,19 +132,12 @@ async function gitRead(input: z.infer<typeof gitReadSchema>): Promise<string> {
   }
   // Fixed argv and disabled helpers prevent Git config, attributes, or caller
   // flags from turning inspection into command execution or file output.
-  const { stdout } = await execFileAsync("git", [
-    "--no-pager", "--no-optional-locks",
-    "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
-    "-c", "log.showSignature=false", "-c", "diff.submodule=short",
-    ...args,
-  ], {
-    cwd: input.workspace,
-    timeout: 30_000,
-    maxBuffer: 4 * 1024 * 1024,
-    encoding: "utf8",
+  return runGit(args, input.workspace, {
+    hardened: true,
     env: { ...process.env, GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0" },
+    timeoutMs: 30_000,
+    maxBuffer: 4 * 1024 * 1024,
   });
-  return stdout;
 }
 
 export function createAgentReadTools(): Record<string, SDKCustomTool> {

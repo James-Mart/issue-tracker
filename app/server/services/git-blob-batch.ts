@@ -1,8 +1,8 @@
-import type { ChildProcess, ChildProcessByStdio } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
 import { isFullCommitSha } from "./commit-sha.js";
 import { IssueError } from "./errors.js";
 import { runGit, spawnReadOnlyGit } from "./git-read.js";
+import type { SpawnedProcess } from "./spawned-process.js";
 
 const EMPTY = Buffer.alloc(0);
 const CAT_FILE_HEADER = /^[0-9a-fA-F]+ (\S+) (\d+)$/;
@@ -21,7 +21,7 @@ type Waiter = {
 };
 
 type Session = {
-  child: ChildProcessByStdio<Writable, Readable, Readable>;
+  child: SpawnedProcess<Writable>;
   buffer: Buffer;
   waiters: Waiter[];
   stderr: string;
@@ -44,13 +44,13 @@ const LIVE_CHILDREN = Symbol.for("issue-tracker.gitCatFileChildren");
  * One exit hook for every copy of this module loaded in the process. A second
  * copy must not register another listener.
  */
-function liveChildren(): Set<ChildProcess> {
+function liveChildren(): Set<SpawnedProcess> {
   const host = globalThis as typeof globalThis & {
-    [LIVE_CHILDREN]?: Set<ChildProcess>;
+    [LIVE_CHILDREN]?: Set<SpawnedProcess>;
   };
   const existing = host[LIVE_CHILDREN];
   if (existing) return existing;
-  const children = new Set<ChildProcess>();
+  const children = new Set<SpawnedProcess>();
   host[LIVE_CHILDREN] = children;
   process.on("exit", () => {
     for (const child of children) {
@@ -60,7 +60,7 @@ function liveChildren(): Set<ChildProcess> {
   return children;
 }
 
-function trackChild(child: ChildProcess): void {
+function trackChild(child: SpawnedProcess): void {
   const children = liveChildren();
   children.add(child);
   child.once("close", () => {
@@ -68,7 +68,7 @@ function trackChild(child: ChildProcess): void {
   });
 }
 
-type RefStream = ChildProcess | Readable | Writable;
+type RefStream = SpawnedProcess | Readable | Writable;
 
 function setStreamRef(stream: RefStream, active: boolean): void {
   const candidate = stream as { ref?: () => void; unref?: () => void };

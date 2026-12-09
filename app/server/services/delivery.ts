@@ -1,18 +1,18 @@
-import { spawn, type ChildProcessByStdio } from "node:child_process";
-import type { Readable, Writable } from "node:stream";
+import { spawn } from "node:child_process";
 import { z } from "zod";
 import { IssueError } from "./errors.js";
 import { githubPullRequestUrl } from "./github-pr-url.js";
 import { readAll, readIssueOrThrow } from "./issues.js";
 import { requireProjectWorkspace } from "./project-workspace.js";
+import type { SpawnedProcess } from "./spawned-process.js";
 import { subtreeIds } from "./subtree.js";
 
-/** @internal Test seam for stubbing gh spawn. */
+/** Launches one gh process. The server installs a broker-backed one at boot. */
 export type GhSpawner = (
   command: string,
   args: string[],
   options: { cwd: string; env: NodeJS.ProcessEnv },
-) => ChildProcessByStdio<Writable | null, Readable, Readable>;
+) => SpawnedProcess;
 
 const defaultGhSpawner: GhSpawner = (command, args, options) =>
   spawn(command, args, {
@@ -21,6 +21,10 @@ const defaultGhSpawner: GhSpawner = (command, args, options) =>
   });
 
 let ghSpawner: GhSpawner = defaultGhSpawner;
+
+export function installGhSpawner(spawner: GhSpawner): void {
+  ghSpawner = spawner;
+}
 
 /** @internal Restore default spawn after tests. */
 export function setGhSpawnerForTests(next: GhSpawner | null): void {

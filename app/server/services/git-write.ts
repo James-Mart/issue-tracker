@@ -1,6 +1,6 @@
-import { spawn, type ChildProcessByStdio } from "node:child_process";
-import type { Readable, Writable } from "node:stream";
+import { spawn } from "node:child_process";
 import { IssueError } from "./errors.js";
+import type { SpawnedProcess } from "./spawned-process.js";
 
 const WRITE_GIT_SUBCOMMANDS = new Set([
   "init",
@@ -17,12 +17,12 @@ const WRITE_GIT_SUBCOMMANDS = new Set([
   "update-ref",
 ]);
 
-/** @internal Test seam for stubbing git spawn. */
+/** Launches one git process for a write. The server installs a broker-backed one at boot. */
 export type GitWriteSpawner = (
   command: string,
   args: string[],
   options: { cwd: string; env: NodeJS.ProcessEnv },
-) => ChildProcessByStdio<Writable | null, Readable, Readable>;
+) => SpawnedProcess;
 
 const defaultGitWriteSpawner: GitWriteSpawner = (command, args, options) =>
   spawn(command, args, {
@@ -31,6 +31,10 @@ const defaultGitWriteSpawner: GitWriteSpawner = (command, args, options) =>
   });
 
 let gitWriteSpawner: GitWriteSpawner = defaultGitWriteSpawner;
+
+export function installGitWriteSpawner(spawner: GitWriteSpawner): void {
+  gitWriteSpawner = spawner;
+}
 
 /** @internal Restore default spawn after tests. */
 export function setGitWriteSpawnerForTests(next: GitWriteSpawner | null): void {
