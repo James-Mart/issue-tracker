@@ -2511,7 +2511,7 @@ the review names a Story, the prompt names that Story, whose description and
 Tasks state the intent. Otherwise it carries the pull request's URL, title,
 and description, read from GitHub at launch.
 
-The role's capability profile is the read-only profile plus one write, the
+The role runs on the `read-only` profile, and its extension adds one write, the
 `review_finding` tool. `review_finding({ path, line?, startLine?, side?, kind, severity, body })`
 posts one thread root on the review of the conversation that calls it and is
 refused in any other conversation. Omitting `line` anchors the finding to
@@ -3957,41 +3957,56 @@ thoroughness.
 ## Capability manifest
 
 `agents/capabilities.json` declares the capability contract for app-channel
-agent sessions. It holds `default` (the shared capability set for unlisted
-roles), `noRole` (`{ "profile": "<id>" }`, naming the profile a session with no
-role resolves — `chat`), named `profiles`, and `roles`. Each capability set
-specifies `settingSources`, `inject` (`{ kind: "skill" | "rule", path }`,
-relative to `agents/`), `customTools`, `builtins`, and `mcp`.
+agent sessions. It holds `noRole` (`{ "profile": "<id>" }`, naming the profile
+a session with no role resolves — `chat`), named `profiles`, and `roles`. Each
+profile specifies `settingSources`, `inject`
+(`{ kind: "skill" | "rule", path }`, relative to `agents/`), `customTools`,
+`builtins`, and `mcp`. Every session resolves one of the named profiles.
 
 - **Profile descriptions and order.** Every profile carries a one-line
   `description`; manifest load refuses a profile without one (naming the
   offending profile). Profiles are listed narrowest grant first in manifest
   order, and every surface that lists profiles (including the Agents catalog at
   `/agents` and `GET /api/agent-capabilities`) preserves that order.
+- **Profile roster.** Six profiles, each named for what it enables. A role's
+  `roles` entry names its profile.
+
+  | Profile | Enables | Injects |
+  |---|---|---|
+  | `read-only` | Reads of files, and of the tracker and git through `issue_read` and `git_read` | ikigai, CLI preamble |
+  | `liaison` | Delegation and file reads | ikigai |
+  | `shell` | Shell and file reads | ikigai, CLI preamble |
+  | `coordinator` | Shell, file reads, and delegation | ikigai, CLI preamble, delegation |
+  | `workspace` | Shell, editing, verification stack, browser | ikigai, CLI preamble, verification store |
+  | `chat` | What a general agent needs: shell, reads, editing, web, delegation, verification stack, browser | Umbrella skill, global coding standards, CLI preamble, ikigai, chat-only rule |
+
+- **Every role definition has an entry.** Manifest load refuses a role
+  definition (`agents/<role>.md`) with no entry in `roles`, naming the file, and
+  an entry that matches no role definition. Resolving a role id with no entry
+  throws.
 - **No-role entry and `chat` profile.** `noRole` names the profile (`chat`)
   that sessions with no role resolve: Project chat, manual issue-channel
   sessions, and server-launched sessions that still carry no role. Manifest
-  load refuses a `noRole` entry that names an unknown profile. `chat` is the
-  last profile in manifest order; it grants every tool a general agent needs
-  (including `file_cursor_sdk_bug`, and none of `issue_read`, `git_read`, or
-  `review_finding`), injects the umbrella skill, global coding standards, CLI
-  preamble, ikigai, and the chat-only prose-diff rule
-  (`agents/_issue-tracker-chat-prose-diffs.md`), and carries no task role body,
-  include, or skill. `issue-tracker-general` runs on `chat`.
+  load refuses a `noRole` entry that names an unknown profile. `chat` grants
+  every tool a general agent needs (including `file_cursor_sdk_bug`, and none
+  of `issue_read`, `git_read`, or `review_finding`) and carries no task role
+  body, include, or skill. Its chat-only rule is the prose-diff rule
+  (`agents/_issue-tracker-chat-prose-diffs.md`). `issue-tracker-general` runs
+  on `chat`.
 - **Role extensions.** Each entry in `roles` names a `profile` and may carry
   `extend` with any subset of `inject`, `customTools`, `builtins`, `mcp`, and
   `supportingDocs` (a list of keys from `vision`, `codingStandards`,
   `designSystem`, `gateRubric`, `verification`). `supportingDocs` is valid only
   on an extension. An extension only adds. Manifest load refuses
-  `supportingDocs` on `default` or on a profile, unknown `supportingDocs` keys,
+  `supportingDocs` on a profile, unknown `supportingDocs` keys,
   any extension entry already granted by the role's profile (naming the role,
   field, entry, and profile), and duplicate entries within an extension.
 - **Resolved set.** A role's resolved set (`resolveRoleSet`) is its profile's
   entries followed by its extension's entries, field by field, plus its
   extension's `supportingDocs` keys in declared order. Roleless spawns resolve
-  the `noRole` profile (`chat`) with no `supportingDocs`; unlisted roles
-  resolve `default` with no `supportingDocs`. The Agents catalog shows each
-  role's resolved set, including extension entries.
+  the `noRole` profile (`chat`) with no `supportingDocs`. The Agents catalog
+  shows each role's resolved set, including extension entries; its shared
+  default entry shows the `noRole` profile.
 - **Injection.** On a fresh session (both app conversations and nested
   `delegate` spawns), the server prefixes the first prompt with, in order: the
   profile's injected files, the extension's injected files, the Project docs for
