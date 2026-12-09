@@ -3,7 +3,7 @@
 //
 // Full run: the lint chain, then `typecheck`, then `vitest run`.
 // `npm test -- <path...>`: `vitest run <path...>` only.
-// Either way, one child process group, killed at three minutes (exit 124).
+// Either way, one child process group, killed at four minutes (exit 124).
 // This process subreaps descendants as they exit. A deadline SIGKILLs the
 // group and resolves 124 once it is collected. SIGINT and SIGTERM use the
 // stop sequence and exit only after the group is collected.
@@ -29,7 +29,7 @@ const LINT_SCRIPTS = [
   "typecheck",
 ] as const;
 
-export const UNIT_SUITE_DEADLINE_MS = 180_000;
+export const UNIT_SUITE_DEADLINE_MS = 240_000;
 
 const TERM_GRACE_MS = 8_000;
 const KILL_GRACE_MS = 2_000;

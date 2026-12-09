@@ -1161,6 +1161,44 @@ traces/
   sub-spans); the server holds the detail of faster requests in memory for
   15 s. The `/api/ws` connection and any `text/event-stream` response are
   recorded when they close, with `stream: true`.
+- **Client interactions.** The browser records every discrete input (a click,
+  a key press, a form submit, a history navigation, and the page load) as one
+  interaction, and `POST /api/traces` with `{ records, details? }` appends
+  each record as a `client` summary whose `id` is the interaction's trace id;
+  it answers `204`. The browser posts its finished interactions every 5 s
+  and when the page hides. The name is the route pattern, then the input and
+  what it landed on:
+  - a click on a control is the control's role and label, e.g.
+    `/projects/:projectId · button Archive`;
+  - a role that carries data (link, row, tree item, option, grid cell) is
+    named by the nearest labelled region instead of its label, e.g.
+    `/ · link in Efforts list`;
+  - a key press is `key <key>` and the control, e.g.
+    `/chat · key Enter · textbox Message`; a typed character is `character`
+    whatever it is, and a shortcut keeps its modifiers, e.g. `Meta+k`;
+  - a submit is `submit`, a navigation `navigation`;
+  - an input on no control is named by the nearest labelled region, e.g.
+    `/ · click in Efforts list`;
+  - `data-trace-name` on an element replaces its part of the name.
+
+  A label loses its numbers on the way into a name, so `Efforts 12` and
+  `Efforts 13` are one name; the value of a field is never read. A click or submit the browser dispatches for an input it has already
+  delivered (Enter on a button, a label's control, a button's form) joins
+  that input's interaction. Every request the shared request client starts
+  while an interaction is open carries its trace id as `x-trace-id` and
+  keeps it open; a `refetchInterval` tick and a request sent with
+  `background: true` do neither. `state` is `settled` when those requests
+  have returned and the result has painted (the last paint before the main
+  thread goes idle), `unsettled` when the interaction
+  is still pending 15 s after its input, and `superseded` when a newer input
+  cut it off; `durationMs` runs from the input to that moment. `attrs`
+  carries `route` (the pattern), `path` (the concrete path), `input` (`click`,
+  `key`, `submit`, or `navigation`), `label` (the control's label as
+  rendered, when it has one), `nextPaintMs` (input to the next paint, null
+  when the interaction ended first), `requests` (how many it waited for), and
+  `overheadMs` (the time tracing itself took). Interactions over 200 ms also
+  append full span detail, one span per request; the browser holds the
+  detail of faster ones in memory for 15 s.
 
 Read traces with [`issue trace list`, `issue trace show`, and `issue trace stats`](#global-ops).
 

@@ -73,6 +73,15 @@ Server attrs (name is the method and route pattern; stream is true for the
   eventLoopDelayMs, rssBytes, heapUsedBytes,
   storeSize (issue records read; null when the request read no store),
   brokerRestarts? [{ at, exitCode, signal }]
+
+Client attrs (id is the interaction's trace id, which its requests carry as
+x-trace-id; durationMs runs from the input to settled, or to the moment the
+interaction ended unsettled or superseded):
+  route (the route pattern), path, input (click | key | submit | navigation),
+  label? (the control's label as rendered),
+  nextPaintMs (null when the interaction ended before a paint),
+  requests (how many the interaction waited for),
+  overheadMs (the time tracing itself took)
 `,
     )
     .action(

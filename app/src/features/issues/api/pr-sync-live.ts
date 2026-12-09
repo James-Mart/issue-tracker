@@ -36,7 +36,7 @@ export function useProjectPrSync(): void {
   }, [qc]);
 }
 
-/** GitHub read while mergeability is still unknown. Merge and recorded-PR refreshes run on the server. */
+/** Interval poll: a GitHub read while mergeability is still unknown. Merge and recorded-PR refreshes run on the server. */
 export async function refreshProjectPullRequestsLive(
   qc: QueryClient,
   projectId: string,
@@ -45,7 +45,9 @@ export async function refreshProjectPullRequestsLive(
     await qc.fetchQuery({
       queryKey: issuesKeys.projectPullRequests(projectId),
       queryFn: () =>
-        request<ProjectPrsResponse>(`/api/projects/${projectId}/prs?live=1`),
+        request<ProjectPrsResponse>(`/api/projects/${projectId}/prs?live=1`, {
+          background: true,
+        }),
       retry: false,
       staleTime: Infinity,
     });

@@ -29,6 +29,7 @@ import { mockupStackMiddleware } from "./routes/mockups.js";
 import { createOutlineMockupsRouter } from "./routes/outline-mockups.js";
 import { createReviewRuntimeRouter } from "./routes/review-runtime.js";
 import { storiesRouter } from "./routes/stories.js";
+import { createTracesRouter } from "./routes/traces.js";
 import { transcriptionsRouter } from "./routes/transcriptions.js";
 import { RESTART_SENTINEL_EXIT_CODE } from "./restart-contract.js";
 import {
@@ -112,6 +113,7 @@ export function createApp(
   app.use("/api/backup", createBackupRouter());
   app.use("/api/decomposer-models", createDecomposerModelsRouter());
   app.use("/api/transcriptions", transcriptionsRouter);
+  app.use("/api/traces", createTracesRouter());
   app.use("/mockups/:conversationId", mockupStackMiddleware);
   app.use("/outline-mockups/:effortId", mockupStackMiddleware);
   app.get("/api/diagnostics/connections", (_req, res) => {

@@ -17,9 +17,7 @@ import {
   type SegmentRecords,
   type TraceSegment,
 } from "./trace-store.js";
-
-/** How far before a slow marker its window reaches. */
-export const MARKER_WINDOW_MS = 15_000;
+import { MARKER_WINDOW_MS } from "./trace-units.js";
 
 export interface TraceSegmentFilter {
   source?: TraceSource;
