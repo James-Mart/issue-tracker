@@ -14,7 +14,6 @@ import {
   gitFacts,
   RequestGitFacts,
   type BranchDivergence,
-  type GitFacts,
 } from "./git-facts.js";
 import { readAll } from "./issues.js";
 import { requireProject } from "./require-project.js";
@@ -44,25 +43,6 @@ function projectGitWorkspace(
     : undefined;
 }
 
-function factsForStory(
-  story: Story,
-  fallbackPath: string,
-  batch: WorktreeDeriveBatch,
-): Promise<GitFacts>;
-function factsForStory(
-  story: Story,
-  fallbackPath: string | undefined,
-  batch: WorktreeDeriveBatch,
-): Promise<GitFacts> | undefined;
-function factsForStory(
-  story: Story,
-  fallbackPath: string | undefined,
-  batch: WorktreeDeriveBatch,
-): Promise<GitFacts> | undefined {
-  const cwd = projectGitWorkspace(story, batch.byId) ?? fallbackPath;
-  return cwd ? batch.requestFacts.forWorkspace(cwd) : undefined;
-}
-
 async function pathIsLocked(
   story: Story,
   path: string | undefined,
@@ -70,23 +50,12 @@ async function pathIsLocked(
   batch: WorktreeDeriveBatch,
 ): Promise<boolean> {
   if (!path) return false;
-  const facts = await factsForStory(
-    story,
-    gitCheckout ? path : undefined,
-    batch,
-  );
-  if (!facts) return false;
+  const cwd =
+    projectGitWorkspace(story, batch.byId) ?? (gitCheckout ? path : undefined);
+  if (!cwd) return false;
+  const facts = await batch.requestFacts.forWorkspace(cwd);
   const listed = await facts.listedWorktrees();
   return listed.some((item) => item.path === path && item.locked);
-}
-
-async function worktreeDirtyPaths(
-  story: Story,
-  path: string,
-  batch: WorktreeDeriveBatch,
-): Promise<string[]> {
-  const facts = await factsForStory(story, path, batch);
-  return facts.dirtyPaths(path);
 }
 
 async function setupRecord(
@@ -116,8 +85,9 @@ async function branchDivergence(
   branchName: string,
   batch: WorktreeDeriveBatch,
 ): Promise<BranchDivergence> {
-  const facts = await factsForStory(story, undefined, batch);
-  if (!facts) return QUIET_DIVERGENCE;
+  const cwd = projectGitWorkspace(story, batch.byId);
+  if (!cwd) return QUIET_DIVERGENCE;
+  const facts = await batch.requestFacts.forWorkspace(cwd);
   return facts.branchDivergence(branchName, projectTrunk(story, batch.byId));
 }
 
@@ -150,7 +120,9 @@ async function deriveStoryWorktreeInBatch(
   const projectId = projectContaining(story, batch.byId);
   const [dirtyPaths, locked, divergence, unpushed, setup] = await Promise.all([
     gitCheckout && path
-      ? worktreeDirtyPaths(story, path, batch)
+      ? batch.requestFacts
+          .forWorkspace(projectGitWorkspace(story, batch.byId) ?? path)
+          .then((facts) => facts.dirtyPaths(path))
       : Promise.resolve([]),
     pathIsLocked(story, path, gitCheckout, batch),
     gitCheckout && story.branchName

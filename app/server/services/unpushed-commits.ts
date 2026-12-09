@@ -13,10 +13,10 @@ import {
   freshGitFacts,
   RequestGitFacts,
   resolveRef,
+  type GitFacts,
   type RefSnapshot,
   type ResolvedRef,
 } from "./git-facts.js";
-import { revListShas } from "./git-read.js";
 import { readAll } from "./issues.js";
 import { projectTrunk, projectWorkspace } from "./subtree.js";
 
@@ -57,7 +57,7 @@ interface ResolvedStoryWorkspace {
 type StoryRemoteRefsState =
   | { status: "no-workspace" }
   | { status: "no-origin" }
-  | { status: "ready"; workspace: string; remoteRefs: ResolvedRef[] };
+  | { status: "ready"; facts: GitFacts; remoteRefs: ResolvedRef[] };
 
 function resolveStoryWorkspace(
   story: Story,
@@ -135,7 +135,7 @@ async function loadStoryRemoteRefs(
     mergeBase,
     trunk,
   });
-  return { status: "ready", workspace, remoteRefs };
+  return { status: "ready", facts, remoteRefs };
 }
 
 function resolveExcludedRefs(
@@ -327,14 +327,7 @@ export async function deriveStoryUnpushedCommitShas(
     return new Set(shas);
   }
 
-  const unpushedFromGit = new Set(
-    await revListShas(loaded.workspace, [
-      ...shas,
-      "--not",
-      ...loaded.remoteRefs.map((entry) => entry.ref),
-    ]),
-  );
-  return new Set(shas.filter((sha) => unpushedFromGit.has(sha)));
+  return new Set(await loaded.facts.unreachableShas(shas, loaded.remoteRefs));
 }
 
 /**

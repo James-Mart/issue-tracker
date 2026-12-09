@@ -3007,8 +3007,11 @@ commit is not reachable from any existing local remote ref among
 without an `origin` remote (and for a PR-only review without a Story). Story
 review commit reads resolve `mergeBaseRef` and `unpushed` from local git refs
 only and do not run `git fetch`. The `ETag` incorporates the store snapshot
-version, Story tip, and local remote-ref state so pushing or updating remote
-refs invalidates a cached `304`.
+version, Story tip, and local remote-ref state read from the per-workspace
+git-facts cache (`app/server/services/git-facts.ts`) so pushing or updating
+remote refs invalidates a cached `304`, while a poll with unchanged refs
+launches no git and returns `304`. Story review commit reads also read
+per-commit `unpushed` state through that cache.
 
 ## `apply` doc format
 

@@ -23,6 +23,7 @@ import {
   type StoryChangePreparation,
 } from "./change.js";
 import { IssueError } from "./errors.js";
+import { gitFacts, RequestGitFacts } from "./git-facts.js";
 import { readAll, readSnapshot } from "./issues.js";
 import { requireProjectWorkspace } from "./project-workspace.js";
 import {
@@ -476,7 +477,11 @@ async function reviewCommitsFor(
     loaded.story,
     issues,
     prepared.shas,
-    { workspace: loaded.workspace, mergeBase: prepared.mergeBase },
+    {
+      workspace: loaded.workspace,
+      mergeBase: prepared.mergeBase,
+      requestFacts: new RequestGitFacts(gitFacts),
+    },
   );
   return {
     mergeBase: prepared.mergeBase,
@@ -512,7 +517,9 @@ export async function storyReviewCommitsEtag(
   const snapshot = readSnapshot();
   const issues = snapshot.issues as Issue[];
   const story = requireStoryInProject(projectId, storyId, issues);
-  const remoteRefsState = await storyRemoteRefsFingerprint(story, issues);
+  const remoteRefsState = await storyRemoteRefsFingerprint(story, issues, {
+    requestFacts: new RequestGitFacts(gitFacts),
+  });
   return storyCommitsEtag(
     snapshot.version,
     storyTipSha(storyId, issues),

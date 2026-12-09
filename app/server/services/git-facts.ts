@@ -9,6 +9,7 @@ import {
   readListedWorktrees,
   revListAheadBehind,
   revListCount,
+  revListShas,
   runGit,
   type ListedWorktree,
 } from "./git-read.js";
@@ -114,6 +115,8 @@ class CachedRead<T> {
   }
 }
 
+const MAX_SHA_FACTS = 512;
+
 /**
  * One value per question about named refs, recomputed only when the SHAs it
  * was computed from change. Concurrent readers share one computation.
@@ -126,6 +129,16 @@ class ShaKeyedFacts<T> {
     const question = refs.map(({ ref }) => ref).join(" ");
     const shas = refs.map(({ sha }) => sha).join(" ");
     if (this.shasByQuestion.get(question) !== shas) {
+      if (
+        !this.shasByQuestion.has(question) &&
+        this.shasByQuestion.size >= MAX_SHA_FACTS
+      ) {
+        const oldest = this.shasByQuestion.keys().next().value;
+        if (oldest !== undefined) {
+          this.shasByQuestion.delete(oldest);
+          this.values.delete(oldest);
+        }
+      }
       this.shasByQuestion.set(question, shas);
       this.values.delete(question);
     }
@@ -225,6 +238,7 @@ export class GitFacts {
     behind: number;
   }>();
   private readonly counts = new ShaKeyedFacts<number>();
+  private readonly unreachableShaSets = new ShaKeyedFacts<readonly string[]>();
   private readonly dirtyPathsByWorktree = new ExpiringReads<string[]>(
     DIRTY_PATHS_TTL_MS,
   );
@@ -292,6 +306,32 @@ export class GitFacts {
           : [tip.sha],
       ),
     );
+  }
+
+  /** Subset of `tips` reachable from none of `excluded`. */
+  async unreachableShas(
+    tips: readonly string[],
+    excluded: ResolvedRef[],
+  ): Promise<readonly string[]> {
+    if (tips.length === 0) return [];
+    if (excluded.length === 0) {
+      // With no excluded refs in the snapshot, every listed tip is unreachable.
+      return tips;
+    }
+    const refs: ResolvedRef[] = [
+      ...tips.map((sha) => ({ ref: `tip:${sha}`, sha })),
+      ...excluded,
+    ];
+    return this.unreachableShaSets.read(refs, async () => {
+      const unreachable = new Set(
+        await revListShas(this.workspace, [
+          ...tips,
+          "--not",
+          ...excluded.map(({ sha }) => sha),
+        ]),
+      );
+      return tips.filter((sha) => unreachable.has(sha));
+    });
   }
 
   markRefsStale(): void {
@@ -385,7 +425,7 @@ function classifyGitDirPath(
   if (rest.length === 0) {
     if (top === "config") return { kind: "config" };
     if (top === "packed-refs") return { kind: "refs" };
-    if (WORKTREE_DIRTY_FILES.has(top ?? "")) {
+    if (WORKTREE_DIRTY_FILES.has(top)) {
       return { kind: "worktree-dirty", gitDir: commonDir };
     }
     if (top === "worktrees") return { kind: "worktrees" };
@@ -401,10 +441,10 @@ function classifyGitDirPath(
       return { kind: "worktree-dir", gitDir: worktreeGitDir };
     }
     if (rest.length === 2) {
-      if (WORKTREE_DIRTY_FILES.has(fileName ?? "")) {
+      if (WORKTREE_DIRTY_FILES.has(fileName)) {
         return { kind: "worktree-dirty", gitDir: worktreeGitDir };
       }
-      if (WORKTREE_LIST_FILES.has(fileName ?? "")) {
+      if (WORKTREE_LIST_FILES.has(fileName)) {
         return { kind: "worktrees" };
       }
     }

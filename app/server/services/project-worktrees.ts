@@ -4,8 +4,8 @@ import { loadProjectWorktrees } from "./derive-worktree.js";
 const inflight = new Map<string, Promise<ProjectWorktreesResponse>>();
 
 /**
- * Worktree state for every Story in `projectId`. Concurrent callers share one
- * in-flight computation; the next call after it settles reads git again.
+ * Worktree state for every Story in `projectId`, reading git facts through
+ * each workspace's cache. Concurrent callers share one in-flight computation.
  */
 export function projectWorktrees(
   projectId: string,
