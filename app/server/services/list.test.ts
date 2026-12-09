@@ -92,7 +92,7 @@ let statSyncSpy: FsSpy;
 let readdirSyncSpy: FsSpy;
 
 // Project plus one work root, one-shot migrations included.
-const CHECKS_FOR_SEEDED_STORE = 186;
+const CHECKS_FOR_SEEDED_STORE = 187;
 // Each further work root lives in its own Effort.
 const CHECKS_PER_ISSUE = 42;
 // An empty Effort costs this many checks beside any number of issues.

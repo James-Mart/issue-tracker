@@ -39,6 +39,18 @@ export type PartitionedWorkRoots = {
   byId: ReadonlyMap<string, Issue>;
 };
 
+const indexes = new WeakMap<readonly Issue[], ReadonlyMap<string, Issue>>();
+
+/** `issues` by id, built once per board array however many Efforts it partitions. */
+function issueIndex(issues: readonly Issue[]): ReadonlyMap<string, Issue> {
+  let index = indexes.get(issues);
+  if (!index) {
+    index = new Map(issues.map((issue) => [issue.id, issue]));
+    indexes.set(issues, index);
+  }
+  return index;
+}
+
 function compareNewestFirst(a: Root, b: Root): number {
   return (
     b.createdAt.localeCompare(a.createdAt) ||
@@ -138,7 +150,7 @@ export function partitionEffortWorkRoots(
     .filter((entry) => entry.root !== currentRoot)
     .map((entry) => ({ id: entry.root.id, ...entry.landed }));
 
-  const byId = new Map(issues.map((issue) => [issue.id, issue]));
+  const byId = issueIndex(issues);
   const chainRank = new Map<string, number>();
   if (openRoot) {
     let cursor: Issue | undefined = openRoot;
