@@ -1,9 +1,45 @@
+import { traceRequest } from "@/lib/trace/interactions";
 import { ApiError } from "./errors";
 
-type JsonInit = Omit<RequestInit, "body"> & { body?: unknown };
+type JsonInit = Omit<RequestInit, "body"> & {
+  body?: unknown;
+  /**
+   * Set by an interval poll. A background request carries no trace id and no
+   * interaction waits for it.
+   */
+  background?: boolean;
+};
 
-async function readJson(res: Response): Promise<unknown> {
-  const text = await res.text();
+const TRACE_ID_HEADER = "x-trace-id";
+
+/**
+ * Send a request and read its body. While an interaction is open, the request
+ * carries that interaction's trace id, and the interaction stays unsettled
+ * until the body has been read.
+ */
+async function exchange(
+  input: string,
+  init: RequestInit,
+  background = false,
+): Promise<{ res: Response; text: string }> {
+  const trace = background ? undefined : traceRequest(init.method ?? "GET", input);
+  if (!trace) {
+    const res = await fetch(input, init);
+    return { res, text: await res.text() };
+  }
+  const headers = new Headers(init.headers);
+  headers.set(TRACE_ID_HEADER, trace.traceId);
+  let status: number | null = null;
+  try {
+    const res = await fetch(input, { ...init, headers });
+    status = res.status;
+    return { res, text: await res.text() };
+  } finally {
+    trace.returned(status);
+  }
+}
+
+function parseJson(text: string): unknown {
   if (!text) return undefined;
   try {
     return JSON.parse(text) as unknown;
@@ -28,25 +64,29 @@ export async function request<T>(
   input: string,
   init: JsonInit = {},
 ): Promise<T> {
-  const { body, headers, ...rest } = init;
+  const { body, headers, background, ...rest } = init;
   const isFormData =
     typeof FormData !== "undefined" && body instanceof FormData;
-  const res = await fetch(input, {
-    ...rest,
-    headers: {
-      ...(body !== undefined && !isFormData
-        ? { "Content-Type": "application/json" }
-        : {}),
-      ...headers,
+  const { res, text } = await exchange(
+    input,
+    {
+      ...rest,
+      headers: {
+        ...(body !== undefined && !isFormData
+          ? { "Content-Type": "application/json" }
+          : {}),
+        ...headers,
+      },
+      body:
+        body === undefined
+          ? undefined
+          : isFormData
+            ? (body as FormData)
+            : JSON.stringify(body),
     },
-    body:
-      body === undefined
-        ? undefined
-        : isFormData
-          ? (body as FormData)
-          : JSON.stringify(body),
-  });
-  const parsed = await readJson(res);
+    background,
+  );
+  const parsed = parseJson(text);
   if (!res.ok) {
     throw new ApiError(
       extractError(parsed, `Request failed with status ${res.status}`),
@@ -65,7 +105,7 @@ export async function requestConditional<T>(
   input: string,
   prior: { etag: string; body: T } | undefined,
 ): Promise<{ body: T; etag: string | null }> {
-  const res = await fetch(input, {
+  const { res, text } = await exchange(input, {
     headers: prior ? { "If-None-Match": prior.etag } : {},
   });
   if (res.status === 304) {
@@ -74,7 +114,7 @@ export async function requestConditional<T>(
     }
     return { body: prior.body, etag: res.headers.get("ETag") ?? prior.etag };
   }
-  const parsed = await readJson(res);
+  const parsed = parseJson(text);
   if (!res.ok) {
     throw new ApiError(
       extractError(parsed, `Request failed with status ${res.status}`),
@@ -90,8 +130,7 @@ export async function requestText(
   input: string,
   init: RequestInit = {},
 ): Promise<string> {
-  const res = await fetch(input, init);
-  const text = await res.text();
+  const { res, text } = await exchange(input, init);
   if (!res.ok) {
     let parsed: unknown = text;
     try {

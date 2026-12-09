@@ -1,4 +1,6 @@
 import {
+  foldedInteractionName,
+  interactionRoute,
   traceDetailSchema,
   traceMarkerSchema,
   traceSummarySchema,
@@ -17,9 +19,7 @@ import {
   type SegmentRecords,
   type TraceSegment,
 } from "./trace-store.js";
-
-/** How far before a slow marker its window reaches. */
-export const MARKER_WINDOW_MS = 15_000;
+import { MARKER_WINDOW_MS } from "./trace-units.js";
 
 export interface TraceSegmentFilter {
   source?: TraceSource;
@@ -330,14 +330,9 @@ export function traceStats(filter: TraceStatsFilter = {}): TraceStats {
       if (bucket) bucket.durations.push(trace.durationMs);
       else durationsByKey.set(key, { name: trace.name, source: trace.source, durations: [trace.durationMs] });
 
-      const route = trace.attrs.route;
-      const foldedName = trace.attrs.foldedName;
-      if (
-        typeof route === "string" &&
-        route.length > 0 &&
-        typeof foldedName === "string" &&
-        foldedName.length > 0
-      ) {
+      const route = interactionRoute(trace.attrs);
+      const foldedName = foldedInteractionName(trace.attrs);
+      if (route && foldedName) {
         const routeNames = foldedByRoute.get(route);
         if (routeNames) routeNames.add(foldedName);
         else foldedByRoute.set(route, new Set([foldedName]));

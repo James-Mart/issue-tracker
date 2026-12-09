@@ -1123,8 +1123,9 @@ traces/
   durationMs, attrs? }] }`; marker `{ id, at, traceId?, note? }`. `sha` is
   the app git sha, null when the app is not a git checkout. `traceId` links a
   client interaction to the server spans it caused. A marker covers the trace
-  it names and every trace that overlaps the 15 s before `at`. Summaries
-  whose interaction name folded into `other` for a route carry `attrs.route`
+  it names and every trace that overlaps the 15 s before `at`. A route
+  records at most 50 distinct interaction names. A further distinct name is
+  stored as `other` for that route, and the summary carries `attrs.route`
   and `attrs.foldedName` (the real name).
 - **Malformed lines.** A reader skips a line that is not a valid record and
   counts it.
@@ -1161,6 +1162,54 @@ traces/
   sub-spans); the server holds the detail of faster requests in memory for
   15 s. The `/api/ws` connection and any `text/event-stream` response are
   recorded when they close, with `stream: true`.
+- **Client interactions.** The browser records every discrete input (a click,
+  a key press, a form submit, a history navigation, and the page load) as one
+  interaction, and `POST /api/traces` with `{ records, details? }` appends
+  each record as a `client` summary whose `id` is the interaction's trace id;
+  it answers `204`. The browser posts its finished interactions every 5 s
+  and when the page hides. The name is the route pattern, then the input and
+  what it landed on:
+  - a click on a control is the control's role and label, e.g.
+    `/projects/:projectId · button Archive`;
+  - a role that carries data (link, row, tree item, option, grid cell) is
+    named by the nearest labelled region instead of its label, e.g.
+    `/ · link in Efforts list`;
+  - a key press is `key <key>` and the control, e.g.
+    `/chat · key Enter · textbox Message`; a typed character is `character`
+    whatever it is, and a shortcut keeps its modifiers, e.g. `Meta+k`;
+  - a submit is `submit`, a navigation `navigation`;
+  - an input on no control is named by the nearest labelled region, e.g.
+    `/ · click in Efforts list`;
+  - `data-trace-name` on an element replaces its part of the name.
+
+  A label loses its numbers on the way into a name, so `Efforts 12` and
+  `Efforts 13` are one name; the value of a field is never read. How many
+  of those names a route stores follows the cap in [Records](#trace-store).
+  A click or submit the browser dispatches for an input it has already
+  delivered (Enter on a button, a label's control, a button's form) joins
+  that input's interaction. Every request the shared request client starts
+  while an interaction is open carries its trace id as `x-trace-id` and
+  keeps it open; a `refetchInterval` tick and a request sent with
+  `background: true` do neither. `state` is `settled` when those requests
+  have returned and the result has painted (the last paint before the main
+  thread goes idle), `unsettled` when the interaction
+  is still pending 15 s after its input, and `superseded` when a newer input
+  cut it off; `durationMs` runs from the input to that moment. `attrs`
+  carries `route` (the pattern), `path` (the concrete path), `input` (`click`,
+  `key`, `submit`, or `navigation`), `label` (the control's label as
+  rendered, when it has one), `nextPaintMs` (input to the next paint, null
+  when the interaction ended first), `requests` (how many it waited for), and
+  `overheadMs` (the time tracing itself took). Interactions over 200 ms also
+  append full span detail: one span per request it waited for, then one per
+  Long Animation Frames entry (`long animation frame`) and Event Timing entry
+  (`event <type>`, e.g. `event click`) that overlaps the interaction. Event
+  Timing reports events whose next paint took 104 ms or more. Each browser
+  entry span carries `attrs.entryType` (`long-animation-frame` or `event`); a
+  frame adds `blockingMs`, `renderMs`, and the `scripts` the browser
+  attributes it to, and an event adds `inputDelayMs` and `processingMs`. A
+  browser without an entry type records interactions without its spans, and
+  an entry the browser reports after the detail was sent is not in it. The
+  browser holds the detail of faster interactions in memory for 15 s.
 
 Read traces with [`issue trace list`, `issue trace show`, and `issue trace stats`](#global-ops).
 

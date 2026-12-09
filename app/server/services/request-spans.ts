@@ -5,8 +5,8 @@ import { trackRoutePattern } from "../middleware/route-pattern.js";
 import type { TraceDetail, TraceSummary } from "../schemas/trace.js";
 import { appGitSha } from "./app-git-sha.js";
 import { onBrokerRestart, type BrokerRestartInfo } from "./spawn-broker.js";
-import { installOperationCounters, recordedMs, runMetered, TraceMeter } from "./trace-meter.js";
-import { MARKER_WINDOW_MS } from "./trace-read.js";
+import { installOperationCounters, runMetered, TraceMeter } from "./trace-meter.js";
+import { MARKER_WINDOW_MS, recordedMs } from "./trace-units.js";
 import { appendTraceDetail, appendTraceSummary } from "./trace-store.js";
 
 /** Requests longer than this keep full span detail in addition to their summary. */

@@ -56,10 +56,12 @@ export function sessionsForPair(
 
 export function fetchChannelSessions(
   pairs: readonly ChannelSessionPair[],
+  options: { background?: boolean } = {},
 ): Promise<ChannelSessionsBatchResponse> {
   return request<ChannelSessionsBatchResponse>("/api/channel-sessions", {
     method: "POST",
     body: { pairs },
+    background: options.background,
   });
 }
 

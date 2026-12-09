@@ -3,6 +3,7 @@ import type {
   ChannelSessionPair,
   ConversationChannel,
 } from "@server/schemas";
+import { isBackgroundWork } from "@/lib/trace/interactions";
 import {
   channelSessionPairKey,
   fetchChannelSessions,
@@ -10,6 +11,8 @@ import {
 } from "./channel-sessions";
 
 type ChannelSessionWaiter = ChannelSessionPair & {
+  /** The load came from an interval poll. */
+  background: boolean;
   resolve: (sessions: ChannelSessionListItem[]) => void;
   reject: (error: unknown) => void;
 };
@@ -29,7 +32,9 @@ async function deliverChannelSessions(
     pairs.push({ issueId: waiter.issueId, channel: waiter.channel });
   }
   try {
-    const body = await fetchChannelSessions(pairs);
+    // The shared POST is a poll only when every load it serves is one.
+    const background = waiters.every((waiter) => waiter.background);
+    const body = await fetchChannelSessions(pairs, { background });
     for (const waiter of waiters) {
       try {
         waiter.resolve(sessionsForPair(body, waiter.issueId, waiter.channel));
@@ -51,7 +56,14 @@ export function loadChannelSessions(
   channel: ConversationChannel,
 ): Promise<ChannelSessionListItem[]> {
   return new Promise((resolve, reject) => {
-    const waiter: ChannelSessionWaiter = { issueId, channel, resolve, reject };
+    const waiter: ChannelSessionWaiter = {
+      issueId,
+      channel,
+      // Read now: the POST leaves after the poll tick that called this has returned.
+      background: isBackgroundWork(),
+      resolve,
+      reject,
+    };
     if (pendingChannelSessions) {
       pendingChannelSessions.push(waiter);
       return;

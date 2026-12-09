@@ -61,7 +61,7 @@ Other scripts: `npm test` (static lints — client import boundary, agent spawn
 pins, CLI instruction forms and entrypoint, transport connection boundary, file
 length — then typecheck, then Vitest) and `npm test -- <path...>` (that Vitest
 file only) —
-either run is one process killed at three minutes, exiting `124`, and that
+either run is one process killed at four minutes, exiting `124`, and that
 exit raises attention — and
 `npm run build` (build the client into
 `dist/`). `npm start` and `npm run preview` run the Express server, but it only

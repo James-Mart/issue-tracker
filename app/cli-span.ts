@@ -6,11 +6,11 @@ import { appGitSha } from "./server/services/app-git-sha.js";
 import {
   installOperationCounters,
   PROCESS_START_ORIGIN_MS,
-  recordedMs,
   runMetered,
   TraceMeter,
 } from "./server/services/trace-meter.js";
 import { appendTraceDetail, appendTraceSummary } from "./server/services/trace-store.js";
+import { recordedMs } from "./server/services/trace-units.js";
 
 /** CLI invocations longer than this keep full span detail in addition to their summary. */
 export const CLI_DETAIL_THRESHOLD_MS = 500;

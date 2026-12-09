@@ -3,16 +3,12 @@ import childProcess from "node:child_process";
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import type { TraceDetailSpan } from "../schemas/trace.js";
+import { recordedMs } from "./trace-units.js";
 
 export type MeteredPhase = "storeRead" | "derive";
 
 /** `performance.now()` origin matching `performance.timeOrigin` (process start), used by CLI spans. */
 export const PROCESS_START_ORIGIN_MS = 0;
-
-/** A span duration or offset as recorded: milliseconds to one decimal. */
-export function recordedMs(ms: number): number {
-  return Math.round(ms * 10) / 10;
-}
 
 /** What one traced unit of work cost, accrued while it runs. */
 export class TraceMeter {

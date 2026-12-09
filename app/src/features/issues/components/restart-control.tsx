@@ -71,7 +71,9 @@ export function RestartControl() {
     let cancelled = false;
     const poll = async () => {
       try {
-        const next = await request<HealthResponse>("/api/health");
+        const next = await request<HealthResponse>("/api/health", {
+          background: true,
+        });
         if (cancelled) return;
         qc.setQueryData(healthKeys.current(), next);
         if (next.bootId === capturedBootId) return;

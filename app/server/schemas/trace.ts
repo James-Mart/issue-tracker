@@ -3,11 +3,11 @@ import { z } from "zod";
 export const TRACE_SOURCES = ["client", "server", "cli"] as const;
 export type TraceSource = (typeof TRACE_SOURCES)[number];
 
-/**
- * How a trace ended: `ok` / `error` for server requests and CLI invocations;
- * `settled` / `unsettled` / `superseded` for client interactions.
- */
-export const TRACE_STATES = ["ok", "error", "settled", "unsettled", "superseded"] as const;
+/** How a client interaction ended. */
+export const INTERACTION_STATES = ["settled", "unsettled", "superseded"] as const;
+
+/** How a trace ended: `ok` / `error` for a server request or a CLI invocation, an interaction state for a client interaction. */
+export const TRACE_STATES = ["ok", "error", ...INTERACTION_STATES] as const;
 
 export const traceSummarySchema = z
   .object({
@@ -27,6 +27,21 @@ export const traceSummarySchema = z
   })
   .strict();
 export type TraceSummary = z.infer<typeof traceSummarySchema>;
+
+function presentString(attrs: Record<string, unknown>, key: string): string | null {
+  const value = attrs[key];
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+/** Route pattern on a client interaction summary, when it carries one. */
+export function interactionRoute(attrs: Record<string, unknown>): string | null {
+  return presentString(attrs, "route");
+}
+
+/** Real name kept on a summary whose stored name is `other`, when it carries one. */
+export function foldedInteractionName(attrs: Record<string, unknown>): string | null {
+  return presentString(attrs, "foldedName");
+}
 
 export const traceDetailSpanSchema = z
   .object({
@@ -48,6 +63,42 @@ export const traceDetailSchema = z
   })
   .strict();
 export type TraceDetail = z.infer<typeof traceDetailSchema>;
+
+/** One finished client interaction as the browser reports it. */
+export const interactionRecordSchema = z
+  .object({
+    /** The `x-trace-id` its requests carried. */
+    traceId: z.string().min(1),
+    name: z.string().min(1),
+    startedAt: z.iso.datetime(),
+    /** Input to settled, or to the moment it ended `unsettled` or `superseded`. */
+    durationMs: z.number().nonnegative(),
+    state: z.enum(INTERACTION_STATES),
+    attrs: z.record(z.string(), z.unknown()),
+  })
+  .strict();
+export type InteractionRecord = z.infer<typeof interactionRecordSchema>;
+
+/** Full span detail of one client interaction. */
+export const interactionDetailSchema = z
+  .object({
+    traceId: z.string().min(1),
+    /** The interaction's `startedAt`, which names the detail segment it belongs in. */
+    startedAt: z.iso.datetime(),
+    spans: z.array(traceDetailSpanSchema),
+  })
+  .strict();
+export type InteractionDetail = z.infer<typeof interactionDetailSchema>;
+
+/** Body of `POST /api/traces`. */
+export const clientTraceBatchSchema = z
+  .object({
+    records: z.array(interactionRecordSchema),
+    /** Detail the browser kept, for interactions in this batch or an earlier one. */
+    details: z.array(interactionDetailSchema).default([]),
+  })
+  .strict();
+export type ClientTraceBatch = z.infer<typeof clientTraceBatchSchema>;
 
 /** A human's "that was slow": it covers the trace it names and every trace in the 15 s before `at`. */
 export const traceMarkerSchema = z
