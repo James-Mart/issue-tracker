@@ -1221,17 +1221,19 @@ what `issue trace list` prints, and `GET /api/traces/:traceId` what
 filter. A trace's timeline names the Project it ran under: the segment of its
 `attrs.path` that its route pattern names `:projectId`.
 
-**Mark slow** in the sidebar footer, beside the Performance link, places a slow
-marker at that moment through `POST /api/traces/markers` with `{ at, traceId? }`,
-which appends a `client` marker and answers `201` `{ id }`. `traceId` is the
-latest interaction that ended in the 15 s before; opening the sidebar and
-pressing Mark slow are never that interaction, and with none the marker
-carries no `traceId`. The browser sends the held detail of its interactions in
-that window, and the server stores the held detail of its requests in it, so
-the traces that ended in it keep full detail. On a phone, Mark slow closes
-the sidebar sheet. A toast names the interaction (`Marked slow: <name>`, or
-`Marked slow: no recent interaction` with "The moment is recorded.") and
-dismisses on its own.
+**Mark slow** in the sidebar footer, beside the Performance link — or via
+`Ctrl+Shift+.` (`⌘+Shift+.` on macOS) from any screen, including in text fields
+— places a slow marker at that moment through `POST /api/traces/markers` with
+`{ at, traceId? }`, which appends a `client` marker and answers `201` `{ id }`.
+Its tooltip names only the viewer's platform hotkey (`Mark slow — ⌘⇧.` on macOS,
+`Mark slow — Ctrl+Shift+.` elsewhere). `traceId` is the latest interaction that
+ended in the 15 s before; opening the sidebar and triggering Mark slow are never
+that interaction, and with none the marker carries no `traceId`. The browser
+sends the held detail of its interactions in that window, and the server stores
+the held detail of its requests in it, so the traces that ended in it keep full
+detail. On a phone, Mark slow closes the sidebar sheet. A toast names the
+interaction (`Marked slow: <name>`, or `Marked slow: no recent interaction` with
+"The moment is recorded.") and dismisses on its own.
 
 ### Model pins
 
