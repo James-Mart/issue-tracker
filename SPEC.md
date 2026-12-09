@@ -1123,8 +1123,9 @@ traces/
   durationMs, attrs? }] }`; marker `{ id, at, traceId?, note? }`. `sha` is
   the app git sha, null when the app is not a git checkout. `traceId` links a
   client interaction to the server spans it caused. A marker covers the trace
-  it names and every trace that overlaps the 15 s before `at`. Summaries
-  whose interaction name folded into `other` for a route carry `attrs.route`
+  it names and every trace that overlaps the 15 s before `at`. A route
+  records at most 50 distinct interaction names. A further distinct name is
+  stored as `other` for that route, and the summary carries `attrs.route`
   and `attrs.foldedName` (the real name).
 - **Malformed lines.** A reader skips a line that is not a valid record and
   counts it.
@@ -1182,7 +1183,9 @@ traces/
   - `data-trace-name` on an element replaces its part of the name.
 
   A label loses its numbers on the way into a name, so `Efforts 12` and
-  `Efforts 13` are one name; the value of a field is never read. A click or submit the browser dispatches for an input it has already
+  `Efforts 13` are one name; the value of a field is never read. How many
+  of those names a route stores follows the cap in [Records](#trace-store).
+  A click or submit the browser dispatches for an input it has already
   delivered (Enter on a button, a label's control, a button's form) joins
   that input's interaction. Every request the shared request client starts
   while an interaction is open carries its trace id as `x-trace-id` and

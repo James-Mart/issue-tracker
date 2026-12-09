@@ -1,4 +1,5 @@
 import { statSync, unlinkSync } from "node:fs";
+import { loadAdmittedInteractionNames } from "./admitted-interaction-names.js";
 import {
   allSegments,
   DAY_MS,
@@ -116,13 +117,38 @@ export function enforceTraceRetention(
   return { deletedPaths, remainingBytes: totalBytes };
 }
 
-function runScheduledRetention(): void {
+/** A deleted client summary can drop a name that still holds one of a route's slots. */
+function deletedClientSummary(path: string): boolean {
+  return /[/\\]summaries[/\\]client-\d{4}-\d{2}-\d{2}\.jsonl$/.test(path);
+}
+
+function reloadAdmittedNames(): void {
   try {
-    enforceTraceRetention();
+    loadAdmittedInteractionNames();
+  } catch (err) {
+    // A segment that cannot be read must not take the server down. The next
+    // batch loads the set again.
+    console.error("admitted interaction names failed to load:", err);
+  }
+}
+
+/**
+ * Boot always rebuilds admitted names so the first recorded batch does not
+ * scan the store. A later pass rebuilds only when a client summary segment
+ * was deleted, or the pass failed after it may have deleted one. Deleting
+ * details, markers, or other sources leaves the admitted names unchanged.
+ */
+function runScheduledRetention(reason: "boot" | "interval"): void {
+  let reloadNames = reason === "boot";
+  try {
+    const { deletedPaths } = enforceTraceRetention();
+    if (deletedPaths.some(deletedClientSummary)) reloadNames = true;
   } catch (err) {
     // A retention failure must not take the server down with it.
     console.error("trace retention failed:", err);
+    reloadNames = true;
   }
+  if (reloadNames) reloadAdmittedNames();
 }
 
 function stopTraceRetention(): void {
@@ -137,8 +163,8 @@ function stopTraceRetention(): void {
  */
 export function startTraceRetention(): () => void {
   if (retentionTimer) return stopTraceRetention;
-  runScheduledRetention();
-  retentionTimer = setInterval(runScheduledRetention, TRACE_RETENTION_INTERVAL_MS);
+  runScheduledRetention("boot");
+  retentionTimer = setInterval(() => runScheduledRetention("interval"), TRACE_RETENTION_INTERVAL_MS);
   retentionTimer.unref();
   return stopTraceRetention;
 }

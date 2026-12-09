@@ -28,6 +28,21 @@ export const traceSummarySchema = z
   .strict();
 export type TraceSummary = z.infer<typeof traceSummarySchema>;
 
+function presentString(attrs: Record<string, unknown>, key: string): string | null {
+  const value = attrs[key];
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+/** Route pattern on a client interaction summary, when it carries one. */
+export function interactionRoute(attrs: Record<string, unknown>): string | null {
+  return presentString(attrs, "route");
+}
+
+/** Real name kept on a summary whose stored name is `other`, when it carries one. */
+export function foldedInteractionName(attrs: Record<string, unknown>): string | null {
+  return presentString(attrs, "foldedName");
+}
+
 export const traceDetailSpanSchema = z
   .object({
     name: z.string().min(1),
