@@ -36,6 +36,7 @@
     ],
     "mcp": ["playwright"]
   },
+  "noRole": { "profile": "chat" },
   "profiles": {
     "read-only": {
       "description": "Reads files, git, and the tracker without writing.",
@@ -80,10 +81,50 @@
       "customTools": ["delegate"],
       "builtins": ["read", "get_mcp_tools_tool_call", "mcp_tool_call"],
       "mcp": []
+    },
+    "chat": {
+      "description": "General chat agent with shell, editing, web, delegation, verification stack, and browser.",
+      "settingSources": [],
+      "inject": [
+        { "kind": "skill", "path": "../skills/issue-tracker/SKILL.md" },
+        { "kind": "rule", "path": "_issue-tracker-global-coding-standards.md" },
+        { "kind": "rule", "path": "_issue-tracker-cli.md" },
+        { "kind": "rule", "path": "_issue-tracker-ikigai.md" },
+        { "kind": "rule", "path": "_issue-tracker-chat-prose-diffs.md" }
+      ],
+      "customTools": [
+        "delegate",
+        "delegations",
+        "file_cursor_sdk_bug",
+        "agent_stack_start",
+        "agent_stack_stop",
+        "agent_stack_redeploy"
+      ],
+      "builtins": [
+        "shell",
+        "read",
+        "edit",
+        "delete",
+        "grep",
+        "glob",
+        "await",
+        "readLints",
+        "updateTodos",
+        "webSearch",
+        "webFetch",
+        "generateImage",
+        "switchMode",
+        "createPlan",
+        "createGoal",
+        "updateGoal",
+        "mcp"
+      ],
+      "mcp": ["playwright"]
     }
   },
   "roles": {
     "issue-tracker-code-reviewer": { "profile": "code-reviewer" },
+    "issue-tracker-general": { "profile": "chat" },
     "issue-tracker-plan-authoring-conformance": { "profile": "read-only" },
     "issue-tracker-plan-copyedit": { "profile": "read-only" },
     "issue-tracker-plan-dependency-order": { "profile": "read-only" },

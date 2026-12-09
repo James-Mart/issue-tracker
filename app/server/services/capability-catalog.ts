@@ -55,6 +55,7 @@ const PROFILE_CATALOG_TITLES: Record<string, string> = {
   "read-only": "Read-only profile",
   "code-reviewer": "Code reviewer profile",
   liaison: "Liaison profile",
+  chat: "Chat profile",
 };
 
 export function profileCatalogTitle(profileId: string): string {

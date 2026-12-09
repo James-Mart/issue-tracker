@@ -45,6 +45,7 @@ describe("readCapabilityCatalog", () => {
           builtins: ["read", "edit"],
           mcp: ["playwright"],
         },
+        noRole: { profile: "read-only" },
         profiles: {
           "read-only": {
             description: "Reads files and tracker without writing.",

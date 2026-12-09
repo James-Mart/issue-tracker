@@ -85,22 +85,30 @@ export function holdAfterStream(): { hold: Promise<void>; release: () => void } 
 
 export const FIXTURE_RULE = "Follow the fixture rule.";
 
+const FIXTURE_CAPABILITY_GRANT = {
+  settingSources: [],
+  inject: [{ kind: "rule", path: "_fixture-rule.md" }],
+  customTools: [
+    "delegate",
+    "delegations",
+    "file_cursor_sdk_bug",
+    "agent_stack_start",
+    "agent_stack_stop",
+    "agent_stack_redeploy",
+  ],
+  builtins: ["shell", "read", "edit", "mcp"],
+  mcp: ["playwright"],
+};
+
 const FIXTURE_CAPABILITIES = {
-  default: {
-    settingSources: [],
-    inject: [{ kind: "rule", path: "_fixture-rule.md" }],
-    customTools: [
-      "delegate",
-      "delegations",
-      "file_cursor_sdk_bug",
-      "agent_stack_start",
-      "agent_stack_stop",
-      "agent_stack_redeploy",
-    ],
-    builtins: ["shell", "read", "edit", "mcp"],
-    mcp: ["playwright"],
+  default: FIXTURE_CAPABILITY_GRANT,
+  noRole: { profile: "chat" },
+  profiles: {
+    chat: {
+      description: "Fixture chat profile.",
+      ...FIXTURE_CAPABILITY_GRANT,
+    },
   },
-  profiles: {},
   roles: {},
 };
 

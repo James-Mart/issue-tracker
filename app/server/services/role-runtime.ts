@@ -97,8 +97,13 @@ const roleEntrySchema = z.strictObject({
   extend: extendSchema.optional(),
 });
 
+const noRoleEntrySchema = z.strictObject({
+  profile: z.string(),
+});
+
 const manifestSchema = z.strictObject({
   default: capabilitiesSchema,
+  noRole: noRoleEntrySchema,
   profiles: z.record(z.string(), profileSchema),
   roles: z.record(z.string(), roleEntrySchema),
 });
@@ -107,6 +112,7 @@ export type CapabilitySet = z.infer<typeof capabilitiesSchema>;
 type ManifestInjectEntry = CapabilitySet["inject"][number];
 type RoleExtension = z.infer<typeof extendSchema>;
 type ManifestRoleEntry = z.infer<typeof roleEntrySchema>;
+type ManifestNoRoleEntry = z.infer<typeof noRoleEntrySchema>;
 
 export interface ResolvedCapabilitySet extends CapabilitySet {
   supportingDocs: SupportingDocKey[];
@@ -118,6 +124,7 @@ interface ManifestProfile extends CapabilitySet {
 
 export interface CapabilityManifest {
   default: CapabilitySet;
+  noRole: ManifestNoRoleEntry;
   profiles: Record<string, ManifestProfile>;
   roles: Record<string, ManifestRoleEntry>;
 }
@@ -264,6 +271,11 @@ function loadCapabilityManifest(agentsDir: string): CapabilityManifest {
       description: rawDescription.trim(),
     };
   }
+  if (!Object.hasOwn(profiles, raw.noRole.profile)) {
+    throw new Error(
+      `${path}: noRole names unknown profile "${raw.noRole.profile}"`,
+    );
+  }
   for (const [role, entry] of Object.entries(raw.roles)) {
     if (role.startsWith("_") || !existsSync(join(agentsDir, `${role}.md`))) {
       throw new Error(`${path}: "${role}" matches no spawnable role`);
@@ -284,6 +296,7 @@ function loadCapabilityManifest(agentsDir: string): CapabilityManifest {
   }
   return {
     default: raw.default,
+    noRole: raw.noRole,
     profiles,
     roles: raw.roles,
   };
@@ -298,8 +311,8 @@ function injectRow(agentsDir: string, row: ManifestInjectEntry): InjectRow {
 
 /**
  * Resolve the capability set for a role: its profile's entries followed by its
- * extension's entries, field by field. Unlisted roles and roleless spawns
- * resolve the shared default.
+ * extension's entries, field by field. Roleless spawns resolve the `noRole`
+ * profile; unlisted roles resolve the shared default.
  */
 export function resolveRoleSet(
   manifest: CapabilityManifest,
@@ -309,8 +322,14 @@ export function resolveRoleSet(
     roleId !== undefined && Object.hasOwn(manifest.roles, roleId)
       ? manifest.roles[roleId]!
       : undefined;
-  const base =
-    entry === undefined ? manifest.default : manifest.profiles[entry.profile]!;
+  let base: CapabilitySet;
+  if (roleId === undefined) {
+    base = manifest.profiles[manifest.noRole.profile]!;
+  } else if (entry === undefined) {
+    base = manifest.default;
+  } else {
+    base = manifest.profiles[entry.profile]!;
+  }
   const {
     inject = [],
     customTools = [],
@@ -451,10 +470,11 @@ export function readSpawnContracts(
 
 /**
  * The capability contract one spawn runs with. `role` is the spawnable role
- * id; omit it for spawns with no role (the implementing coordinator, outline
- * planning, a manual message on an issue channel), which resolve the shared
- * default. The role file keeps only the model pin; profile membership comes
- * from the manifest's role entry.
+ * id; omit it for spawns with no role (Project chat, manual issue-channel
+ * sessions, and server-launched sessions that carry no role), which resolve
+ * the `noRole` profile. Unlisted roles resolve the shared default. The role
+ * file keeps only the model pin; profile membership comes from the manifest's
+ * role entry.
  */
 export function resolveRoleRuntime(
   role: string | undefined,

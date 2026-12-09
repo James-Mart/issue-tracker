@@ -5,7 +5,7 @@ import { splitFrontmatter } from "./agent-definitions.js";
 import { defaultAgentsDir } from "./role-bodies.js";
 
 describe("capability manifest", () => {
-  it("names a no-write profile for exactly the roles whose file is read-only", () => {
+  it("maps read-only roles to no-write profiles and general to chat", () => {
     const agentsDir = defaultAgentsDir();
     const manifest = JSON.parse(
       readFileSync(join(agentsDir, "capabilities.json"), "utf8"),
@@ -23,17 +23,19 @@ describe("capability manifest", () => {
       .map((entry) => entry.slice(0, -".md".length));
     expect(readOnlyRoles.length).toBeGreaterThan(0);
 
-    const readOnlyProfileExceptions: Record<string, string> = {
+    const roleProfileOverrides: Record<string, string> = {
       "issue-tracker-code-reviewer": "code-reviewer",
       "issue-tracker-review-lead": "liaison",
+      "issue-tracker-general": "chat",
     };
     expect(manifest.roles).toEqual(
-      Object.fromEntries(
-        readOnlyRoles.map((role) => [
+      Object.fromEntries([
+        ...readOnlyRoles.map((role) => [role, { profile: "read-only" }]),
+        ...Object.entries(roleProfileOverrides).map(([role, profile]) => [
           role,
-          { profile: readOnlyProfileExceptions[role] ?? "read-only" },
+          { profile },
         ]),
-      ),
+      ]),
     );
     const readOnly = manifest.profiles["read-only"]!;
     const codeReviewer = manifest.profiles["code-reviewer"]!;
