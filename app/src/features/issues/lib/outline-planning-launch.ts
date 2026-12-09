@@ -1,4 +1,4 @@
-import { agentBodyPath, skillPath } from "@/lib/plugin-paths";
+import { agentBodyPath } from "@/lib/plugin-paths";
 import type { DecomposerSlot } from "@server/decomposer-slots";
 import type { OutlineSessionRole } from "@server/schemas";
 import type { ShapeGate } from "@server/schemas/work-root-proposal";
@@ -115,8 +115,6 @@ export function outlineDecomposerSessionMessage(
       ? ""
       : ` Previous root: \`${input.previousRootId}\`.`;
   return (
-    `Decompose ${input.effortId} in the issue tracker. ` +
-    `Read ${agentBodyPath("_issue-tracker-decomposer")} and follow it. ` +
     `Mode: \`decompose\`. ` +
     `Effort: \`${input.effortId}\`. Version: \`${input.version}\`.` +
     `${from}${previousRoot} ` +
@@ -144,8 +142,6 @@ export function outlineDeriveSessionMessage(
   const version =
     input.version === undefined ? "" : ` Version: \`${input.version}\`.`;
   return (
-    `Derive ${input.rootId} from ${input.source} in the issue tracker. ` +
-    `Read ${agentBodyPath("_issue-tracker-decomposer")} and follow it. ` +
     `Mode: \`derive\`. ` +
     `Effort: \`${input.effortId}\`.${version} ` +
     `Root: \`${input.rootId}\`. Source: \`${input.source}\`. ` +
@@ -168,8 +164,6 @@ function outlineDecomposerUpdateSessionMessage(
   },
 ): string {
   return (
-    `Update ${input.rootId} from ${input.effortId} in the issue tracker. ` +
-    `Read ${agentBodyPath("_issue-tracker-decomposer")} and follow it. ` +
     `Mode: \`update\`. ` +
     `Effort: \`${input.effortId}\`. Version: \`${input.version}\`. ` +
     `Root: \`${input.rootId}\`. Shape gate: \`${input.shapeGate}\`. ` +
@@ -199,8 +193,6 @@ function outlineReconcilerSessionMessage(
   input: OutlineSource & { version: number; rootId: string; storyId?: string },
 ): string {
   const message =
-    `Reconcile ${input.effortId} in the issue tracker. ` +
-    `Read ${agentBodyPath("_issue-tracker-reconciler")} and follow it. ` +
     `Effort: \`${input.effortId}\`. Version: \`${input.version}\`. ` +
     `Root: \`${input.rootId}\`.`;
   if (!input.storyId) return message;
@@ -217,8 +209,6 @@ export function outlinePolishSessionMessage(
   const from =
     input.from === undefined ? "" : `From: \`${input.from}\`. `;
   return (
-    `Polish ${input.rootId} for ${input.effortId} in the issue tracker. ` +
-    `Read ${skillPath("issue-tracker-plan-polish")} and follow it. ` +
     `Effort: \`${input.effortId}\`. ${from}` +
     `Version: \`${input.version}\`. Root: \`${input.rootId}\`.`
   );

@@ -22,6 +22,7 @@ async function load() {
   const drafts = await import("./outline-draft.js");
   const draftStore = await import("./outline-draft-store.js");
   const outline = await import("./effort-outline.js");
+  const conversations = await import("./conversations.js");
   return {
     ...tasking,
     ...check,
@@ -32,6 +33,7 @@ async function load() {
     ...drafts,
     ...draftStore,
     ...outline,
+    readConversation: conversations.readConversation,
   };
 }
 
@@ -112,7 +114,10 @@ describe("review outline check", () => {
 
     expect(current(api)).toMatchObject({ status: "done", taskIds: ["fix-name"] });
     expect(current(api).coordinatorResumed).toBeUndefined();
-    const reconciler = prompts.find((prompt) => prompt.includes("_issue-tracker-reconciler"));
+    const reconcilerConversationId = current(api).reconcilerConversationId;
+    expect(reconcilerConversationId).toEqual(expect.any(String));
+    const first = api.readConversation(reconcilerConversationId!).transcript[0];
+    const reconciler = first?.type === "prompt" ? first.text : undefined;
     expect(reconciler).toContain(`Effort: \`${EFFORT_ID}\`. Version: \`2\`.`);
     expect(reconciler).toContain("Root: `e`.");
     expect(reconciler).toContain("Story: `s`.");
@@ -120,8 +125,6 @@ describe("review outline check", () => {
     expect(prompts.some((prompt) => prompt.includes("Mode: `reconcile`"))).toBe(false);
     expect(prompts.some((prompt) => prompt.includes("issue-tracker-plan-polish"))).toBe(false);
 
-    const reconcilerConversationId = current(api).reconcilerConversationId;
-    expect(reconcilerConversationId).toEqual(expect.any(String));
     await api.resumeCoordinatorAfterReconciler(reconcilerConversationId!, sessions);
     expect(current(api).coordinatorResumed).toBe(true);
     expect(prompts.some((prompt) => prompt.includes("issue-tracker-plan-polish"))).toBe(false);

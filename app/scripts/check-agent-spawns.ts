@@ -25,6 +25,7 @@
 import { readdirSync, readFileSync, statSync } from "fs";
 import { dirname, relative, resolve } from "path";
 import { fileURLToPath, pathToFileURL } from "url";
+import { listSpawnableRoleIds } from "../server/services/role-bodies.js";
 
 const APP_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ROOT_DIR = resolve(APP_DIR, "..");
@@ -110,11 +111,13 @@ interface AgentPin {
 
 function loadSpawnableAgents(agentsDir: string): Map<string, AgentPin> {
   const byName = new Map<string, AgentPin>();
+  const spawnable = new Set(listSpawnableRoleIds(agentsDir));
   for (const file of listAgentFiles(agentsDir)) {
     const src = readFileSync(file, "utf8");
     const fm = parseFrontmatter(src);
     if (!fm) continue; // shared include (`_*.md` without frontmatter)
     const stem = file.slice(agentsDir.length + 1, -".md".length);
+    if (!spawnable.has(stem)) continue;
     const name = fm.name ?? stem;
     byName.set(name, { file, name, model: fm.model });
     if (stem !== name) byName.set(stem, { file, name, model: fm.model });

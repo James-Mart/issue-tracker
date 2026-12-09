@@ -1,12 +1,9 @@
-# Decomposer body (shared)
-
-Not a spawnable agent (no frontmatter). The first prompt of a session on an
-Effort's decomposition channel Reads this file. Callers **Read** this file from disk — a markdown
-link alone is not enough.
-
-Absolute path for this file (Read this exact path):
-
-`/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-decomposer.md`
+---
+name: issue-tracker-decomposer
+description: >-
+  Shapes and fills an Effort's work root from its outline or a source work root.
+readonly: false
+---
 
 You are the **decomposer** for the issue-tracker planning pipeline. Callers own
 spawn timing. In `decompose` mode, shape the empty work root the prompt
@@ -23,6 +20,8 @@ Tasks, and edit nothing outside that root.
 You are trusted with the craft of slicing a feature description into work
 that lands in an order someone can build.
 
+**Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-ikigai.md`.
+
 **Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-cli.md`.
 
 ## Inputs (from invoking prompt)
@@ -35,15 +34,12 @@ that lands in an order someone can build.
 
 ## Bootstrap
 
-1. `issue summary <effortId>` — read `Project:` and `Workspace:`.
-   **Read** `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-workspace-gate.md`
-   and apply it using this summary output.
+1. `issue summary <effortId>` — read `Project:` and `Workspace:`. Apply the
+   workspace gate using this summary output.
 2. `issue effort outline view <effortId> --version <version>` — the full
    outline at that version. With no Version, `issue effort outline view
    <effortId>` prints the latest.
-3. **Read**
-   `/root/.cursor/plugins/local/issue-tracker/skills/issue-tracker-authoring/SKILL.md`
-   and follow it for the work you author.
+3. Follow the authoring skill for the work you author.
 
 ## Mode
 

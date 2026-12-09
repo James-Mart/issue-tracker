@@ -130,6 +130,17 @@
       "profile": "read-only",
       "extend": { "customTools": ["review_finding"] }
     },
+    "issue-tracker-decomposer": {
+      "profile": "coordinator",
+      "launch": ["session"],
+      "extend": {
+        "inject": [
+          { "kind": "rule", "path": "_issue-tracker-workspace-gate.md" },
+          { "kind": "skill", "path": "../skills/issue-tracker-authoring/SKILL.md" }
+        ],
+        "builtins": ["edit"]
+      }
+    },
     "issue-tracker-design-conformance": {
       "profile": "coordinator",
       "extend": {
@@ -235,6 +246,35 @@
         ],
         "builtins": ["edit"],
         "supportingDocs": ["codingStandards"]
+      }
+    },
+    "issue-tracker-polish": {
+      "profile": "coordinator",
+      "launch": ["session"],
+      "extend": {
+        "inject": [
+          { "kind": "rule", "path": "_issue-tracker-workspace-gate.md" },
+          { "kind": "rule", "path": "_issue-tracker-consult-supporting-doc.md" },
+          { "kind": "rule", "path": "_issue-tracker-plan-polish-check-base.md" },
+          { "kind": "skill", "path": "../skills/issue-tracker-plan-polish/SKILL.md" },
+          {
+            "kind": "rule",
+            "path": "../skills/issue-tracker-plan-polish/references/aggregate-apply-summary.md"
+          }
+        ],
+        "builtins": ["edit"],
+        "supportingDocs": ["vision"]
+      }
+    },
+    "issue-tracker-reconciler": {
+      "profile": "shell",
+      "launch": ["session"],
+      "extend": {
+        "inject": [
+          { "kind": "rule", "path": "_issue-tracker-workspace-gate.md" },
+          { "kind": "skill", "path": "../skills/issue-tracker-authoring/SKILL.md" }
+        ],
+        "builtins": ["edit"]
       }
     },
     "issue-tracker-research": { "profile": "read-only" },

@@ -276,6 +276,8 @@ export type CreateIssueChannelSessionInput = {
   projectId: string;
   title: string;
   model: string;
+  /** Manifest role id (`agents/<role>.md`) the session runs as. */
+  role?: string;
   /** Required on `decomposition`; must match the channel it runs on. */
   outlineRole?: OutlineSessionRole;
   /** When set, the first prompt event is persisted in the same write turn. */
@@ -443,6 +445,7 @@ export async function createIssueChannelSession(
         model,
         issueId,
         channel: input.channel,
+        ...(input.role ? { role: input.role } : {}),
         ...(input.outlineRole ? { outlineRole: input.outlineRole } : {}),
       },
       initialPrompt ? { initialPrompt } : undefined,
