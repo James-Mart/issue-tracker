@@ -8,6 +8,7 @@ import {
   type TraceSummary,
 } from "../schemas/trace.js";
 import {
+  DAY_MS,
   detailSegments,
   markerSegments,
   readSegment,
@@ -19,8 +20,6 @@ import {
 
 /** How far before a slow marker its window reaches. */
 export const MARKER_WINDOW_MS = 15_000;
-
-export const DAY_MS = 86_400_000;
 
 export interface TraceSegmentFilter {
   source?: TraceSource;

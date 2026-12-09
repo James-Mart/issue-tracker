@@ -11,11 +11,16 @@ import {
   type TraceSummary,
 } from "../schemas/trace.js";
 
+export const DAY_MS = 86_400_000;
+
+const SEGMENT_KINDS = ["summaries", "details", "markers"] as const;
+
 /** Record kinds live in separate segments so retention can age each on its own clock. */
-type SegmentKind = "summaries" | "details" | "markers";
+export type SegmentKind = (typeof SEGMENT_KINDS)[number];
 
 /** One file of `traces/<kind>/<source>-<YYYY-MM-DD>.jsonl`: one source's records of one kind for one UTC day. */
 export interface TraceSegment {
+  kind: SegmentKind;
   source: TraceSource;
   day: string;
   path: string;
@@ -77,7 +82,7 @@ function listSegments(kind: SegmentKind): TraceSegment[] {
   for (const name of names) {
     const match = SEGMENT_FILE.exec(name);
     if (!match) continue;
-    segments.push({ source: match[1] as TraceSource, day: match[2], path: join(dir, name) });
+    segments.push({ kind, source: match[1] as TraceSource, day: match[2], path: join(dir, name) });
   }
   return segments;
 }
@@ -92,6 +97,11 @@ export function detailSegments(): TraceSegment[] {
 
 export function markerSegments(): TraceSegment[] {
   return listSegments("markers");
+}
+
+/** Every trace segment across summaries, details, and markers. */
+export function allSegments(): TraceSegment[] {
+  return SEGMENT_KINDS.flatMap(listSegments);
 }
 
 /** Parse a segment's lines, skipping and counting each line that is not a valid record. */

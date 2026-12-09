@@ -1128,6 +1128,10 @@ traces/
   and `attrs.foldedName` (the real name).
 - **Malformed lines.** A reader skips a line that is not a valid record and
   counts it.
+- **Retention.** At boot and daily, the server deletes whole segments:
+  summaries and markers older than 30 days, details older than 3 days, then the
+  oldest segments first until `traces/` is under 200 MB. Retention never
+  rewrites a segment. The CLI only appends.
 - **CLI spans.** Every `issue` invocation appends one `cli` summary when it
   exits, with no server involved. Its name is the command without ids or
   arguments (e.g. `issue story view`); `state` is `ok` or `error` from the

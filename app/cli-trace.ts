@@ -1,7 +1,8 @@
 import { Option, type Command } from "commander";
 import { coercePositiveInt } from "./cli-coerce.js";
 import { TRACE_SOURCES, type TraceSource } from "./server/schemas/trace.js";
-import { DAY_MS, listTraces, showTrace, traceStats } from "./server/services/trace-read.js";
+import { listTraces, showTrace, traceStats } from "./server/services/trace-read.js";
+import { DAY_MS } from "./server/services/trace-store.js";
 
 type Run = (action: () => unknown) => Promise<void>;
 
