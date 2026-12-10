@@ -1,4 +1,5 @@
-import { getOriginRemoteUrl, refExists } from "./git-read.js";
+import { readFileSync, statSync } from "fs";
+import { getOriginRemoteUrl, refExists, refSha, runGit } from "./git-read.js";
 import { runGitWrite } from "./git-write.js";
 import { IssueError } from "./errors.js";
 import { readMigratedSnapshot, type IssueSnapshot } from "./issues.js";
@@ -7,6 +8,10 @@ import { requireProjectWorkspace } from "./project-workspace.js";
 import { projectContaining } from "./subtree.js";
 
 const REMOTE_REF_NOT_FOUND = "couldn't find remote ref";
+
+// A fetch of the merge base this recent, by anyone, stands in for a new one:
+// a change pushed to origin since then can go unseen for this long.
+const RECENT_FETCH_MS = 60_000;
 
 export type ResolveMergeBaseRefOptions = { fetch?: boolean };
 
@@ -20,8 +25,36 @@ async function localOriginRef(
 }
 
 /**
+ * `origin/<mergeBase>` when FETCH_HEAD records fetching that branch within
+ * RECENT_FETCH_MS and the remote-tracking ref still names what was fetched.
+ */
+async function recentlyFetchedOriginRef(
+  cwd: string,
+  mergeBase: string,
+): Promise<string | null> {
+  let text: string;
+  try {
+    const fetchHead = (
+      await runGit(["rev-parse", "--path-format=absolute", "--git-path", "FETCH_HEAD"], cwd)
+    ).trim();
+    if (Date.now() - statSync(fetchHead).mtimeMs >= RECENT_FETCH_MS) return null;
+    text = readFileSync(fetchHead, "utf8");
+  } catch {
+    return null;
+  }
+  const fetchedSha = text
+    .split("\n")
+    .find((line) => line.includes(`\tbranch '${mergeBase}' of `))
+    ?.split("\t")[0];
+  if (!fetchedSha) return null;
+  const trackingSha = await refSha(cwd, `refs/remotes/origin/${mergeBase}`);
+  return trackingSha === fetchedSha ? `origin/${mergeBase}` : null;
+}
+
+/**
  * Remote-tracking ref when `origin` exists, otherwise the merge-base name.
- * `fetch: false` reads only the local remote-tracking ref.
+ * `fetch: false` reads only the local remote-tracking ref; otherwise origin is
+ * fetched unless it just was.
  */
 export async function resolveMergeBaseRef(
   cwd: string,
@@ -36,6 +69,8 @@ export async function resolveMergeBaseRef(
     // Offline view: missing remote-tracking ref falls back to the merge-base branch name.
     return (await localOriginRef(cwd, mergeBase)) ?? mergeBase;
   }
+  const recent = await recentlyFetchedOriginRef(cwd, mergeBase);
+  if (recent) return recent;
 
   try {
     await runGitWrite(["fetch", "origin", mergeBase], cwd);
