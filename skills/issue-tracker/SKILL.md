@@ -156,35 +156,27 @@ cd app && npm run test:e2e
 Open this UI when a human wants to watch or steer an agent working a stack of
 PRs. Agents themselves do **not** use this UI — they drive the CLI.
 
-## Agent skills (pick by task)
+## Skill catalog
 
-- **`issue-tracker-authoring`** — author an issue-tracker plan tree compressed
-  to shape, seams, dependencies, and contracts as one nested YAML doc and
-  `apply` it (or `issue story append` to an existing Story); use when planning
-  git PR stacks, work root/Story/Task grain, or turning a plan into tracked
-  issues.
-- **`issue-tracker-work`** — coordinate implementation of a work root by
-  spawning plugin subagents — do not implement yourself; use when
-  implementing or working a tracker work root.
-- **`issue-tracker-plan`** — grill an Effort's idea to its first outline
-  version and conclude, or grill a follow-up session on an Effort from a
-  brief; use when planning an Effort, starting a new planning session, or
-  running issue-tracker-plan.
-- **`issue-tracker-auto-plan`** — autonomously plan a single Effort as a
-  hands-off stakeholder on opus 5.5; use when the user runs auto-plan or auto
-  plan or wants hands-off planning of an Effort id.
-- **`issue-tracker-plan-polish`** — polish an existing work root plan with
-  parallel check agents, auto-apply
-  of check fixes when safe, then one copyedit pass on every description; use
-  when polishing a plan, cleaning up a tracker tree, or running plan-polish.
-- **`issue-tracker-mockup`** — run one mockup round for one UI surface. The
-  first draft goes through the design-conformance agent; a later redirection
-  resumes the mockup author. Use when the user asks for a mockup round, UI
-  mockups, or a design direction for an issue.
-- **`issue-tracker-vision-docs`** — author or revise a Project vision doc (main
-  vision or one subsystem vision) through a single grill and an approved
-  draft; use when writing or refining project vision, authoring a subsystem
-  vision doc, or running vision refinement.
-- **`issue-tracker-project-docs`** — author or revise coding standards or
-  design system and record in `supportingDocs`; use when writing or updating
-  project coding standards or design system.
+### Chat-run skills
+
+To run one of these skills in chat, **Read** its `SKILL.md` path and follow it:
+
+| Skill | Purpose | Path |
+| --- | --- | --- |
+| `issue-tracker-vision-docs` | Author or revise a Project vision doc (main vision or one subsystem vision) through a single grill and an approved draft | `/root/.cursor/plugins/local/issue-tracker/skills/issue-tracker-vision-docs/SKILL.md` |
+| `issue-tracker-project-docs` | Author or revise one Project supporting doc (vision, coding standards, design system, or gate rubric) and record it in `supportingDocs` | `/root/.cursor/plugins/local/issue-tracker/skills/issue-tracker-project-docs/SKILL.md` |
+| `issue-tracker-authoring` | Author an issue-tracker plan tree compressed to shape, seams, dependencies, and contracts as one nested YAML doc and `apply` it (or `issue story append` Tasks onto an existing Story) | `/root/.cursor/plugins/local/issue-tracker/skills/issue-tracker-authoring/SKILL.md` |
+| `issue-tracker-mockup` | Run one mockup round for one UI surface (first draft through design-conformance; later redirections resume the mockup author) | `/root/.cursor/plugins/local/issue-tracker/skills/issue-tracker-mockup/SKILL.md` |
+
+### Pipeline workflows
+
+These workflows run only in their launched sessions. When asked to run one,
+point the human to its launch action instead of running it:
+
+| Workflow | Launch action |
+| --- | --- |
+| Plan (`issue-tracker-plan`) | **Plan…** on the Effort page with no stakeholder; **New session from a brief…** in the Outline stage's Conversations for a follow-up |
+| Auto-plan (`issue-tracker-auto-plan`) | **Plan…** on the Effort page with a stakeholder chosen |
+| Work (`issue-tracker-work`) | **Queue** on the work root or its cockpit row |
+| Plan-polish (`issue-tracker-plan-polish`) | **Polish only…** in the Effort's work dialog |
