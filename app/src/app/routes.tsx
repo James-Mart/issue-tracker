@@ -60,7 +60,7 @@ export const APP_ROUTES = createRoutesFromElements(
     <Route path="/chat" element={<AgentsPage />} />
     <Route path="/chat/:conversationId" element={<AgentsPage />} />
     <Route path="/agents" element={<CapabilityCatalogPage />} />
-    <Route path="/agents/default" element={<CapabilityCatalogPage />} />
+    <Route path="/agents/compare" element={<CapabilityCatalogPage />} />
     <Route
       path="/agents/profiles/:profileId"
       element={<CapabilityCatalogPage />}

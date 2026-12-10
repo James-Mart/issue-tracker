@@ -1,14 +1,16 @@
-import { useEffect, useRef, type ReactNode } from "react";
-import { ArrowLeft, ChevronRight } from "lucide-react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { useRef, type ReactNode } from "react";
+import { ArrowLeft } from "lucide-react";
+import { Link, useLocation, useParams } from "react-router-dom";
 import type {
   CapabilityCatalog,
-  CatalogEntry,
+  CatalogProfile,
+  CatalogRole,
 } from "@server/services/capability-catalog";
-import { PageShell } from "@/components/page-shell";
-import { DetailEyebrow, SETTINGS_HEADING_CLASS } from "@/features/issues/components/detail-section";
-import { ShellInlineFault, ShellLoadingState, ShellState } from "@/app/shell-state";
-import { Button } from "@/components/ui/button";
+import {
+  ShellInlineFault,
+  ShellLoadingState,
+  ShellState,
+} from "@/app/shell-state";
 import { useFillViewportBelow } from "@/hooks/use-fill-viewport-below";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils/cn";
@@ -17,225 +19,171 @@ import {
   useTabTitle,
 } from "@/lib/tab-title/use-tab-title";
 import { useCapabilityCatalogQuery } from "../api/queries";
+import { AGENTS_PAGE_TITLE, rolesForProfile } from "../lib/catalog-display";
 import {
   AGENTS_CATALOG_PATH,
-  agentsCatalogDefaultPath,
-  agentsCatalogEntryPath,
+  agentsCatalogComparePath,
+  agentsCatalogProfilePath,
   type AgentsCatalogSelection,
 } from "../lib/links";
-import { CapabilityCatalogContract } from "./capability-catalog-contract";
+import { CatalogIndex } from "./catalog-index";
+import { ProfileComparison } from "./profile-comparison";
+import { ProfilePage } from "./profile-page";
+import { RolePage } from "./role-page";
 
-function listDescription(description: string): string {
-  const sentence = /^.+?\./.exec(description);
-  return sentence ? sentence[0] : description;
+type ResolvedDetail =
+  | { kind: "compare" }
+  | { kind: "profile"; profile: CatalogProfile; usedByRoles: CatalogRole[] }
+  | { kind: "role"; role: CatalogRole; profile: CatalogProfile }
+  | { kind: "missing" };
+
+interface ResolvedDetailMeta {
+  tabTitle: string;
+  tabSuffix?: string;
+  ariaLabel: string;
 }
 
-function entrySelected(
-  entry: CatalogEntry,
-  selection: AgentsCatalogSelection,
-  isMobile: boolean,
-): boolean {
-  if (entry.kind === "default") {
-    return selection.kind === "default" || (!isMobile && selection.kind === "list");
-  }
-  if (entry.kind === "profile") {
-    return selection.kind === "profile" && selection.id === entry.id;
-  }
-  return selection.kind === "role" && selection.id === entry.id;
-}
-
-function resolveEntry(
+function resolveDetail(
   catalog: CapabilityCatalog,
   selection: AgentsCatalogSelection,
   isMobile: boolean,
-): CatalogEntry | "missing" | null {
+): ResolvedDetail | null {
   if (selection.kind === "list") {
-    return isMobile ? null : catalog.sharedDefault;
+    return isMobile ? null : { kind: "compare" };
   }
-  if (selection.kind === "default") return catalog.sharedDefault;
-  const entries =
-    selection.kind === "profile" ? catalog.profiles : catalog.roles;
-  return entries.find((entry) => entry.id === selection.id) ?? "missing";
+  if (selection.kind === "compare") {
+    return { kind: "compare" };
+  }
+  if (selection.kind === "profile") {
+    const profile = catalog.profiles.find((entry) => entry.id === selection.id);
+    return profile
+      ? {
+          kind: "profile",
+          profile,
+          usedByRoles: rolesForProfile(profile, catalog.roles),
+        }
+      : { kind: "missing" };
+  }
+  const role = catalog.roles.find((entry) => entry.id === selection.id);
+  if (!role) return { kind: "missing" };
+  const profile = catalog.profiles.find((entry) => entry.id === role.profileId);
+  if (!profile) return { kind: "missing" };
+  return { kind: "role", role, profile };
 }
 
-function CatalogHeader() {
-  return (
-    <header>
-      <DetailEyebrow>Agents</DetailEyebrow>
-      <h1 className="font-display text-xl font-semibold text-foreground">
-        Capability catalog
-      </h1>
-      <p className="max-w-[72ch] text-sm text-muted-foreground">
-        Resolved contracts for the shared default, each profile, and every
-        spawnable role.
-      </p>
-    </header>
-  );
+function resolvedDetailMeta(detail: ResolvedDetail): ResolvedDetailMeta {
+  switch (detail.kind) {
+    case "compare":
+      return {
+        tabTitle: "Compare profiles",
+        tabSuffix: AGENTS_PAGE_TITLE,
+        ariaLabel: "Compare profiles",
+      };
+    case "profile":
+      return {
+        tabTitle: tabTitleEntityName(detail.profile.title, detail.profile.id),
+        tabSuffix: AGENTS_PAGE_TITLE,
+        ariaLabel: `${detail.profile.title} profile`,
+      };
+    case "role":
+      return {
+        tabTitle: tabTitleEntityName(detail.role.title, detail.role.id),
+        tabSuffix: AGENTS_PAGE_TITLE,
+        ariaLabel: `${detail.role.title} role`,
+      };
+    case "missing":
+      return {
+        tabTitle: AGENTS_PAGE_TITLE,
+        ariaLabel: "Missing entry",
+      };
+  }
 }
 
-function CatalogRow({
-  entry,
-  selected,
-}: {
-  entry: CatalogEntry;
-  selected: boolean;
-}) {
-  const ref = useRef<HTMLAnchorElement>(null);
-  useEffect(() => {
-    if (!selected) return;
-    ref.current?.scrollIntoView({ block: "nearest" });
-  }, [selected]);
-
-  return (
-    <Link
-      ref={ref}
-      to={agentsCatalogEntryPath(entry)}
-      aria-current={selected ? "true" : undefined}
-      data-testid={`catalog-entry-${entry.kind}-${entry.id}`}
-      className={cn(
-        "block rounded-lg border px-3 py-2.5 no-underline transition-colors",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11",
-        selected
-          ? "border-[hsl(var(--current))] bg-[hsl(var(--current)/0.08)]"
-          : "border-border bg-card hover:border-[hsl(var(--rail-lit))]",
-      )}
-    >
-      <span className="flex items-center justify-between gap-2">
-        <span className="min-w-0 truncate text-sm font-medium text-foreground">
-          {entry.title}
-        </span>
-        <ChevronRight
-          className="size-4 shrink-0 text-muted-foreground shell:hidden"
-          aria-hidden
-        />
-      </span>
-      {entry.description ? (
-        <span className="mt-0.5 line-clamp-2 block text-xs text-muted-foreground">
-          {listDescription(entry.description)}
-        </span>
-      ) : null}
-    </Link>
-  );
+function mobileBackTarget(detail: ResolvedDetail): {
+  to: string;
+  label: string;
+} {
+  if (detail.kind === "role") {
+    return {
+      to: agentsCatalogProfilePath(detail.profile.id),
+      label: detail.profile.title,
+    };
+  }
+  return { to: AGENTS_CATALOG_PATH, label: AGENTS_PAGE_TITLE };
 }
 
-function SectionLabel({ children }: { children: ReactNode }) {
+function AgentsFrame({ children }: { children: ReactNode }) {
+  const frameRef = useRef<HTMLDivElement>(null);
+  useFillViewportBelow(frameRef);
+
   return (
-    <h2 className={`px-1 pb-1 pt-4 ${SETTINGS_HEADING_CLASS}`}>
+    <div ref={frameRef} className="flex min-h-0 flex-col overflow-hidden">
       {children}
-    </h2>
+    </div>
   );
 }
 
-function CatalogList({
+function AgentsShellInset({ children }: { children: ReactNode }) {
+  return (
+    <AgentsFrame>
+      <div className="flex min-h-0 flex-1 flex-col p-4 shell:p-6">
+        {children}
+      </div>
+    </AgentsFrame>
+  );
+}
+
+function DetailPane({
   catalog,
-  selection,
+  detail,
+  meta,
   isMobile,
 }: {
   catalog: CapabilityCatalog;
-  selection: AgentsCatalogSelection;
+  detail: ResolvedDetail;
+  meta: ResolvedDetailMeta;
   isMobile: boolean;
 }) {
-  return (
-    <nav
-      aria-label="Capability catalog"
-      data-testid="capability-catalog-list"
-      className={cn(
-        "flex min-h-0 flex-col",
-        isMobile ? "flex-1" : "w-80 shrink-0 border-r border-border",
-      )}
-    >
-      {isMobile ? null : (
-        <div className="shrink-0 border-b border-border px-4 py-3">
-          <h2 className="text-sm font-medium text-foreground">Catalog</h2>
-        </div>
-      )}
-      <div className="min-h-0 flex-1 overflow-y-auto p-3">
-        <ul className="space-y-2">
-          <li>
-            <CatalogRow
-              entry={catalog.sharedDefault}
-              selected={entrySelected(catalog.sharedDefault, selection, isMobile)}
-            />
-          </li>
-        </ul>
-        <SectionLabel>Profiles</SectionLabel>
-        <ul className="space-y-2">
-          {catalog.profiles.map((entry) => (
-            <li key={entry.id}>
-              <CatalogRow
-                entry={entry}
-                selected={entrySelected(entry, selection, isMobile)}
-              />
-            </li>
-          ))}
-        </ul>
-        <SectionLabel>
-          Roles{" "}
-          <span className="tabular-nums">{catalog.roles.length}</span>
-        </SectionLabel>
-        <ul className="space-y-2">
-          {catalog.roles.map((entry) => (
-            <li key={entry.id}>
-              <CatalogRow
-                entry={entry}
-                selected={entrySelected(entry, selection, isMobile)}
-              />
-            </li>
-          ))}
-        </ul>
-      </div>
-    </nav>
-  );
-}
-
-function ContractPane({
-  entry,
-  isMobile,
-}: {
-  entry: CatalogEntry | "missing";
-  isMobile: boolean;
-}) {
-  const navigate = useNavigate();
-  const title =
-    entry === "missing"
-      ? "Missing entry"
-      : entry.kind === "role"
-        ? (entry.roleId ?? entry.title)
-        : entry.title;
+  const backTarget = mobileBackTarget(detail);
 
   return (
     <section
-      aria-label="Resolved contract"
-      className="flex min-h-0 min-w-0 flex-1 flex-col"
+      aria-label={meta.ariaLabel}
+      className="flex min-h-0 min-w-0 flex-1 flex-col bg-background"
     >
-      <div className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-3">
-        {isMobile ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="-ml-2 h-7 gap-1 px-2"
-            onClick={() => navigate(AGENTS_CATALOG_PATH)}
-            aria-label="Back to catalog"
+      {isMobile ? (
+        <div className="shrink-0 border-b border-border px-3 py-2">
+          <Link
+            to={backTarget.to}
             data-testid="catalog-back"
+            className="inline-flex min-h-9 items-center gap-2 rounded-md px-1.5 text-sm font-medium text-muted-foreground no-underline transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11"
           >
-            <ArrowLeft className="h-4 w-4" />
-            Back
-          </Button>
-        ) : null}
-        <h2 className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
-          {isMobile ? title : "Resolved contract"}
-        </h2>
-      </div>
+            <ArrowLeft className="size-4 shrink-0" aria-hidden />
+            <span>{backTarget.label}</span>
+          </Link>
+        </div>
+      ) : null}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {entry === "missing" ? (
+        {detail.kind === "compare" ? (
+          <ProfileComparison catalog={catalog} />
+        ) : detail.kind === "profile" ? (
+          <ProfilePage
+            profile={detail.profile}
+            usedByRoles={detail.usedByRoles}
+          />
+        ) : detail.kind === "missing" ? (
           <ShellState
             className="m-4 border-0 bg-transparent px-4 py-8 shadow-none"
             eyebrow="Missing"
             title="This entry is not in the catalog."
-            detail="It is not the shared default, a profile, or a spawnable role."
+            detail="It is not a profile or a role."
           />
         ) : (
-          <CapabilityCatalogContract entry={entry} />
+          <RolePage
+            key={detail.role.id}
+            role={detail.role}
+            profile={detail.profile}
+          />
         )}
       </div>
     </section>
@@ -249,7 +197,7 @@ function catalogSelection(
 ): AgentsCatalogSelection {
   if (profileId !== undefined) return { kind: "profile", id: profileId };
   if (roleId !== undefined) return { kind: "role", id: roleId };
-  if (pathname === agentsCatalogDefaultPath()) return { kind: "default" };
+  if (pathname === agentsCatalogComparePath()) return { kind: "compare" };
   return { kind: "list" };
 }
 
@@ -261,43 +209,40 @@ function CapabilityCatalogView({ catalog }: { catalog: CapabilityCatalog }) {
   }>();
   const isMobile = useIsMobile();
   const selection = catalogSelection(pathname, profileId, roleId);
-  const entry = resolveEntry(catalog, selection, isMobile);
+  const detail = resolveDetail(catalog, selection, isMobile);
+  const detailMeta = detail ? resolvedDetailMeta(detail) : null;
   const showList = !isMobile || selection.kind === "list";
-  const showContract = entry !== null;
-  const tabName =
-    entry && entry !== "missing"
-      ? tabTitleEntityName(
-          entry.kind === "role" ? entry.roleId : entry.title,
-          entry.id,
-        )
-      : "Agents";
-  useTabTitle(tabName, entry ? "Agents" : undefined);
-  const frameRef = useRef<HTMLDivElement>(null);
-  useFillViewportBelow(frameRef);
+  useTabTitle(
+    detailMeta ? detailMeta.tabTitle : AGENTS_PAGE_TITLE,
+    detailMeta?.tabSuffix,
+  );
 
   return (
-    <div ref={frameRef} className="flex min-h-0 flex-col overflow-hidden">
-      <PageShell className="min-h-0 max-w-6xl flex-1 gap-4 overflow-hidden py-6">
-        {showList ? <CatalogHeader /> : null}
-        <div
-          className={cn(
-            "flex min-h-0 flex-1 overflow-hidden rounded-lg border border-border bg-card",
-            !isMobile && "flex-row",
-          )}
-        >
-          {showList ? (
-            <CatalogList
-              catalog={catalog}
-              selection={selection}
-              isMobile={isMobile}
-            />
-          ) : null}
-          {showContract ? (
-            <ContractPane entry={entry} isMobile={isMobile} />
-          ) : null}
-        </div>
-      </PageShell>
-    </div>
+    <AgentsFrame>
+      <div
+        data-testid="agents-catalog-layout"
+        className={cn(
+          "flex min-h-0 flex-1 overflow-hidden",
+          !isMobile && "flex-row",
+        )}
+      >
+        {showList ? (
+          <CatalogIndex
+            catalog={catalog}
+            selection={selection}
+            isMobile={isMobile}
+          />
+        ) : null}
+        {detail && detailMeta ? (
+          <DetailPane
+            catalog={catalog}
+            detail={detail}
+            meta={detailMeta}
+            isMobile={isMobile}
+          />
+        ) : null}
+      </div>
+    </AgentsFrame>
   );
 }
 
@@ -305,19 +250,19 @@ export function CapabilityCatalogPage() {
   const catalog = useCapabilityCatalogQuery();
   if (catalog.isPending) {
     return (
-      <PageShell>
-        <ShellLoadingState label="Loading capability catalog…" />
-      </PageShell>
+      <AgentsShellInset>
+        <ShellLoadingState label="Loading agents…" />
+      </AgentsShellInset>
     );
   }
   if (catalog.isError || !catalog.data) {
     return (
-      <PageShell>
+      <AgentsShellInset>
         <ShellInlineFault
-          message={catalog.error?.message ?? "Could not load the capability catalog."}
-          hint="Reload the page to read the capability document again."
+          message={catalog.error?.message ?? "Could not load agents."}
+          hint="Reload the page to try loading agents again."
         />
-      </PageShell>
+      </AgentsShellInset>
     );
   }
   return <CapabilityCatalogView catalog={catalog.data} />;

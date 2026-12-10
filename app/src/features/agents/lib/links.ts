@@ -14,12 +14,12 @@ export function isAgentsCatalogPath(pathname: string): boolean {
 
 export type AgentsCatalogSelection =
   | { kind: "list" }
-  | { kind: "default" }
+  | { kind: "compare" }
   | { kind: "profile"; id: string }
   | { kind: "role"; id: string };
 
-export function agentsCatalogDefaultPath(): string {
-  return `${AGENTS_CATALOG_PATH}/default`;
+export function agentsCatalogComparePath(): string {
+  return `${AGENTS_CATALOG_PATH}/compare`;
 }
 
 export function agentsCatalogProfilePath(profileId: string): string {
@@ -31,10 +31,9 @@ export function agentsCatalogRolePath(roleId: string): string {
 }
 
 export function agentsCatalogEntryPath(entry: {
-  kind: "default" | "profile" | "role";
+  kind: "profile" | "role";
   id: string;
 }): string {
-  if (entry.kind === "default") return agentsCatalogDefaultPath();
   if (entry.kind === "profile") return agentsCatalogProfilePath(entry.id);
   return agentsCatalogRolePath(entry.id);
 }
