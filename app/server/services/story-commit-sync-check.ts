@@ -30,8 +30,16 @@ import {
   startRecordedSession,
   type RunOutcome,
 } from "./outline-check-session.js";
-import { removePendingDraftForNotNow, saveOutlineDraftVersion } from "./outline-draft.js";
-import { describeOutlineDraftOwner, readOutlineDraft } from "./outline-draft-store.js";
+import {
+  discardStoryOwnedPendingDraftIfPresent,
+  removePendingDraftForNotNow,
+  saveOutlineDraftVersion,
+} from "./outline-draft.js";
+import {
+  describeOutlineDraftOwner,
+  isOutlineDraftOwnedByStory,
+  readOutlineDraft,
+} from "./outline-draft-store.js";
 import { busyInAnyProcess } from "./source-supersession.js";
 
 type Story = Extract<Issue, { kind: "story" }>;
@@ -410,7 +418,7 @@ function requireStoryOwnedDraft(storyId: string, outlineId: string): void {
   if (draft === undefined) {
     throw new IssueError("validation", `outline "${outlineId}" has no pending draft`);
   }
-  if (!("story" in draft) || draft.story !== storyId) {
+  if (!isOutlineDraftOwnedByStory(draft, storyId)) {
     throw new IssueError(
       "validation",
       `outline "${outlineId}" draft is owned by ${describeOutlineDraftOwner(draft)}, not story "${storyId}"`,
@@ -436,7 +444,7 @@ async function transitionCommitSyncCheck(
   if (!updated) {
     throw new IssueError(
       "conflict",
-      "commit-sync outline check changed while the verdict was recorded",
+      "commit-sync outline check changed while the action was recorded",
     );
   }
   return updated;
@@ -517,6 +525,24 @@ export async function recordCommitSyncOutlineCheckNotNow(
   });
 }
 
+async function finishAfterOptionalLaunch(
+  storyId: string,
+  transitioned: CommitSyncCheck,
+  sessions: ConversationMessageSessions | undefined,
+  launch: (storyId: string, sessions: ConversationMessageSessions) => Promise<void>,
+): Promise<CommitSyncCheck> {
+  if (!sessions) return transitioned;
+  await launch(storyId, sessions);
+  const current = readStoryOrThrow(storyId).commitSyncCheck;
+  if (!current) {
+    throw new IssueError(
+      "conflict",
+      `commit-sync outline check on story "${storyId}" disappeared while launching`,
+    );
+  }
+  return current;
+}
+
 /**
  * Answer the outline gate with Yes: publish this Story's pending draft as the
  * outline's next version and move `waiting` to `reconciling` at that version.
@@ -537,17 +563,109 @@ export async function recordCommitSyncOutlineCheckYes(
     status: "reconciling",
     version,
   });
-  if (sessions) await launchCommitSyncReconciler(storyId, sessions);
-  return reconciling;
+  return finishAfterOptionalLaunch(storyId, reconciling, sessions, launchCommitSyncReconciler);
+}
+
+function planCommitSyncCheckRetry(
+  storyId: string,
+  check: CommitSyncCheck,
+): {
+  next: CommitSyncCheck;
+  launch: (storyId: string, sessions: ConversationMessageSessions) => Promise<void>;
+} {
+  if (!check.failure) {
+    throw new IssueError(
+      "validation",
+      `commit-sync outline check on story "${storyId}" has no recorded failure`,
+    );
+  }
+  switch (check.failure.phase) {
+    case "check": {
+      const { failure: _cleared, ...base } = check;
+      return {
+        next: { ...base, status: "checking" },
+        launch: launchCommitSyncCheck,
+      };
+    }
+    case "reconcile": {
+      if (check.version === undefined) {
+        throw new IssueError(
+          "validation",
+          `commit-sync outline check on story "${storyId}" has no version to reconcile`,
+        );
+      }
+      const {
+        failure: _cleared,
+        reconcilerConversationId: _priorReconciler,
+        ...base
+      } = check;
+      return {
+        next: { ...base, status: "reconciling" },
+        launch: launchCommitSyncReconciler,
+      };
+    }
+    default: {
+      const phase: never = check.failure.phase;
+      throw new IssueError(
+        "validation",
+        `commit-sync outline check on story "${storyId}" has unknown failure phase "${String(phase)}"`,
+      );
+    }
+  }
+}
+
+/**
+ * Retry a failed commit-sync outline check by clearing `failure` and returning
+ * the record to the failed phase: `checking` (resuming the recorded check
+ * conversation or opening a new session when archived) or `reconciling`
+ * (restarting the reconciler at the recorded version). When `sessions` is
+ * given, starts the phase right away; otherwise the launcher's pass starts it.
+ */
+export async function recordCommitSyncOutlineCheckRetry(
+  storyId: string,
+  sessions?: ConversationMessageSessions,
+): Promise<CommitSyncCheck> {
+  const check = requireCheckForAction(storyId, "retry", ["failed"]);
+  const { next, launch } = planCommitSyncCheckRetry(storyId, check);
+  const retried = await transitionCommitSyncCheck(storyId, check, next);
+  return finishAfterOptionalLaunch(storyId, retried, sessions, launch);
+}
+
+/**
+ * Dismiss a failed commit-sync outline check: discard any pending outline
+ * draft owned by this Story, clear `failure`, and settle with
+ * `verdict: "dismissed"` without changing the outline. Settles at the recorded
+ * version when present (a failed reconcile after Yes), otherwise at the
+ * Effort's latest outline version per SPEC.
+ */
+export async function recordCommitSyncOutlineCheckDismiss(
+  storyId: string,
+): Promise<CommitSyncCheck> {
+  const check = requireCheckForAction(storyId, "dismiss", ["failed"]);
+  await discardStoryOwnedPendingDraftIfPresent(
+    check.outline,
+    storyId,
+    () => readStoryOrThrow(storyId).commitSyncCheck?.status === "failed",
+  );
+  const { failure: _cleared, ...base } = check;
+  return settleCommitSyncCheck(storyId, check, {
+    ...base,
+    status: "settled",
+    // Reconcile failures already carry the published version; check failures settle at the current outline version.
+    version: check.version ?? latestOutlineVersion(check.outline),
+    verdict: "dismissed",
+  });
 }
 
 const BODYLESS_ACTIONS: Record<
-  "proposed" | "yes" | "not-now",
+  "proposed" | "yes" | "not-now" | "retry" | "dismiss",
   (storyId: string, sessions?: ConversationMessageSessions) => Promise<CommitSyncCheck>
 > = {
   proposed: recordCommitSyncOutlineCheckProposed,
   yes: recordCommitSyncOutlineCheckYes,
   "not-now": recordCommitSyncOutlineCheckNotNow,
+  retry: recordCommitSyncOutlineCheckRetry,
+  dismiss: recordCommitSyncOutlineCheckDismiss,
 };
 
 function isBodylessAction(action: string): action is keyof typeof BODYLESS_ACTIONS {
@@ -557,8 +675,7 @@ function isBodylessAction(action: string): action is keyof typeof BODYLESS_ACTIO
 /**
  * `POST /api/issues/:storyId/outline-check/:action`. `unchanged` takes an
  * optional `{ descriptionUpdated: true }`; the other actions take an empty
- * body. `sessions` lets Yes start the reconciler right away (see
- * `recordCommitSyncOutlineCheckYes`).
+ * body. `sessions` lets `yes` and `retry` launch the next run right away.
  */
 export async function recordCommitSyncOutlineCheckAction(
   storyId: string,

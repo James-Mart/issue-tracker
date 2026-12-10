@@ -722,10 +722,18 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
   `waiting` to `waiting` once the Story's check has written the pending
   draft. `issue story outline-check not-now <storyId>` discards that draft
   and settles `waiting` at the latest outline version with
-  `verdict: "not-now"`. `issue story outline-check yes <storyId>` publishes
+  `verdict: "not-now"`.   `issue story outline-check yes <storyId>` publishes
   that draft as the next outline version and moves `waiting` to
   `reconciling`, after which the server reconciles the Story's work root.
-  Their HTTP actions (`proposed`, `yes`, `not-now`) take an empty body. Each prints or returns the updated record and refuses any
+  `issue story outline-check retry <storyId>` accepts only `failed`, clears
+  `failure`, and re-runs the failed phase (`checking` for `phase: "check"`,
+  resuming the recorded conversation or opening a new session when archived;
+  `reconciling` for `phase: "reconcile"`, restarting the reconciler at the
+  recorded version). `issue story outline-check dismiss <storyId>` accepts
+  only `failed`, discards any pending draft owned by that Story, and settles
+  the record with `verdict: "dismissed"` without changing the outline.
+  Their HTTP actions (`proposed`, `yes`, `not-now`, `retry`, `dismiss`) take
+  an empty body. Each prints or returns the updated record and refuses any
   status the action does not accept, naming both. See
   [Outline check](#outline-check).
 - **`human-done`** (story only) —
@@ -2731,6 +2739,26 @@ commit-sync handling claims that run end, so it is not a placement chain
 step, plan polish does not run, and no coordinator starts or resumes. A
 reconciler that fails to start, or whose run ends other than `finished`,
 moves the record to `failed` with `failure: { phase: "reconcile", reason }`.
+
+A `failed` record recovers through `retry` or `dismiss`.
+`issue story outline-check retry <storyId>` (`POST /api/issues/:storyId/outline-check/retry`,
+empty body) accepts only `failed` — refusing any other status (naming both),
+a Story with no check, a `failed` record with no recorded `failure`, or a
+`reconcile` failure with no recorded `version`. It clears `failure` and
+re-runs the failed phase: for `phase: "check"`, the record returns to
+`checking` and resumes its recorded `conversationId` or opens a new check
+session when that conversation is archived or absent; for
+`phase: "reconcile"`, the record returns to `reconciling` with
+`reconcilerConversationId` cleared and restarts the reconciler at the
+recorded `version`. On HTTP the server starts the phase right away; on CLI
+the launcher's pass starts it. `issue story outline-check dismiss <storyId>`
+(`POST /api/issues/:storyId/outline-check/dismiss`, empty body) accepts only
+`failed` — refusing any other status (naming both) or a Story with no check.
+It discards any pending outline draft owned by that Story (leaving drafts
+owned by other checks untouched), clears `failure`, settles the record with
+`verdict: "dismissed"` at its recorded version (or the Effort's latest
+outline version when none was recorded) without changing the outline, and
+appends the summary comment.
 
 <a id="standards-assessment"></a>
 

@@ -8,11 +8,15 @@ const BODYLESS_ACTION_DESCRIPTIONS = {
   yes:
     "publish this Story's pending draft as the next outline version and reconcile the Story's work root (waiting to reconciling)",
   "not-now": "discard this Story's pending draft (waiting to settled at the current version)",
+  retry:
+    "re-run the failed phase of this Story's commit-sync outline check (failed to checking or reconciling)",
+  dismiss:
+    "settle this failed commit-sync outline check as dismissed and discard any pending draft it owns (failed to settled)",
 } as const;
 
 /**
- * `issue story outline-check unchanged|proposed|yes|not-now <storyId>`. Each
- * takes the same write as its HTTP action and prints the updated record.
+ * `issue story outline-check unchanged|proposed|yes|not-now|retry|dismiss <storyId>`.
+ * Each takes the same write as its HTTP action and prints the updated record.
  */
 export function registerStoryOutlineCheckCommands(kindCmd: Command, run: Run): void {
   const outlineCheck = kindCmd

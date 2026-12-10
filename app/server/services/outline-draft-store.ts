@@ -48,6 +48,14 @@ export function describeOutlineDraftOwner(draft: OutlinePendingDraft): string {
   return "story" in draft ? `story "${draft.story}"` : `review "${draft.review}"`;
 }
 
+/** True when `draft` exists and belongs to Story `storyId`. */
+export function isOutlineDraftOwnedByStory(
+  draft: OutlinePendingDraft | undefined,
+  storyId: string,
+): boolean {
+  return draft !== undefined && "story" in draft && draft.story === storyId;
+}
+
 /**
  * Refuse a body save while a draft is pending at `path`. The error carries
  * the owner's id as `review` or `story`.

@@ -1,4 +1,9 @@
-import type { CommitSyncCheck, ConversationMeta, Issue } from "../schemas.js";
+import type {
+  CommitSyncCheck,
+  ConversationMeta,
+  Issue,
+  OutlinePendingDraft,
+} from "../schemas.js";
 import type { AgentRunStatus } from "./agent-sdk.js";
 import {
   startIdleConversationTurn,
@@ -16,7 +21,7 @@ import {
 } from "./effort-placement-session.js";
 import { IssueError } from "./errors.js";
 import { readAll } from "./issues.js";
-import { readOutlineDraft } from "./outline-draft-store.js";
+import { isOutlineDraftOwnedByStory, readOutlineDraft } from "./outline-draft-store.js";
 
 export const OUTLINE_CHECK_NO_VERDICT_ERROR =
   "outline check ended without a verdict";
@@ -105,30 +110,41 @@ function canResumeCheckConversation(conversationId: string): boolean {
   }
 }
 
-async function startEffortOutlineCheckSession(input: {
-  effortId: string;
-  session: EffortCheckSession;
-  exclude?: ActiveOutlineCheckExclude;
-  pendingDraftMessage: string;
-  recordConversation: (conversationId: string) => void | Promise<void>;
-  sessions: ConversationMessageSessions;
-}): Promise<void> {
-  if (readOutlineDraft(input.effortId) !== undefined) {
-    throw new IssueError("conflict", input.pendingDraftMessage);
+function draftOwnedByExclude(
+  draft: OutlinePendingDraft,
+  exclude: ActiveOutlineCheckExclude | undefined,
+): boolean {
+  if (!exclude) return false;
+  if ("story" in draft) {
+    return (
+      exclude.storyId !== undefined &&
+      isOutlineDraftOwnedByStory(draft, exclude.storyId)
+    );
+  }
+  return (
+    exclude.reviewSubmission !== undefined &&
+    draft.review === exclude.reviewSubmission.reviewId &&
+    draft.submission === exclude.reviewSubmission.submissionId
+  );
+}
+
+function assertEffortCheckExclusive(
+  effortId: string,
+  exclude: ActiveOutlineCheckExclude | undefined,
+  pendingDraftMessage: string,
+): void {
+  const draft = readOutlineDraft(effortId);
+  if (draft !== undefined && !draftOwnedByExclude(draft, exclude)) {
+    throw new IssueError("conflict", pendingDraftMessage);
   }
   const activeConflict = activeOutlineCheckOnEffort(
-    input.effortId,
+    effortId,
     readAll().issues,
-    input.exclude,
+    exclude,
   );
   if (activeConflict) {
     throw new IssueError("conflict", activeConflict);
   }
-  await startRecordedSession(
-    await createEffortCheckSession(input.effortId, input.session, input.sessions),
-    input.recordConversation,
-    input.sessions,
-  );
 }
 
 /**
@@ -156,9 +172,8 @@ export async function startRecordedSession(
 /**
  * Resume an idle, unarchived check conversation with
  * {@link OUTLINE_CHECK_RESUME_PROMPT}, or open a new Outline check session on
- * the Effort's decomposition channel. Enforces Effort-wide active-check
- * exclusivity in both paths, and pending-draft exclusivity when opening a new
- * session.
+ * the Effort's decomposition channel. Enforces Effort-wide active-check and
+ * pending-draft exclusivity against other checks in both paths.
  */
 export async function resumeOrStartEffortOutlineCheckSession(input: {
   effortId: string;
@@ -169,18 +184,15 @@ export async function resumeOrStartEffortOutlineCheckSession(input: {
   recordConversation: (conversationId: string) => void | Promise<void>;
   sessions: ConversationMessageSessions;
 }): Promise<void> {
+  assertEffortCheckExclusive(
+    input.effortId,
+    input.exclude,
+    input.pendingDraftMessage,
+  );
   if (
     input.conversationId !== undefined &&
     canResumeCheckConversation(input.conversationId)
   ) {
-    const activeConflict = activeOutlineCheckOnEffort(
-      input.effortId,
-      readAll().issues,
-      input.exclude,
-    );
-    if (activeConflict) {
-      throw new IssueError("conflict", activeConflict);
-    }
     const resumed = await startIdleConversationTurn(
       input.conversationId,
       OUTLINE_CHECK_RESUME_PROMPT,
@@ -189,5 +201,9 @@ export async function resumeOrStartEffortOutlineCheckSession(input: {
     if (!resumed.ok) throw new Error(resumed.message);
     return;
   }
-  await startEffortOutlineCheckSession(input);
+  await startRecordedSession(
+    await createEffortCheckSession(input.effortId, input.session, input.sessions),
+    input.recordConversation,
+    input.sessions,
+  );
 }
