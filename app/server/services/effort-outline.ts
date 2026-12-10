@@ -131,7 +131,7 @@ function withSavedVersions<T>(effortId: string, read: (versions: number[]) => T)
   return withIssuesStoreLock(() => {
     requireEffortDirectory(effortId);
     return read(savedVersionNumbers(effortId));
-  });
+  }, "read");
 }
 
 /**

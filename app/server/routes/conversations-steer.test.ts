@@ -3,6 +3,7 @@ import {
   type HeldConversationRouter,
   startHeldConversationRouter,
   useConversationsTestFixtures,
+  fetchConversationDetail,
 } from "./conversations.test-harness.js";
 
 useConversationsTestFixtures({ listen: false });
@@ -50,9 +51,7 @@ describe("POST /api/conversations/:id/messages mid-run steer", () => {
     expect(fallback.status).toBe(202);
     expect(await fallback.json()).toEqual({ pending: true });
 
-    const detail = await fetch(
-      `${held.baseUrl}/api/conversations/${created.id}`,
-    ).then((r) => r.json());
+    const detail = await fetchConversationDetail(held.baseUrl, created.id);
     expect(detail.meta.pendingMessage?.text).toBe("queue instead");
     expect(
       detail.transcript.filter((e: { type: string }) => e.type === "prompt"),

@@ -14,6 +14,7 @@ import {
   lastEventStoredSeq,
   parseStampedTranscriptLine,
   readAllTranscriptEvents,
+  transcriptPathOf,
   withOpenTranscript,
 } from "./conversation-transcript-seq.js";
 
@@ -244,17 +245,31 @@ export function awaitingHumanFromTranscriptFile(
   return awaitingHumanFromTranscript(tail);
 }
 
+// Keyed by transcript path. Lists re-derive every session's last turn on each
+// read, and a transcript without a recent stamped boundary is read in full.
+const lastTurnByTranscript = new Map<
+  string,
+  { statKey: string; lastTurn: LastTurn | undefined }
+>();
+
 /** The transcript's last turn on disk, read the same way as awaitingHuman. */
 export function lastTurnFromTranscriptFile(
   conversationId: string,
 ): LastTurn | undefined {
+  const path = transcriptPathOf(conversationId);
+  const stats = fs.statSync(path, { bigint: true, throwIfNoEntry: false });
+  const statKey = stats ? `${stats.ino}:${stats.size}:${stats.mtimeNs}` : "";
+  const cached = lastTurnByTranscript.get(path);
+  if (cached?.statKey === statKey) return cached.lastTurn;
   const tail = scanTailToBoundary(
     conversationId,
     (type) => turnEndOf(type) !== undefined,
   );
-  return lastTurnFromTranscript(
+  const lastTurn = lastTurnFromTranscript(
     tail === "full" ? readAllTranscriptEvents(conversationId) : tail,
   );
+  lastTurnByTranscript.set(path, { statKey, lastTurn });
+  return lastTurn;
 }
 
 /** What a live run is doing, from the newest event of its current turn. */

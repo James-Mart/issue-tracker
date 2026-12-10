@@ -87,7 +87,7 @@ function detailOf(effort: Effort, sessions?: BusyLookup): EffortDetail {
 }
 
 export function readEffortDetail(id: string, sessions?: BusyLookup): EffortDetail {
-  return withIssuesStoreLock(() => detailOf(readEffort(id), sessions));
+  return withIssuesStoreLock(() => detailOf(readEffort(id), sessions), "read");
 }
 
 function draftFromCreate(id: string, title: string, projectId: string, input: CreateEffortInput) {

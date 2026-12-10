@@ -536,6 +536,9 @@ export type ConversationDetail = {
   transcript: TranscriptEvent[];
 };
 
+/** GET /api/conversations/:id response. The transcript is read through its paged route. */
+export type ConversationMetaDetail = Pick<ConversationDetail, "meta">;
+
 /**
  * GET /api/conversations/:id/transcript.
  * A before/limit page includes `hasMore`. sinceSeq catch-up omits it.

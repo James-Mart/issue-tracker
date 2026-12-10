@@ -5,6 +5,7 @@ import type { AgentSessions } from "../services/agent-sessions.js";
 import {
   startHeldConversationRouter,
   useConversationsTestFixtures,
+  fetchConversationDetail,
 } from "./conversations.test-harness.js";
 
 useConversationsTestFixtures({ listen: false });
@@ -72,9 +73,7 @@ describe("POST /api/conversations/:id/interrupt", () => {
     expect(queued.status).toBe(202);
     expect(await queued.json()).toEqual({ pending: true });
 
-    let detail = await fetch(
-      `${interruptBaseUrl}/api/conversations/${created.id}`,
-    ).then((r) => r.json());
+    let detail = await fetchConversationDetail(interruptBaseUrl, created.id);
     expect(detail.meta.pendingMessage?.text).toBe("stale queued");
 
     const runBefore = await fetch(
@@ -93,9 +92,7 @@ describe("POST /api/conversations/:id/interrupt", () => {
     expect(interrupt.status).toBe(202);
     expect(await interrupt.json()).toEqual({ runId: FAKE_RUN_ID });
 
-    detail = await fetch(
-      `${interruptBaseUrl}/api/conversations/${created.id}`,
-    ).then((r) => r.json());
+    detail = await fetchConversationDetail(interruptBaseUrl, created.id);
     expect(detail.meta.pendingMessage).toBeUndefined();
     expect(
       detail.transcript.filter((e: { type: string }) => e.type === "prompt").map(
@@ -110,9 +107,7 @@ describe("POST /api/conversations/:id/interrupt", () => {
 
     releaseHold();
     for (let i = 0; i < 50; i += 1) {
-      detail = await fetch(
-        `${interruptBaseUrl}/api/conversations/${created.id}`,
-      ).then((r) => r.json());
+      detail = await fetchConversationDetail(interruptBaseUrl, created.id);
       const prompts = detail.transcript.filter(
         (e: { type: string }) => e.type === "prompt",
       );

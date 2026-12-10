@@ -1,11 +1,13 @@
 import { readFileSync, renameSync, rmSync, writeFileSync } from "fs";
 import { join } from "path";
 import { issuesDir } from "../config.js";
+import { noteStoreChange } from "./store-changes.js";
 
 const LOCK_RETRY_MS = 25;
 const waitBuffer = new Int32Array(new SharedArrayBuffer(4));
 
 let holdCount = 0;
+let wroteDuringHold = false;
 
 function lockPath(): string {
   return join(issuesDir, ".store.lock");
@@ -92,10 +94,23 @@ export function replaceFileAtomically(filePath: string, contents: string): void 
   const tempPath = `${filePath}.${process.pid}.issue-tmp`;
   writeFileSync(tempPath, contents);
   renameSync(tempPath, filePath);
+  noteStoreChange();
 }
 
-/** Cross-process mutex for the issues store directory. Reentrant within one process. */
-export function withIssuesStoreLock<T>(fn: () => T): T {
+export function holdsIssuesStoreLock(): boolean {
+  return holdCount > 0;
+}
+
+/**
+ * Cross-process mutex for the issues store directory. Reentrant within one
+ * process. Unless every hold is `read`, the store counts as changed when the
+ * outermost hold releases: writers append, move, and delete files directly.
+ */
+export function withIssuesStoreLock<T>(
+  fn: () => T,
+  access: "read" | "write" = "write",
+): T {
+  if (access === "write") wroteDuringHold = true;
   if (holdCount > 0) {
     holdCount++;
     try {
@@ -112,6 +127,8 @@ export function withIssuesStoreLock<T>(fn: () => T): T {
     holdCount--;
     if (holdCount === 0) {
       releaseLock();
+      if (wroteDuringHold) noteStoreChange();
+      wroteDuringHold = false;
     }
   }
 }

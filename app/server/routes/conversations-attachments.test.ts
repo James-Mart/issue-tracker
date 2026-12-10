@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   startHeldConversationRouter,
   useConversationsTestFixtures,
+  fetchConversationDetail,
 } from "./conversations.test-harness.js";
 
 useConversationsTestFixtures({ listen: false });
@@ -71,17 +72,13 @@ describe("POST /api/conversations/:id/messages with attachments", () => {
         meta: { pendingMessage?: { attachments?: string[] } };
         transcript: { type: string; attachments?: string[]; text?: string }[];
       };
-      detail = await fetch(`${held.baseUrl}/api/conversations/${created.id}`).then(
-        (r) => r.json(),
-      );
+      detail = await fetchConversationDetail(held.baseUrl, created.id);
       expect(detail.meta.pendingMessage?.attachments).toEqual(["mock.tsx"]);
 
       held.releaseHold();
 
       for (let i = 0; i < 50; i += 1) {
-        detail = await fetch(`${held.baseUrl}/api/conversations/${created.id}`).then(
-          (r) => r.json(),
-        );
+        detail = await fetchConversationDetail(held.baseUrl, created.id);
         const prompts = detail.transcript.filter((e) => e.type === "prompt");
         if (
           detail.meta.pendingMessage === undefined &&
