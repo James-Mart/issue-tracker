@@ -3744,17 +3744,18 @@ wait names the work root with the reason "Approve work root shape" and the
 button **Review shape**, which opens the gate on the [Effort
 page](#effort-page). It replaces the idle decomposer's wait, and it applies while a
 placement chain is stored, so Work root reads waiting. Work root's other
-next steps are the decompose, update, and queue steps,
-then **Open review** for each unmerged Story on the current root whose
-review has a ready standards assessment, then **Open pull request** (when it has no pull
-request), **Merge**, **Enable auto-merge**, or **Open Story** (when its
-pull request cannot be merged yet or cannot be read) for each Story on the
-current root that is ready to land and whose effective merge policy is
-`manual`, then **Start** for
-each Story on the current root that is `awaitingStart`. Neither a Story
-ready to land nor a Story awaiting start raises an ask. Work root reads
-done once every counted root is merged; with its root Finished and no
-wait, it reads empty with the reason Awaiting merge.
+next steps are the decompose, update, and queue steps.
+
+A Story on the current root that waits on the human makes Work root read
+waiting without being its wait: its own row on the Story rail carries the
+action, and several Stories can wait at once. A Story waits while
+`review` is `awaiting-human` (an `attention` ask, "Story review is waiting
+on you"), while it is unmerged and its review has a ready standards
+assessment (a `review` ask on the review), while it is ready to land and
+its effective merge policy is `manual`, and while it is `awaitingStart`.
+Neither a Story ready to land nor a Story awaiting start raises an ask.
+Work root reads done once every counted root is merged; with its root
+Finished and no wait, it reads empty with the reason Awaiting merge.
 
 `asks` holds one ask for every wait that applies, not only the one each
 stage shows, ordered `planner`, `gate`, `work`, `review`, `attention`. The
@@ -3779,7 +3780,8 @@ when none applies.
 
 A panel opens with one strip: "Stage failed" with the reason and Retry,
 "Waiting on you" with the wait's one button, or the running card naming the
-role, its activity, and elapsed time. Retry and Resume send the run's own
+role, its activity, and elapsed time. A stage waiting only on Stories has no
+strip; their rail rows carry the actions. Retry and Resume send the run's own
 conversation a turn that continues it. A skipped stage gives its reason in
 the panel.
 
@@ -3849,10 +3851,7 @@ the panel.
   page would show that button — disabled with the reason while unpushed
   commits remain — opening that page's dialog or confirmation, for a
   Story whose effective merge policy is `manual`; and a
-  plain `PR #n` link when the Story has a pull request. While a Story of the
-  work root has unpushed commits and can be pushed, the "Waiting on you"
-  strip offers **Push** for that Story ahead of **Merge** and **Open pull
-  request**. A blocked Story has a dashed
+  plain `PR #n` link when the Story has a pull request. A blocked Story has a dashed
   edge, and the Story a wait is about carries the amber dot. A merged root
   shows what landed: its PR or merge commit and
   date. **Earlier merged roots** is collapsed under it and shows the same

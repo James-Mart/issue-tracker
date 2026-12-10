@@ -149,9 +149,6 @@ export function EffortPage({
         : setWork({ dialog, open: true, reopened: false }),
     onSlideOver: (sessionId, focusComposer) =>
       setConversations({ stage: selected, sessionId, focusComposer }),
-    onOpenReview: reviews.openReview,
-    onOpenPullRequest: openPr.requestOpenPullRequest,
-    onMergeStory: merge.requestMerge,
     onDiscardProposals: discard.requestDiscard,
     onReviewShape: shapeGate.onReviewShape,
   });
@@ -207,8 +204,6 @@ export function EffortPage({
           stage={stage}
           wait={wait}
           ownerId={effort.id}
-          projectId={effort.partOf}
-          rootId={lifecycle.root?.id}
           waitActionOpen={shapeGate.openRootId !== undefined}
           renderAction={renderAction}
         />
