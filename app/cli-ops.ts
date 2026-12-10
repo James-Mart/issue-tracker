@@ -172,6 +172,9 @@ function formatCommitSyncCheckLines(check: CommitSyncCheck): string[] {
     `commitSyncCheck.status: ${check.status}`,
     `commitSyncCheck.outline: ${check.outline}`,
   ];
+  if (check.queuedAt !== undefined) {
+    lines.push(`commitSyncCheck.queuedAt: ${check.queuedAt}`);
+  }
   if (check.verdict !== undefined) {
     lines.push(`commitSyncCheck.verdict: ${check.verdict}`);
   }
@@ -179,6 +182,9 @@ function formatCommitSyncCheckLines(check: CommitSyncCheck): string[] {
     lines.push(`commitSyncCheck.version: ${check.version}`);
   }
   lines.push(`commitSyncCheck.commits: ${check.commits.join(", ")}`);
+  if (check.recheckCommits !== undefined) {
+    lines.push(`commitSyncCheck.recheckCommits: ${check.recheckCommits.join(", ")}`);
+  }
   if (check.conversationId !== undefined) {
     lines.push(`commitSyncCheck.conversationId: ${check.conversationId}`);
   }

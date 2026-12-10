@@ -2,6 +2,7 @@ import type {
   CommitSyncCheck,
   ConversationMeta,
   Issue,
+  OutlineCheck,
   OutlinePendingDraft,
 } from "../schemas.js";
 import type { AgentRunStatus } from "./agent-sdk.js";
@@ -21,7 +22,11 @@ import {
 } from "./effort-placement-session.js";
 import { IssueError } from "./errors.js";
 import { readAll } from "./issues.js";
-import { isOutlineDraftOwnedByStory, readOutlineDraft } from "./outline-draft-store.js";
+import {
+  isOutlineDraftOwnedByReviewSubmission,
+  isOutlineDraftOwnedByStory,
+  readOutlineDraft,
+} from "./outline-draft-store.js";
 
 export const OUTLINE_CHECK_NO_VERDICT_ERROR =
   "outline check ended without a verdict";
@@ -44,10 +49,15 @@ export function runOutcomeFailureReason(
   return `${run} ${outcome.status}`;
 }
 
-const ACTIVE_COMMIT_SYNC_STATUSES = new Set<CommitSyncCheck["status"]>([
+export const ACTIVE_COMMIT_SYNC_STATUSES = new Set<CommitSyncCheck["status"]>([
   "checking",
   "waiting",
   "reconciling",
+]);
+
+export const ACTIVE_REVIEW_OUTLINE_CHECK_STATUSES = new Set<OutlineCheck["status"]>([
+  "checking",
+  "waiting",
 ]);
 
 export type ActiveOutlineCheckExclude = {
@@ -90,7 +100,8 @@ export function activeOutlineCheckOnEffort(
       if (
         submission.status === "tasking" &&
         submission.outlineCheck?.outline === effortId &&
-        submission.outlineCheck.status !== "settled"
+        (ACTIVE_REVIEW_OUTLINE_CHECK_STATUSES.has(submission.outlineCheck.status) ||
+          submission.outlineCheck.amended === true)
       ) {
         return `outline "${effortId}" already has an active outline check on review "${issue.id}"`;
       }
@@ -123,19 +134,21 @@ function draftOwnedByExclude(
   }
   return (
     exclude.reviewSubmission !== undefined &&
-    draft.review === exclude.reviewSubmission.reviewId &&
-    draft.submission === exclude.reviewSubmission.submissionId
+    isOutlineDraftOwnedByReviewSubmission(
+      draft,
+      exclude.reviewSubmission.reviewId,
+      exclude.reviewSubmission.submissionId,
+    )
   );
 }
 
 function assertEffortCheckExclusive(
   effortId: string,
   exclude: ActiveOutlineCheckExclude | undefined,
-  pendingDraftMessage: string,
 ): void {
   const draft = readOutlineDraft(effortId);
   if (draft !== undefined && !draftOwnedByExclude(draft, exclude)) {
-    throw new IssueError("conflict", pendingDraftMessage);
+    throw new IssueError("conflict", `outline "${effortId}" already has a pending draft`);
   }
   const activeConflict = activeOutlineCheckOnEffort(
     effortId,
@@ -170,32 +183,29 @@ export async function startRecordedSession(
 }
 
 /**
- * Resume an idle, unarchived check conversation with
- * {@link OUTLINE_CHECK_RESUME_PROMPT}, or open a new Outline check session on
- * the Effort's decomposition channel. Enforces Effort-wide active-check and
- * pending-draft exclusivity against other checks in both paths.
+ * Resume an idle, unarchived check conversation with `resumePrompt`
+ * ({@link OUTLINE_CHECK_RESUME_PROMPT} when omitted), or open a new Outline
+ * check session on the Effort's decomposition channel. Enforces Effort-wide
+ * active-check and pending-draft exclusivity against other checks in both
+ * paths.
  */
 export async function resumeOrStartEffortOutlineCheckSession(input: {
   effortId: string;
   conversationId?: string;
+  resumePrompt?: string;
   session: EffortCheckSession;
   exclude?: ActiveOutlineCheckExclude;
-  pendingDraftMessage: string;
   recordConversation: (conversationId: string) => void | Promise<void>;
   sessions: ConversationMessageSessions;
 }): Promise<void> {
-  assertEffortCheckExclusive(
-    input.effortId,
-    input.exclude,
-    input.pendingDraftMessage,
-  );
+  assertEffortCheckExclusive(input.effortId, input.exclude);
   if (
     input.conversationId !== undefined &&
     canResumeCheckConversation(input.conversationId)
   ) {
     const resumed = await startIdleConversationTurn(
       input.conversationId,
-      OUTLINE_CHECK_RESUME_PROMPT,
+      input.resumePrompt ?? OUTLINE_CHECK_RESUME_PROMPT,
       input.sessions,
     );
     if (!resumed.ok) throw new Error(resumed.message);

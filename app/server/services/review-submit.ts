@@ -2,6 +2,7 @@ import {
   parseSubmitReviewBody,
   type ReviewRecordView,
 } from "../schemas/review.js";
+import type { BusyLookup } from "./conversations.js";
 import { IssueError } from "./errors.js";
 import { submitReviewAsTasks } from "./review-tasking.js";
 import { standardsAssessmentForSubmit } from "./review-standards.js";
@@ -11,6 +12,7 @@ export async function submitReview(
   projectId: string,
   reviewId: string,
   body: unknown,
+  sessions?: BusyLookup,
 ): Promise<ReviewRecordView> {
   const parsed = parseSubmitReviewBody(body);
   if (!parsed.ok) throw new IssueError("validation", parsed.message);
@@ -18,5 +20,5 @@ export async function submitReview(
   const standards = parsed.body.assessStandards
     ? standardsAssessmentForSubmit(projectId, reviewId)
     : undefined;
-  return submitReviewAsTasks(projectId, reviewId, summary, standards);
+  return submitReviewAsTasks(projectId, reviewId, summary, standards, sessions);
 }

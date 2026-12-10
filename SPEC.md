@@ -648,11 +648,12 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
   commit is no longer on the branch (history rewritten), or when an
   unrecorded commit sits below a recorded one. Refuses with `400` merged or
   `locked` Stories and Stories without `branchName`, a derived `mergeBase`, or
-  a readable worktree. Prints created ids. When the Story's work root belongs
-  to an Effort with a saved outline and the Story has no open
-  `commitSyncCheck`, the same atomic batch records a new `checking`
-  `commitSyncCheck` on the Story, which the server launches in its session
-  runtime whether sync came from the UI, HTTP API, CLI, or an agent (see
+  a readable worktree. Prints created ids. When the Story has an open
+  `commitSyncCheck`, the same atomic batch folds the new Tasks and commits
+  into that record. Otherwise, when the Story's work root belongs to an
+  Effort with a saved outline, the batch records a new `commitSyncCheck` on
+  the Story. The server launches the check in its session runtime whether
+  sync came from the UI, HTTP API, CLI, or an agent (see
   [Outline check](#outline-check)).
   `GET /api/issues/:id/commit-sync`
   reports `{ state }` — `ready` (with `untracked` commits), `in-sync`,
@@ -2148,7 +2149,7 @@ Story — the work root / Story / Task needs-attention common fields plus:
 | `retro` | `"in-progress"` \| `"done"`? | absent until set; informational record that retro ran (`in-progress` while mining, `done` after terminal comment); no workflow branches on it |
 | `labels` | string[]? | assignment ids from the containing Project catalog; unique, order preserved (see [Project labels](#project-labels)) |
 | `copiedFrom` | string? | the source work root's Story this one was copied from; written once when a proposal is applied and never changed (see [Shape proposals](#shape-proposals)); get only; `apply` preserves |
-| `commitSyncCheck` | object? | `{ outline, status, commits, taskIds, conversationId?, reconcilerConversationId?, version?, verdict?, descriptionUpdated?, failure? }` where `status` is `"queued" \| "checking" \| "waiting" \| "reconciling" \| "failed" \| "settled"`, `verdict` is `"unchanged" \| "yes" \| "not-now" \| "dismissed"`, and `failure` is `{ phase: "check" \| "reconcile", reason }`; written by `sync-from-commits` and outline-check lifecycle transitions (see [Outline check](#outline-check)); get only; `apply` preserves |
+| `commitSyncCheck` | object? | `{ outline, status, queuedAt?, commits, taskIds, recheckCommits?, conversationId?, reconcilerConversationId?, version?, verdict?, descriptionUpdated?, failure? }` where `status` is `"queued" \| "checking" \| "waiting" \| "reconciling" \| "failed" \| "settled"`, `verdict` is `"unchanged" \| "yes" \| "not-now" \| "dismissed"`, and `failure` is `{ phase: "check" \| "reconcile", reason }`; written by `sync-from-commits` and outline-check lifecycle transitions (see [Outline check](#outline-check)); get only; `apply` preserves |
 
 Task — the work root / Story / Task needs-attention common fields plus:
 
@@ -2589,21 +2590,25 @@ its own `findingCount`.
 <a id="outline-check"></a>
 
 **Outline check.** A submission on a Story that stores `coversOutlineVersion`
-records `outlineCheck` `{ outline, status: "checking" }`, where `outline` is
-the Effort id of the Story's work root, and the server starts a check session
+records `outlineCheck` `{ outline, status }`, where `outline` is the Effort id
+of the Story's work root and `status` is `checking`, or `queued` with
+`queuedAt` when the Effort is busy or already has a queued check (Effort
+serialization, below). When `checking`, the server starts a check session
 before any tasker as role `issue-tracker-outline-check` (`outlineRole`
 `check`) on that Effort's `decomposition` channel, titled
 `Check <effort title>`, on the planner model rule
-([Outline channels](#outline-channels)). Its first prompt states `Effort`,
-`Review`, `Submission`, `Story`, and `Threads`. A new check session is
-refused while the Effort has a pending draft. An outline save is refused
-while that draft is open, and the error names the draft's owner. The
-pending draft is owned by one check: `{ body, review, submission }` for a
-review submission, or `{ body, story }` for a Story's commit-sync check
-(below). Drafts stored before Story ownership existed read as
-review-owned. The outline check amends the outline
-only for threads that change what the outline states, and reports with
-`issue review outline-check <verdict> <reviewId> <submissionId>`:
+([Outline channels](#outline-channels)); when `queued`, the server's launcher
+starts it once the Effort is no longer busy, moving it to `checking` and
+opening that session, so the tasker still starts only after it settles. Its
+first prompt states `Effort`, `Review`, `Submission`, `Story`, and `Threads`.
+An outline save is refused while a pending draft is open, and the error names
+the draft's owner. The pending draft is owned by one check: `{ body, review,
+submission }` for a review submission, or `{ body, story }` for a Story's
+commit-sync check (below). Drafts stored before Story ownership existed read as
+review-owned. The outline check amends the outline only for threads that change
+what the outline states, and reports with
+`issue review outline-check <verdict> <reviewId> <submissionId>` (verdicts
+refuse `queued` the way they refuse other wrong phases):
 
 - `unchanged` moves `checking` to `settled` at the latest version. It is
   refused while a pending draft exists.
@@ -2631,8 +2636,10 @@ starts the tasker. Its prompt adds `Effort` and `Version` (the settled
 version), and the tasker stamps each new Task's `coversOutlineVersion` with
 that version. A run that ends while `waiting` holds for the human's answer. A
 run that ends while `checking`, or ends other than `finished`, fails the
-submission with that error. Retry resumes the recorded check conversation, or
-opens a new check session when that conversation is archived. When an amended
+submission with that error. Retry resumes the recorded check conversation, or opens a new check session
+when that conversation is archived; if the Effort is busy (other than with this
+submission's own pending draft) or already has a queued check, Retry queues the
+check as `queued` with `queuedAt` for the launcher to start. When an amended
 submission becomes `done`, the server starts the reconciler on the Effort's
 `decomposition` channel at the settled version with `Story` set to the
 review's Story and `Root` set to that Story's work root. The reconciler
@@ -2645,28 +2652,76 @@ to the Effort's Outline stage while waiting, then the tasking label.
 
 **Commit-sync outline check.** A `sync-from-commits` that creates Tasks on a
 Story whose work root belongs to an Effort with a saved outline writes
-`commitSyncCheck` (`{ outline, status: "checking", commits, taskIds }`) on the
+`commitSyncCheck` (`{ outline, status, commits, taskIds }`) on the
 Story in the same atomic batch as those Tasks, replacing any prior `settled`
-record. A Story outside an Effort work root or under an Effort with no saved
+record. `status` is `checking`, or `queued` with `queuedAt` when the Effort is
+busy or already has a queued check (Effort serialization, below). A Story
+outside an Effort work root or under an Effort with no saved
 outline gets its Tasks and no record. A sync while the Story's check is still
-open (any status other than `settled`) creates its Tasks and leaves the open
-record untouched.
+open (any status other than `settled`) folds into that check (Same-Story
+folding, below).
 
-`POST /api/issues/:id/sync-from-commits` launches a new `checking` record right
-away, and the server's launcher (`drainCommitSyncChecks`, run at startup and on
-issue-store watcher frames and settled runs) launches any `checking` record
-whose conversation has no live or starting run — covering sync from the UI,
-HTTP API, CLI, or an agent, as well as checks interrupted by a restart. When
+**Same-Story folding.** A sync that creates Tasks on a Story whose check is
+open appends the new Task ids and commit SHAs to that record's `taskIds` and
+`commits` in the same atomic batch as those Tasks, and opens no second check.
+The check then covers the combined set of synced commits:
+
+- `queued` stays `queued` with its `queuedAt`. Its first prompt names the
+  combined set when the check starts.
+- `checking`, `reconciling`, and `failed` keep their status, and `waiting`
+  returns to `checking` with its pending draft kept. Each also appends the
+  added SHAs to `recheckCommits`, the commits the check's run has not been
+  told about.
+
+While `recheckCommits` is set, `unchanged` and `proposed` are refused with
+`409`, naming those commits, so a verdict from a run that was not told about
+every folded commit does not settle the check. A check run that ends
+`finished` while the record is `checking` with `recheckCommits` leaves the
+record `checking`. Once the check conversation has no live or starting run,
+the launcher resumes it with a re-check turn naming the added commits, or,
+when that conversation is archived or absent, opens a new session whose first
+prompt names the combined set. Either start removes the commits it named from
+`recheckCommits`. On the re-check turn the agent checks the combined set;
+when its pending draft is open it revises that draft, re-runs `proposed`,
+and asks the gate again. A `reconciling` record's reconciler finishes at its
+version; the record then returns to `checking`, with `version` and
+`reconcilerConversationId` cleared, instead of settling. A `failed` record's
+`retry` re-runs the failed phase on the combined set the same way, and
+`dismiss` clears `recheckCommits` as it settles.
+
+**Effort serialization.** An Effort runs one outline check at a time. It is
+busy while it holds a pending draft, while any Story's commit-sync check is
+`checking`, `waiting`, `reconciling`, or `failed`, while a tasking review
+submission's outline check is `checking` or `waiting`, or is settled with
+`amended: true`, or while a session on one of its outline channels
+(`planning`, `decomposition`, `mockups`) has a live or starting run, which
+covers an amended review's reconciler. A check queued on a busy Effort waits as `queued` with `queuedAt`. When the
+Effort is no longer busy, the launcher's pass moves the queued check
+(commit-sync or review) with the oldest `queuedAt` on that Effort to
+`checking`, clearing `queuedAt`, and launches it as that check kind does. The
+pass runs after every run ends, on issue-store watcher frames, and after
+`POST .../outline-check/:action`, `POST .../outline-draft/approve`, and
+`DELETE .../outline-draft`, so check settlement, draft approval or discard,
+failed-check dismissal, and the end of a decomposition run each start the next
+queued check without a human.
+
+`POST /api/issues/:id/sync-from-commits` launches the new or folded record
+right away when it is `checking`; a `queued` record waits for the launcher to
+start it as above. The server's launcher (run at startup and on issue-store watcher
+frames and settled runs) launches any `checking` commit-sync record whose
+conversation has no live or starting run — covering sync from the UI, HTTP
+API, CLI, or an agent, as well as checks interrupted by a restart — and starts
+queued commit-sync and review outline checks in `queuedAt` order as above. When
 the recorded `conversationId` exists and is not archived, it resumes that
-conversation with the outline-check resume prompt; otherwise it opens a new
+conversation with the outline-check resume prompt, or with the re-check turn
+when `recheckCommits` is set; otherwise it opens a new
 Outline check session (`issue-tracker-outline-check`, `outlineRole` `check`) on
 that Effort's `decomposition` channel, titled `Check <effort title>`, on the
 planner model rule, and stores its `conversationId` on the record. Its first
 prompt carries `Effort`, `Story`, `Commits` (oldest first), and `Tasks`. A
 record whose run is already live or starting is left alone so no check launches
-twice. Starting a check while the Effort already has another active outline
-check or a pending draft — or any other start error — moves the record to
-`failed` with `failure: { phase: "check", reason }`.
+twice. A start error moves the record to `failed` with
+`failure: { phase: "check", reason }`.
 
 With commit-sync input, `issue-tracker-outline-check` reads the Effort's latest
 outline, the Story's current description, and each synced commit's message and
@@ -2688,8 +2743,8 @@ it, and asks one gate question: **Yes**, **Not now**, or **Amend**. Amend
 revises the draft, re-runs `proposed`, and asks again. A commit-sync check
 always asks the human; no Effort gate auto-applies it.
 
-`unchanged` requires `checking` (refusing other statuses, naming both) and no
-pending draft. It moves the record to `settled` at the Effort's latest outline
+`unchanged` requires `checking` (refusing other statuses, naming both), no
+pending draft, and no `recheckCommits`. It moves the record to `settled` at the Effort's latest outline
 version with `verdict: "unchanged"`. The outline's saved versions stay as they
 are. `--description-updated` sets `descriptionUpdated: true`; omitted, that
 field stays absent. It appends a concise summary comment on the Story naming
@@ -2697,8 +2752,8 @@ the verdict, outline version, commits checked, and whether the Story
 description was updated, and prints or returns the updated record. The
 description-updated outcome ends when that command returns.
 
-`proposed` requires `checking` or `waiting` and a pending draft owned by this
-Story, and moves the record to `waiting`. `not-now` requires `waiting` and
+`proposed` requires `checking` or `waiting`, a pending draft owned by this
+Story, and no `recheckCommits`, and moves the record to `waiting`. `not-now` requires `waiting` and
 that draft. It discards the draft and moves the record to `settled` at the
 latest outline version with `verdict: "not-now"`, leaving the outline and
 every Story description unchanged, and appends the same summary comment.
@@ -2711,11 +2766,12 @@ the Story-owned draft are the same write. Each refuses a status it does not
 accept, naming both.
 
 A check run that ends `finished` while the record is `waiting` holds for the
-human's answer. A check run that ends while the record is still `checking`,
-or ends other than `finished`, moves the record to `failed` with
-`failure: { phase: "check", reason }`. `issue story view` and the Story API
-show the record (`status`, `verdict`, `version`, `commits`, `conversationId`,
-`reconcilerConversationId`, `descriptionUpdated`, `failure`).
+human's answer. A check run that ends while the record is still `checking`
+with no `recheckCommits`, or ends other than `finished`, moves the record to
+`failed` with `failure: { phase: "check", reason }`. `issue story view` and
+the Story API show the record (`status`, `queuedAt`, `verdict`, `version`,
+`commits`, `recheckCommits`, `conversationId`, `reconcilerConversationId`,
+`descriptionUpdated`, `failure`).
 
 After **Yes**, the server starts `issue-tracker-reconciler` (`outlineRole`
 `reconciler`) on the Effort's `decomposition` channel once the check
@@ -2734,7 +2790,8 @@ rewritten Story, its open Tasks, and each Task named in `Tasks`. Other open
 work roots on the Effort stay `behind`.
 
 When the reconciler's run ends `finished`, the record moves to `settled`
-with `verdict: "yes"` at N+1, and the summary comment is appended. The
+with `verdict: "yes"` at N+1, and the summary comment is appended; a record
+with `recheckCommits` returns to `checking` instead (Same-Story folding). The
 commit-sync handling claims that run end, so it is not a placement chain
 step, plan polish does not run, and no coordinator starts or resumes. A
 reconciler that fails to start, or whose run ends other than `finished`,

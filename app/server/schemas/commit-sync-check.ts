@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { refineQueuedAtWhenQueued } from "./outline-check-queued-at.js";
 
 const nonEmpty = z.string().min(1);
 
@@ -27,12 +28,16 @@ export const commitSyncCheckFailureSchema = z
   })
   .strict();
 
-export const commitSyncCheckSchema = z
+const commitSyncCheckFields = z
   .object({
     outline: nonEmpty,
     status: z.enum(COMMIT_SYNC_CHECK_STATUSES),
+    // When the check queued behind its Effort's active check or draft.
+    queuedAt: nonEmpty.optional(),
     commits: z.array(nonEmpty).min(1),
     taskIds: z.array(nonEmpty).min(1),
+    // Commits a later sync folded in that the check's run has not been told about.
+    recheckCommits: z.array(nonEmpty).min(1).optional(),
     conversationId: nonEmpty.optional(),
     reconcilerConversationId: nonEmpty.optional(),
     version: z.number().int().positive().optional(),
@@ -42,8 +47,10 @@ export const commitSyncCheckSchema = z
   })
   .strict();
 
+export const commitSyncCheckSchema = commitSyncCheckFields.superRefine(refineQueuedAtWhenQueued);
+
 /** Body for `POST .../outline-check/unchanged`. The field matches the stored check. */
-export const unchangedOutlineCheckBodySchema = commitSyncCheckSchema
+export const unchangedOutlineCheckBodySchema = commitSyncCheckFields
   .pick({ descriptionUpdated: true })
   .strict();
 

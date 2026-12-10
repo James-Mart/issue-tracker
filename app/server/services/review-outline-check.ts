@@ -8,19 +8,27 @@ import {
   type ReviewSubmission,
 } from "../schemas/review.js";
 import type { ConversationMessageSessions } from "./conversation-message.js";
-import { readConversationMeta } from "./conversations.js";
+import { readConversationMeta, type BusyLookup } from "./conversations.js";
 import { IssueError } from "./errors.js";
 import { readAll, readReviewOrThrow } from "./issues.js";
+import {
+  isNextQueuedOutlineCheck,
+  newOutlineCheckStatus,
+  promoteQueuedCheck,
+} from "./outline-check-queue.js";
 import {
   OUTLINE_CHECK_RESUME_PROMPT,
   resumeOrStartEffortOutlineCheckSession,
 } from "./outline-check-session.js";
-import { readOutlineDraft } from "./outline-draft-store.js";
+import {
+  isOutlineDraftOwnedByReviewSubmission,
+  readOutlineDraft,
+} from "./outline-draft-store.js";
 import {
   removePendingDraftForNotNow,
   saveOutlineDraftVersion,
 } from "./outline-draft.js";
-import { patchStoredSubmission, readReviewView } from "./reviews.js";
+import { patchStoredSubmission, readReviewView, updateStoredReview } from "./reviews.js";
 
 export { OUTLINE_CHECK_RESUME_PROMPT, OUTLINE_CHECK_VERDICTS, type OutlineCheckVerdict };
 
@@ -28,16 +36,99 @@ type CheckedSubmission = ReviewSubmission & { outlineCheck: OutlineCheck };
 
 /**
  * The check a new submission starts with when its Story covers a version of
- * its Effort's outline. `outline` names that Effort.
+ * its Effort's outline. `outline` names that Effort; `status` is `queued`
+ * behind a busy Effort or earlier queued check, otherwise `checking`.
  */
 export function initialOutlineCheck(
   story: Issue,
-  byId: ReadonlyMap<string, Issue>,
+  issues: readonly Issue[],
+  busy: BusyLookup,
+  now: string,
 ): OutlineCheck | undefined {
   if (story.kind !== "story" || story.coversOutlineVersion === undefined) return undefined;
-  const root = byId.get(story.partOf);
+  const root = issues.find((issue) => issue.id === story.partOf);
   if (root?.kind !== "root") return undefined;
-  return { outline: root.effort, status: "checking" };
+  return {
+    outline: root.effort,
+    ...newOutlineCheckStatus(root.effort, issues, busy, now),
+  };
+}
+
+/**
+ * Next `outlineCheck` state when a failed or incomplete submission returns to
+ * `tasking`. A `waiting` or `settled` check keeps its phase; a `checking` or
+ * `queued` check runs now when it already owns the Effort's pending draft or
+ * the Effort is free, and queues behind a busy Effort otherwise.
+ */
+export function retryOutlineCheckForSubmission(
+  reviewId: string,
+  submission: ReviewSubmission,
+  issues: readonly Issue[],
+  busy: BusyLookup,
+  now: string,
+  claimedEfforts: Set<string>,
+): OutlineCheck | undefined {
+  const check = submission.outlineCheck;
+  if (!check || check.status === "settled" || check.status === "waiting") {
+    return check;
+  }
+  if (
+    isOutlineDraftOwnedByReviewSubmission(
+      readOutlineDraft(check.outline),
+      reviewId,
+      submission.id,
+    )
+  ) {
+    claimedEfforts.add(check.outline);
+    return promoteQueuedCheck(check);
+  }
+  const queuedAt = check.queuedAt ?? now;
+  if (claimedEfforts.has(check.outline)) {
+    return { ...check, status: "queued", queuedAt };
+  }
+  const next = newOutlineCheckStatus(check.outline, issues, busy, now);
+  if (next.status === "queued") {
+    return { ...check, status: "queued", queuedAt };
+  }
+  claimedEfforts.add(check.outline);
+  return promoteQueuedCheck(check);
+}
+
+/**
+ * Move a queued review outline check to `checking` while it is still the one
+ * its Effort starts next. Returns the updated check when promoted, or
+ * `undefined` when it is no longer startable.
+ */
+export function promoteQueuedReviewOutlineCheck(
+  projectId: string,
+  reviewId: string,
+  submissionId: string,
+  busy: BusyLookup,
+): OutlineCheck | undefined {
+  let promoted: OutlineCheck | undefined;
+  updateStoredReview(projectId, reviewId, (current, _view, issues) => {
+    const index = current.submissions.findIndex((item) => item.id === submissionId);
+    if (index < 0) return current;
+    const submission = current.submissions[index]!;
+    const check = submission.outlineCheck;
+    if (submission.status !== "tasking" || check?.status !== "queued") return current;
+    if (
+      !isNextQueuedOutlineCheck(
+        check.outline,
+        { kind: "review", reviewId, submissionId },
+        issues,
+        busy,
+      )
+    ) {
+      return current;
+    }
+    const updated: OutlineCheck = promoteQueuedCheck(check);
+    promoted = updated;
+    const submissions = current.submissions.slice();
+    submissions[index] = { ...submission, outlineCheck: updated };
+    return { ...current, updatedAt: new Date().toISOString(), submissions };
+  });
+  return promoted;
 }
 
 /** True while the check still holds the tasker back. */
@@ -78,8 +169,7 @@ function checkInProgress(submission: ReviewSubmission): OutlineCheck {
 
 /**
  * Re-enter the recorded check conversation on retry, or open a new check
- * session on the Effort's decomposition channel. A new session refuses an
- * Effort that already holds a pending draft, since the check writes that draft.
+ * session on the Effort's decomposition channel.
  */
 export async function launchOutlineCheck(
   projectId: string,
@@ -101,7 +191,6 @@ export async function launchOutlineCheck(
       threadIds,
     },
     exclude: { reviewSubmission: { reviewId: review.id, submissionId: submission.id } },
-    pendingDraftMessage: `outline "${check.outline}" already has a pending draft — approve or discard it, then retry`,
     recordConversation: (conversationId) => {
       patchOutlineCheck(projectId, review.id, submission.id, (current) => ({
         ...current,

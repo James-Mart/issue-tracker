@@ -1,3 +1,4 @@
+import { outlineRecheckMessage } from "../../src/features/issues/lib/outline-planning-launch.js";
 import {
   formatZodError,
   parseIssue,
@@ -23,6 +24,11 @@ import {
   readStoryOrThrow,
   serialize,
 } from "./issues.js";
+import {
+  isNextQueuedOutlineCheck,
+  promoteQueuedCheck,
+  runSingleFlight,
+} from "./outline-check-queue.js";
 import {
   OUTLINE_CHECK_NO_VERDICT_ERROR,
   resumeOrStartEffortOutlineCheckSession,
@@ -65,13 +71,14 @@ export function buildStoryWithCommitSyncCheck(
 }
 
 /**
- * Atomically read and update `story.commitSyncCheck`. Returning `undefined`
- * from `patch` leaves the record untouched; `afterCommit` runs under the same
- * store lock after the Story write succeeds.
+ * Atomically read and update `story.commitSyncCheck`. `patch` also sees every
+ * stored issue. Returning `undefined` from `patch` leaves the record
+ * untouched; `afterCommit` runs under the same store lock after the Story
+ * write succeeds.
  */
 function patchCommitSyncCheck(
   storyId: string,
-  patch: (current: CommitSyncCheck) => CommitSyncCheck | undefined,
+  patch: (current: CommitSyncCheck, issues: readonly Issue[]) => CommitSyncCheck | undefined,
   afterCommit?: (next: CommitSyncCheck) => void,
 ): Promise<CommitSyncCheck | undefined> {
   return serialize(() => {
@@ -88,7 +95,7 @@ function patchCommitSyncCheck(
         `story "${storyId}" has no commit-sync outline check`,
       );
     }
-    const next = patch(story.commitSyncCheck);
+    const next = patch(story.commitSyncCheck, issues);
     if (!next) return undefined;
     const updated = buildStoryWithCommitSyncCheck(story, next);
     assertWritesKeepIntegrity([{ issue: updated }], issues);
@@ -145,7 +152,7 @@ function awaitsLaunch(check: CommitSyncCheck, busy: BusyLookup): boolean {
 
 /**
  * Stories whose `commitSyncCheck` awaits a launch: a check session for
- * `checking`, the reconciler for `reconciling` without one.
+ * `checking`, or the reconciler for `reconciling` without one.
  */
 export function pendingCommitSyncChecks(
   issues: readonly Issue[],
@@ -166,6 +173,29 @@ export function pendingCommitSyncChecks(
     );
 }
 
+export function isLaunchingCommitSyncCheck(storyId: string): boolean {
+  return launchingStories.has(storyId);
+}
+
+/**
+ * Move a queued check to `checking` while it is still the one its Effort
+ * starts next, then open its Outline check session as a fresh check would.
+ */
+async function startQueuedCheck(
+  storyId: string,
+  sessions: ConversationMessageSessions,
+): Promise<void> {
+  const busy = busyInAnyProcess(sessions);
+  const started = await patchCommitSyncCheck(storyId, (current, issues) => {
+    if (current.status !== "queued") return undefined;
+    if (!isNextQueuedOutlineCheck(current.outline, { kind: "commit-sync", storyId }, issues, busy)) {
+      return undefined;
+    }
+    return promoteQueuedCheck(current);
+  });
+  if (started) await launchCheckSession(storyId, started, sessions);
+}
+
 async function runPendingLaunch(
   storyId: string,
   sessions: ConversationMessageSessions,
@@ -174,7 +204,12 @@ async function runPendingLaunch(
     (issue): issue is Story => issue.id === storyId && issue.kind === "story",
   );
   const check = story?.commitSyncCheck;
-  if (!story || !check || !awaitsLaunch(check, busyInAnyProcess(sessions))) return;
+  if (!story || !check) return;
+  if (check.status === "queued") {
+    await startQueuedCheck(storyId, sessions);
+    return;
+  }
+  if (!awaitsLaunch(check, busyInAnyProcess(sessions))) return;
   if (check.status === "checking") {
     await launchCheckSession(storyId, check, sessions);
   } else {
@@ -182,6 +217,14 @@ async function runPendingLaunch(
   }
 }
 
+/**
+ * Start the check's next turn. A recorded, unarchived conversation resumes:
+ * with a re-check turn naming `recheckCommits` when a sync folded commits in,
+ * otherwise with the resume prompt. With no such conversation, a new session
+ * opens whose first prompt names every commit, the folded ones among them.
+ * On either path the started turn has named the `recheckCommits` this launch
+ * read, so those leave the record.
+ */
 async function launchCheckSession(
   storyId: string,
   check: CommitSyncCheck,
@@ -193,6 +236,9 @@ async function launchCheckSession(
     await resumeOrStartEffortOutlineCheckSession({
       effortId: check.outline,
       conversationId: expectedConversationId,
+      resumePrompt: check.recheckCommits
+        ? outlineRecheckMessage({ storyId, addedCommits: check.recheckCommits })
+        : undefined,
       session: {
         kind: "commit-sync",
         storyId,
@@ -200,7 +246,6 @@ async function launchCheckSession(
         taskIds: check.taskIds,
       },
       exclude: { storyId },
-      pendingDraftMessage: `outline "${check.outline}" already has a pending draft`,
       recordConversation: async (conversationId) => {
         const updated = await patchCommitSyncCheck(storyId, (current) => {
           if (
@@ -230,7 +275,28 @@ async function launchCheckSession(
       failureReason(err, "outline check failed to start"),
       { matchConversationId: recordedConversationId ?? null },
     );
+    return;
   }
+  if (check.recheckCommits) {
+    await clearRecheckCommitsTold(storyId, check.recheckCommits);
+  }
+}
+
+/**
+ * Drop from `recheckCommits` the commits a started turn named. A commit
+ * folded in after that turn was composed stays for the next re-check turn.
+ */
+async function clearRecheckCommitsTold(
+  storyId: string,
+  named: readonly string[],
+): Promise<void> {
+  const told = new Set(named);
+  await patchCommitSyncCheck(storyId, (current) => {
+    if (!current.recheckCommits) return undefined;
+    const { recheckCommits, ...base } = current;
+    const untold = recheckCommits.filter((sha) => !told.has(sha));
+    return untold.length > 0 ? { ...base, recheckCommits: untold } : base;
+  });
 }
 
 /**
@@ -296,20 +362,12 @@ async function launchReconciler(
   }
 }
 
-function launchPending(
+/** Launch what a pending Story's commit-sync check awaits, coalescing concurrent launches. */
+export function launchPendingCommitSyncCheck(
   storyId: string,
   sessions: ConversationMessageSessions,
 ): Promise<void> {
-  const inFlight = launchingStories.get(storyId);
-  if (inFlight) return inFlight;
-
-  const task = runPendingLaunch(storyId, sessions);
-  launchingStories.set(storyId, task);
-  return task.finally(() => {
-    if (launchingStories.get(storyId) === task) {
-      launchingStories.delete(storyId);
-    }
-  });
+  return runSingleFlight(launchingStories, storyId, () => runPendingLaunch(storyId, sessions));
 }
 
 /**
@@ -340,7 +398,7 @@ export async function launchCommitSyncCheck(
       `commit-sync outline check on story "${storyId}" is ${check.status}; launch needs checking`,
     );
   }
-  await launchPending(storyId, sessions);
+  await launchPendingCommitSyncCheck(storyId, sessions);
 }
 
 /**
@@ -353,17 +411,7 @@ async function launchCommitSyncReconciler(
   sessions: ConversationMessageSessions,
 ): Promise<void> {
   if (readStoryOrThrow(storyId).commitSyncCheck?.status !== "reconciling") return;
-  await launchPending(storyId, sessions);
-}
-
-/** Launch what each pending Story's check awaits: its check session or its reconciler. */
-export async function drainCommitSyncChecks(
-  stories: readonly Story[],
-  sessions: ConversationMessageSessions,
-): Promise<void> {
-  for (const story of stories) {
-    await launchPending(story.id, sessions);
-  }
+  await launchPendingCommitSyncCheck(storyId, sessions);
 }
 
 /** Concise summary comment appended to the Story when a commit-sync check settles. */
@@ -427,19 +475,27 @@ function requireStoryOwnedDraft(storyId: string, outlineId: string): void {
 }
 
 /**
- * Write `next` over `check` when the stored status has not moved since it
- * was read. `afterCommit` runs under the same store lock.
+ * Move the check out of `from` to what `next` makes of the stored record, so
+ * a sync folded in since the caller's read is kept. Refuses when the stored
+ * status is no longer `from`. A move to `settled` adds the summary comment on
+ * the Story under the same store lock.
  */
 async function transitionCommitSyncCheck(
   storyId: string,
-  check: CommitSyncCheck,
-  next: CommitSyncCheck,
-  afterCommit?: (committed: CommitSyncCheck) => void,
+  from: CommitSyncCheck["status"],
+  next: (current: CommitSyncCheck) => CommitSyncCheck,
 ): Promise<CommitSyncCheck> {
   const updated = await patchCommitSyncCheck(
     storyId,
-    (current) => (current.status === check.status ? next : undefined),
-    afterCommit,
+    (current) => (current.status === from ? next(current) : undefined),
+    (committed) => {
+      if (committed.status !== "settled") return;
+      const comment = buildStoredComment(storyId, {
+        role: "outline-check",
+        body: formatCommitSyncCheckSummaryComment(committed),
+      });
+      appendCommentLogRecords(storyId, [comment]);
+    },
   );
   if (!updated) {
     throw new IssueError(
@@ -450,19 +506,17 @@ async function transitionCommitSyncCheck(
   return updated;
 }
 
-/** Settle the check as `next` and add the summary comment on the Story. */
-function settleCommitSyncCheck(
-  storyId: string,
-  check: CommitSyncCheck,
-  next: CommitSyncCheck,
-): Promise<CommitSyncCheck> {
-  return transitionCommitSyncCheck(storyId, check, next, (committed) => {
-    const comment = buildStoredComment(storyId, {
-      role: "outline-check",
-      body: formatCommitSyncCheckSummaryComment(committed),
-    });
-    appendCommentLogRecords(storyId, [comment]);
-  });
+/**
+ * Refuse a verdict while a sync has folded in commits the check's run was
+ * not told about. The record stays `checking` for the re-check turn.
+ */
+function refuseVerdictBeforeRecheck(storyId: string, check: CommitSyncCheck): void {
+  if (!check.recheckCommits) return;
+  throw new IssueError(
+    "conflict",
+    `story "${storyId}" has synced commits this check has not seen ` +
+      `(${check.recheckCommits.join(", ")}); a re-check turn names them once this run ends`,
+  );
 }
 
 /**
@@ -483,13 +537,16 @@ async function recordCommitSyncOutlineCheckUnchanged(
       `outline "${check.outline}" has a pending draft — approve or discard it first`,
     );
   }
-  const { failure: _cleared, descriptionUpdated: _prior, ...base } = check;
-  return settleCommitSyncCheck(storyId, check, {
-    ...base,
-    status: "settled",
-    version: latestOutlineVersion(check.outline),
-    verdict: "unchanged",
-    ...options,
+  return transitionCommitSyncCheck(storyId, "checking", (current) => {
+    refuseVerdictBeforeRecheck(storyId, current);
+    const { failure: _cleared, descriptionUpdated: _prior, ...base } = current;
+    return {
+      ...base,
+      status: "settled",
+      version: latestOutlineVersion(current.outline),
+      verdict: "unchanged",
+      ...options,
+    };
   });
 }
 
@@ -503,7 +560,10 @@ async function recordCommitSyncOutlineCheckProposed(
 ): Promise<CommitSyncCheck> {
   const check = requireCheckForAction(storyId, "proposed", ["checking", "waiting"]);
   requireStoryOwnedDraft(storyId, check.outline);
-  return transitionCommitSyncCheck(storyId, check, { ...check, status: "waiting" });
+  return transitionCommitSyncCheck(storyId, check.status, (current) => {
+    refuseVerdictBeforeRecheck(storyId, current);
+    return { ...current, status: "waiting" };
+  });
 }
 
 /**
@@ -517,12 +577,12 @@ export async function recordCommitSyncOutlineCheckNotNow(
   const check = requireCheckForAction(storyId, "not-now", ["waiting"]);
   requireStoryOwnedDraft(storyId, check.outline);
   await removePendingDraftForNotNow(check.outline);
-  return settleCommitSyncCheck(storyId, check, {
-    ...check,
+  return transitionCommitSyncCheck(storyId, "waiting", (current) => ({
+    ...current,
     status: "settled",
-    version: latestOutlineVersion(check.outline),
+    version: latestOutlineVersion(current.outline),
     verdict: "not-now",
-  });
+  }));
 }
 
 async function finishAfterOptionalLaunch(
@@ -558,11 +618,11 @@ export async function recordCommitSyncOutlineCheckYes(
   const check = requireCheckForAction(storyId, "yes", ["waiting"]);
   requireStoryOwnedDraft(storyId, check.outline);
   const version = await saveOutlineDraftVersion(check.outline);
-  const reconciling = await transitionCommitSyncCheck(storyId, check, {
-    ...check,
+  const reconciling = await transitionCommitSyncCheck(storyId, "waiting", (current) => ({
+    ...current,
     status: "reconciling",
     version,
-  });
+  }));
   return finishAfterOptionalLaunch(storyId, reconciling, sessions, launchCommitSyncReconciler);
 }
 
@@ -570,7 +630,7 @@ function planCommitSyncCheckRetry(
   storyId: string,
   check: CommitSyncCheck,
 ): {
-  next: CommitSyncCheck;
+  retried: (current: CommitSyncCheck) => CommitSyncCheck;
   launch: (storyId: string, sessions: ConversationMessageSessions) => Promise<void>;
 } {
   if (!check.failure) {
@@ -580,13 +640,11 @@ function planCommitSyncCheckRetry(
     );
   }
   switch (check.failure.phase) {
-    case "check": {
-      const { failure: _cleared, ...base } = check;
+    case "check":
       return {
-        next: { ...base, status: "checking" },
+        retried: ({ failure: _cleared, ...base }) => ({ ...base, status: "checking" }),
         launch: launchCommitSyncCheck,
       };
-    }
     case "reconcile": {
       if (check.version === undefined) {
         throw new IssueError(
@@ -594,13 +652,12 @@ function planCommitSyncCheckRetry(
           `commit-sync outline check on story "${storyId}" has no version to reconcile`,
         );
       }
-      const {
-        failure: _cleared,
-        reconcilerConversationId: _priorReconciler,
-        ...base
-      } = check;
       return {
-        next: { ...base, status: "reconciling" },
+        retried: ({
+          failure: _cleared,
+          reconcilerConversationId: _priorReconciler,
+          ...base
+        }) => ({ ...base, status: "reconciling" }),
         launch: launchCommitSyncReconciler,
       };
     }
@@ -626,9 +683,9 @@ export async function recordCommitSyncOutlineCheckRetry(
   sessions?: ConversationMessageSessions,
 ): Promise<CommitSyncCheck> {
   const check = requireCheckForAction(storyId, "retry", ["failed"]);
-  const { next, launch } = planCommitSyncCheckRetry(storyId, check);
-  const retried = await transitionCommitSyncCheck(storyId, check, next);
-  return finishAfterOptionalLaunch(storyId, retried, sessions, launch);
+  const { retried, launch } = planCommitSyncCheckRetry(storyId, check);
+  const next = await transitionCommitSyncCheck(storyId, "failed", retried);
+  return finishAfterOptionalLaunch(storyId, next, sessions, launch);
 }
 
 /**
@@ -647,14 +704,17 @@ export async function recordCommitSyncOutlineCheckDismiss(
     storyId,
     () => readStoryOrThrow(storyId).commitSyncCheck?.status === "failed",
   );
-  const { failure: _cleared, ...base } = check;
-  return settleCommitSyncCheck(storyId, check, {
-    ...base,
-    status: "settled",
-    // Reconcile failures already carry the published version; check failures settle at the current outline version.
-    version: check.version ?? latestOutlineVersion(check.outline),
-    verdict: "dismissed",
-  });
+  return transitionCommitSyncCheck(
+    storyId,
+    "failed",
+    ({ failure: _cleared, recheckCommits: _unchecked, ...base }) => ({
+      ...base,
+      status: "settled",
+      // Reconcile failures already carry the published version; check failures settle at the current outline version.
+      version: base.version ?? latestOutlineVersion(base.outline),
+      verdict: "dismissed",
+    }),
+  );
 }
 
 const BODYLESS_ACTIONS: Record<
@@ -745,7 +805,9 @@ const FAILABLE_STATUSES = {
  * Classify a commit-sync check session's run end. A run that ends while the
  * record is still `checking`, or ends other than `finished`, moves the record
  * to `failed` with `failure: { phase: "check", reason }`. A run that ends
- * after Yes starts the reconciler.
+ * after Yes starts the reconciler. A `finished` run that was not told about
+ * every folded commit leaves the record `checking` for the launcher's
+ * re-check turn.
  */
 async function classifyCheckRun(
   { story, check }: CommitSyncCheckRun,
@@ -761,6 +823,7 @@ async function classifyCheckRun(
   if (outcome.status === "finished" && check.status === "waiting") {
     return false;
   }
+  if (outcome.status === "finished" && check.recheckCommits) return true;
   const reason =
     outcome.status === "finished"
       ? OUTLINE_CHECK_NO_VERDICT_ERROR
@@ -774,8 +837,10 @@ async function classifyCheckRun(
 
 /**
  * Classify the reconciler's run end: `finished` settles the record with
- * `verdict: "yes"` at the version Yes published; any other ending moves it to
- * `failed` with `failure: { phase: "reconcile", reason }`.
+ * `verdict: "yes"` at the version Yes published, or, when a sync folded in
+ * commits the check has not seen, returns it to `checking` for the launcher's
+ * re-check turn. Any other ending moves it to `failed` with
+ * `failure: { phase: "reconcile", reason }`.
  */
 async function classifyReconcilerRun(
   { story, check }: CommitSyncCheckRun,
@@ -783,10 +848,18 @@ async function classifyReconcilerRun(
 ): Promise<void> {
   if (check.status !== "reconciling") return;
   if (outcome.status === "finished") {
-    await settleCommitSyncCheck(story.id, check, {
-      ...check,
-      status: "settled",
-      verdict: "yes",
+    await transitionCommitSyncCheck(story.id, "reconciling", (current) => {
+      if (!current.recheckCommits) {
+        return { ...current, status: "settled", verdict: "yes" };
+      }
+      // The next round's verdict sets its own version, and a second Yes
+      // needs the reconciler slot empty to start one.
+      const {
+        version: _reconciled,
+        reconcilerConversationId: _finished,
+        ...base
+      } = current;
+      return { ...base, status: "checking" };
     });
     return;
   }

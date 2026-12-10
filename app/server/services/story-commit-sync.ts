@@ -14,6 +14,7 @@ import {
   listFirstParentCommits,
   type BranchCommit,
 } from "./change.js";
+import type { BusyLookup } from "./conversation-meta-index.js";
 import { latestOutlineVersionIfAny } from "./effort-outline.js";
 import { idsOccupyingStore } from "./effort-store.js";
 import { IssueError } from "./errors.js";
@@ -26,8 +27,10 @@ import {
   serialize,
   type IssueWrite,
 } from "./issues.js";
+import { newOutlineCheckStatus } from "./outline-check-queue.js";
 import { resolveMergeBaseRef } from "./resolve-merge-base-ref.js";
 import { uniqueSlug } from "./slug.js";
+import { busyInAnyProcess } from "./source-supersession.js";
 import { buildStoryWithCommitSyncCheck } from "./story-commit-sync-check.js";
 
 type Story = Extract<Issue, { kind: "story" }>;
@@ -115,14 +118,42 @@ export async function storyCommitSync(storyId: string): Promise<StoryCommitSync>
 }
 
 /**
+ * The Story's open check with a later sync's commits and Tasks appended, so
+ * the check covers the combined set. A `queued` check has told no run its
+ * commits, so its first prompt names them all. Any other open check owes its
+ * conversation a re-check turn naming the added commits (`recheckCommits`);
+ * `waiting` returns to `checking` for that turn and keeps its pending draft.
+ */
+function foldSyncIntoOpenCheck(
+  open: CommitSyncCheck,
+  commits: readonly string[],
+  taskIds: readonly string[],
+): CommitSyncCheck {
+  const combined = {
+    ...open,
+    commits: [...open.commits, ...commits],
+    taskIds: [...open.taskIds, ...taskIds],
+  };
+  if (open.status === "queued") return combined;
+  return {
+    ...combined,
+    status: open.status === "waiting" ? "checking" : open.status,
+    recheckCommits: [...(open.recheckCommits ?? []), ...commits],
+  };
+}
+
+/**
  * Append one done, `manual` Task per branch commit no Task records yet, oldest
  * first, each recording its commit. Refuses unless the Story's sync state is
- * `ready`. When the Story's work root belongs to an Effort with a saved outline
- * and the Story has no open `commitSyncCheck`, writes a new `checking` record
- * on the Story in the same atomic batch.
+ * `ready`. In the same atomic batch, a Story with an open `commitSyncCheck`
+ * has the new commits and Tasks folded into that record. Otherwise, when the
+ * Story's work root belongs to an Effort with a saved outline, the batch
+ * writes a new record on the Story: `queued` behind a busy Effort, otherwise
+ * `checking`. `sessions` adds this process's starting runs to the busy test.
  */
 export async function syncTasksFromCommits(
   storyId: string,
+  sessions?: BusyLookup,
 ): Promise<{ created: string[]; commitSyncCheck?: CommitSyncCheck }> {
   const branch = await readStoryBranchCommits(storyId);
   return serialize(() => {
@@ -172,18 +203,19 @@ export async function syncTasksFromCommits(
       description: `# ${issue.title}\n`,
     }));
 
+    const syncedCommits = sync.untracked.map((commit) => commit.sha);
     let commitSyncCheck: CommitSyncCheck | undefined;
-    if (
-      isWorkRootKind(root) &&
-      coversOutlineVersion !== undefined &&
-      !isCommitSyncCheckOpen(story.commitSyncCheck)
-    ) {
+    if (isCommitSyncCheckOpen(story.commitSyncCheck)) {
+      commitSyncCheck = foldSyncIntoOpenCheck(story.commitSyncCheck, syncedCommits, createdIds);
+    } else if (isWorkRootKind(root) && coversOutlineVersion !== undefined) {
       commitSyncCheck = {
         outline: root.effort,
-        status: "checking",
-        commits: sync.untracked.map((commit) => commit.sha),
+        ...newOutlineCheckStatus(root.effort, issues, busyInAnyProcess(sessions), now),
+        commits: syncedCommits,
         taskIds: createdIds,
       };
+    }
+    if (commitSyncCheck) {
       writes.push({
         issue: buildStoryWithCommitSyncCheck(story, commitSyncCheck, now),
       });

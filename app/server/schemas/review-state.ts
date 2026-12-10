@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { refineQueuedAtWhenQueued } from "./outline-check-queued-at.js";
 import { supportingDocRefSchema } from "./supporting-doc.js";
 
 const nonEmpty = z.string().min(1);
@@ -94,10 +95,12 @@ export const standardsAssessmentSchema = z
 
 export type StandardsAssessment = z.infer<typeof standardsAssessmentSchema>;
 
-export const outlineCheckSchema = z
+const outlineCheckFields = z
   .object({
     outline: nonEmpty,
-    status: z.enum(["checking", "waiting", "settled"]),
+    status: z.enum(["queued", "checking", "waiting", "settled"]),
+    // When the check queued behind its Effort's active check or draft.
+    queuedAt: nonEmpty.optional(),
     conversationId: nonEmpty.optional(),
     // Set once settled: the outline version the tasker writes Tasks at.
     version: z.number().int().positive().optional(),
@@ -105,6 +108,8 @@ export const outlineCheckSchema = z
     amended: z.literal(true).optional(),
   })
   .strict();
+
+export const outlineCheckSchema = outlineCheckFields.superRefine(refineQueuedAtWhenQueued);
 
 export type OutlineCheck = z.infer<typeof outlineCheckSchema>;
 

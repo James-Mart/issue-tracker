@@ -295,7 +295,7 @@ export function createReviewsRouter(sessions: AgentSessions): Router {
     asyncRoute(async (req, res) => {
       const projectId = req.params.projectId;
       const reviewId = req.params.reviewId;
-      const view = await submitReview(projectId, reviewId, req.body);
+      const view = await submitReview(projectId, reviewId, req.body, sessions);
       await sendReviewThenLaunch(res, projectId, view, 201, () =>
         launchSubmitAgents(projectId, reviewId, view, sessions),
       );
