@@ -97,4 +97,6 @@ const server = createServer((req, res) => {
     () => reply(res, 400, { declined: "unreadable request" }),
   );
 });
+// Another server for this checkout and store bound the socket first.
+server.on("error", () => process.exit(UNAVAILABLE));
 server.listen(socketPath);
