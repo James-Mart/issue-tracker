@@ -7,7 +7,7 @@ import {
 } from "../schemas.js";
 import { appendCommentLogRecords, buildStoredComment } from "./comment-append.js";
 import type { ConversationMessageSessions } from "./conversation-message.js";
-import { readConversationMeta } from "./conversations.js";
+import { readConversationMeta, type BusyLookup } from "./conversations.js";
 import { latestOutlineVersion } from "./effort-outline.js";
 import { IssueError } from "./errors.js";
 import {
@@ -19,13 +19,16 @@ import {
 } from "./issues.js";
 import {
   OUTLINE_CHECK_NO_VERDICT_ERROR,
+  resumeOrStartEffortOutlineCheckSession,
   runOutcomeFailureReason,
-  startEffortOutlineCheckSession,
   type RunOutcome,
 } from "./outline-check-session.js";
 import { readOutlineDraft } from "./outline-draft-store.js";
+import { busyInAnyProcess } from "./source-supersession.js";
 
 type Story = Extract<Issue, { kind: "story" }>;
+
+const launchingStories = new Map<string, Promise<void>>();
 
 /** Parse and validate `story` with an updated `commitSyncCheck` record. */
 export function buildStoryWithCommitSyncCheck(
@@ -85,15 +88,16 @@ function markCommitSyncCheckFailed(
   reason: string,
   options?: {
     allowedStatuses?: readonly CommitSyncCheck["status"][];
-    conversationId?: string;
+    /** When provided, only mark failed if `current.conversationId` matches (`null` matches absent). */
+    matchConversationId?: string | null;
   },
 ): Promise<CommitSyncCheck | undefined> {
   const allowed = options?.allowedStatuses ?? ["checking"];
   return patchCommitSyncCheck(storyId, (current) => {
     if (!allowed.includes(current.status)) return undefined;
     if (
-      options?.conversationId !== undefined &&
-      current.conversationId !== options.conversationId
+      options?.matchConversationId !== undefined &&
+      (current.conversationId ?? null) !== options.matchConversationId
     ) {
       return undefined;
     }
@@ -105,11 +109,116 @@ function markCommitSyncCheckFailed(
   });
 }
 
+function conversationHasLiveOrStartingRun(
+  conversationId: string | undefined,
+  busy: BusyLookup,
+): boolean {
+  return conversationId !== undefined && busy.isBusy(conversationId);
+}
+
+/** Stories whose `commitSyncCheck` is `checking` without a live or starting run. */
+export function pendingCommitSyncChecks(
+  issues: readonly Issue[],
+  sessions: BusyLookup,
+): Story[] {
+  const busy = busyInAnyProcess(sessions);
+  return issues
+    .filter(
+      (issue): issue is Story =>
+        issue.kind === "story" &&
+        issue.commitSyncCheck?.status === "checking" &&
+        !launchingStories.has(issue.id) &&
+        !conversationHasLiveOrStartingRun(issue.commitSyncCheck.conversationId, busy),
+    )
+    .sort(
+      (a, b) =>
+        a.updatedAt.localeCompare(b.updatedAt) || a.id.localeCompare(b.id),
+    );
+}
+
+async function runCommitSyncCheckLaunch(
+  storyId: string,
+  sessions: ConversationMessageSessions,
+): Promise<void> {
+  const story = readAll().issues.find(
+    (issue): issue is Story => issue.id === storyId && issue.kind === "story",
+  );
+  const check = story?.commitSyncCheck;
+  if (!story || !check || check.status !== "checking") return;
+  if (conversationHasLiveOrStartingRun(check.conversationId, busyInAnyProcess(sessions))) {
+    return;
+  }
+
+  const expectedConversationId = check.conversationId;
+  let recordedConversationId = expectedConversationId;
+  try {
+    await resumeOrStartEffortOutlineCheckSession({
+      effortId: check.outline,
+      conversationId: expectedConversationId,
+      session: {
+        kind: "commit-sync",
+        storyId,
+        commits: check.commits,
+        taskIds: check.taskIds,
+      },
+      exclude: { storyId },
+      pendingDraftMessage: `outline "${check.outline}" already has a pending draft`,
+      recordConversation: async (conversationId) => {
+        const updated = await patchCommitSyncCheck(storyId, (current) => {
+          if (
+            current.status !== "checking" ||
+            current.conversationId !== expectedConversationId
+          ) {
+            return undefined;
+          }
+          return { ...current, conversationId };
+        });
+        if (!updated) {
+          throw new IssueError(
+            "conflict",
+            "commit-sync outline check changed while starting",
+          );
+        }
+        recordedConversationId = conversationId;
+      },
+      sessions,
+    });
+  } catch (err) {
+    // Synced Tasks and the checking record are already committed; start
+    // failures are recorded on the Story so the launcher does not retry them.
+    // `failure.reason` is non-empty by schema, so an empty error message falls
+    // back to a generic reason rather than failing persistence.
+    const reason =
+      (err instanceof Error ? err.message : String(err)).trim() ||
+      "outline check failed to start";
+    await markCommitSyncCheckFailed(storyId, "check", reason, {
+      matchConversationId: recordedConversationId ?? null,
+    });
+  }
+}
+
+function launchCheckingStory(
+  storyId: string,
+  sessions: ConversationMessageSessions,
+): Promise<void> {
+  const inFlight = launchingStories.get(storyId);
+  if (inFlight) return inFlight;
+
+  const task = runCommitSyncCheckLaunch(storyId, sessions);
+  launchingStories.set(storyId, task);
+  return task.finally(() => {
+    if (launchingStories.get(storyId) === task) {
+      launchingStories.delete(storyId);
+    }
+  });
+}
+
 /**
- * Launch an Outline check session on the Effort's decomposition channel for a
- * Story whose `commitSyncCheck` is in `checking`. If the Effort already has an
- * active check or a pending draft, or if starting the session fails, moves the
- * record to `failed` with that reason.
+ * Launch or resume an Outline check session on the Effort's decomposition
+ * channel for a Story whose `commitSyncCheck` is in `checking`. Leaves a live
+ * or starting run alone; resumes an idle, unarchived recorded conversation;
+ * otherwise opens a new check session. If launching fails, moves the record to
+ * `failed` with that reason.
  */
 export async function launchCommitSyncCheck(
   storyId: string,
@@ -123,11 +232,7 @@ export async function launchCommitSyncCheck(
       `story "${storyId}" has no commit-sync outline check`,
     );
   }
-  if (
-    check.conversationId !== undefined ||
-    check.status === "settled" ||
-    check.status === "failed"
-  ) {
+  if (check.status === "settled" || check.status === "failed") {
     return;
   }
   if (check.status !== "checking") {
@@ -136,48 +241,19 @@ export async function launchCommitSyncCheck(
       `commit-sync outline check on story "${storyId}" is ${check.status}; launch needs checking`,
     );
   }
+  await launchCheckingStory(storyId, sessions);
+}
 
-  try {
-    await startEffortOutlineCheckSession({
-      effortId: check.outline,
-      session: {
-        kind: "commit-sync",
-        storyId,
-        commits: check.commits,
-        taskIds: check.taskIds,
-      },
-      exclude: { storyId },
-      pendingDraftMessage: `outline "${check.outline}" already has a pending draft`,
-      recordConversation: async (conversationId) => {
-        const updated = await patchCommitSyncCheck(storyId, (current) => {
-          if (current.status !== "checking" || current.conversationId !== undefined) {
-            return undefined;
-          }
-          return { ...current, conversationId };
-        });
-        if (!updated) {
-          throw new IssueError(
-            "conflict",
-            "commit-sync outline check changed while starting",
-          );
-        }
-      },
-      sessions,
-    });
-  } catch (err) {
-    // Synced Tasks and the checking record are already committed; the HTTP sync
-    // route still succeeds while start failures are recorded on the Story.
-    const reason =
-      (err instanceof Error ? err.message : String(err)).trim() ||
-      "outline check failed to start";
-    try {
-      await markCommitSyncCheckFailed(storyId, "check", reason);
-    } catch (markErr) {
-      console.error(
-        `could not record commit-sync check failure for story ${storyId}:`,
-        markErr,
-      );
-    }
+/**
+ * Launch or resume each pending `checking` Story without a live or starting
+ * run.
+ */
+export async function drainCommitSyncChecks(
+  stories: readonly Story[],
+  sessions: ConversationMessageSessions,
+): Promise<void> {
+  for (const story of stories) {
+    await launchCheckingStory(story.id, sessions);
   }
 }
 
@@ -307,7 +383,7 @@ export async function classifyCommitSyncCheckRun(
       : runOutcomeFailureReason(outcome, "outline check run");
   await markCommitSyncCheckFailed(story.id, "check", reason, {
     allowedStatuses: ["checking", "waiting"],
-    conversationId,
+    matchConversationId: conversationId,
   });
   return true;
 }
@@ -337,7 +413,10 @@ export async function handleCommitSyncCheckRunEnd(
         found.story.id,
         "check",
         reason,
-        { allowedStatuses: ["checking", "waiting"], conversationId },
+        {
+          allowedStatuses: ["checking", "waiting"],
+          matchConversationId: conversationId,
+        },
       );
       return updated !== undefined;
     } catch (markErr) {

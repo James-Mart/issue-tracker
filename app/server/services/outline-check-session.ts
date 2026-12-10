@@ -1,7 +1,14 @@
 import type { CommitSyncCheck, Issue } from "../schemas.js";
 import type { AgentRunStatus } from "./agent-sdk.js";
-import type { ConversationMessageSessions } from "./conversation-message.js";
-import { deleteConversation, startFirstPrompt } from "./conversations.js";
+import {
+  startIdleConversationTurn,
+  type ConversationMessageSessions,
+} from "./conversation-message.js";
+import {
+  deleteConversation,
+  readConversationMeta,
+  startFirstPrompt,
+} from "./conversations.js";
 import {
   createEffortCheckSession,
   type EffortCheckSession,
@@ -12,6 +19,10 @@ import { readOutlineDraft } from "./outline-draft-store.js";
 
 export const OUTLINE_CHECK_NO_VERDICT_ERROR =
   "outline check ended without a verdict";
+
+/** Sent when resuming a check conversation that stopped before it settled. */
+export const OUTLINE_CHECK_RESUME_PROMPT =
+  "The outline check stopped before it settled. Continue it from where it stopped.";
 
 export type RunOutcome = {
   status: AgentRunStatus;
@@ -82,13 +93,18 @@ export function activeOutlineCheckOnEffort(
   return undefined;
 }
 
-/**
- * Enforce Effort-wide draft and active-check exclusivity, create an Outline
- * check session on the Effort's decomposition channel, record its conversation
- * id via `recordConversation` (rolling back the session if recording fails),
- * and start its first turn.
- */
-export async function startEffortOutlineCheckSession(input: {
+function canResumeCheckConversation(conversationId: string): boolean {
+  try {
+    return !readConversationMeta(conversationId).archived;
+  } catch (error) {
+    if (error instanceof IssueError && error.code === "not_found") {
+      return false;
+    }
+    throw error;
+  }
+}
+
+async function startEffortOutlineCheckSession(input: {
   effortId: string;
   session: EffortCheckSession;
   exclude?: ActiveOutlineCheckExclude;
@@ -121,4 +137,43 @@ export async function startEffortOutlineCheckSession(input: {
   }
   const started = await startFirstPrompt(meta.id, firstPrompt, input.sessions);
   if (!started.ok) throw new Error(started.message);
+}
+
+/**
+ * Resume an idle, unarchived check conversation with
+ * {@link OUTLINE_CHECK_RESUME_PROMPT}, or open a new Outline check session on
+ * the Effort's decomposition channel. Enforces Effort-wide active-check
+ * exclusivity in both paths, and pending-draft exclusivity when opening a new
+ * session.
+ */
+export async function resumeOrStartEffortOutlineCheckSession(input: {
+  effortId: string;
+  conversationId?: string;
+  session: EffortCheckSession;
+  exclude?: ActiveOutlineCheckExclude;
+  pendingDraftMessage: string;
+  recordConversation: (conversationId: string) => void | Promise<void>;
+  sessions: ConversationMessageSessions;
+}): Promise<void> {
+  if (
+    input.conversationId !== undefined &&
+    canResumeCheckConversation(input.conversationId)
+  ) {
+    const activeConflict = activeOutlineCheckOnEffort(
+      input.effortId,
+      readAll().issues,
+      input.exclude,
+    );
+    if (activeConflict) {
+      throw new IssueError("conflict", activeConflict);
+    }
+    const resumed = await startIdleConversationTurn(
+      input.conversationId,
+      OUTLINE_CHECK_RESUME_PROMPT,
+      input.sessions,
+    );
+    if (!resumed.ok) throw new Error(resumed.message);
+    return;
+  }
+  await startEffortOutlineCheckSession(input);
 }

@@ -18,6 +18,10 @@ import { ISSUES_TOPIC, startIssueEventsWatcher } from "./issue-events.js";
 import { list, readAll, update } from "./issues.js";
 import { drainPlacementSteps, waitingPlacements } from "./placement-chain.js";
 import { drainPlanQueue, queuedPlans } from "./plan-queue-launcher.js";
+import {
+  drainCommitSyncChecks,
+  pendingCommitSyncChecks,
+} from "./story-commit-sync-check.js";
 import { projectContaining } from "./subtree.js";
 import {
   compareWorkQueuedAtThenId,
@@ -218,11 +222,12 @@ async function drainProject(
 }
 
 /**
- * One launcher pass: start queued plans and waiting placement steps, archive
- * idle sessions on finished roots and roots with no runnable Story, then drain
- * queued work roots while each Project has a free slot. `list()` is synchronous and scans the whole store, so a pass bails on a
- * raw read when nothing is queued and no implementing session is open, and
- * otherwise derives at most once.
+ * One launcher pass: start queued plans, waiting placement steps, and pending
+ * commit-sync outline checks, archive idle sessions on finished roots and
+ * roots with no runnable Story, then drain queued work roots while each
+ * Project has a free slot. `list()` is synchronous and scans the whole store,
+ * so a pass bails on a raw read when nothing is queued and no implementing
+ * session is open, and otherwise derives at most once.
  */
 async function runLauncherPass(
   sessions: ConversationMessageSessions,
@@ -234,9 +239,11 @@ async function runLauncherPass(
   const efforts = readableEfforts();
   const plans = queuedPlans(efforts);
   const placements = waitingPlacements(efforts);
+  const commitSyncChecks = pendingCommitSyncChecks(stored, sessions);
   if (
     plans.length === 0 &&
     placements.length === 0 &&
+    commitSyncChecks.length === 0 &&
     !hasQueuedWorkRoot(stored) &&
     !hasOpenImplementingSession()
   ) {
@@ -244,6 +251,7 @@ async function runLauncherPass(
   }
   await drainPlanQueue(plans, sessions);
   await drainPlacementSteps(placements, sessions);
+  await drainCommitSyncChecks(commitSyncChecks, sessions);
   const { issues, derived } = list();
   const snapshot: LauncherSnapshot = {
     issues,

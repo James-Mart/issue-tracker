@@ -8,14 +8,14 @@ import {
   type ReviewRecordView,
   type ReviewSubmission,
 } from "../schemas/review.js";
-import {
-  startIdleConversationTurn,
-  type ConversationMessageSessions,
-} from "./conversation-message.js";
+import type { ConversationMessageSessions } from "./conversation-message.js";
 import { readConversationMeta } from "./conversations.js";
 import { IssueError } from "./errors.js";
 import { readAll, readReviewOrThrow, serialize } from "./issues.js";
-import { startEffortOutlineCheckSession } from "./outline-check-session.js";
+import {
+  OUTLINE_CHECK_RESUME_PROMPT,
+  resumeOrStartEffortOutlineCheckSession,
+} from "./outline-check-session.js";
 import { readOutlineDraft, writeOutlineDraft } from "./outline-draft-store.js";
 import {
   removePendingDraftForNotNow,
@@ -24,11 +24,7 @@ import {
 } from "./outline-draft.js";
 import { patchStoredSubmission, readReviewView } from "./reviews.js";
 
-export { OUTLINE_CHECK_VERDICTS, type OutlineCheckVerdict };
-
-/** Sent when a retry re-enters a check conversation that already exists. */
-export const OUTLINE_CHECK_RESUME_PROMPT =
-  "The outline check stopped before it settled. Continue it from where it stopped.";
+export { OUTLINE_CHECK_RESUME_PROMPT, OUTLINE_CHECK_VERDICTS, type OutlineCheckVerdict };
 
 type CheckedSubmission = ReviewSubmission & { outlineCheck: OutlineCheck };
 
@@ -96,17 +92,9 @@ export async function launchOutlineCheck(
   sessions: ConversationMessageSessions,
 ): Promise<void> {
   const check = submission.outlineCheck;
-  if (check.conversationId && !readConversationMeta(check.conversationId).archived) {
-    const resumed = await startIdleConversationTurn(
-      check.conversationId,
-      OUTLINE_CHECK_RESUME_PROMPT,
-      sessions,
-    );
-    if (!resumed.ok) throw new Error(resumed.message);
-    return;
-  }
-  await startEffortOutlineCheckSession({
+  await resumeOrStartEffortOutlineCheckSession({
     effortId: check.outline,
+    conversationId: check.conversationId,
     session: {
       kind: "review",
       reviewId: review.id,

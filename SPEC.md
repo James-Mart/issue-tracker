@@ -651,8 +651,9 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
   a readable worktree. Prints created ids. When the Story's work root belongs
   to an Effort with a saved outline and the Story has no open
   `commitSyncCheck`, the same atomic batch records a new `checking`
-  `commitSyncCheck` on the Story, and `POST /api/issues/:id/sync-from-commits`
-  launches the outline check right after (see [Outline check](#outline-check)).
+  `commitSyncCheck` on the Story, which the server launches in its session
+  runtime whether sync came from the UI, HTTP API, CLI, or an agent (see
+  [Outline check](#outline-check)).
   `GET /api/issues/:id/commit-sync`
   reports `{ state }` — `ready` (with `untracked` commits), `in-sync`,
   `rewritten`, or `interleaved` — and the Story overview toolbar offers an
@@ -2618,14 +2619,21 @@ outline gets its Tasks and no record. A sync while the Story's check is still
 open (any status other than `settled`) creates its Tasks and leaves the open
 record untouched.
 
-When `POST /api/issues/:id/sync-from-commits` opens a new `checking` record, it
-launches an Outline check session (`issue-tracker-outline-check`, `outlineRole`
-`check`) on that Effort's `decomposition` channel, titled
-`Check <effort title>`, on the planner model rule, and stores its
-`conversationId` on the record. Its first prompt carries `Effort`, `Story`,
-`Commits` (oldest first), and `Tasks`. Starting a check while the Effort already
-has another active outline check or a pending draft — or any other start error —
-moves the record to `failed` with `failure: { phase: "check", reason }`.
+`POST /api/issues/:id/sync-from-commits` launches a new `checking` record right
+away, and the server's launcher (`drainCommitSyncChecks`, run at startup and on
+issue-store watcher frames and settled runs) launches any `checking` record
+whose conversation has no live or starting run — covering sync from the UI,
+HTTP API, CLI, or an agent, as well as checks interrupted by a restart. When
+the recorded `conversationId` exists and is not archived, it resumes that
+conversation with the outline-check resume prompt; otherwise it opens a new
+Outline check session (`issue-tracker-outline-check`, `outlineRole` `check`) on
+that Effort's `decomposition` channel, titled `Check <effort title>`, on the
+planner model rule, and stores its `conversationId` on the record. Its first
+prompt carries `Effort`, `Story`, `Commits` (oldest first), and `Tasks`. A
+record whose run is already live or starting is left alone so no check launches
+twice. Starting a check while the Effort already has another active outline
+check or a pending draft — or any other start error — moves the record to
+`failed` with `failure: { phase: "check", reason }`.
 
 With commit-sync input, `issue-tracker-outline-check` reads the Effort's latest
 outline, the Story's current description, and each synced commit's message and
