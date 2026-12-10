@@ -30,6 +30,16 @@ export function conversationsDir(): string {
   return join(dirname(issuesRoot), "conversations");
 }
 
+/** A conversation's meta and its newest transcript page, read over HTTP. */
+export async function fetchConversationDetail(apiBaseUrl: string, id: string) {
+  const url = `${apiBaseUrl}/api/conversations/${id}`;
+  const [{ meta }, { events }] = await Promise.all([
+    fetch(url).then((r) => r.json()),
+    fetch(`${url}/transcript`).then((r) => r.json()),
+  ]);
+  return { meta, transcript: events };
+}
+
 export type ConversationRouter = {
   server: Server;
   baseUrl: string;

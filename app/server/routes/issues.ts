@@ -81,6 +81,8 @@ import {
   readIssueOrThrow,
   remove,
 } from "../services/issues.js";
+import { listTag } from "../services/issues-list-tag.js";
+import { implementingOverlayFacts } from "../services/implementing-status.js";
 import { patchIssue } from "../services/root-merge-settings.js";
 import {
   appendThreadEvent,
@@ -202,9 +204,17 @@ export function createIssuesRouter(
   router.get(
     "/",
     asyncRoute((req, res) => {
-      res.json(
-        applyArchivedListQuery(list(), parseArchivedListQuery(req.query.archived)),
-      );
+      const archived = parseArchivedListQuery(req.query.archived);
+      const overlay = implementingOverlayFacts();
+      const tag = listTag(overlay, archived);
+      if (tag) {
+        res.set("ETag", tag);
+        if (req.fresh) {
+          res.status(304).end();
+          return;
+        }
+      }
+      res.json(applyArchivedListQuery(list(overlay), archived));
     }),
   );
 

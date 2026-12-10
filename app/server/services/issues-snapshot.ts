@@ -10,7 +10,9 @@ import {
   type LocatedRecord,
   type ParsedIssue,
 } from "./issues-file.js";
+import { holdsIssuesStoreLock } from "./issues-store-lock.js";
 import { ensurePullRequestMergePolicyRewritten } from "./merge-policy-pull-request.js";
+import { storeChangeCount, watchedStoreDir } from "./store-changes.js";
 import { splitCommentLog } from "./thread-state.js";
 import { noteStoreSize, timePhase } from "./trace-meter.js";
 
@@ -51,6 +53,10 @@ const ABSENT_STAT_KEY = "";
 // re-read rather than trusted on stats alone.
 const RACY_WINDOW_MS = 2000;
 
+// A watcher can drop events (an inotify queue overflow is silent), so even an
+// unchanged store is rescanned this often.
+const TRUSTED_SNAPSHOT_MAX_AGE_MS = 10_000;
+
 let cache:
   | {
       dir: string;
@@ -61,6 +67,8 @@ let cache:
       // Keyed by comments.jsonl path.
       comments: Map<string, CommentEntry>;
       snapshot: IssueSnapshot;
+      changesAtScan: number;
+      scannedAtMs: number;
     }
   | undefined;
 let nextVersion = 1;
@@ -184,22 +192,41 @@ function build(
 }
 
 /**
- * The store's parsed issues, revalidated against each record file's stats on
- * every call: unchanged files cost a stat, and only new or rewritten files are
- * read and parsed. Writes from any process are visible on the next call.
- * comments.jsonl problem results are revalidated the same way.
+ * The store's parsed issues, revalidated against each record file's stats:
+ * unchanged files cost a stat, and only new or rewritten files are read and
+ * parsed. comments.jsonl problem results are revalidated the same way. While
+ * the store watcher reports no change since the last scan, that scan is reused.
+ * Writes from this process are visible on the next call; writes from another
+ * process once the watcher sees them.
  */
 export function readSnapshot(): IssueSnapshot {
   return timePhase("storeRead", () => {
-    const snapshot = revalidateSnapshot();
+    ensurePullRequestMergePolicyRewritten();
+    const snapshot = trustedSnapshot() ?? revalidateSnapshot();
     noteStoreSize(snapshot.issues.length);
     return snapshot;
   });
 }
 
+// Inside a lock hold the caller may be reading back its own direct writes,
+// which count as a change only once the hold releases.
+function trustedSnapshot(): IssueSnapshot | undefined {
+  if (
+    cache?.dir !== issuesDir ||
+    watchedStoreDir() !== issuesDir ||
+    holdsIssuesStoreLock() ||
+    cache.changesAtScan !== storeChangeCount() ||
+    Date.now() - cache.scannedAtMs >= TRUSTED_SNAPSHOT_MAX_AGE_MS
+  ) {
+    return undefined;
+  }
+  return cache.snapshot;
+}
+
 function revalidateSnapshot(): IssueSnapshot {
-  ensurePullRequestMergePolicyRewritten();
-  // Captured before any stat so a write racing this scan reads as recent.
+  // Both captured before any stat: a write racing this scan reads as recent,
+  // and the change it makes forces the next read to scan again.
+  const changesAtScan = storeChangeCount();
   const nowMs = Date.now();
   const prior = cache?.dir === issuesDir ? cache : undefined;
   const { records, problems: locationProblems } = locateAllRecords();
@@ -251,6 +278,15 @@ function revalidateSnapshot(): IssueSnapshot {
   } else {
     snapshot = build(records, locationProblems, entries, published);
   }
-  cache = { dir: issuesDir, records, locationProblems, entries, comments, snapshot };
+  cache = {
+    dir: issuesDir,
+    records,
+    locationProblems,
+    entries,
+    comments,
+    snapshot,
+    changesAtScan,
+    scannedAtMs: nowMs,
+  };
   return snapshot;
 }

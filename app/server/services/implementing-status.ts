@@ -9,7 +9,7 @@ export type ImplementingPresence = { live: boolean };
  * Non-archived implementing sessions per issue. Map presence means the
  * session is open; `live` means one of those sessions has a live run.
  */
-type OverlayFacts = {
+export type OverlayFacts = {
   liveRuns: Record<string, boolean>;
   /** Implementing session ids, including archived sessions. */
   implementingSessions: Map<string, string[]>;
@@ -83,6 +83,11 @@ export function hasActiveImplementingRun(issueId: string): boolean {
   return hasLiveRun(sessionsByIssueChannel("implementing").get(issueId));
 }
 
+/** Every conversation's implementing and live-run facts, as `mergeImplementingOverlay` reads them. */
+export function implementingOverlayFacts(): OverlayFacts {
+  return conversationOverlayFacts(listIndexedConversationMetas(), isRunLive);
+}
+
 /**
  * After `derive()`, overlay live implementing sessions onto work root status
  * and set `liveRun` on every issue in the graph.
@@ -90,9 +95,8 @@ export function hasActiveImplementingRun(issueId: string): boolean {
 export function mergeImplementingOverlay(
   issues: Issue[],
   derived: Record<string, DerivedState>,
+  { liveRuns, implementingSessions, openImplementing }: OverlayFacts,
 ): void {
-  const { liveRuns, implementingSessions, openImplementing } =
-    conversationOverlayFacts(listIndexedConversationMetas(), isRunLive);
 
   for (const issue of issues) {
     const liveRun = liveRuns[issue.id] === true;

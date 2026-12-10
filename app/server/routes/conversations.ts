@@ -45,6 +45,7 @@ import {
   assertConversationListItem,
   assertConversationTranscriptPage,
   type ConversationActiveRun,
+  type ConversationMetaDetail,
   type ConversationMetaPatch,
 } from "../schemas.js";
 
@@ -231,7 +232,10 @@ export function createConversationsRouter(
   router.get(
     "/:id",
     asyncRoute(async (req, res) => {
-      res.json(readConversation(req.params.id));
+      const detail: ConversationMetaDetail = {
+        meta: readConversationMeta(req.params.id),
+      };
+      res.json(detail);
     }),
   );
 

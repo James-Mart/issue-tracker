@@ -22,7 +22,11 @@ import {
 import { IssueError } from "./errors.js";
 import { nextSiblingOrder, siblingGroupKey } from "../order.js";
 import { derive } from "./derive.js";
-import { mergeImplementingOverlay } from "./implementing-status.js";
+import {
+  implementingOverlayFacts,
+  mergeImplementingOverlay,
+  type OverlayFacts,
+} from "./implementing-status.js";
 import { checkIntegrity, problemsFor, problemsForIds } from "./integrity.js";
 import { mergeIssue } from "./merge.js";
 import { branchNameRenameError } from "./merge-base.js";
@@ -173,11 +177,11 @@ export function readMigratedSnapshot(): IssueSnapshot {
 }
 
 /** Every issue in the store, archived ones included. */
-export function list(): IssuesResponse {
+export function list(overlay: OverlayFacts = implementingOverlayFacts()): IssuesResponse {
   const snapshot = readMigratedSnapshot();
   const issues = [...snapshot.issues];
   const derived = derive(issues);
-  mergeImplementingOverlay(issues, derived.byId);
+  mergeImplementingOverlay(issues, derived.byId, overlay);
   // Malformed comments.jsonl lines stay on the list. The snapshot revalidates
   // each file's stats and re-parses only files that changed, so an append from
   // any process shows up on the next list.
@@ -190,6 +194,7 @@ export function list(): IssuesResponse {
 }
 
 export function read(id: string): IssueDetail {
+  const access = storeMigrationsPending() ? "write" : "read";
   return withIssuesStoreLock(() => {
     // Surface post-migration fields on show/detail without requiring a prior list.
     ensureMigrations();
@@ -200,7 +205,7 @@ export function read(id: string): IssueDetail {
       throw new IssueError("validation", problem?.message ?? `invalid issue "${id}"`);
     }
     return toIssueDetail(issue, text, readDescription(id));
-  });
+  }, access);
 }
 
 export function readIssueOrThrow(id: string): Issue {

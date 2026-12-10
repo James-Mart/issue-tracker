@@ -3,9 +3,9 @@ import { request } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
 import type {
   ConversationActiveRun,
-  ConversationDetail,
   ConversationListItem,
   ConversationMeta,
+  ConversationMetaDetail,
   ConversationTranscriptPage,
 } from "@server/schemas";
 
@@ -62,8 +62,10 @@ export function forkConversation(
   });
 }
 
-export function getConversationDetail(id: string): Promise<ConversationDetail> {
-  return request<ConversationDetail>(
+export function getConversationDetail(
+  id: string,
+): Promise<ConversationMetaDetail> {
+  return request<ConversationMetaDetail>(
     `/api/conversations/${encodeURIComponent(id)}`,
   );
 }

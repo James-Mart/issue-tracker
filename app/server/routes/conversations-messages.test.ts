@@ -5,6 +5,7 @@ import {
   type ConversationRouter,
   startConversationRouter,
   useConversationsTestFixtures,
+  fetchConversationDetail,
 } from "./conversations.test-harness.js";
 
 useConversationsTestFixtures({ listen: false });
@@ -40,9 +41,7 @@ describe("POST /api/conversations/:id/messages when the agent never starts", () 
     expect(send.status).toBe(502);
     expect(await send.json()).toEqual({ error: "Invalid API key" });
 
-    const detail = await fetch(`${router.baseUrl}/api/conversations/${created.id}`).then(
-      (r) => r.json(),
-    );
+    const detail = await fetchConversationDetail(router.baseUrl, created.id);
     expect(detail.transcript.map((e: { type: string }) => e.type)).toEqual([
       "prompt",
       "error",

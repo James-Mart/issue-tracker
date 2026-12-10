@@ -823,7 +823,7 @@ export async function startConversationPrompt(
   assertGuestAllowsAgentLaunch(GUEST_REFUSED_CONVERSATION_PROMPT);
   const persistPrompt = opts?.persistPrompt !== false;
   const attachments = opts?.attachments;
-  const { meta } = readConversation(conversationId);
+  const meta = readConversationMeta(conversationId);
   if (meta.pendingMessage) {
     await setPendingMessage(conversationId, null);
   }

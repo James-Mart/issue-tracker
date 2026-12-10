@@ -1,11 +1,12 @@
 import chokidar, { type FSWatcher } from "chokidar";
-import { basename, dirname, relative, sep } from "path";
+import { basename, dirname, join, relative, sep } from "path";
 import { issuesDir } from "../config.js";
 import type {
   IssueEventScope,
   IssueEventType,
 } from "../schemas.js";
 import { publishFrame } from "./conversation-stream.js";
+import { noteStoreChange, setWatchedStoreDir } from "./store-changes.js";
 
 export const ISSUES_TOPIC = "issues";
 
@@ -55,6 +56,16 @@ function isWriteScaffolding(filePath: string): boolean {
   return dirname(filePath) === issuesDir && name.startsWith(".");
 }
 
+// Raw events arrive as soon as the write lands, before awaitWriteFinish settles
+// it into an add or change, so readers stop trusting their snapshot right away.
+function noteRawChange(_event: string, name: string | null, details: unknown): void {
+  const watchedPath = (details as { watchedPath?: unknown } | undefined)?.watchedPath;
+  if (name && typeof watchedPath === "string" && isWriteScaffolding(join(watchedPath, name))) {
+    return;
+  }
+  noteStoreChange();
+}
+
 /** Start the issues-dir watcher once; publishes frames on the `issues` topic. */
 export function startIssueEventsWatcher(): void {
   if (watcher) return;
@@ -64,9 +75,14 @@ export function startIssueEventsWatcher(): void {
     awaitWriteFinish: { stabilityThreshold: 80, pollInterval: 20 },
   });
   watcher
+    .on("raw", noteRawChange)
+    .on("ready", () => setWatchedStoreDir(issuesDir))
     .on("add", (path) => emit("add", path))
     .on("change", (path) => emit("change", path))
     .on("unlink", (path) => emit("unlink", path))
     .on("unlinkDir", (path) => emit("unlink-dir", path))
-    .on("error", (err) => console.error("issues watcher error:", err));
+    .on("error", (err) => {
+      setWatchedStoreDir(undefined);
+      console.error("issues watcher error:", err);
+    });
 }

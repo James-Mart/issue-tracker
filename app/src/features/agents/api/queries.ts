@@ -1,8 +1,8 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import type { CapabilityCatalog } from "@server/services/capability-catalog";
 import type {
-  ConversationDetail,
   ConversationListItem,
+  ConversationMetaDetail,
   ConversationTranscriptPage,
 } from "@server/schemas";
 import {
@@ -33,7 +33,7 @@ export function useConversationsQuery(
 /** Loads an issue-anchored conversation the roster omits, so a direct URL can open it. */
 export function useConversationDetailQuery(
   conversationId: string | undefined,
-): UseQueryResult<ConversationDetail, Error> {
+): UseQueryResult<ConversationMetaDetail, Error> {
   return useQuery({
     queryKey: agentsKeys.detail(conversationId ?? ""),
     queryFn: () => getConversationDetail(conversationId!),
