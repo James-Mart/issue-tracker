@@ -18,6 +18,7 @@ import {
   reviewPrSourceSchema,
   reviewSubmissionSchema,
 } from "./review-state.js";
+import { commitSyncCheckSchema } from "./commit-sync-check.js";
 import { supportingDocRefSchema, type SupportingDocRef } from "./supporting-doc.js";
 import type {
   FileCommentAnchor,
@@ -616,6 +617,8 @@ export const storySchema = z.object({
   // The source work root's Story this one was copied from. Written when a
   // proposal is applied, never changed.
   copiedFrom: nonEmpty.optional(),
+  // System-written by commit-sync outline checks. Patches are refused.
+  commitSyncCheck: commitSyncCheckSchema.optional(),
   ...mutableCommon,
   ...orderField,
   ...timestamps,
@@ -729,16 +732,30 @@ export type TaskRecord = Extract<Issue, { kind: "task" }> & {
 
 export type IssueRecord = Exclude<Issue, { kind: "task" }> | TaskRecord;
 
-/** A pending outline draft owned by one review submission's outline check. */
-export const outlinePendingDraftSchema = z
-  .object({
-    body: z.string(),
-    review: z.string().min(1),
-    submission: z.string().min(1),
-  })
-  .strict();
+const reviewDraftOwnerSchema = z.object({
+  review: z.string().min(1),
+  submission: z.string().min(1),
+});
+
+const storyDraftOwnerSchema = z.object({
+  story: z.string().min(1),
+});
+
+/**
+ * A pending outline draft owned by one outline check: a review submission's
+ * (`review`, `submission`) or a Story's commit-sync check (`story`).
+ */
+export const outlinePendingDraftSchema = z.union([
+  reviewDraftOwnerSchema.extend({ body: z.string() }).strict(),
+  storyDraftOwnerSchema.extend({ body: z.string() }).strict(),
+]);
 
 export type OutlinePendingDraft = z.infer<typeof outlinePendingDraftSchema>;
+
+/** The outline check a pending draft belongs to. */
+export type OutlineDraftOwner =
+  | z.infer<typeof reviewDraftOwnerSchema>
+  | z.infer<typeof storyDraftOwnerSchema>;
 
 export type IssueDetail = IssueRecord & {
   description: string;

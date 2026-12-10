@@ -16,6 +16,7 @@ import {
   type Comment,
   type CommentInput,
   type CommentMessage,
+  type CommitSyncCheck,
   type Issue,
   type IssueKind,
   type ThreadView,
@@ -166,6 +167,35 @@ function labelIdsForView(issue: Issue): string[] {
   return [];
 }
 
+function formatCommitSyncCheckLines(check: CommitSyncCheck): string[] {
+  const lines = [
+    `commitSyncCheck.status: ${check.status}`,
+    `commitSyncCheck.outline: ${check.outline}`,
+  ];
+  if (check.verdict !== undefined) {
+    lines.push(`commitSyncCheck.verdict: ${check.verdict}`);
+  }
+  if (check.version !== undefined) {
+    lines.push(`commitSyncCheck.version: ${check.version}`);
+  }
+  lines.push(`commitSyncCheck.commits: ${check.commits.join(", ")}`);
+  if (check.conversationId !== undefined) {
+    lines.push(`commitSyncCheck.conversationId: ${check.conversationId}`);
+  }
+  if (check.reconcilerConversationId !== undefined) {
+    lines.push(`commitSyncCheck.reconcilerConversationId: ${check.reconcilerConversationId}`);
+  }
+  if (check.descriptionUpdated) {
+    lines.push("commitSyncCheck.descriptionUpdated: true");
+  }
+  if (check.failure !== undefined) {
+    lines.push(
+      `commitSyncCheck.failure: ${check.failure.phase} — ${check.failure.reason}`,
+    );
+  }
+  return lines;
+}
+
 type SnapshotViewIssue = Extract<Issue, { kind: "story" | "task" | "review" }>;
 type DirectViewIssue = Extract<Issue, { kind: "project" | "root" }>;
 
@@ -289,6 +319,9 @@ async function printIssueView(
     }
     if (ctx.detail.review) lines.push(`review: ${ctx.detail.review}`);
     if (ctx.detail.needsRebase) lines.push(`needsRebase: ${ctx.detail.needsRebase}`);
+    if (ctx.detail.commitSyncCheck) {
+      lines.push(...formatCommitSyncCheckLines(ctx.detail.commitSyncCheck));
+    }
   }
   if (ctx.mode === "snapshot" && ctx.detail.kind === "review") {
     if (ctx.detail.story) lines.push(`story: ${ctx.detail.story}`);

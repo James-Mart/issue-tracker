@@ -35,6 +35,7 @@ import {
 import { assertKind, registerKindGetSet } from "./cli-kind.js";
 import { registerBareIdOps, registerKindOps } from "./cli-ops.js";
 import { registerReviewOutlineCheckCommands } from "./cli-review-outline-check.js";
+import { registerStoryOutlineCheckCommands } from "./cli-story-outline-check.js";
 import { registerReviewStandardsCommands } from "./cli-review-standards.js";
 import { registerRootProposalCommands } from "./cli-root-proposal.js";
 import { taskHeadCommit } from "./server/services/commit-sha.js";
@@ -615,6 +616,7 @@ function createIssueProgram(run: Run): Command {
             console.log(formatIdCountLine("created", created));
           }),
         );
+      registerStoryOutlineCheckCommands(kindCmd, run);
       const worktreeCmd = kindCmd
         .command("worktree")
         .description("create, attach, remove, or re-run setup for a Story worktree");

@@ -17,6 +17,7 @@ import {
 } from "./outline-draft-mockups.js";
 import { withOutlineMockupsLock } from "./outline-mockup-store.js";
 import {
+  isOutlineDraftOwnedByStory,
   readOutlineDraft,
   removeOutlineDraft,
   writeOutlineDraft,
@@ -59,17 +60,45 @@ export function rewriteOutlineDraftBody(
   return next;
 }
 
+function removePendingDraftUnderLock(
+  id: string,
+  shouldRemove?: () => boolean,
+): Promise<void> {
+  return withOutlineMockupsLock(id, () =>
+    serialize(() => {
+      if (shouldRemove && !shouldRemove()) return;
+      revertDraftMockups(id);
+      removeOutlineDraft(id);
+    }),
+  );
+}
+
 /** Drop the pending draft when `not-now` settles the gate. */
 export async function removePendingDraftForNotNow(id: string): Promise<void> {
   requireEffortDirectory(id);
   if (readOutlineDraft(id) === undefined) {
     throw new IssueError("validation", `outline "${id}" has no pending draft`);
   }
-  await withOutlineMockupsLock(id, () =>
-    serialize(() => {
-      revertDraftMockups(id);
-      removeOutlineDraft(id);
-    }),
+  await removePendingDraftUnderLock(id);
+}
+
+/**
+ * Drop the pending draft when one exists and belongs to `storyId`. Leaves
+ * drafts owned by other checks untouched. `shouldDiscard`, when provided,
+ * re-checks caller state under the store lock so a concurrent transition
+ * cannot lose a draft.
+ */
+export async function discardStoryOwnedPendingDraftIfPresent(
+  outlineId: string,
+  storyId: string,
+  shouldDiscard?: () => boolean,
+): Promise<void> {
+  if (!isOutlineDraftOwnedByStory(readOutlineDraft(outlineId), storyId)) return;
+  await removePendingDraftUnderLock(
+    outlineId,
+    () =>
+      (!shouldDiscard || shouldDiscard()) &&
+      isOutlineDraftOwnedByStory(readOutlineDraft(outlineId), storyId),
   );
 }
 

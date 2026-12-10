@@ -8,6 +8,7 @@ import { serialize } from "./issues.js";
 import { replaceFileAtomically, withIssuesStoreLock } from "./issues-store-lock.js";
 import {
   assertNoPendingOutlineDraft,
+  describeOutlineDraftOwner,
   draftMatchesSavedBody,
   outlineDraftPath,
 } from "./outline-draft-store.js";
@@ -147,7 +148,7 @@ export function saveOutline(
     assertNoPendingOutlineDraft(
       outlineDraftPath(effortId),
       (draft) =>
-        `effort "${effortId}" outline save refused: review "${draft.review}" has an open draft (issue effort outline draft)`,
+        `effort "${effortId}" outline save refused: ${describeOutlineDraftOwner(draft)} has an open draft (issue effort outline draft)`,
     );
     const versions = savedVersionNumbers(effortId);
     const latest = latestSavedVersion(versions);
@@ -159,7 +160,7 @@ export function saveOutline(
 }
 
 /**
- * Save the review-owned draft's body as the next version. A body that
+ * Save the pending draft's body as the next version. A body that
  * matches the latest saved one is refused. The caller holds the store write.
  */
 export function saveDraftAsOutlineVersion(effortId: string, draft: string): number {

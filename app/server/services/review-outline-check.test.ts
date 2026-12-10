@@ -15,6 +15,7 @@ import {
 async function load() {
   const tasking = await import("./review-tasking.js");
   const check = await import("./review-outline-check.js");
+  const gate = await import("./outline-draft-gate.js");
   const issues = await import("./issues.js");
   const threads = await import("./thread-events.js");
   const reviews = await import("./reviews.js");
@@ -26,6 +27,7 @@ async function load() {
   return {
     ...tasking,
     ...check,
+    ...gate,
     ...issues,
     ...threads,
     ...reviews,

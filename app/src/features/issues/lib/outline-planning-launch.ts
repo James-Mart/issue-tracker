@@ -187,15 +187,26 @@ export function shapeApprovedFillMessage(rootId: string, mode: "decompose" | "up
   );
 }
 
-/** First prompt for the reconciler on one root. `storyId` limits the rewrite. */
+/**
+ * First prompt for the reconciler on one root. `storyId` limits the rewrite;
+ * `taskIds` names Tasks it stamps with the version besides those it rewrites.
+ */
 function outlineReconcilerSessionMessage(
-  input: OutlineSource & { version: number; rootId: string; storyId?: string },
+  input: OutlineSource & {
+    version: number;
+    rootId: string;
+    storyId?: string;
+    taskIds?: readonly string[];
+  },
 ): string {
-  const message =
+  let message =
     `Effort: \`${input.effortId}\`. Version: \`${input.version}\`. ` +
     `Root: \`${input.rootId}\`.`;
-  if (!input.storyId) return message;
-  return `${message} Story: \`${input.storyId}\`.`;
+  if (input.storyId) message += ` Story: \`${input.storyId}\`.`;
+  if (input.taskIds) {
+    message += ` Tasks: ${input.taskIds.map((id) => `\`${id}\``).join(", ")}.`;
+  }
+  return message;
 }
 
 /**
@@ -223,7 +234,13 @@ export type OutlinePlacementStep =
       shapeGate: ShapeGate;
       slot: DecomposerSlot;
     }
-  | { role: "reconciler"; version: number; rootId: string; storyId?: string }
+  | {
+      role: "reconciler";
+      version: number;
+      rootId: string;
+      storyId?: string;
+      taskIds?: readonly string[];
+    }
   | { role: "polish"; version: number; rootId: string; from?: number };
 
 /** First prompt for one placement-chain step on `source`. */
@@ -245,14 +262,33 @@ export function outlineDescriberSessionMessage(effortId: string): string {
   return `Effort: \`${effortId}\`.`;
 }
 
-/** First prompt for checking an Effort's outline against submitted review threads. */
-export function outlineCheckSessionMessage(input: {
-  effortId: string;
-  reviewId: string;
-  submissionId: string;
-  storyId: string;
-  threadIds: readonly string[];
-}): string {
+/** Input for an outline check session: submitted review threads or synced Story commits. */
+export type OutlineCheckSessionInput =
+  | {
+      kind: "review";
+      reviewId: string;
+      submissionId: string;
+      storyId: string;
+      threadIds: readonly string[];
+    }
+  | {
+      kind: "commit-sync";
+      storyId: string;
+      commits: readonly string[];
+      taskIds: readonly string[];
+    };
+
+/** First prompt for checking an Effort's outline against review threads or synced commits. */
+export function outlineCheckSessionMessage(
+  input: OutlineSource & OutlineCheckSessionInput,
+): string {
+  if (input.kind === "commit-sync") {
+    return (
+      `Effort: \`${input.effortId}\`. Story: \`${input.storyId}\`. ` +
+      `Commits: ${input.commits.map((sha) => `\`${sha}\``).join(", ")}. ` +
+      `Tasks: ${input.taskIds.map((id) => `\`${id}\``).join(", ")}.`
+    );
+  }
   return (
     `Effort: \`${input.effortId}\`. Review: \`${input.reviewId}\`. ` +
     `Submission: \`${input.submissionId}\`. Story: \`${input.storyId}\`. ` +

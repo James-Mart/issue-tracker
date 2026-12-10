@@ -93,6 +93,7 @@ export const STORY_RUNTIME_OPTIONAL_KEYS = [
   "coversOutlineVersion",
   "locked",
   "copiedFrom",
+  "commitSyncCheck",
   "prDescription",
 ] as const;
 

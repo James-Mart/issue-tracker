@@ -14,7 +14,9 @@ export function registerOutlineDraftCommands(
 ): void {
   const draft = parent
     .command("draft")
-    .description("the outline's one pending body, owned by a review's outline check");
+    .description(
+      "the outline's one pending body, owned by a review's or a Story's outline check",
+    );
 
   draft
     .command("set")
@@ -25,7 +27,7 @@ export function registerOutlineDraftCommands(
       run(async () => {
         idArg.require(id);
         const { setOutlineDraft } = await import(
-          "./server/services/review-outline-check.js"
+          "./server/services/outline-draft-gate.js"
         );
         return setOutlineDraft(id, readCliFileArg(file));
       }),
@@ -42,8 +44,12 @@ export function registerOutlineDraftCommands(
       .action((id: string) =>
         run(async () => {
           idArg.require(id);
-          const { formatOutlineCheckVerdict, settleOutlineDraft } =
-            await import("./server/services/review-outline-check.js");
+          const { settleOutlineDraft } = await import(
+            "./server/services/outline-draft-gate.js"
+          );
+          const { formatOutlineCheckVerdict } = await import(
+            "./server/services/review-outline-check.js"
+          );
           const check = await settleOutlineDraft(id, verdict);
           process.stdout.write(`${formatOutlineCheckVerdict(check)}\n`);
         }),

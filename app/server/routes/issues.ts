@@ -111,6 +111,10 @@ import {
   storyCommitSync,
   syncTasksFromCommits,
 } from "../services/story-commit-sync.js";
+import {
+  launchCommitSyncCheck,
+  recordCommitSyncOutlineCheckAction,
+} from "../services/story-commit-sync-check.js";
 import { MERGED_STORY_APPEND_ERROR } from "../services/append.js";
 import { requireProjectWorkspace } from "../services/project-workspace.js";
 import { readIssueChange, readIssueChangeFile } from "../services/change.js";
@@ -133,7 +137,7 @@ import {
   parseOutlineDraftBody,
   replaceOutlineDraft,
 } from "../services/outline-draft.js";
-import { settleOutlineDraft } from "../services/review-outline-check.js";
+import { settleOutlineDraft } from "../services/outline-draft-gate.js";
 import {
   applyArchivedListQuery,
   parseArchivedListQuery,
@@ -343,8 +347,7 @@ export function createIssuesRouter(
     "/:id/outline-draft/approve",
     asyncRoute(async (req, res) => {
       assertEmptyOutlineDraftApprove(req.body);
-      const check = await settleOutlineDraft(req.params.id, "yes");
-      res.json(check);
+      res.json(await settleOutlineDraft(req.params.id, "yes", sessions));
     }),
   );
 
@@ -766,7 +769,25 @@ export function createIssuesRouter(
   router.post(
     "/:id/sync-from-commits",
     asyncRoute(async (req, res) => {
-      res.status(201).json(await syncTasksFromCommits(req.params.id));
+      const result = await syncTasksFromCommits(req.params.id);
+      if (result.commitSyncCheck) {
+        await launchCommitSyncCheck(req.params.id, sessions);
+      }
+      res.status(201).json({ created: result.created });
+    }),
+  );
+
+  router.post(
+    "/:id/outline-check/:action",
+    asyncRoute(async (req, res) => {
+      res.json(
+        await recordCommitSyncOutlineCheckAction(
+          req.params.id,
+          req.params.action,
+          req.body,
+          sessions,
+        ),
+      );
     }),
   );
 

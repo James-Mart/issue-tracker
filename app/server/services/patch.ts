@@ -36,6 +36,7 @@ export function validateSystemWrittenPatch(patch: IssuePatch): void {
     "source",
     "createdByDecomposition",
     "copiedFrom",
+    "commitSyncCheck",
     "leftOut",
   ] as const) {
     if (patch[field] !== undefined) {

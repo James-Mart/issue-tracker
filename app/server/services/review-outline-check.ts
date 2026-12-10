@@ -1,7 +1,5 @@
 import type { Issue } from "../schemas.js";
 import { latestOutlineVersion } from "./effort-outline.js";
-import { createEffortCheckSession } from "./effort-placement-session.js";
-import { requireEffortDirectory } from "./effort-store.js";
 import {
   OUTLINE_CHECK_VERDICTS,
   type OutlineCheck,
@@ -9,30 +7,22 @@ import {
   type ReviewRecordView,
   type ReviewSubmission,
 } from "../schemas/review.js";
-import {
-  startIdleConversationTurn,
-  type ConversationMessageSessions,
-} from "./conversation-message.js";
-import {
-  deleteConversation,
-  readConversationMeta,
-  startFirstPrompt,
-} from "./conversations.js";
+import type { ConversationMessageSessions } from "./conversation-message.js";
+import { readConversationMeta } from "./conversations.js";
 import { IssueError } from "./errors.js";
-import { readAll, readReviewOrThrow, serialize } from "./issues.js";
-import { readOutlineDraft, writeOutlineDraft } from "./outline-draft-store.js";
+import { readAll, readReviewOrThrow } from "./issues.js";
+import {
+  OUTLINE_CHECK_RESUME_PROMPT,
+  resumeOrStartEffortOutlineCheckSession,
+} from "./outline-check-session.js";
+import { readOutlineDraft } from "./outline-draft-store.js";
 import {
   removePendingDraftForNotNow,
-  rewriteOutlineDraftBody,
   saveOutlineDraftVersion,
 } from "./outline-draft.js";
 import { patchStoredSubmission, readReviewView } from "./reviews.js";
 
-export { OUTLINE_CHECK_VERDICTS, type OutlineCheckVerdict };
-
-/** Sent when a retry re-enters a check conversation that already exists. */
-export const OUTLINE_CHECK_RESUME_PROMPT =
-  "The outline check stopped before it settled. Continue it from where it stopped.";
+export { OUTLINE_CHECK_RESUME_PROMPT, OUTLINE_CHECK_VERDICTS, type OutlineCheckVerdict };
 
 type CheckedSubmission = ReviewSubmission & { outlineCheck: OutlineCheck };
 
@@ -100,38 +90,26 @@ export async function launchOutlineCheck(
   sessions: ConversationMessageSessions,
 ): Promise<void> {
   const check = submission.outlineCheck;
-  if (check.conversationId && !readConversationMeta(check.conversationId).archived) {
-    const resumed = await startIdleConversationTurn(
-      check.conversationId,
-      OUTLINE_CHECK_RESUME_PROMPT,
-      sessions,
-    );
-    if (!resumed.ok) throw new Error(resumed.message);
-    return;
-  }
-  if (readOutlineDraft(check.outline) !== undefined) {
-    throw new IssueError(
-      "conflict",
-      `outline "${check.outline}" already has a pending draft — approve or discard it, then retry`,
-    );
-  }
-  const { meta, firstPrompt } = await createEffortCheckSession(
-    check.outline,
-    { reviewId: review.id, submissionId: submission.id, storyId, threadIds },
+  await resumeOrStartEffortOutlineCheckSession({
+    effortId: check.outline,
+    conversationId: check.conversationId,
+    session: {
+      kind: "review",
+      reviewId: review.id,
+      submissionId: submission.id,
+      storyId,
+      threadIds,
+    },
+    exclude: { reviewSubmission: { reviewId: review.id, submissionId: submission.id } },
+    pendingDraftMessage: `outline "${check.outline}" already has a pending draft — approve or discard it, then retry`,
+    recordConversation: (conversationId) => {
+      patchOutlineCheck(projectId, review.id, submission.id, (current) => ({
+        ...current,
+        conversationId,
+      }));
+    },
     sessions,
-  );
-  try {
-    patchOutlineCheck(projectId, review.id, submission.id, (current) => ({
-      ...current,
-      conversationId: meta.id,
-    }));
-  } catch (err) {
-    firstPrompt.claim.release();
-    await deleteConversation(meta.id);
-    throw err;
-  }
-  const started = await startFirstPrompt(meta.id, firstPrompt, sessions);
-  if (!started.ok) throw new Error(started.message);
+  });
 }
 
 /** The tasking submission whose outline check runs in `conversationId`. */
@@ -231,72 +209,8 @@ export async function recordOutlineCheckVerdict(
 }
 
 /** Stdout line for an outline-check verdict (`settled <version>` once settled). */
-export function formatOutlineCheckVerdict(check: OutlineCheck): string {
+export function formatOutlineCheckVerdict(check: { status: string; version?: number }): string {
   return check.status === "settled" ? `settled ${check.version}` : check.status;
-}
-
-/**
- * The outline-check gate's write. Opens a draft owned by the single outline
- * check in `checking` for this outline, or rewrites the open draft's text.
- */
-export function setOutlineDraft(id: string, body: string): Promise<void> {
-  return serialize(() => {
-    requireEffortDirectory(id);
-    if (readOutlineDraft(id)) {
-      rewriteOutlineDraftBody(id, body);
-      return;
-    }
-    const owner = soleCheckingOwner(id);
-    writeOutlineDraft(id, { body, review: owner.review, submission: owner.submission });
-  });
-}
-
-/** The one outline check in `checking` that may open this outline's draft. */
-function soleCheckingOwner(outlineId: string): { review: string; submission: string } {
-  let owner: { review: string; submission: string } | undefined;
-  for (const issue of readAll().issues) {
-    if (issue.kind !== "review") continue;
-    for (const submission of issue.submissions) {
-      const check = submission.outlineCheck;
-      if (
-        submission.status !== "tasking" ||
-        check?.outline !== outlineId ||
-        check.status !== "checking"
-      ) {
-        continue;
-      }
-      if (owner) {
-        throw new IssueError(
-          "conflict",
-          `outline "${outlineId}" has more than one outline check that can open a draft`,
-        );
-      }
-      owner = { review: issue.id, submission: submission.id };
-    }
-  }
-  if (!owner) {
-    throw new IssueError(
-      "validation",
-      `outline "${outlineId}" has no outline check that can open a draft`,
-    );
-  }
-  return owner;
-}
-
-/**
- * Settle the pending draft's outline-check gate. `yes` and `not-now` are the
- * same write as `issue review outline-check`.
- */
-export async function settleOutlineDraft(
-  outlineId: string,
-  verdict: "yes" | "not-now",
-): Promise<OutlineCheck> {
-  requireEffortDirectory(outlineId);
-  const draft = readOutlineDraft(outlineId);
-  if (!draft) {
-    throw new IssueError("validation", `outline "${outlineId}" has no pending draft`);
-  }
-  return recordOutlineCheckVerdict(draft.review, draft.submission, verdict);
 }
 
 function settledAtVersion(check: OutlineCheck, version: number): OutlineCheck {

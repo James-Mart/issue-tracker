@@ -61,7 +61,7 @@ export type EffortDetail = Effort & {
   artifacts: EffortArtifacts;
   /** Latest saved outline. Absent until version 1 exists. */
   outline?: EffortOutline;
-  /** Set while a review owns an outline draft that is not yet a version. */
+  /** Set while an outline check owns an outline draft that is not yet a version. */
   pendingDraft?: OutlinePendingDraft;
   lifecycle: EffortLifecycle;
 };

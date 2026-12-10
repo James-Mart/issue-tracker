@@ -18,6 +18,7 @@ outline it implements.
 - **Version** — the outline version to rewrite descriptions to
 - **Root** — the work root
 - **Story** — optional; limits scope to that Story
+- **Tasks** — optional; Task ids to stamp with Version
 
 ## Bootstrap
 

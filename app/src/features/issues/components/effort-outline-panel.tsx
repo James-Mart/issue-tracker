@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, GitCompare } from "lucide-react";
 import { PatchDiff } from "@pierre/diffs/react";
+import type { OutlineDraftOwner } from "@server/schemas";
 import type { EffortDetail, EffortOutline } from "@server/services/efforts";
 import { ShellInlineFault } from "@/app/shell-state";
 import { APP_THEME } from "@/lib/theme/theme";
@@ -16,6 +17,7 @@ import {
 } from "@/components/ui/select";
 import { useOutlineBodyQuery, useOutlineDiffQuery } from "../api/queries";
 import { linkedRootVersionLabel } from "../lib/effort-detail";
+import { issuePath } from "../lib/links";
 import type { LifecycleStage } from "../lib/effort-lifecycle";
 import { useIssueTitle } from "../hooks/use-issue-title";
 import { DetailEyebrow } from "./detail-section";
@@ -109,23 +111,23 @@ function EffortOutlineDiff({
 
 function EffortOutlineDraftNote({
   projectId,
-  reviewId,
+  owner,
 }: {
   projectId: string;
-  reviewId: string;
+  owner: OutlineDraftOwner;
 }) {
-  const title = useIssueTitle(reviewId);
+  const link =
+    "story" in owner
+      ? { id: owner.story, label: "Story", to: issuePath(projectId, owner.story) }
+      : { id: owner.review, label: "Review", to: reviewIssuePath(projectId, owner.review) };
+  const title = useIssueTitle(link.id);
   return (
     <p
       className="rounded-md border border-[hsl(var(--current)/0.4)] bg-card px-3 py-2 text-sm text-muted-foreground"
       data-testid="effort-outline-draft"
     >
-      <Link
-        to={reviewIssuePath(projectId, reviewId)}
-        title={title}
-        className="text-primary hover:underline"
-      >
-        Review
+      <Link to={link.to} title={title} className="text-primary hover:underline">
+        {link.label}
       </Link>
       {" owns an open outline draft — the published body below is unchanged until the draft lands or is discarded."}
     </p>
@@ -241,10 +243,7 @@ function OutlineReader({
         <LaunchStorybookButton effortId={effort.id} />
       </Toolbar>
       {effort.pendingDraft ? (
-        <EffortOutlineDraftNote
-          projectId={effort.partOf}
-          reviewId={effort.pendingDraft.review}
-        />
+        <EffortOutlineDraftNote projectId={effort.partOf} owner={effort.pendingDraft} />
       ) : null}
       {older && query.isPending ? (
         <p role="status" className="font-mono text-[11px] text-muted-foreground">
