@@ -6,13 +6,27 @@
 // holder's process group and slot count. Leases are read and written under a
 // lock file taken with an exclusive create. A lease whose process group has no
 // live process is removed by the next acquisition.
+//
+// When SLOT_WAIT_FILE_ENV names a file, each wait for slots appends one JSON
+// line when it starts and one when its slots are granted, so `npm test` can
+// leave that time off its deadline.
 
 import { randomUUID } from "node:crypto";
-import { linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  linkSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
 
 export const WORKER_SLOT_DIR = "/tmp/issue-tracker-vitest-slots";
+export const SLOT_WAIT_FILE_ENV = "VITEST_SLOT_WAIT_FILE";
 
 const GIB = 1024 ** 3;
 const SLOT_BYTES = 2 * GIB;
@@ -21,6 +35,7 @@ const LOCK_RETRY_MS = 10;
 const WAIT_POLL_MS = 250;
 
 type Lease = { path: string; pgid: number; slots: number };
+type SlotWait = { pid: number; waitStartedAt: number; acquiredAt?: number };
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -164,6 +179,37 @@ function readLeases(dir: string): Lease[] {
   return leases;
 }
 
+function recordSlotWait(wait: SlotWait): void {
+  const file = process.env[SLOT_WAIT_FILE_ENV];
+  if (file) appendFileSync(file, `${JSON.stringify(wait)}\n`);
+}
+
+/**
+ * Milliseconds spent waiting for slots as recorded in `file`, counting a wait
+ * that has not been granted yet up to `now`. A missing file is no wait.
+ */
+export function recordedSlotWaitMs(file: string, now: number): number {
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch (err) {
+    if (isMissing(err)) return 0;
+    throw err;
+  }
+  const waits = new Map<string, { start: number; end: number }>();
+  // The last element is "" or a line whose append is still in progress.
+  for (const line of text.split("\n").slice(0, -1)) {
+    const { pid, waitStartedAt, acquiredAt } = JSON.parse(line) as SlotWait;
+    const key = `${pid}:${waitStartedAt}`;
+    if (acquiredAt !== undefined || !waits.has(key)) {
+      waits.set(key, { start: waitStartedAt, end: acquiredAt ?? now });
+    }
+  }
+  let total = 0;
+  for (const { start, end } of waits.values()) total += Math.max(0, end - start);
+  return total;
+}
+
 /** A multi-slot request never takes the last free slot; a one-slot request may. */
 function elasticGrant(requested: number, free: number): number {
   return requested === 1 ? Math.min(1, free) : Math.min(requested, free - 1);
@@ -194,7 +240,7 @@ export async function acquireWorkerSlots(
   const budget = computeWorkerSlotBudget();
   const pgid = ownProcessGroup();
   mkdirSync(dir, { recursive: true });
-  let announced = false;
+  let waitStartedAt: number | undefined;
   for (;;) {
     const attempt = await withLock(dir, () => {
       const live = liveProcessGroups();
@@ -212,10 +258,14 @@ export async function acquireWorkerSlots(
     });
     if (attempt.granted) {
       process.on("exit", () => rmSync(attempt.path, { force: true }));
+      if (waitStartedAt !== undefined) {
+        recordSlotWait({ pid: process.pid, waitStartedAt, acquiredAt: Date.now() });
+      }
       return attempt.slots;
     }
-    if (!announced) {
-      announced = true;
+    if (waitStartedAt === undefined) {
+      waitStartedAt = Date.now();
+      recordSlotWait({ pid: process.pid, waitStartedAt });
       console.error(
         `worker-slot pool: waiting for ${requested} slot(s); ${attempt.held} of ${budget} held`,
       );
@@ -238,7 +288,7 @@ export async function acquireAllWorkerSlots(
   const budget = computeWorkerSlotBudget();
   const pgid = ownProcessGroup();
   mkdirSync(dir, { recursive: true });
-  let announced = false;
+  let waitStartedAt: number | undefined;
   for (;;) {
     const attempt = await withLock(dir, () => {
       const live = liveProcessGroups();
@@ -256,10 +306,14 @@ export async function acquireAllWorkerSlots(
     });
     if (attempt.granted) {
       process.on("exit", () => rmSync(attempt.path, { force: true }));
+      if (waitStartedAt !== undefined) {
+        recordSlotWait({ pid: process.pid, waitStartedAt, acquiredAt: Date.now() });
+      }
       return;
     }
-    if (!announced) {
-      announced = true;
+    if (waitStartedAt === undefined) {
+      waitStartedAt = Date.now();
+      recordSlotWait({ pid: process.pid, waitStartedAt });
       console.error(
         `worker-slot pool: waiting for all ${count} slot(s); ${attempt.held} of ${budget} held`,
       );

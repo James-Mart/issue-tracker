@@ -3,16 +3,20 @@
 //
 // Full run: the lint chain, then `typecheck`, then `vitest run`.
 // `npm test -- <path...>`: `vitest run <path...>` only.
-// Either way, one child process group, killed at four minutes (exit 124).
+// Either way, one child process group, killed at four minutes (exit 124). The
+// clock leaves out time the group spends waiting for worker slots.
 // This process subreaps descendants as they exit. A deadline SIGKILLs the
 // group and resolves 124 once it is collected. SIGINT and SIGTERM use the
 // stop sequence and exit only after the group is collected.
 
 import { spawn } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { ensureChildReaper, reapExitedChildren } from "../server/services/child-reaper.js";
+import { recordedSlotWaitMs, SLOT_WAIT_FILE_ENV } from "./worker-slot-pool.js";
 
 const APP_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -35,6 +39,7 @@ export const UNIT_SUITE_DEADLINE_MS = 240_000;
 const TERM_GRACE_MS = 8_000;
 const KILL_GRACE_MS = 2_000;
 const EXIT_POLL_MS = 100;
+const DEADLINE_RECHECK_MS = 1_000;
 
 type RecordedGroup = { pid: number; pgrp: number };
 
@@ -182,22 +187,26 @@ function handleDeadlineSignal(): void {
 /**
  * Resolves with the child's exit code when the child exits first.
  * When `deadlineMs` elapses first, SIGKILLs the child's process group
- * and resolves 124 once that group is collected.
+ * and resolves 124 once that group is collected. With `slotWaitFile`, the
+ * child's worker-slot waits recorded there extend the deadline.
  */
 export function runWithDeadline(options: {
   command: string;
   args: string[];
   cwd: string;
   deadlineMs: number;
+  slotWaitFile?: string;
 }): Promise<number> {
-  const { command, args, cwd, deadlineMs } = options;
+  const { command, args, cwd, deadlineMs, slotWaitFile } = options;
   ensureChildReaper();
   return new Promise((resolvePromise, reject) => {
+    const startedAt = Date.now();
     // New process group so a deadline kill reaches grandchildren.
     const child = spawn(command, args, {
       cwd,
       detached: true,
       stdio: "inherit",
+      env: slotWaitFile ? { ...process.env, [SLOT_WAIT_FILE_ENV]: slotWaitFile } : process.env,
     });
     if (child.pid !== undefined) {
       const info = readProcInfo(child.pid);
@@ -208,9 +217,17 @@ export function runWithDeadline(options: {
     let killed = false;
     let killedGroups: ReadonlySet<number> | null = null;
 
-    activeDeadlineTimer = setTimeout(() => {
+    const onDeadline = () => {
       const pid = child.pid;
       if (pid === undefined || settled || handlingSignal) return;
+      if (slotWaitFile) {
+        const now = Date.now();
+        const remaining = startedAt + deadlineMs + recordedSlotWaitMs(slotWaitFile, now) - now;
+        if (remaining > 0) {
+          activeDeadlineTimer = setTimeout(onDeadline, Math.max(remaining, DEADLINE_RECHECK_MS));
+          return;
+        }
+      }
       const info = readProcInfo(pid);
       const pgrp = info?.pgrp ?? pid;
       killed = true;
@@ -226,7 +243,8 @@ export function runWithDeadline(options: {
           reject(err);
         }
       }
-    }, deadlineMs);
+    };
+    activeDeadlineTimer = setTimeout(onDeadline, deadlineMs);
 
     child.on("error", (err) => {
       if (settled) return;
@@ -280,12 +298,15 @@ async function main(): Promise<void> {
   process.on("SIGINT", handleDeadlineSignal);
   process.on("SIGTERM", handleDeadlineSignal);
   const { command, args } = unitSuiteCommand(process.argv.slice(2));
+  const slotWaitFile = join(tmpdir(), `issue-tracker-slot-wait-${randomUUID()}.jsonl`);
+  process.on("exit", () => rmSync(slotWaitFile, { force: true }));
   try {
     const code = await runWithDeadline({
       command,
       args,
       cwd: APP_DIR,
       deadlineMs: UNIT_SUITE_DEADLINE_MS,
+      slotWaitFile,
     });
     if (handlingSignal) return;
     process.exit(code);
