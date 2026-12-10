@@ -175,6 +175,11 @@ const ACTIONS: Record<LifecycleActionId, LifecycleAction> = {
     tone: "quiet",
     destination: { kind: "dialog", dialog: "reconcile" },
   },
+  polish: {
+    label: "Polish only…",
+    tone: "quiet",
+    destination: { kind: "dialog", dialog: "polish" },
+  },
   derive: {
     label: "Derive work root…",
     tone: "quiet",
@@ -909,7 +914,9 @@ function rootOf(ctx: Context): EffortLifecycle["root"] {
     ...(derivable ? { reshaped } : {}),
     actions: [
       ...machineActions(ctx, "root").map((id) => ACTIONS[id]),
-      ...(ctx.phase === "Behind" ? [ACTIONS.update, ACTIONS.reconcile] : []),
+      ...(ctx.phase === "Behind"
+        ? machineActions(ctx, "effort").map((id) => ACTIONS[id])
+        : []),
       ...(derivable ? [ACTIONS.derive] : []),
     ],
   };

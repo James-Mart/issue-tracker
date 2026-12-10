@@ -35,6 +35,7 @@ export type LifecycleDialog =
   | "redecompose"
   | "update"
   | "reconcile"
+  | "polish"
   | "derive";
 
 export type LifecycleAction = {

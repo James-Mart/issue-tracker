@@ -107,10 +107,11 @@ export type PlacementRequest =
   | { action: Exclude<PlacementAction, "update"> };
 
 /**
- * Body of `POST /roots/:rootId/update`, `/reconcile`, and `/redecompose`.
- * Update and Redecompose take `shapeGate`, default `off`. Redecompose also
- * takes `secondProposal`, as `parseDecomposeRequest` does; an Update has one
- * proposal. Any other field is refused.
+ * Body of `POST /roots/:rootId/update`, `/reconcile`, `/polish`, and
+ * `/redecompose`. Update and Redecompose take `shapeGate`, default `off`.
+ * Redecompose also takes `secondProposal`, as `parseDecomposeRequest` does;
+ * an Update has one proposal. Reconcile only and Polish only take `{}`. Any
+ * other field is refused.
  */
 export function parsePlacementRequest(
   action: EffortPlacementAction,
