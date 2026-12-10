@@ -6,12 +6,14 @@ import {
   type CommitSyncCheckFailure,
   type ConversationMeta,
   type Issue,
+  type OutlineSessionRole,
   type UnchangedOutlineCheckBody,
 } from "../schemas.js";
 import { appendCommentLogRecords, buildStoredComment } from "./comment-append.js";
 import type { ConversationMessageSessions } from "./conversation-message.js";
 import { readConversationMeta, type BusyLookup } from "./conversations.js";
 import { latestOutlineVersion } from "./effort-outline.js";
+import { createEffortPlacementSession } from "./effort-placement-session.js";
 import { assertEmptyRequestBody } from "./empty-request-body.js";
 import { IssueError } from "./errors.js";
 import {
@@ -25,9 +27,10 @@ import {
   OUTLINE_CHECK_NO_VERDICT_ERROR,
   resumeOrStartEffortOutlineCheckSession,
   runOutcomeFailureReason,
+  startRecordedSession,
   type RunOutcome,
 } from "./outline-check-session.js";
-import { removePendingDraftForNotNow } from "./outline-draft.js";
+import { removePendingDraftForNotNow, saveOutlineDraftVersion } from "./outline-draft.js";
 import { describeOutlineDraftOwner, readOutlineDraft } from "./outline-draft-store.js";
 import { busyInAnyProcess } from "./source-supersession.js";
 
@@ -121,7 +124,21 @@ function conversationHasLiveOrStartingRun(
   return conversationId !== undefined && busy.isBusy(conversationId);
 }
 
-/** Stories whose `commitSyncCheck` is `checking` without a live or starting run. */
+/**
+ * A `checking` record, or a `reconciling` record with no reconciler, whose
+ * check conversation has no live or starting run.
+ */
+function awaitsLaunch(check: CommitSyncCheck, busy: BusyLookup): boolean {
+  const launchable =
+    check.status === "checking" ||
+    (check.status === "reconciling" && check.reconcilerConversationId === undefined);
+  return launchable && !conversationHasLiveOrStartingRun(check.conversationId, busy);
+}
+
+/**
+ * Stories whose `commitSyncCheck` awaits a launch: a check session for
+ * `checking`, the reconciler for `reconciling` without one.
+ */
 export function pendingCommitSyncChecks(
   issues: readonly Issue[],
   sessions: BusyLookup,
@@ -131,9 +148,9 @@ export function pendingCommitSyncChecks(
     .filter(
       (issue): issue is Story =>
         issue.kind === "story" &&
-        issue.commitSyncCheck?.status === "checking" &&
+        issue.commitSyncCheck !== undefined &&
         !launchingStories.has(issue.id) &&
-        !conversationHasLiveOrStartingRun(issue.commitSyncCheck.conversationId, busy),
+        awaitsLaunch(issue.commitSyncCheck, busy),
     )
     .sort(
       (a, b) =>
@@ -141,7 +158,7 @@ export function pendingCommitSyncChecks(
     );
 }
 
-async function runCommitSyncCheckLaunch(
+async function runPendingLaunch(
   storyId: string,
   sessions: ConversationMessageSessions,
 ): Promise<void> {
@@ -149,11 +166,19 @@ async function runCommitSyncCheckLaunch(
     (issue): issue is Story => issue.id === storyId && issue.kind === "story",
   );
   const check = story?.commitSyncCheck;
-  if (!story || !check || check.status !== "checking") return;
-  if (conversationHasLiveOrStartingRun(check.conversationId, busyInAnyProcess(sessions))) {
-    return;
+  if (!story || !check || !awaitsLaunch(check, busyInAnyProcess(sessions))) return;
+  if (check.status === "checking") {
+    await launchCheckSession(storyId, check, sessions);
+  } else {
+    await launchReconciler(story, check, sessions);
   }
+}
 
+async function launchCheckSession(
+  storyId: string,
+  check: CommitSyncCheck,
+  sessions: ConversationMessageSessions,
+): Promise<void> {
   const expectedConversationId = check.conversationId;
   let recordedConversationId = expectedConversationId;
   try {
@@ -191,25 +216,86 @@ async function runCommitSyncCheckLaunch(
   } catch (err) {
     // Synced Tasks and the checking record are already committed; start
     // failures are recorded on the Story so the launcher does not retry them.
-    // `failure.reason` is non-empty by schema, so an empty error message falls
-    // back to a generic reason rather than failing persistence.
-    const reason =
-      (err instanceof Error ? err.message : String(err)).trim() ||
-      "outline check failed to start";
-    await markCommitSyncCheckFailed(storyId, "check", reason, {
-      matchConversationId: recordedConversationId ?? null,
-    });
+    await markCommitSyncCheckFailed(
+      storyId,
+      "check",
+      failureReason(err, "outline check failed to start"),
+      { matchConversationId: recordedConversationId ?? null },
+    );
   }
 }
 
-function launchCheckingStory(
+/**
+ * `failure.reason` is non-empty by schema, so an empty error message falls
+ * back to `fallback` rather than failing persistence.
+ */
+function failureReason(err: unknown, fallback: string): string {
+  return (err instanceof Error ? err.message : String(err)).trim() || fallback;
+}
+
+/**
+ * Start `issue-tracker-reconciler` on the Effort's decomposition channel for
+ * the whole of the Story's work root at the version Yes published, naming the
+ * synced Tasks for it to stamp. The conversation is recorded on the check
+ * before its run starts. A start failure moves the record to `failed`.
+ */
+async function launchReconciler(
+  story: Story,
+  check: CommitSyncCheck,
+  sessions: ConversationMessageSessions,
+): Promise<void> {
+  try {
+    if (check.version === undefined) {
+      throw new IssueError(
+        "validation",
+        `commit-sync outline check on story "${story.id}" is reconciling with no version`,
+      );
+    }
+    const created = await createEffortPlacementSession(
+      check.outline,
+      {
+        role: "reconciler",
+        version: check.version,
+        rootId: story.partOf,
+        taskIds: check.taskIds,
+      },
+      sessions,
+    );
+    await startRecordedSession(
+      created,
+      async (reconcilerConversationId) => {
+        const updated = await patchCommitSyncCheck(story.id, (current) =>
+          current.status === "reconciling" && current.reconcilerConversationId === undefined
+            ? { ...current, reconcilerConversationId }
+            : undefined,
+        );
+        if (!updated) {
+          throw new IssueError(
+            "conflict",
+            "commit-sync outline check changed while the reconciler was starting",
+          );
+        }
+      },
+      sessions,
+    );
+  } catch (err) {
+    await markCommitSyncCheckFailed(
+      story.id,
+      "reconcile",
+      failureReason(err, "reconciler failed to start"),
+      { allowedStatuses: ["reconciling"] },
+    );
+  }
+}
+
+function launchPending(
   storyId: string,
   sessions: ConversationMessageSessions,
 ): Promise<void> {
   const inFlight = launchingStories.get(storyId);
   if (inFlight) return inFlight;
 
-  const task = runCommitSyncCheckLaunch(storyId, sessions);
+  const task = runPendingLaunch(storyId, sessions);
   launchingStories.set(storyId, task);
   return task.finally(() => {
     if (launchingStories.get(storyId) === task) {
@@ -246,19 +332,29 @@ export async function launchCommitSyncCheck(
       `commit-sync outline check on story "${storyId}" is ${check.status}; launch needs checking`,
     );
   }
-  await launchCheckingStory(storyId, sessions);
+  await launchPending(storyId, sessions);
 }
 
 /**
- * Launch or resume each pending `checking` Story without a live or starting
- * run.
+ * Start the reconciler for a Story whose check is `reconciling` without one,
+ * when its check conversation has no live or starting run. A live check run
+ * leaves the start to that run's end.
  */
+async function launchCommitSyncReconciler(
+  storyId: string,
+  sessions: ConversationMessageSessions,
+): Promise<void> {
+  if (readStoryOrThrow(storyId).commitSyncCheck?.status !== "reconciling") return;
+  await launchPending(storyId, sessions);
+}
+
+/** Launch what each pending Story's check awaits: its check session or its reconciler. */
 export async function drainCommitSyncChecks(
   stories: readonly Story[],
   sessions: ConversationMessageSessions,
 ): Promise<void> {
   for (const story of stories) {
-    await launchCheckingStory(story.id, sessions);
+    await launchPending(story.id, sessions);
   }
 }
 
@@ -422,31 +518,83 @@ export async function recordCommitSyncOutlineCheckNotNow(
 }
 
 /**
+ * Answer the outline gate with Yes: publish this Story's pending draft as the
+ * outline's next version and move `waiting` to `reconciling` at that version.
+ * The reconciler starts once the check conversation has no live run: here
+ * when `sessions` is given and that session is idle, otherwise at the check
+ * run's end or the launcher's pass. The record settles with `verdict: "yes"`
+ * when the reconciler's run ends finished.
+ */
+export async function recordCommitSyncOutlineCheckYes(
+  storyId: string,
+  sessions?: ConversationMessageSessions,
+): Promise<CommitSyncCheck> {
+  const check = requireCheckForAction(storyId, "yes", ["waiting"]);
+  requireStoryOwnedDraft(storyId, check.outline);
+  const version = await saveOutlineDraftVersion(check.outline);
+  const reconciling = await transitionCommitSyncCheck(storyId, check, {
+    ...check,
+    status: "reconciling",
+    version,
+  });
+  if (sessions) await launchCommitSyncReconciler(storyId, sessions);
+  return reconciling;
+}
+
+const BODYLESS_ACTIONS: Record<
+  "proposed" | "yes" | "not-now",
+  (storyId: string, sessions?: ConversationMessageSessions) => Promise<CommitSyncCheck>
+> = {
+  proposed: recordCommitSyncOutlineCheckProposed,
+  yes: recordCommitSyncOutlineCheckYes,
+  "not-now": recordCommitSyncOutlineCheckNotNow,
+};
+
+function isBodylessAction(action: string): action is keyof typeof BODYLESS_ACTIONS {
+  return Object.hasOwn(BODYLESS_ACTIONS, action);
+}
+
+/**
  * `POST /api/issues/:storyId/outline-check/:action`. `unchanged` takes an
  * optional `{ descriptionUpdated: true }`; the other actions take an empty
- * body.
+ * body. `sessions` lets Yes start the reconciler right away (see
+ * `recordCommitSyncOutlineCheckYes`).
  */
 export async function recordCommitSyncOutlineCheckAction(
   storyId: string,
   action: string,
   body: unknown,
+  sessions?: ConversationMessageSessions,
 ): Promise<CommitSyncCheck> {
   if (action === "unchanged") {
     return recordCommitSyncOutlineCheckUnchanged(storyId, parseUnchangedOutlineCheckBody(body));
   }
-  if (action === "proposed" || action === "not-now") {
+  if (isBodylessAction(action)) {
     assertEmptyRequestBody(body, "invalid outline-check body");
-    return action === "proposed"
-      ? recordCommitSyncOutlineCheckProposed(storyId)
-      : recordCommitSyncOutlineCheckNotNow(storyId);
+    return BODYLESS_ACTIONS[action](storyId, sessions);
   }
   throw new IssueError("validation", `unknown outline-check action "${action}"`);
 }
 
-/** The Story whose commit-sync outline check runs in `conversationId`. */
+type CommitSyncCheckRun = {
+  story: Story;
+  check: CommitSyncCheck;
+  /** The check session's run, or the reconciler's that Yes started. */
+  phase: CommitSyncCheckFailure["phase"];
+};
+
+/** Outline session roles a commit-sync check runs, by the phase each can fail in. */
+const OUTLINE_ROLE_PHASE: Partial<
+  Record<OutlineSessionRole, CommitSyncCheckFailure["phase"]>
+> = {
+  check: "check",
+  reconciler: "reconcile",
+};
+
+/** The Story whose commit-sync check or its reconciler runs in `conversationId`. */
 export function findCommitSyncCheckRun(
   conversationId: string,
-): { story: Story; check: CommitSyncCheck } | undefined {
+): CommitSyncCheckRun | undefined {
   let meta: ConversationMeta;
   try {
     meta = readConversationMeta(conversationId);
@@ -456,42 +604,43 @@ export function findCommitSyncCheckRun(
     }
     throw error;
   }
-  if (meta.outlineRole !== "check" || meta.issueId === undefined) {
-    return undefined;
-  }
+  if (meta.issueId === undefined || meta.outlineRole === undefined) return undefined;
+  const phase = OUTLINE_ROLE_PHASE[meta.outlineRole];
+  if (phase === undefined) return undefined;
   for (const issue of readAll().issues) {
     if (issue.kind !== "story") continue;
     const check = issue.commitSyncCheck;
-    if (
-      check &&
-      check.outline === meta.issueId &&
-      check.conversationId === conversationId
-    ) {
-      return { story: issue, check };
-    }
+    if (!check || check.outline !== meta.issueId) continue;
+    const recorded =
+      phase === "check" ? check.conversationId : check.reconcilerConversationId;
+    if (recorded === conversationId) return { story: issue, check, phase };
   }
   return undefined;
 }
 
+/** Statuses a run end in `phase` may still move to `failed`. */
+const FAILABLE_STATUSES = {
+  check: ["checking", "waiting"],
+  reconcile: ["reconciling"],
+} as const satisfies Record<CommitSyncCheckFailure["phase"], readonly CommitSyncCheck["status"][]>;
+
 /**
- * Classify a commit-sync outline-check session run end. A run that ends while
- * the record is still `checking`, or ends other than `finished`, moves the
- * record to `failed` with `failure: { phase: "check", reason }`.
+ * Classify a commit-sync check session's run end. A run that ends while the
+ * record is still `checking`, or ends other than `finished`, moves the record
+ * to `failed` with `failure: { phase: "check", reason }`. A run that ends
+ * after Yes starts the reconciler.
  */
-export async function classifyCommitSyncCheckRun(
+async function classifyCheckRun(
+  { story, check }: CommitSyncCheckRun,
   conversationId: string,
   outcome: RunOutcome,
+  sessions: ConversationMessageSessions,
 ): Promise<boolean> {
-  const found = findCommitSyncCheckRun(conversationId);
-  if (!found) return false;
-  const { story, check } = found;
-  if (
-    check.status === "settled" ||
-    check.status === "failed" ||
-    check.status === "reconciling"
-  ) {
+  if (check.status === "reconciling") {
+    await launchCommitSyncReconciler(story.id, sessions);
     return true;
   }
+  if (check.status === "settled" || check.status === "failed") return true;
   if (outcome.status === "finished" && check.status === "waiting") {
     return false;
   }
@@ -500,9 +649,54 @@ export async function classifyCommitSyncCheckRun(
       ? OUTLINE_CHECK_NO_VERDICT_ERROR
       : runOutcomeFailureReason(outcome, "outline check run");
   await markCommitSyncCheckFailed(story.id, "check", reason, {
-    allowedStatuses: ["checking", "waiting"],
+    allowedStatuses: FAILABLE_STATUSES.check,
     matchConversationId: conversationId,
   });
+  return true;
+}
+
+/**
+ * Classify the reconciler's run end: `finished` settles the record with
+ * `verdict: "yes"` at the version Yes published; any other ending moves it to
+ * `failed` with `failure: { phase: "reconcile", reason }`.
+ */
+async function classifyReconcilerRun(
+  { story, check }: CommitSyncCheckRun,
+  outcome: RunOutcome,
+): Promise<void> {
+  if (check.status !== "reconciling") return;
+  if (outcome.status === "finished") {
+    await settleCommitSyncCheck(story.id, check, {
+      ...check,
+      status: "settled",
+      verdict: "yes",
+    });
+    return;
+  }
+  await markCommitSyncCheckFailed(
+    story.id,
+    "reconcile",
+    runOutcomeFailureReason(outcome, "reconciler run"),
+    { allowedStatuses: FAILABLE_STATUSES.reconcile },
+  );
+}
+
+/**
+ * Classify a run end in a commit-sync check's check session or reconciler.
+ * Returns true when this handling claims the run, so a reconciler run is
+ * never treated as a placement chain step or a review's reconciler.
+ */
+export async function classifyCommitSyncCheckRun(
+  conversationId: string,
+  outcome: RunOutcome,
+  sessions: ConversationMessageSessions,
+): Promise<boolean> {
+  const found = findCommitSyncCheckRun(conversationId);
+  if (!found) return false;
+  if (found.phase === "check") {
+    return classifyCheckRun(found, conversationId, outcome, sessions);
+  }
+  await classifyReconcilerRun(found, outcome);
   return true;
 }
 
@@ -514,11 +708,11 @@ export async function classifyCommitSyncCheckRun(
 export async function handleCommitSyncCheckRunEnd(
   conversationId: string,
   outcome: RunOutcome,
+  sessions: ConversationMessageSessions,
 ): Promise<boolean> {
   try {
-    return await classifyCommitSyncCheckRun(conversationId, outcome);
+    return await classifyCommitSyncCheckRun(conversationId, outcome, sessions);
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
     console.error(
       `commit-sync check classification failed for conversation ${conversationId}`,
       err,
@@ -526,14 +720,13 @@ export async function handleCommitSyncCheckRunEnd(
     try {
       const found = findCommitSyncCheckRun(conversationId);
       if (!found) return false;
-      const reason = message.trim() || "commit-sync check classification failed";
       const updated = await markCommitSyncCheckFailed(
         found.story.id,
-        "check",
-        reason,
+        found.phase,
+        failureReason(err, "commit-sync check classification failed"),
         {
-          allowedStatuses: ["checking", "waiting"],
-          matchConversationId: conversationId,
+          allowedStatuses: FAILABLE_STATUSES[found.phase],
+          ...(found.phase === "check" ? { matchConversationId: conversationId } : {}),
         },
       );
       return updated !== undefined;

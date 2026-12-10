@@ -1,12 +1,16 @@
 import type { CommitSyncCheck, OutlineDraftOwner } from "../schemas.js";
 import type { OutlineCheck } from "../schemas/review.js";
+import type { ConversationMessageSessions } from "./conversation-message.js";
 import { requireEffortDirectory } from "./effort-store.js";
 import { IssueError } from "./errors.js";
 import { readAll, serialize } from "./issues.js";
 import { rewriteOutlineDraftBody } from "./outline-draft.js";
 import { readOutlineDraft, writeOutlineDraft } from "./outline-draft-store.js";
 import { recordOutlineCheckVerdict } from "./review-outline-check.js";
-import { recordCommitSyncOutlineCheckNotNow } from "./story-commit-sync-check.js";
+import {
+  recordCommitSyncOutlineCheckNotNow,
+  recordCommitSyncOutlineCheckYes,
+} from "./story-commit-sync-check.js";
 
 /**
  * The outline-check gate's write. Opens a draft owned by the single outline
@@ -66,11 +70,13 @@ function soleCheckingOwner(outlineId: string): OutlineDraftOwner {
 /**
  * Settle the pending draft's outline-check gate for whichever check owns it.
  * A review-owned draft takes the same write as `issue review outline-check`;
- * a Story-owned draft's `not-now` is `issue story outline-check not-now`.
+ * a Story-owned draft takes the same write as `issue story outline-check`,
+ * where `sessions` lets Yes start the reconciler right away.
  */
 export async function settleOutlineDraft(
   outlineId: string,
   verdict: "yes" | "not-now",
+  sessions?: ConversationMessageSessions,
 ): Promise<OutlineCheck | CommitSyncCheck> {
   requireEffortDirectory(outlineId);
   const draft = readOutlineDraft(outlineId);
@@ -80,11 +86,7 @@ export async function settleOutlineDraft(
   if (!("story" in draft)) {
     return recordOutlineCheckVerdict(draft.review, draft.submission, verdict);
   }
-  if (verdict === "yes") {
-    throw new IssueError(
-      "validation",
-      `outline "${outlineId}" draft is owned by story "${draft.story}"; approve is refused for a Story-owned draft`,
-    );
-  }
-  return recordCommitSyncOutlineCheckNotNow(draft.story);
+  return verdict === "yes"
+    ? recordCommitSyncOutlineCheckYes(draft.story, sessions)
+    : recordCommitSyncOutlineCheckNotNow(draft.story);
 }

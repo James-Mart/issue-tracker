@@ -5,12 +5,14 @@ type Run = (action: () => unknown) => Promise<void>;
 const BODYLESS_ACTION_DESCRIPTIONS = {
   proposed:
     "this Story's pending draft holds the amended outline (to waiting at the outline gate)",
+  yes:
+    "publish this Story's pending draft as the next outline version and reconcile the Story's work root (waiting to reconciling)",
   "not-now": "discard this Story's pending draft (waiting to settled at the current version)",
 } as const;
 
 /**
- * `issue story outline-check unchanged|proposed|not-now <storyId>`. Each takes
- * the same write as its HTTP action and prints the updated record.
+ * `issue story outline-check unchanged|proposed|yes|not-now <storyId>`. Each
+ * takes the same write as its HTTP action and prints the updated record.
  */
 export function registerStoryOutlineCheckCommands(kindCmd: Command, run: Run): void {
   const outlineCheck = kindCmd

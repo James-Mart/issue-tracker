@@ -347,8 +347,7 @@ export function createIssuesRouter(
     "/:id/outline-draft/approve",
     asyncRoute(async (req, res) => {
       assertEmptyOutlineDraftApprove(req.body);
-      const check = await settleOutlineDraft(req.params.id, "yes");
-      res.json(check);
+      res.json(await settleOutlineDraft(req.params.id, "yes", sessions));
     }),
   );
 
@@ -782,7 +781,12 @@ export function createIssuesRouter(
     "/:id/outline-check/:action",
     asyncRoute(async (req, res) => {
       res.json(
-        await recordCommitSyncOutlineCheckAction(req.params.id, req.params.action, req.body),
+        await recordCommitSyncOutlineCheckAction(
+          req.params.id,
+          req.params.action,
+          req.body,
+          sessions,
+        ),
       );
     }),
   );

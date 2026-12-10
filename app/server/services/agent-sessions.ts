@@ -822,7 +822,11 @@ export function createAgentSessions(sdk: AgentSdk = agentSdk): AgentSessions {
           }
         }
         if (!classified && entry.turn === undefined) {
-          classified = await handleCommitSyncCheckRunEnd(conversationId, outcome);
+          classified = await handleCommitSyncCheckRunEnd(
+            conversationId,
+            outcome,
+            classifierSessions,
+          );
         }
         // Submit can resume the assessor as soon as this turn clears; that newer
         // run owns the outcome of the phase it started.

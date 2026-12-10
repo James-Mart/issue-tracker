@@ -264,6 +264,39 @@ export function startEffortPlacementSession(
 }
 
 /**
+ * Open a channel session and claim its first turn without starting it, so the
+ * caller can record the conversation first. The caller starts `firstPrompt`
+ * or releases its claim.
+ */
+async function createUnstartedSession(
+  input: Parameters<typeof createIssueChannelSession>[0],
+  sessions: ConversationMessageSessions,
+  label: string,
+): Promise<{ meta: ConversationMeta; firstPrompt: FirstPrompt }> {
+  const { meta, firstPrompt } = await createIssueChannelSession(input, sessions);
+  if (!firstPrompt) {
+    throw new Error(`${label} session "${meta.id}" was created without a prompt`);
+  }
+  return { meta, firstPrompt };
+}
+
+/**
+ * Open a placement step's session on an Effort's decomposition channel with
+ * its first turn claimed but not started (see `createUnstartedSession`).
+ */
+export function createEffortPlacementSession(
+  effortId: string,
+  input: OutlinePlacementStep,
+  sessions: ConversationMessageSessions,
+): Promise<{ meta: ConversationMeta; firstPrompt: FirstPrompt }> {
+  return createUnstartedSession(
+    placementSessionInput(readEffort(effortId), input),
+    sessions,
+    "placement",
+  );
+}
+
+/**
  * The session input of a decomposer whose first turn shapes work root
  * `rootId` in `slot`, on that slot's decomposer model.
  */
@@ -285,16 +318,8 @@ export function effortPlacementHost(effortId: string): PlacementHost {
       const { placementChain: _chain, ...effort } = readEffort(effortId);
       writeEffort(chain ? { ...effort, placementChain: chain } : effort);
     },
-    createStepSession: async (chain, sessions) => {
-      const { meta, firstPrompt } = await createIssueChannelSession(
-        placementSessionInput(readEffort(effortId), placementStepSession(chain)),
-        sessions,
-      );
-      if (!firstPrompt) {
-        throw new Error(`placement session "${meta.id}" was created without a prompt`);
-      }
-      return { meta, firstPrompt };
-    },
+    createStepSession: (chain, sessions) =>
+      createEffortPlacementSession(effortId, placementStepSession(chain), sessions),
   };
 }
 
@@ -302,17 +327,16 @@ export function effortPlacementHost(effortId: string): PlacementHost {
 export type EffortCheckSession = OutlineCheckSessionInput;
 
 /**
- * Open a check session on the Effort's decomposition channel and claim its
- * first turn without starting it, so the caller can record the conversation
- * first. The caller starts `firstPrompt` or releases its claim.
+ * Open a check session on the Effort's decomposition channel with its first
+ * turn claimed but not started (see `createUnstartedSession`).
  */
-export async function createEffortCheckSession(
+export function createEffortCheckSession(
   effortId: string,
   input: EffortCheckSession,
   sessions: ConversationMessageSessions,
 ): Promise<{ meta: ConversationMeta; firstPrompt: FirstPrompt }> {
   const effort = readEffort(effortId);
-  const { meta, firstPrompt } = await createIssueChannelSession(
+  return createUnstartedSession(
     {
       projectId: effort.partOf,
       title: outlinePlanningSessionTitle("check", effort.title),
@@ -324,9 +348,6 @@ export async function createEffortCheckSession(
       message: outlineCheckSessionMessage({ effortId: effort.id, ...input }),
     },
     sessions,
+    "check",
   );
-  if (!firstPrompt) {
-    throw new Error(`check session "${meta.id}" was created without a prompt`);
-  }
-  return { meta, firstPrompt };
 }

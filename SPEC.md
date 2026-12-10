@@ -722,8 +722,10 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
   `waiting` to `waiting` once the Story's check has written the pending
   draft. `issue story outline-check not-now <storyId>` discards that draft
   and settles `waiting` at the latest outline version with
-  `verdict: "not-now"`. Their HTTP actions (`proposed`, `not-now`) take an
-  empty body. Each prints or returns the updated record and refuses any
+  `verdict: "not-now"`. `issue story outline-check yes <storyId>` publishes
+  that draft as the next outline version and moves `waiting` to
+  `reconciling`, after which the server reconciles the Story's work root.
+  Their HTTP actions (`proposed`, `yes`, `not-now`) take an empty body. Each prints or returns the updated record and refuses any
   status the action does not accept, naming both. See
   [Outline check](#outline-check).
 - **`human-done`** (story only) —
@@ -786,10 +788,11 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
   commit-sync checks: stored as `{ body, review, submission }` for a review
   submission, or `{ body, story }` for a Story. It does not add a version.
   No open draft and no such check, or more than one such check, is an error.
-- **`effort outline draft approve`** — settles a review-owned draft's
-  outline-check gate as `yes`, the same path as
-  `issue review outline-check yes`. Prints `settled <version>`. A
-  Story-owned draft is refused.
+- **`effort outline draft approve`** — settles that draft's outline-check
+  gate as `yes`, the same path as `issue review outline-check yes` for a
+  review-owned draft (prints `settled <version>`) and
+  `issue story outline-check yes` for a Story-owned one (prints
+  `reconciling`).
 - **`effort outline draft discard`** — settles that draft's outline-check
   gate as `not-now`, the same path as `issue review outline-check not-now`
   for a review-owned draft and `issue story outline-check not-now` for a
@@ -2612,7 +2615,8 @@ and submission stored on the pending draft. `issue effort outline draft
 discard <effortId>` and `DELETE /api/issues/:effortId/outline-draft` record
 `not-now`. Both go through the same verdict write as
 `issue review outline-check`. On a Story-owned draft, discard is
-`issue story outline-check not-now` for that Story, and approve is refused.
+`issue story outline-check not-now` for that Story, and approve is
+`issue story outline-check yes`.
 
 When the check session's run ends with the check `settled`, the server
 starts the tasker. Its prompt adds `Effort` and `Version` (the settled
@@ -2691,7 +2695,11 @@ that draft. It discards the draft and moves the record to `settled` at the
 latest outline version with `verdict: "not-now"`, leaving the outline and
 every Story description unchanged, and appends the same summary comment.
 `issue effort outline draft discard` and `DELETE .../outline-draft` on the
-Story-owned draft are the same write. Each refuses a status it does not
+Story-owned draft are the same write. `yes` requires `waiting` and that
+draft. It publishes the draft as outline version N+1, removes the draft, and
+moves the record to `reconciling` with `version: N+1`.
+`issue effort outline draft approve` and `POST .../outline-draft/approve` on
+the Story-owned draft are the same write. Each refuses a status it does not
 accept, naming both.
 
 A check run that ends `finished` while the record is `waiting` holds for the
@@ -2699,7 +2707,30 @@ human's answer. A check run that ends while the record is still `checking`,
 or ends other than `finished`, moves the record to `failed` with
 `failure: { phase: "check", reason }`. `issue story view` and the Story API
 show the record (`status`, `verdict`, `version`, `commits`, `conversationId`,
-`descriptionUpdated`, `failure`).
+`reconcilerConversationId`, `descriptionUpdated`, `failure`).
+
+After **Yes**, the server starts `issue-tracker-reconciler` (`outlineRole`
+`reconciler`) on the Effort's `decomposition` channel once the check
+conversation has no live run: right away when Yes came from
+`POST .../outline-check/yes` or `POST .../outline-draft/approve` while that
+session was idle, otherwise when the check run ends. The launcher's pass
+also starts it for a `reconciling` record with no `reconcilerConversationId`
+whose check conversation has no live or starting run, so a CLI Yes or a
+restart still reconciles. Its first prompt states `Effort`, `Version` (N+1),
+`Root` (the Story's work root), and `Tasks` (the record's `taskIds`), with no
+`Story`, so every open Story on that work root is in scope. The reconciler
+conversation id is stored on the record before its run starts. The
+reconciler rewrites each open Story on that work root that the change
+touches, skips merged Stories, and stamps `coversOutlineVersion` N+1 on each
+rewritten Story, its open Tasks, and each Task named in `Tasks`. Other open
+work roots on the Effort stay `behind`.
+
+When the reconciler's run ends `finished`, the record moves to `settled`
+with `verdict: "yes"` at N+1, and the summary comment is appended. The
+commit-sync handling claims that run end, so it is not a placement chain
+step, plan polish does not run, and no coordinator starts or resumes. A
+reconciler that fails to start, or whose run ends other than `finished`,
+moves the record to `failed` with `failure: { phase: "reconcile", reason }`.
 
 <a id="standards-assessment"></a>
 

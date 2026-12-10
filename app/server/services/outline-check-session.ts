@@ -1,4 +1,4 @@
-import type { CommitSyncCheck, Issue } from "../schemas.js";
+import type { CommitSyncCheck, ConversationMeta, Issue } from "../schemas.js";
 import type { AgentRunStatus } from "./agent-sdk.js";
 import {
   startIdleConversationTurn,
@@ -8,6 +8,7 @@ import {
   deleteConversation,
   readConversationMeta,
   startFirstPrompt,
+  type FirstPrompt,
 } from "./conversations.js";
 import {
   createEffortCheckSession,
@@ -123,19 +124,32 @@ async function startEffortOutlineCheckSession(input: {
   if (activeConflict) {
     throw new IssueError("conflict", activeConflict);
   }
-  const { meta, firstPrompt } = await createEffortCheckSession(
-    input.effortId,
-    input.session,
+  await startRecordedSession(
+    await createEffortCheckSession(input.effortId, input.session, input.sessions),
+    input.recordConversation,
     input.sessions,
   );
+}
+
+/**
+ * Start a created session's first turn once `record` has stored its id, so
+ * the run's end finds that record however soon it comes. When `record`
+ * throws, the session is deleted without starting.
+ */
+export async function startRecordedSession(
+  created: { meta: ConversationMeta; firstPrompt: FirstPrompt },
+  record: (conversationId: string) => void | Promise<void>,
+  sessions: ConversationMessageSessions,
+): Promise<void> {
+  const { meta, firstPrompt } = created;
   try {
-    await input.recordConversation(meta.id);
+    await record(meta.id);
   } catch (err) {
     firstPrompt.claim.release();
     await deleteConversation(meta.id);
     throw err;
   }
-  const started = await startFirstPrompt(meta.id, firstPrompt, input.sessions);
+  const started = await startFirstPrompt(meta.id, firstPrompt, sessions);
   if (!started.ok) throw new Error(started.message);
 }
 

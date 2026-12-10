@@ -187,15 +187,26 @@ export function shapeApprovedFillMessage(rootId: string, mode: "decompose" | "up
   );
 }
 
-/** First prompt for the reconciler on one root. `storyId` limits the rewrite. */
+/**
+ * First prompt for the reconciler on one root. `storyId` limits the rewrite;
+ * `taskIds` names Tasks it stamps with the version besides those it rewrites.
+ */
 function outlineReconcilerSessionMessage(
-  input: OutlineSource & { version: number; rootId: string; storyId?: string },
+  input: OutlineSource & {
+    version: number;
+    rootId: string;
+    storyId?: string;
+    taskIds?: readonly string[];
+  },
 ): string {
-  const message =
+  let message =
     `Effort: \`${input.effortId}\`. Version: \`${input.version}\`. ` +
     `Root: \`${input.rootId}\`.`;
-  if (!input.storyId) return message;
-  return `${message} Story: \`${input.storyId}\`.`;
+  if (input.storyId) message += ` Story: \`${input.storyId}\`.`;
+  if (input.taskIds) {
+    message += ` Tasks: ${input.taskIds.map((id) => `\`${id}\``).join(", ")}.`;
+  }
+  return message;
 }
 
 /**
@@ -223,7 +234,13 @@ export type OutlinePlacementStep =
       shapeGate: ShapeGate;
       slot: DecomposerSlot;
     }
-  | { role: "reconciler"; version: number; rootId: string; storyId?: string }
+  | {
+      role: "reconciler";
+      version: number;
+      rootId: string;
+      storyId?: string;
+      taskIds?: readonly string[];
+    }
   | { role: "polish"; version: number; rootId: string; from?: number };
 
 /** First prompt for one placement-chain step on `source`. */

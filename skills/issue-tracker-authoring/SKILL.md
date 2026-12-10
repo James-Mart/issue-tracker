@@ -174,9 +174,10 @@ names a Story. It creates no Stories or Tasks.
 - When Version changes a behavior that a `done` Task on the Story
   describes, state the new behavior in the Story description. Story review
   judges that Task's code against the Story description on that point.
-- Stamp Version on each Story this run rewrote and on that Story's open
-  Tasks: `issue <kind> set <id> coversOutlineVersion <n>`. Stamp the
-  prompt's Version, including when the outline's latest version is newer.
+- Stamp Version on each Story this run rewrote, on that Story's open
+  Tasks, and on each Task the prompt's Tasks names:
+  `issue <kind> set <id> coversOutlineVersion <n>`. Stamp the prompt's
+  Version, including when the outline's latest version is newer.
 
 ### Decomposer update
 
