@@ -24,8 +24,9 @@ import {
   serialize,
 } from "./issues.js";
 import {
-  nextQueuedCommitSyncCheck,
-  startableQueuedCommitSyncChecks,
+  isNextQueuedOutlineCheck,
+  promoteQueuedCheck,
+  runSingleFlight,
 } from "./outline-check-queue.js";
 import {
   OUTLINE_CHECK_NO_VERDICT_ERROR,
@@ -150,29 +151,29 @@ function awaitsLaunch(check: CommitSyncCheck, busy: BusyLookup): boolean {
 
 /**
  * Stories whose `commitSyncCheck` awaits a launch: a check session for
- * `checking`, the reconciler for `reconciling` without one, and on each
- * Effort that is no longer busy, the `queued` check with the oldest
- * `queuedAt`.
+ * `checking`, or the reconciler for `reconciling` without one.
  */
 export function pendingCommitSyncChecks(
   issues: readonly Issue[],
   sessions: BusyLookup,
 ): Story[] {
   const busy = busyInAnyProcess(sessions);
-  const awaiting = issues
+  return issues
     .filter(
       (issue): issue is Story =>
         issue.kind === "story" &&
         issue.commitSyncCheck !== undefined &&
+        !launchingStories.has(issue.id) &&
         awaitsLaunch(issue.commitSyncCheck, busy),
     )
     .sort(
       (a, b) =>
         a.updatedAt.localeCompare(b.updatedAt) || a.id.localeCompare(b.id),
     );
-  return [...awaiting, ...startableQueuedCommitSyncChecks(issues, busy)].filter(
-    (story) => !launchingStories.has(story.id),
-  );
+}
+
+export function isLaunchingCommitSyncCheck(storyId: string): boolean {
+  return launchingStories.has(storyId);
 }
 
 /**
@@ -186,11 +187,10 @@ async function startQueuedCheck(
   const busy = busyInAnyProcess(sessions);
   const started = await patchCommitSyncCheck(storyId, (current, issues) => {
     if (current.status !== "queued") return undefined;
-    if (nextQueuedCommitSyncCheck(current.outline, issues, busy)?.id !== storyId) {
+    if (!isNextQueuedOutlineCheck(current.outline, { kind: "commit-sync", storyId }, issues, busy)) {
       return undefined;
     }
-    const { queuedAt: _started, ...base } = current;
-    return { ...base, status: "checking" };
+    return promoteQueuedCheck(current);
   });
   if (started) await launchCheckSession(storyId, started, sessions);
 }
@@ -234,7 +234,6 @@ async function launchCheckSession(
         taskIds: check.taskIds,
       },
       exclude: { storyId },
-      pendingDraftMessage: `outline "${check.outline}" already has a pending draft`,
       recordConversation: async (conversationId) => {
         const updated = await patchCommitSyncCheck(storyId, (current) => {
           if (
@@ -330,20 +329,12 @@ async function launchReconciler(
   }
 }
 
-function launchPending(
+/** Launch what a pending Story's commit-sync check awaits, coalescing concurrent launches. */
+export function launchPendingCommitSyncCheck(
   storyId: string,
   sessions: ConversationMessageSessions,
 ): Promise<void> {
-  const inFlight = launchingStories.get(storyId);
-  if (inFlight) return inFlight;
-
-  const task = runPendingLaunch(storyId, sessions);
-  launchingStories.set(storyId, task);
-  return task.finally(() => {
-    if (launchingStories.get(storyId) === task) {
-      launchingStories.delete(storyId);
-    }
-  });
+  return runSingleFlight(launchingStories, storyId, () => runPendingLaunch(storyId, sessions));
 }
 
 /**
@@ -374,7 +365,7 @@ export async function launchCommitSyncCheck(
       `commit-sync outline check on story "${storyId}" is ${check.status}; launch needs checking`,
     );
   }
-  await launchPending(storyId, sessions);
+  await launchPendingCommitSyncCheck(storyId, sessions);
 }
 
 /**
@@ -387,17 +378,7 @@ async function launchCommitSyncReconciler(
   sessions: ConversationMessageSessions,
 ): Promise<void> {
   if (readStoryOrThrow(storyId).commitSyncCheck?.status !== "reconciling") return;
-  await launchPending(storyId, sessions);
-}
-
-/** Launch what each pending Story's check awaits: its check session or its reconciler. */
-export async function drainCommitSyncChecks(
-  stories: readonly Story[],
-  sessions: ConversationMessageSessions,
-): Promise<void> {
-  for (const story of stories) {
-    await launchPending(story.id, sessions);
-  }
+  await launchPendingCommitSyncCheck(storyId, sessions);
 }
 
 /** Concise summary comment appended to the Story when a commit-sync check settles. */

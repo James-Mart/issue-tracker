@@ -1,9 +1,8 @@
 import { randomUUID } from "crypto";
-import type { AgentRun, ConversationMeta, Issue } from "../schemas.js";
+import type { ConversationMeta, Issue } from "../schemas.js";
 import type {
   ReviewRecordView,
   ReviewSubmission,
-  ReviewSubmissionView,
   StandardsAssessment,
 } from "../schemas/review.js";
 import { parseRetryReviewSubmissionBody } from "../schemas/review.js";
@@ -13,9 +12,9 @@ import type { ConversationMessageSessions } from "./conversation-message.js";
 import {
   createConversation,
   deleteConversation,
-  listConversations,
   readConversationMeta,
   startConversationPrompt,
+  type BusyLookup,
 } from "./conversations.js";
 import { IssueError } from "./errors.js";
 import {
@@ -30,10 +29,10 @@ import { submittableRootIds } from "../../src/features/reviews/lib/review-submit
 import { isRetryableSubmission } from "../review-submission-status.js";
 import { startEffortPlacementSession } from "./effort-placement-session.js";
 import {
-  presentSubmissions,
   splitSubmissionThreads,
   submissionThreads,
 } from "./review-submission-threads.js";
+import { runSingleFlight } from "./outline-check-queue.js";
 import {
   OUTLINE_CHECK_NO_VERDICT_ERROR,
   runOutcomeFailureReason,
@@ -46,13 +45,25 @@ import {
   launchOutlineCheck,
   outlineCheckPending,
   outlineCheckTaskerLines,
+  promoteQueuedReviewOutlineCheck,
+  retryOutlineCheckForSubmission,
 } from "./review-outline-check.js";
 import { requireProject } from "./require-project.js";
-import { isRunLive } from "./run-live.js";
 import { readReviewView, requireReviewStory, updateStoredReview } from "./reviews.js";
+import { REVIEW_TASKER_ROLE } from "./review-tasker-runs.js";
 import { loadRoleModelPin } from "./role-bodies.js";
+import { busyInAnyProcess } from "./source-supersession.js";
 
-export const REVIEW_TASKER_ROLE = "issue-tracker-review-tasker";
+export {
+  conversationIdFromReviewTaskerDelegation,
+  REVIEW_TASKER_ROLE,
+  reviewTaskerConversationIds,
+  reviewTaskerDelegationId,
+  reviewTaskerRunsForIssue,
+  taskerAgentRunStatus,
+} from "./review-tasker-runs.js";
+
+const launchingReviewChecks = new Map<string, Promise<void>>();
 
 export const NO_READY_THREADS_ERROR = "no threads are ready to task";
 
@@ -62,22 +73,8 @@ export const NO_RETRYABLE_SUBMISSION_ERROR = "no submission to retry";
 
 export { OUTLINE_CHECK_NO_VERDICT_ERROR };
 
-const REVIEW_TASKER_DELEGATION_PREFIX = "review-tasker:";
-
 export function mergedStoryTaskingError(storyId: string): string {
   return `story "${storyId}" is merged — Tasks can't be appended`;
-}
-
-export function reviewTaskerDelegationId(conversationId: string): string {
-  return `${REVIEW_TASKER_DELEGATION_PREFIX}${conversationId}`;
-}
-
-export function conversationIdFromReviewTaskerDelegation(
-  delegationId: string,
-): string | undefined {
-  if (!delegationId.startsWith(REVIEW_TASKER_DELEGATION_PREFIX)) return undefined;
-  const conversationId = delegationId.slice(REVIEW_TASKER_DELEGATION_PREFIX.length);
-  return conversationId.length > 0 ? conversationId : undefined;
 }
 
 export type TaskingRunOutcome = RunOutcome;
@@ -300,11 +297,12 @@ export async function submitReviewAsTasks(
   reviewId: string,
   summary: string | undefined,
   standards?: StandardsAssessment,
+  sessions?: BusyLookup,
 ): Promise<ReviewRecordView> {
   const project = requireProject(projectId);
   const review = readReviewView(project, reviewId);
   const storyId = requireReviewStory(review);
-  const story = assertStoryOpenForTasking(storyId);
+  assertStoryOpenForTasking(storyId);
   assertNoTasking(review.submissions);
   const threadIds = submittableThreadIds(reviewId, review.submissions);
   if (threadIds.length === 0) {
@@ -312,21 +310,21 @@ export async function submitReviewAsTasks(
   }
   requireProjectWorkspace(project);
 
-  const outlineCheck = initialOutlineCheck(
-    story,
-    new Map(readAll().issues.map((issue) => [issue.id, issue])),
-  );
-  const submission: ReviewSubmission = {
-    ...(await newSubmissionFields(reviewId, summary, threadIds)),
-    status: "tasking",
-    ...(standards ? { standards } : {}),
-    ...(outlineCheck ? { outlineCheck } : {}),
-  };
+  const fields = await newSubmissionFields(reviewId, summary, threadIds);
+  const busy = busyInAnyProcess(sessions);
 
-  updateStoredReview(project, reviewId, (current) => {
-    assertStoryOpenForTasking(storyId);
+  updateStoredReview(project, reviewId, (current, _view, issues) => {
+    const story = assertStoryOpenForTasking(storyId);
     assertNoTasking(current.submissions);
     assertThreadsStillSubmittable(reviewId, current.submissions, threadIds);
+    const now = new Date().toISOString();
+    const outlineCheck = initialOutlineCheck(story, issues, busy, now);
+    const submission: ReviewSubmission = {
+      ...fields,
+      status: "tasking",
+      ...(standards ? { standards } : {}),
+      ...(outlineCheck ? { outlineCheck } : {}),
+    };
     return {
       ...current,
       updatedAt: submission.at,
@@ -535,8 +533,9 @@ export async function launchRecordedSubmission(
   const review = readReviewView(projectId, reviewId);
   const submission = review.submissions.find((item) => item.id === submissionId);
   // A second finish callback, or a launch that already attached a conversation,
-  // must not start another check or tasker.
+  // must not start another check or tasker. A queued check waits for the launcher.
   if (!submission || submission.status !== "tasking") return;
+  if (submission.outlineCheck?.status === "queued") return;
   if (kind === "start" && phaseConversationId(submission)) return;
 
   try {
@@ -613,6 +612,42 @@ export async function launchRecordedSubmission(
   }
 }
 
+export function isLaunchingReviewOutlineCheck(
+  reviewId: string,
+  submissionId: string,
+): boolean {
+  return launchingReviewChecks.has(`${reviewId}:${submissionId}`);
+}
+
+/**
+ * Move a queued review outline check to `checking` while it is still the one
+ * its Effort starts next, then launch it as a review check so its tasker still
+ * starts only after it settles.
+ */
+export function startQueuedReviewOutlineCheck(
+  projectId: string,
+  reviewId: string,
+  submissionId: string,
+  sessions: ConversationMessageSessions,
+): Promise<void> {
+  return runSingleFlight(launchingReviewChecks, `${reviewId}:${submissionId}`, async () => {
+    const promoted = promoteQueuedReviewOutlineCheck(
+      projectId,
+      reviewId,
+      submissionId,
+      busyInAnyProcess(sessions),
+    );
+    if (!promoted) return;
+    await launchRecordedSubmission(
+      projectId,
+      reviewId,
+      submissionId,
+      promoted.conversationId ? "retry" : "start",
+      sessions,
+    );
+  });
+}
+
 export async function retryReviewSubmission(
   projectId: string,
   reviewId: string,
@@ -626,26 +661,49 @@ export async function retryReviewSubmission(
   const review = readReviewView(project, reviewId);
   const storyId = requireReviewStory(review);
   assertStoryOpenForTasking(storyId);
-  assertNoTasking(review.submissions);
-  const submission = review.submissions.find((item) => item.id === submissionId);
-  if (!submission) {
-    throw new IssueError("not_found", `unknown submission "${submissionId}"`);
-  }
-  if (!isRetryableSubmission(submission)) {
-    throw new IssueError(
-      "validation",
-      `submission "${submissionId}" is ${submission.status}`,
+
+  let finished: Extract<ReviewSubmission, { status: "done" }> | undefined;
+  const busy = busyInAnyProcess(sessions);
+  updateStoredReview(project, reviewId, (current, view, issues) => {
+    assertStoryOpenForTasking(storyId);
+    assertNoTasking(current.submissions);
+    const index = current.submissions.findIndex((item) => item.id === submissionId);
+    if (index < 0) {
+      throw new IssueError("not_found", `unknown submission "${submissionId}"`);
+    }
+    const submission = current.submissions[index]!;
+    if (!isRetryableSubmission(submission)) {
+      throw new IssueError(
+        "validation",
+        `submission "${submissionId}" is ${submission.status}`,
+      );
+    }
+    const now = new Date().toISOString();
+    const split = submissionThreads(view, submission, issues);
+    const next = nextRetrySubmission(
+      reviewId,
+      submission,
+      split,
+      issues,
+      busy,
+      sessions,
+      now,
+      new Set(),
     );
+    if (next.status === "tasking") requireProjectWorkspace(project);
+    if (next.status === "done") finished = next;
+    const submissions = current.submissions.slice();
+    submissions[index] = next;
+    return {
+      ...current,
+      updatedAt: now,
+      submissions,
+    };
+  });
+
+  if (finished) {
+    await followUpDoneSubmission(project, review, finished, sessions);
   }
-  const split = submissionThreads(review, submission, readAll().issues);
-  const next = nextRetrySubmission(submission, split, sessions);
-  if (next.status === "done") {
-    replaceSubmission(project, reviewId, submissionId, next);
-    await followUpDoneSubmission(project, review, next, sessions);
-    return readReviewView(project, reviewId);
-  }
-  requireProjectWorkspace(project);
-  replaceSubmission(project, reviewId, submissionId, next);
   return readReviewView(project, reviewId);
 }
 
@@ -655,16 +713,30 @@ export async function retryReviewSubmission(
  * the tasker, is already active.
  */
 function nextRetrySubmission(
+  reviewId: string,
   submission: Extract<ReviewSubmission, { status: "incomplete" | "failed" }>,
   split: { taskIds: string[]; openThreadIds: string[] },
+  issues: readonly Issue[],
+  busy: BusyLookup,
   sessions: AgentSessions,
+  now: string,
+  claimedEfforts: Set<string>,
 ): ReviewSubmission {
   return settledSubmission(submission, split, (taskIds) => {
     const conversationId = phaseConversationId(submission);
     if (conversationId && sessions.getActiveRun(conversationId)) {
       throw new IssueError("conflict", "a tasking run is already active");
     }
-    return taskingSubmission(submission, taskIds);
+    const outlineCheck = retryOutlineCheckForSubmission(
+      reviewId,
+      submission,
+      issues,
+      busy,
+      now,
+      claimedEfforts,
+    );
+    const next = outlineCheck ? { ...submission, outlineCheck } : submission;
+    return taskingSubmission(next, taskIds);
   });
 }
 
@@ -686,18 +758,29 @@ export async function retryOpenReviewSubmissions(
   assertStoryOpenForTasking(storyId);
 
   let finished: Extract<ReviewSubmission, { status: "done" }>[] = [];
-  updateStoredReview(project, reviewId, (current) => {
+  const busy = busyInAnyProcess(sessions);
+  updateStoredReview(project, reviewId, (current, view, issues) => {
     assertStoryOpenForTasking(storyId);
     assertNoTasking(current.submissions);
-    const issues = readAll().issues;
+    const now = new Date().toISOString();
+    const claimedEfforts = new Set<string>();
     const done: Extract<ReviewSubmission, { status: "done" }>[] = [];
     let any = false;
     let needsLaunch = false;
     const submissions = current.submissions.map((submission) => {
       if (!isRetryableSubmission(submission)) return submission;
       any = true;
-      const split = submissionThreads(review, submission, issues);
-      const next = nextRetrySubmission(submission, split, sessions);
+      const split = submissionThreads(view, submission, issues);
+      const next = nextRetrySubmission(
+        reviewId,
+        submission,
+        split,
+        issues,
+        busy,
+        sessions,
+        now,
+        claimedEfforts,
+      );
       if (next.status === "done") done.push(next);
       if (next.status === "tasking") needsLaunch = true;
       return next;
@@ -707,7 +790,7 @@ export async function retryOpenReviewSubmissions(
     finished = done;
     return {
       ...current,
-      updatedAt: new Date().toISOString(),
+      updatedAt: now,
       submissions,
     };
   });
@@ -835,16 +918,6 @@ export function failReviewTaskingClassification(
   return true;
 }
 
-export function taskerAgentRunStatus(
-  live: boolean,
-  status: ReviewSubmission["status"],
-): AgentRun["status"] {
-  if (live) return "running";
-  if (status === "failed") return "error";
-  if (status === "done" || status === "incomplete") return "completed";
-  return "unknown";
-}
-
 /**
  * Resolving, unresolving, or linking a thread can finish its submission.
  * A `done` submission stays done. A `tasking` submission waits for the run.
@@ -880,58 +953,4 @@ export function reevaluateReviewSubmissions(reviewId: string, threadId: string):
       submissions,
     };
   });
-}
-
-function reviewTaskerAgentRun(
-  meta: ConversationMeta,
-  issueId: string,
-  submission: ReviewSubmission,
-): AgentRun {
-  const status = taskerAgentRunStatus(isRunLive(meta.id), submission.status);
-  return {
-    delegationId: reviewTaskerDelegationId(meta.id),
-    agentId: meta.agentId ?? meta.id,
-    role: REVIEW_TASKER_ROLE,
-    model: meta.model,
-    issueId,
-    parentCallId: meta.id,
-    conversationId: meta.id,
-    startedAt: meta.createdAt,
-    status,
-    ...((status === "completed" || status === "error")
-      ? { endedAt: meta.updatedAt }
-      : {}),
-    isResume: false,
-  };
-}
-
-/** Review conversations named by one of that review's submissions, with that submission. */
-function taskerConversations(
-  issueId: string,
-  issues?: Issue[],
-): { meta: ConversationMeta; submission: ReviewSubmissionView }[] {
-  const graph = issues ?? readAll().issues;
-  const review = graph.find((issue) => issue.id === issueId);
-  if (review?.kind !== "review") return [];
-  const submissions = presentSubmissions(review, graph);
-  return listConversations().flatMap((meta) => {
-    if (meta.issueId !== issueId || meta.channel !== "review") return [];
-    const submission = submissions.find((item) => item.conversationId === meta.id);
-    return submission ? [{ meta, submission }] : [];
-  });
-}
-
-/** Every tasker conversation a submission started on the review. */
-export function reviewTaskerConversationIds(
-  reviewId: string,
-  issues?: Issue[],
-): string[] {
-  return taskerConversations(reviewId, issues).map(({ meta }) => meta.id);
-}
-
-/** One agent run per tasker conversation a submission started on the review. */
-export function reviewTaskerRunsForIssue(issueId: string, issues?: Issue[]): AgentRun[] {
-  return taskerConversations(issueId, issues).map(({ meta, submission }) =>
-    reviewTaskerAgentRun(meta, issueId, submission),
-  );
 }

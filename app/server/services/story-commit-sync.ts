@@ -27,7 +27,7 @@ import {
   serialize,
   type IssueWrite,
 } from "./issues.js";
-import { newCommitSyncCheckStatus } from "./outline-check-queue.js";
+import { newOutlineCheckStatus } from "./outline-check-queue.js";
 import { resolveMergeBaseRef } from "./resolve-merge-base-ref.js";
 import { uniqueSlug } from "./slug.js";
 import { busyInAnyProcess } from "./source-supersession.js";
@@ -185,7 +185,7 @@ export async function syncTasksFromCommits(
     ) {
       commitSyncCheck = {
         outline: root.effort,
-        ...newCommitSyncCheckStatus(root.effort, issues, busyInAnyProcess(sessions), now),
+        ...newOutlineCheckStatus(root.effort, issues, busyInAnyProcess(sessions), now),
         commits: sync.untracked.map((commit) => commit.sha),
         taskIds: createdIds,
       };

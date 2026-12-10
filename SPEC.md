@@ -2589,21 +2589,25 @@ its own `findingCount`.
 <a id="outline-check"></a>
 
 **Outline check.** A submission on a Story that stores `coversOutlineVersion`
-records `outlineCheck` `{ outline, status: "checking" }`, where `outline` is
-the Effort id of the Story's work root, and the server starts a check session
+records `outlineCheck` `{ outline, status }`, where `outline` is the Effort id
+of the Story's work root and `status` is `checking`, or `queued` with
+`queuedAt` when the Effort is busy or already has a queued check (Effort
+serialization, below). When `checking`, the server starts a check session
 before any tasker as role `issue-tracker-outline-check` (`outlineRole`
 `check`) on that Effort's `decomposition` channel, titled
 `Check <effort title>`, on the planner model rule
-([Outline channels](#outline-channels)). Its first prompt states `Effort`,
-`Review`, `Submission`, `Story`, and `Threads`. A new check session is
-refused while the Effort has a pending draft. An outline save is refused
-while that draft is open, and the error names the draft's owner. The
-pending draft is owned by one check: `{ body, review, submission }` for a
-review submission, or `{ body, story }` for a Story's commit-sync check
-(below). Drafts stored before Story ownership existed read as
-review-owned. The outline check amends the outline
-only for threads that change what the outline states, and reports with
-`issue review outline-check <verdict> <reviewId> <submissionId>`:
+([Outline channels](#outline-channels)); when `queued`, the server's launcher
+starts it once the Effort is no longer busy, moving it to `checking` and
+opening that session, so the tasker still starts only after it settles. Its
+first prompt states `Effort`, `Review`, `Submission`, `Story`, and `Threads`.
+An outline save is refused while a pending draft is open, and the error names
+the draft's owner. The pending draft is owned by one check: `{ body, review,
+submission }` for a review submission, or `{ body, story }` for a Story's
+commit-sync check (below). Drafts stored before Story ownership existed read as
+review-owned. The outline check amends the outline only for threads that change
+what the outline states, and reports with
+`issue review outline-check <verdict> <reviewId> <submissionId>` (verdicts
+refuse `queued` the way they refuse other wrong phases):
 
 - `unchanged` moves `checking` to `settled` at the latest version. It is
   refused while a pending draft exists.
@@ -2631,8 +2635,10 @@ starts the tasker. Its prompt adds `Effort` and `Version` (the settled
 version), and the tasker stamps each new Task's `coversOutlineVersion` with
 that version. A run that ends while `waiting` holds for the human's answer. A
 run that ends while `checking`, or ends other than `finished`, fails the
-submission with that error. Retry resumes the recorded check conversation, or
-opens a new check session when that conversation is archived. When an amended
+submission with that error. Retry resumes the recorded check conversation, or opens a new check session
+when that conversation is archived; if the Effort is busy (other than with this
+submission's own pending draft) or already has a queued check, Retry queues the
+check as `queued` with `queuedAt` for the launcher to start. When an amended
 submission becomes `done`, the server starts the reconciler on the Effort's
 `decomposition` channel at the settled version with `Story` set to the
 review's Story and `Root` set to that Story's work root. The reconciler
@@ -2660,23 +2666,23 @@ busy while it holds a pending draft, while any Story's commit-sync check is
 submission's outline check is `checking` or `waiting`, or is settled with
 `amended: true`, or while a session on one of its outline channels
 (`planning`, `decomposition`, `mockups`) has a live or starting run, which
-covers an amended review's reconciler. A check queued on a busy Effort waits
-as `queued` with `queuedAt`. When the Effort is no longer busy, the launcher's
-pass moves the queued check with the oldest `queuedAt` on that Effort to
-`checking`, clearing `queuedAt`, and opens its Outline check session as a
-fresh check would. The pass runs after every run ends, on issue-store watcher
-frames, and after `POST .../outline-check/:action`,
-`POST .../outline-draft/approve`, and `DELETE .../outline-draft`, so check
-settlement, draft approval or discard, failed-check dismissal, and the end of
-a decomposition run each start the next queued check without a human.
+covers an amended review's reconciler. A check queued on a busy Effort waits as `queued` with `queuedAt`. When the
+Effort is no longer busy, the launcher's pass moves the queued check
+(commit-sync or review) with the oldest `queuedAt` on that Effort to
+`checking`, clearing `queuedAt`, and launches it as that check kind does. The
+pass runs after every run ends, on issue-store watcher frames, and after
+`POST .../outline-check/:action`, `POST .../outline-draft/approve`, and
+`DELETE .../outline-draft`, so check settlement, draft approval or discard,
+failed-check dismissal, and the end of a decomposition run each start the next
+queued check without a human.
 
 `POST /api/issues/:id/sync-from-commits` launches the new record right away
 when it is `checking`; a `queued` record waits for the launcher to start it
-as above. The server's launcher
-(`drainCommitSyncChecks`, run at startup and on
-issue-store watcher frames and settled runs) launches any `checking` record
-whose conversation has no live or starting run — covering sync from the UI,
-HTTP API, CLI, or an agent, as well as checks interrupted by a restart. When
+as above. The server's launcher (run at startup and on issue-store watcher
+frames and settled runs) launches any `checking` commit-sync record whose
+conversation has no live or starting run — covering sync from the UI, HTTP
+API, CLI, or an agent, as well as checks interrupted by a restart — and starts
+queued commit-sync and review outline checks in `queuedAt` order as above. When
 the recorded `conversationId` exists and is not archived, it resumes that
 conversation with the outline-check resume prompt; otherwise it opens a new
 Outline check session (`issue-tracker-outline-check`, `outlineRole` `check`) on

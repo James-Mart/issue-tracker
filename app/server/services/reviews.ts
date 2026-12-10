@@ -523,7 +523,11 @@ export async function reopenReview(
 export function updateStoredReview(
   projectId: string,
   reviewId: string,
-  mutate: (current: ReviewIssue, view: ReviewRecordView) => ReviewIssue,
+  mutate: (
+    current: ReviewIssue,
+    view: ReviewRecordView,
+    issues: Issue[],
+  ) => ReviewIssue,
   issues?: Issue[],
 ): ReviewRecordView {
   assertStoreWritable();
@@ -534,7 +538,7 @@ export function updateStoredReview(
     const graph = issues ?? fresh;
     const byId = new Map(graph.map((issue) => [issue.id, issue]));
     const view = toView(review, graph, byId);
-    const next = mutate(review, view);
+    const next = mutate(review, view, graph);
     if (next === review) return view;
     const parsed = parseIssue(next);
     if (!parsed.ok) throw new IssueError("validation", parsed.message);

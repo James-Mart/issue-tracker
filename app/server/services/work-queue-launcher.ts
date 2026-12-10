@@ -16,10 +16,17 @@ import {
 import { startImplementingChannelSession } from "./implementing-session.js";
 import { ISSUES_TOPIC, startIssueEventsWatcher } from "./issue-events.js";
 import { list, readAll, update } from "./issues.js";
+import { startableQueuedOutlineChecks } from "./outline-check-queue.js";
 import { drainPlacementSteps, waitingPlacements } from "./placement-chain.js";
 import { drainPlanQueue, queuedPlans } from "./plan-queue-launcher.js";
 import {
-  drainCommitSyncChecks,
+  isLaunchingReviewOutlineCheck,
+  startQueuedReviewOutlineCheck,
+} from "./review-tasking.js";
+import { busyInAnyProcess } from "./source-supersession.js";
+import {
+  isLaunchingCommitSyncCheck,
+  launchPendingCommitSyncCheck,
   pendingCommitSyncChecks,
 } from "./story-commit-sync-check.js";
 import { projectContaining } from "./subtree.js";
@@ -221,9 +228,60 @@ async function drainProject(
   }
 }
 
+type PendingOutlineCheck =
+  | { kind: "commit-sync"; storyId: string }
+  | { kind: "review"; projectId: string; reviewId: string; submissionId: string };
+
+function pendingOutlineChecks(
+  issues: readonly Issue[],
+  sessions: BusyLookup,
+): PendingOutlineCheck[] {
+  const seenStories = new Set<string>();
+  const pending: PendingOutlineCheck[] = [];
+  for (const story of pendingCommitSyncChecks(issues, sessions)) {
+    seenStories.add(story.id);
+    pending.push({ kind: "commit-sync", storyId: story.id });
+  }
+  for (const check of startableQueuedOutlineChecks(issues, busyInAnyProcess(sessions))) {
+    if (check.kind === "commit-sync") {
+      if (seenStories.has(check.storyId) || isLaunchingCommitSyncCheck(check.storyId)) continue;
+      seenStories.add(check.storyId);
+      pending.push({ kind: "commit-sync", storyId: check.storyId });
+      continue;
+    }
+    if (isLaunchingReviewOutlineCheck(check.reviewId, check.submissionId)) continue;
+    pending.push({
+      kind: "review",
+      projectId: check.projectId,
+      reviewId: check.reviewId,
+      submissionId: check.submissionId,
+    });
+  }
+  return pending;
+}
+
+async function drainOutlineChecks(
+  checks: readonly PendingOutlineCheck[],
+  sessions: ConversationMessageSessions,
+): Promise<void> {
+  for (const check of checks) {
+    if (check.kind === "commit-sync") {
+      await launchPendingCommitSyncCheck(check.storyId, sessions);
+    } else {
+      await startQueuedReviewOutlineCheck(
+        check.projectId,
+        check.reviewId,
+        check.submissionId,
+        sessions,
+      );
+    }
+  }
+}
+
 /**
  * One launcher pass: start queued plans, waiting placement steps, and pending
- * commit-sync outline checks, archive idle sessions on finished roots and
+ * outline checks (commit-sync checks awaiting launch and startable queued
+ * commit-sync or review checks), archive idle sessions on finished roots and
  * roots with no runnable Story, then drain queued work roots while each
  * Project has a free slot. `list()` is synchronous and scans the whole store,
  * so a pass bails on a raw read when nothing is queued and no implementing
@@ -239,11 +297,11 @@ async function runLauncherPass(
   const efforts = readableEfforts();
   const plans = queuedPlans(efforts);
   const placements = waitingPlacements(efforts);
-  const commitSyncChecks = pendingCommitSyncChecks(stored, sessions);
+  const outlineChecks = pendingOutlineChecks(stored, sessions);
   if (
     plans.length === 0 &&
     placements.length === 0 &&
-    commitSyncChecks.length === 0 &&
+    outlineChecks.length === 0 &&
     !hasQueuedWorkRoot(stored) &&
     !hasOpenImplementingSession()
   ) {
@@ -251,7 +309,7 @@ async function runLauncherPass(
   }
   await drainPlanQueue(plans, sessions);
   await drainPlacementSteps(placements, sessions);
-  await drainCommitSyncChecks(commitSyncChecks, sessions);
+  await drainOutlineChecks(outlineChecks, sessions);
   const { issues, derived } = list();
   const snapshot: LauncherSnapshot = {
     issues,

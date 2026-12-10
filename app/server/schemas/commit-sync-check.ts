@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { refineQueuedAtWhenQueued } from "./outline-check-queued-at.js";
 
 const nonEmpty = z.string().min(1);
 
@@ -44,15 +45,7 @@ const commitSyncCheckFields = z
   })
   .strict();
 
-export const commitSyncCheckSchema = commitSyncCheckFields.superRefine((value, ctx) => {
-  if ((value.status === "queued") !== (value.queuedAt !== undefined)) {
-    ctx.addIssue({
-      code: "custom",
-      message: "queuedAt is required on, and only valid on, a queued check",
-      path: ["queuedAt"],
-    });
-  }
-});
+export const commitSyncCheckSchema = commitSyncCheckFields.superRefine(refineQueuedAtWhenQueued);
 
 /** Body for `POST .../outline-check/unchanged`. The field matches the stored check. */
 export const unchangedOutlineCheckBodySchema = commitSyncCheckFields
