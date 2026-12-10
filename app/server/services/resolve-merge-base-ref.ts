@@ -2,7 +2,7 @@ import { getOriginRemoteUrl, refExists } from "./git-read.js";
 import { runGitWrite } from "./git-write.js";
 import { IssueError } from "./errors.js";
 import { readMigratedSnapshot, type IssueSnapshot } from "./issues.js";
-import { requireStoryMergeBaseContext } from "./merge-base-task.js";
+import { requireStoryMergeBase } from "./merge-base-task.js";
 import { requireProjectWorkspace } from "./project-workspace.js";
 import { projectContaining } from "./subtree.js";
 
@@ -52,12 +52,12 @@ export async function resolveMergeBaseRef(
   }
 }
 
-/** Derived on read from the Story worktree. Not stored. */
+/** Derived on read from the Project workspace. Not stored. */
 export async function storyMergeBaseRef(
   storyId: string,
   snapshot: IssueSnapshot = readMigratedSnapshot(),
 ): Promise<string> {
-  const { detail, mergeBase } = requireStoryMergeBaseContext(storyId, snapshot);
+  const { detail, mergeBase } = requireStoryMergeBase(storyId, snapshot);
   const projectId = projectContaining(detail, snapshot.byId);
   if (!projectId) {
     throw new IssueError("not_found", `no project contains story "${storyId}"`);

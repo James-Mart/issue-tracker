@@ -95,18 +95,19 @@ function hasOpenMergeBaseTask(storyId: string, issues: Issue[]): boolean {
   );
 }
 
-export type StoryMergeBaseContext = {
+export type StoryMergeBase = {
   detail: Extract<Issue, { kind: "story" }>;
   branchName: string;
   mergeBase: string;
-  worktree: string;
 };
 
-/** Resolve and validate the Story, derived `mergeBase`, and readable worktree for merge-base git reads. */
-export function requireStoryMergeBaseContext(
+export type StoryMergeBaseContext = StoryMergeBase & { worktree: string };
+
+/** Resolve and validate the Story, its `branchName`, and its derived `mergeBase`. */
+export function requireStoryMergeBase(
   storyId: string,
   snapshot: IssueSnapshot,
-): StoryMergeBaseContext {
+): StoryMergeBase {
   const detail = snapshot.byId.get(storyId);
   if (!detail || detail.kind !== "story") {
     throw new IssueError("not_found", `story "${storyId}" does not exist`);
@@ -122,6 +123,15 @@ export function requireStoryMergeBaseContext(
       BEHIND_MERGE_BASE_NO_MERGE_BASE_ERROR(storyId),
     );
   }
+  return { detail, branchName, mergeBase };
+}
+
+/** `requireStoryMergeBase`, plus the readable worktree that merge-base git reads run in. */
+export function requireStoryMergeBaseContext(
+  storyId: string,
+  snapshot: IssueSnapshot,
+): StoryMergeBaseContext {
+  const { detail, branchName, mergeBase } = requireStoryMergeBase(storyId, snapshot);
   const worktree = detail.worktreePath;
   if (!worktree || !existsSync(worktree)) {
     throw new IssueError(

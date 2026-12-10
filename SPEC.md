@@ -3378,8 +3378,8 @@ so cannot drift:
   ref`, the get prints the local `mergeBase` name. When fetch fails for any
   other reason, the get exits nonzero with empty stdout (`git-failed`). When
   fetch succeeds, the get prints `origin/<mergeBase>`. The get exits nonzero
-  with empty stdout when `branchName` is missing, derived `mergeBase` is
-  missing, or the worktree cannot be read; it does not print a fallback ref.
+  with empty stdout when `branchName` or derived `mergeBase` is missing; it
+  does not print a fallback ref. It needs no Story worktree.
   An unreachable `origin` (fetch failure other than missing remote ref) exits
   nonzero the same way.
 - **Story `behindMergeBase`** — derived on read from the Story worktree, never
