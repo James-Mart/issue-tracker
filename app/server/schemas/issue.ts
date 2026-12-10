@@ -18,6 +18,7 @@ import {
   reviewPrSourceSchema,
   reviewSubmissionSchema,
 } from "./review-state.js";
+import { commitSyncCheckSchema } from "./commit-sync-check.js";
 import { supportingDocRefSchema, type SupportingDocRef } from "./supporting-doc.js";
 import type {
   FileCommentAnchor,
@@ -616,6 +617,8 @@ export const storySchema = z.object({
   // The source work root's Story this one was copied from. Written when a
   // proposal is applied, never changed.
   copiedFrom: nonEmpty.optional(),
+  // System-written by commit-sync outline checks. Patches are refused.
+  commitSyncCheck: commitSyncCheckSchema.optional(),
   ...mutableCommon,
   ...orderField,
   ...timestamps,

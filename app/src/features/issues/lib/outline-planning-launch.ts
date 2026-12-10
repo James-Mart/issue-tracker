@@ -245,14 +245,33 @@ export function outlineDescriberSessionMessage(effortId: string): string {
   return `Effort: \`${effortId}\`.`;
 }
 
-/** First prompt for checking an Effort's outline against submitted review threads. */
-export function outlineCheckSessionMessage(input: {
-  effortId: string;
-  reviewId: string;
-  submissionId: string;
-  storyId: string;
-  threadIds: readonly string[];
-}): string {
+/** Input for an outline check session: submitted review threads or synced Story commits. */
+export type OutlineCheckSessionInput =
+  | {
+      kind: "review";
+      reviewId: string;
+      submissionId: string;
+      storyId: string;
+      threadIds: readonly string[];
+    }
+  | {
+      kind: "commit-sync";
+      storyId: string;
+      commits: readonly string[];
+      taskIds: readonly string[];
+    };
+
+/** First prompt for checking an Effort's outline against review threads or synced commits. */
+export function outlineCheckSessionMessage(
+  input: OutlineSource & OutlineCheckSessionInput,
+): string {
+  if (input.kind === "commit-sync") {
+    return (
+      `Effort: \`${input.effortId}\`. Story: \`${input.storyId}\`. ` +
+      `Commits: ${input.commits.map((sha) => `\`${sha}\``).join(", ")}. ` +
+      `Tasks: ${input.taskIds.map((id) => `\`${id}\``).join(", ")}.`
+    );
+  }
   return (
     `Effort: \`${input.effortId}\`. Review: \`${input.reviewId}\`. ` +
     `Submission: \`${input.submissionId}\`. Story: \`${input.storyId}\`. ` +

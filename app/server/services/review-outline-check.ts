@@ -1,6 +1,5 @@
 import type { Issue } from "../schemas.js";
 import { latestOutlineVersion } from "./effort-outline.js";
-import { createEffortCheckSession } from "./effort-placement-session.js";
 import { requireEffortDirectory } from "./effort-store.js";
 import {
   OUTLINE_CHECK_VERDICTS,
@@ -13,13 +12,10 @@ import {
   startIdleConversationTurn,
   type ConversationMessageSessions,
 } from "./conversation-message.js";
-import {
-  deleteConversation,
-  readConversationMeta,
-  startFirstPrompt,
-} from "./conversations.js";
+import { readConversationMeta } from "./conversations.js";
 import { IssueError } from "./errors.js";
 import { readAll, readReviewOrThrow, serialize } from "./issues.js";
+import { startEffortOutlineCheckSession } from "./outline-check-session.js";
 import { readOutlineDraft, writeOutlineDraft } from "./outline-draft-store.js";
 import {
   removePendingDraftForNotNow,
@@ -109,29 +105,25 @@ export async function launchOutlineCheck(
     if (!resumed.ok) throw new Error(resumed.message);
     return;
   }
-  if (readOutlineDraft(check.outline) !== undefined) {
-    throw new IssueError(
-      "conflict",
-      `outline "${check.outline}" already has a pending draft — approve or discard it, then retry`,
-    );
-  }
-  const { meta, firstPrompt } = await createEffortCheckSession(
-    check.outline,
-    { reviewId: review.id, submissionId: submission.id, storyId, threadIds },
+  await startEffortOutlineCheckSession({
+    effortId: check.outline,
+    session: {
+      kind: "review",
+      reviewId: review.id,
+      submissionId: submission.id,
+      storyId,
+      threadIds,
+    },
+    exclude: { reviewSubmission: { reviewId: review.id, submissionId: submission.id } },
+    pendingDraftMessage: `outline "${check.outline}" already has a pending draft — approve or discard it, then retry`,
+    recordConversation: (conversationId) => {
+      patchOutlineCheck(projectId, review.id, submission.id, (current) => ({
+        ...current,
+        conversationId,
+      }));
+    },
     sessions,
-  );
-  try {
-    patchOutlineCheck(projectId, review.id, submission.id, (current) => ({
-      ...current,
-      conversationId: meta.id,
-    }));
-  } catch (err) {
-    firstPrompt.claim.release();
-    await deleteConversation(meta.id);
-    throw err;
-  }
-  const started = await startFirstPrompt(meta.id, firstPrompt, sessions);
-  if (!started.ok) throw new Error(started.message);
+  });
 }
 
 /** The tasking submission whose outline check runs in `conversationId`. */

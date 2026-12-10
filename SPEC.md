@@ -648,7 +648,12 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
   commit is no longer on the branch (history rewritten), or when an
   unrecorded commit sits below a recorded one. Refuses with `400` merged or
   `locked` Stories and Stories without `branchName`, a derived `mergeBase`, or
-  a readable worktree. Prints created ids. `GET /api/issues/:id/commit-sync`
+  a readable worktree. Prints created ids. When the Story's work root belongs
+  to an Effort with a saved outline and the Story has no open
+  `commitSyncCheck`, the same atomic batch records a new `checking`
+  `commitSyncCheck` on the Story, and `POST /api/issues/:id/sync-from-commits`
+  launches the outline check right after (see [Outline check](#outline-check)).
+  `GET /api/issues/:id/commit-sync`
   reports `{ state }` — `ready` (with `untracked` commits), `in-sync`,
   `rewritten`, or `interleaved` — and the Story overview toolbar offers an
   icon button that runs the sync, enabled only when `ready`.
@@ -703,6 +708,13 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
   records the outline check's verdict on a tasking submission and prints
   the check's new status (`waiting`, or `settled <version>`). See
   [Outline check](#outline-check).
+- **`outline-check`** (story only) —
+  `issue story outline-check unchanged <storyId>` (and
+  `POST /api/issues/:storyId/outline-check/unchanged`) records an `unchanged`
+  verdict on the Story's `commitSyncCheck`, settling it at the Effort's latest
+  outline version with a summary comment on the Story, and prints or returns
+  the updated record. Refuses any status the action does not accept, naming
+  both. See [Outline check](#outline-check).
 - **`human-done`** (story only) —
   `issue story human-done <storyId> [--note <text>]` posts a comment (`role`
   `human`, `type` `human-response`) with `replyTo` set to the latest
@@ -2107,6 +2119,7 @@ Story — the work root / Story / Task needs-attention common fields plus:
 | `retro` | `"in-progress"` \| `"done"`? | absent until set; informational record that retro ran (`in-progress` while mining, `done` after terminal comment); no workflow branches on it |
 | `labels` | string[]? | assignment ids from the containing Project catalog; unique, order preserved (see [Project labels](#project-labels)) |
 | `copiedFrom` | string? | the source work root's Story this one was copied from; written once when a proposal is applied and never changed (see [Shape proposals](#shape-proposals)); get only; `apply` preserves |
+| `commitSyncCheck` | object? | `{ outline, status, commits, taskIds, conversationId?, reconcilerConversationId?, version?, verdict?, descriptionUpdated?, failure? }` where `status` is `"queued" \| "checking" \| "waiting" \| "reconciling" \| "failed" \| "settled"`, `verdict` is `"unchanged" \| "yes" \| "not-now" \| "dismissed"`, and `failure` is `{ phase: "check" \| "reconcile", reason }`; written by `sync-from-commits` and outline-check lifecycle transitions (see [Outline check](#outline-check)); get only; `apply` preserves |
 
 Task — the work root / Story / Task needs-attention common fields plus:
 
@@ -2595,6 +2608,39 @@ run ends. A start failure is logged, leaves the root `behind`, and the
 coordinator continues immediately. The review header shows
 `Checking outline` while checking, then `Waiting on outline update` linking
 to the Effort's Outline stage while waiting, then the tasking label.
+
+**Commit-sync outline check.** A `sync-from-commits` that creates Tasks on a
+Story whose work root belongs to an Effort with a saved outline writes
+`commitSyncCheck` (`{ outline, status: "checking", commits, taskIds }`) on the
+Story in the same atomic batch as those Tasks, replacing any prior `settled`
+record. A Story outside an Effort work root or under an Effort with no saved
+outline gets its Tasks and no record. A sync while the Story's check is still
+open (any status other than `settled`) creates its Tasks and leaves the open
+record untouched.
+
+When `POST /api/issues/:id/sync-from-commits` opens a new `checking` record, it
+launches an Outline check session (`issue-tracker-outline-check`, `outlineRole`
+`check`) on that Effort's `decomposition` channel, titled
+`Check <effort title>`, on the planner model rule, and stores its
+`conversationId` on the record. Its first prompt carries `Effort`, `Story`,
+`Commits` (oldest first), and `Tasks`. Starting a check while the Effort already
+has another active outline check or a pending draft — or any other start error —
+moves the record to `failed` with `failure: { phase: "check", reason }`.
+
+With commit-sync input, `issue-tracker-outline-check` reads the Effort's latest
+outline, the Story's current description, and each synced commit's message and
+diff in the Story's worktree. When nothing changes what the outline states, it
+runs `issue story outline-check unchanged <storyId>` (HTTP
+`POST /api/issues/:storyId/outline-check/unchanged`), which requires `checking`
+(refusing other statuses, naming both) and no pending draft, moves the record to
+`settled` at the Effort's latest outline version with `verdict: "unchanged"`,
+appends a concise summary comment on the Story naming the verdict, outline
+version, commits checked, and whether the Story description was updated, and
+prints or returns the updated record. A check run that ends while the record is
+still `checking`, or ends other than `finished`, moves the record to `failed`
+with `failure: { phase: "check", reason }`. `issue story view` and the Story API
+show the record (`status`, `verdict`, `version`, `commits`, `conversationId`,
+`descriptionUpdated`, `failure`).
 
 <a id="standards-assessment"></a>
 

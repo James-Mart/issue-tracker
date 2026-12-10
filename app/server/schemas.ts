@@ -11,4 +11,5 @@ export * from "./schemas/app-config.js";
 export * from "./schemas/discriminator.js";
 export * from "./schemas/model-pins.js";
 export * from "./schemas/review.js";
+export * from "./schemas/commit-sync-check.js";
 export * from "./schemas/outline-mockup-stack.js";

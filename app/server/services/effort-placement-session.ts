@@ -12,6 +12,7 @@ import {
   outlinePlanningSessionModel,
   outlinePlanningSessionTitle,
   resolveExecutionGate,
+  type OutlineCheckSessionInput,
   type OutlineExecutionGate,
   type OutlinePlacementStep,
 } from "../../src/features/issues/lib/outline-planning-launch.js";
@@ -297,13 +298,8 @@ export function effortPlacementHost(effortId: string): PlacementHost {
   };
 }
 
-/** A check session weighing submitted review threads against the Effort's outline. */
-export type EffortCheckSession = {
-  reviewId: string;
-  submissionId: string;
-  storyId: string;
-  threadIds: readonly string[];
-};
+/** A check session weighing review threads or synced commits against the Effort's outline. */
+export type EffortCheckSession = OutlineCheckSessionInput;
 
 /**
  * Open a check session on the Effort's decomposition channel and claim its

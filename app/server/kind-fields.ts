@@ -203,6 +203,7 @@ export const STORY_GET_FIELDS = {
   retro: STORED,
   labels: STORED,
   copiedFrom: STORED,
+  commitSyncCheck: STORED,
   order: STORED,
   createdAt: STORED,
   updatedAt: STORED,

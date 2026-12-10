@@ -1,7 +1,12 @@
 import { existsSync } from "fs";
 import { isWorkRootKind } from "../kind.js";
 import { nextSiblingOrder } from "../order.js";
-import { parseIssue, type Issue } from "../schemas.js";
+import {
+  isCommitSyncCheckOpen,
+  parseIssue,
+  type CommitSyncCheck,
+  type Issue,
+} from "../schemas.js";
 import { MERGED_STORY_APPEND_ERROR } from "./append.js";
 import { ancestorIsArchived } from "./archived-visibility.js";
 import {
@@ -12,10 +17,18 @@ import {
 import { latestOutlineVersionIfAny } from "./effort-outline.js";
 import { idsOccupyingStore } from "./effort-store.js";
 import { IssueError } from "./errors.js";
-import { checkIntegrity } from "./integrity.js";
-import { commitIssueBatch, ensureMigrations, list, readAll, serialize } from "./issues.js";
+import {
+  assertWritesKeepIntegrity,
+  commitIssueBatch,
+  ensureMigrations,
+  list,
+  readAll,
+  serialize,
+  type IssueWrite,
+} from "./issues.js";
 import { resolveMergeBaseRef } from "./resolve-merge-base-ref.js";
 import { uniqueSlug } from "./slug.js";
+import { buildStoryWithCommitSyncCheck } from "./story-commit-sync-check.js";
 
 type Story = Extract<Issue, { kind: "story" }>;
 
@@ -104,9 +117,13 @@ export async function storyCommitSync(storyId: string): Promise<StoryCommitSync>
 /**
  * Append one done, `manual` Task per branch commit no Task records yet, oldest
  * first, each recording its commit. Refuses unless the Story's sync state is
- * `ready`.
+ * `ready`. When the Story's work root belongs to an Effort with a saved outline
+ * and the Story has no open `commitSyncCheck`, writes a new `checking` record
+ * on the Story in the same atomic batch.
  */
-export async function syncTasksFromCommits(storyId: string): Promise<{ created: string[] }> {
+export async function syncTasksFromCommits(
+  storyId: string,
+): Promise<{ created: string[]; commitSyncCheck?: CommitSyncCheck }> {
   const branch = await readStoryBranchCommits(storyId);
   return serialize(() => {
     ensureMigrations();
@@ -149,17 +166,34 @@ export async function syncTasksFromCommits(storyId: string): Promise<{ created: 
       return parsed.issue;
     });
 
-    const createdIds = new Set(tasks.map((task) => task.id));
-    const problems = checkIntegrity([...issues, ...tasks]).filter((problem) =>
-      createdIds.has(problem.id),
-    );
-    if (problems.length > 0) {
-      throw new IssueError("validation", problems.map((p) => p.message).join("; "));
+    const createdIds = tasks.map((task) => task.id);
+    const writes: IssueWrite[] = tasks.map((issue) => ({
+      issue,
+      description: `# ${issue.title}\n`,
+    }));
+
+    let commitSyncCheck: CommitSyncCheck | undefined;
+    if (
+      isWorkRootKind(root) &&
+      coversOutlineVersion !== undefined &&
+      !isCommitSyncCheckOpen(story.commitSyncCheck)
+    ) {
+      commitSyncCheck = {
+        outline: root.effort,
+        status: "checking",
+        commits: sync.untracked.map((commit) => commit.sha),
+        taskIds: createdIds,
+      };
+      writes.push({
+        issue: buildStoryWithCommitSyncCheck(story, commitSyncCheck, now),
+      });
     }
-    commitIssueBatch(
-      tasks.map((issue) => ({ issue, description: `# ${issue.title}\n` })),
-      [],
-    );
-    return { created: [...createdIds] };
+
+    assertWritesKeepIntegrity(writes, issues);
+    commitIssueBatch(writes, []);
+    return {
+      created: createdIds,
+      ...(commitSyncCheck ? { commitSyncCheck } : {}),
+    };
   });
 }

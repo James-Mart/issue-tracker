@@ -111,6 +111,10 @@ import {
   storyCommitSync,
   syncTasksFromCommits,
 } from "../services/story-commit-sync.js";
+import {
+  launchCommitSyncCheck,
+  recordCommitSyncOutlineCheckUnchanged,
+} from "../services/story-commit-sync-check.js";
 import { MERGED_STORY_APPEND_ERROR } from "../services/append.js";
 import { requireProjectWorkspace } from "../services/project-workspace.js";
 import { readIssueChange, readIssueChangeFile } from "../services/change.js";
@@ -766,7 +770,26 @@ export function createIssuesRouter(
   router.post(
     "/:id/sync-from-commits",
     asyncRoute(async (req, res) => {
-      res.status(201).json(await syncTasksFromCommits(req.params.id));
+      const result = await syncTasksFromCommits(req.params.id);
+      if (result.commitSyncCheck) {
+        await launchCommitSyncCheck(req.params.id, sessions);
+      }
+      res.status(201).json({ created: result.created });
+    }),
+  );
+
+  router.post(
+    "/:id/outline-check/:action",
+    asyncRoute(async (req, res) => {
+      const action = req.params.action;
+      if (action === "unchanged") {
+        res.json(await recordCommitSyncOutlineCheckUnchanged(req.params.id));
+        return;
+      }
+      throw new IssueError(
+        "validation",
+        `unknown outline-check action "${action}"`,
+      );
     }),
   );
 

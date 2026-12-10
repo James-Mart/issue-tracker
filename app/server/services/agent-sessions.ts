@@ -51,6 +51,7 @@ import {
   failReviewTaskingClassification,
   resumeCoordinatorAfterReconciler,
 } from "./review-tasking.js";
+import { handleCommitSyncCheckRunEnd } from "./story-commit-sync-check.js";
 import {
   classifyStandardsAssessmentRun,
   failStandardsAssessmentClassification,
@@ -819,6 +820,9 @@ export function createAgentSessions(sdk: AgentSdk = agentSdk): AgentSessions {
               markErr,
             );
           }
+        }
+        if (!classified && entry.turn === undefined) {
+          classified = await handleCommitSyncCheckRunEnd(conversationId, outcome);
         }
         // Submit can resume the assessor as soon as this turn clears; that newer
         // run owns the outcome of the phase it started.

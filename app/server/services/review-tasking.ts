@@ -7,7 +7,6 @@ import type {
   StandardsAssessment,
 } from "../schemas/review.js";
 import { parseRetryReviewSubmissionBody } from "../schemas/review.js";
-import type { AgentRunStatus } from "./agent-sdk.js";
 import type { AgentSessions } from "./agent-sessions.js";
 import { resumeCoordinator } from "./bring-in-coordinator.js";
 import type { ConversationMessageSessions } from "./conversation-message.js";
@@ -35,6 +34,11 @@ import {
   splitSubmissionThreads,
   submissionThreads,
 } from "./review-submission-threads.js";
+import {
+  OUTLINE_CHECK_NO_VERDICT_ERROR,
+  runOutcomeFailureReason,
+  type RunOutcome,
+} from "./outline-check-session.js";
 import { requireProjectWorkspace } from "./project-workspace.js";
 import {
   findOutlineCheckRun,
@@ -56,7 +60,7 @@ export const SUBMISSION_TASKING_ERROR = "a submission is already tasking";
 
 export const NO_RETRYABLE_SUBMISSION_ERROR = "no submission to retry";
 
-export const OUTLINE_CHECK_NO_VERDICT_ERROR = "outline check ended without a verdict";
+export { OUTLINE_CHECK_NO_VERDICT_ERROR };
 
 const REVIEW_TASKER_DELEGATION_PREFIX = "review-tasker:";
 
@@ -76,10 +80,7 @@ export function conversationIdFromReviewTaskerDelegation(
   return conversationId.length > 0 ? conversationId : undefined;
 }
 
-export type TaskingRunOutcome = {
-  status: AgentRunStatus;
-  errorMessage?: string;
-};
+export type TaskingRunOutcome = RunOutcome;
 
 function submittableThreadIds(
   reviewId: string,
@@ -185,9 +186,7 @@ function incompleteSubmission(
 }
 
 function failureReason(outcome: TaskingRunOutcome, run = "tasking run"): string {
-  const message = outcome.errorMessage?.trim();
-  if (message) return message;
-  return `${run} ${outcome.status}`;
+  return runOutcomeFailureReason(outcome, run);
 }
 
 function settledSubmission(
