@@ -4,13 +4,15 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 
-// Read-only commands that never launch a subprocess on the paths agents use
-// them for. The serving thread still declines any run that writes the store
-// or launches one (a bare `view` of a review does), and this process runs it.
+// Read-only commands that launch nothing but read-only git on most of the
+// paths agents use them for. The serving thread still declines any run that
+// writes the store or launches anything else (`story get` of a field that
+// fetches the merge base does), and this process runs it.
 const HANDOVER_COMMANDS = [
   ["get"],
   ["list"],
   ["summary"],
+  ["trace"],
   ["tree"],
   ["view"],
   ["effort", "get"],
@@ -18,10 +20,14 @@ const HANDOVER_COMMANDS = [
   ["effort", "view"],
   ["project", "get"],
   ["project", "view"],
+  ["review", "get"],
+  ["review", "view"],
   ["root", "get"],
   ["root", "view"],
+  ["story", "get"],
   ["story", "view"],
   ["task", "get"],
+  ["task", "model"],
   ["task", "view"],
 ];
 

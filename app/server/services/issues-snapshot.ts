@@ -23,9 +23,6 @@ export interface IssueSnapshot {
   issues: readonly Issue[];
   byId: ReadonlyMap<string, Issue>;
   problems: readonly Problem[];
-  // Malformed-comment problems for parsed issues. Refreshed when a comments.jsonl
-  // changes; that refresh does not bump `version`.
-  commentProblems: readonly Problem[];
   // Changes whenever any issue is added, removed, or rewritten with new content.
   version: number;
 }
@@ -57,21 +54,37 @@ const RACY_WINDOW_MS = 2000;
 // unchanged store is rescanned this often.
 const TRUSTED_SNAPSHOT_MAX_AGE_MS = 10_000;
 
+// Without a watcher, another process's write inside this window goes unseen.
+const INVOCATION_SNAPSHOT_MAX_AGE_MS = 2_000;
+
+interface Scan {
+  dir: string;
+  changesAtScan: number;
+  scannedAtMs: number;
+  invocation: number | undefined;
+}
+
 let cache:
-  | {
-      dir: string;
+  | (Scan & {
       records: LocatedRecord[];
       locationProblems: readonly Problem[];
       // Keyed by record path, so a record that moves is read afresh.
       entries: Map<string, Entry | undefined>;
+      snapshot: IssueSnapshot;
+    })
+  | undefined;
+let commentCache:
+  | (Scan & {
+      // The snapshot whose issues these problems cover.
+      snapshot: IssueSnapshot;
       // Keyed by comments.jsonl path.
       comments: Map<string, CommentEntry>;
-      snapshot: IssueSnapshot;
-      changesAtScan: number;
-      scannedAtMs: number;
-    }
+      problems: readonly Problem[];
+    })
   | undefined;
 let nextVersion = 1;
+let invocation: number | undefined;
+let nextInvocation = 1;
 
 function deepFreeze<T>(value: T): T {
   if (value !== null && typeof value === "object" && !Object.isFrozen(value)) {
@@ -168,7 +181,6 @@ function build(
   records: readonly LocatedRecord[],
   locationProblems: readonly Problem[],
   entries: Map<string, Entry | undefined>,
-  commentProblems: readonly Problem[],
 ): IssueSnapshot {
   const issues: Issue[] = [];
   const problems: Problem[] = [];
@@ -186,7 +198,6 @@ function build(
     issues: Object.freeze(issues),
     byId: new Map(issues.map((issue) => [issue.id, issue])),
     problems: deepFreeze(problems),
-    commentProblems,
     version: nextVersion++,
   };
 }
@@ -194,10 +205,10 @@ function build(
 /**
  * The store's parsed issues, revalidated against each record file's stats:
  * unchanged files cost a stat, and only new or rewritten files are read and
- * parsed. comments.jsonl problem results are revalidated the same way. While
- * the store watcher reports no change since the last scan, that scan is reused.
- * Writes from this process are visible on the next call; writes from another
- * process once the watcher sees them.
+ * parsed. While the store watcher reports no change since the last scan, that
+ * scan is reused, and so is a scan from the same `withInvocationSnapshots`
+ * call for a moment. Writes from this process are visible on the next call;
+ * writes from another process once the watcher sees them.
  */
 export function readSnapshot(): IssueSnapshot {
   return timePhase("storeRead", () => {
@@ -208,26 +219,54 @@ export function readSnapshot(): IssueSnapshot {
   });
 }
 
+/** Run one CLI invocation, which may reuse its own scans without a watcher. */
+export async function withInvocationSnapshots<T>(fn: () => Promise<T>): Promise<T> {
+  const id = nextInvocation++;
+  invocation = id;
+  try {
+    return await fn();
+  } finally {
+    if (invocation === id) invocation = undefined;
+  }
+}
+
 // Inside a lock hold the caller may be reading back its own direct writes,
 // which count as a change only once the hold releases.
-function trustedSnapshot(): IssueSnapshot | undefined {
+function isTrusted(scan: Scan | undefined): boolean {
   if (
-    cache?.dir !== issuesDir ||
-    watchedStoreDir() !== issuesDir ||
+    scan?.dir !== issuesDir ||
     holdsIssuesStoreLock() ||
-    cache.changesAtScan !== storeChangeCount() ||
-    Date.now() - cache.scannedAtMs >= TRUSTED_SNAPSHOT_MAX_AGE_MS
+    scan.changesAtScan !== storeChangeCount()
   ) {
-    return undefined;
+    return false;
   }
-  return cache.snapshot;
+  const ageMs = Date.now() - scan.scannedAtMs;
+  if (watchedStoreDir() === issuesDir) return ageMs < TRUSTED_SNAPSHOT_MAX_AGE_MS;
+  return (
+    scan.invocation !== undefined &&
+    scan.invocation === invocation &&
+    ageMs < INVOCATION_SNAPSHOT_MAX_AGE_MS
+  );
+}
+
+function trustedSnapshot(): IssueSnapshot | undefined {
+  return isTrusted(cache) ? cache?.snapshot : undefined;
+}
+
+// Both captured before any stat: a write racing a scan reads as recent, and
+// the change it makes forces the next read to scan again.
+function startScan(): Scan {
+  return {
+    dir: issuesDir,
+    changesAtScan: storeChangeCount(),
+    scannedAtMs: Date.now(),
+    invocation,
+  };
 }
 
 function revalidateSnapshot(): IssueSnapshot {
-  // Both captured before any stat: a write racing this scan reads as recent,
-  // and the change it makes forces the next read to scan again.
-  const changesAtScan = storeChangeCount();
-  const nowMs = Date.now();
+  const scan = startScan();
+  const nowMs = scan.scannedAtMs;
   const prior = cache?.dir === issuesDir ? cache : undefined;
   const { records, problems: locationProblems } = locateAllRecords();
   const recordStats = new Map<string, BigIntStats | undefined>();
@@ -241,9 +280,6 @@ function revalidateSnapshot(): IssueSnapshot {
     !sameProblems(locationProblems, prior.locationProblems);
   let issuesChanged = recordsChanged;
   const entries = new Map<string, Entry | undefined>();
-  const comments = new Map<string, CommentEntry>();
-  const commentProblems: Problem[] = [];
-  let commentsChanged = !prior;
   for (const record of records) {
     const path = recordPath(record.location);
     const priorEntry = prior?.entries.get(path);
@@ -251,42 +287,48 @@ function revalidateSnapshot(): IssueSnapshot {
     const entry = stats ? revalidate(record, stats, priorEntry, nowMs) : undefined;
     if (entry?.parsed !== priorEntry?.parsed) issuesChanged = true;
     entries.set(path, entry);
-    const commentsPath = join(record.location.dir, "comments.jsonl");
-    if (!entry?.parsed.issue) {
-      if (prior?.comments.has(commentsPath)) commentsChanged = true;
-      continue;
-    }
-
-    const commentStats = statSync(commentsPath, {
-      bigint: true,
-      throwIfNoEntry: false,
-    });
-    const previous = prior?.comments.get(commentsPath);
-    const commentEntry = revalidateComments(record.id, commentsPath, commentStats, previous, nowMs);
-    comments.set(commentsPath, commentEntry);
-    if (commentEntry.problems !== previous?.problems) commentsChanged = true;
-    if (commentEntry.problems.length > 0) commentProblems.push(...commentEntry.problems);
   }
-  if (recordsChanged) commentsChanged = true;
-  const published =
-    prior && !commentsChanged ? prior.snapshot.commentProblems : deepFreeze(commentProblems);
-  let snapshot: IssueSnapshot;
-  if (prior && !issuesChanged && !commentsChanged) {
-    snapshot = prior.snapshot;
-  } else if (prior && !issuesChanged) {
-    snapshot = { ...prior.snapshot, commentProblems: published };
-  } else {
-    snapshot = build(records, locationProblems, entries, published);
-  }
-  cache = {
-    dir: issuesDir,
-    records,
-    locationProblems,
-    entries,
-    comments,
-    snapshot,
-    changesAtScan,
-    scannedAtMs: nowMs,
-  };
+  const snapshot =
+    prior && !issuesChanged ? prior.snapshot : build(records, locationProblems, entries);
+  cache = { ...scan, records, locationProblems, entries, snapshot };
   return snapshot;
+}
+
+/**
+ * Malformed-comment problems for the issues of the latest `readSnapshot`,
+ * revalidated against each comments.jsonl's stats and trusted on the same
+ * terms as that snapshot. The same array is returned until a problem changes.
+ */
+export function readCommentProblems(): readonly Problem[] {
+  return timePhase("storeRead", revalidateCommentProblems);
+}
+
+function revalidateCommentProblems(): readonly Problem[] {
+  if (cache?.dir !== issuesDir) return Object.freeze([]);
+  if (isTrusted(commentCache) && commentCache?.snapshot === cache.snapshot) {
+    return commentCache.problems;
+  }
+  const scan = startScan();
+  const prior = commentCache?.dir === cache.dir ? commentCache : undefined;
+  const comments = new Map<string, CommentEntry>();
+  const problems: Problem[] = [];
+  let changed = !prior;
+  for (const record of cache.records) {
+    if (!cache.entries.get(recordPath(record.location))?.parsed.issue) continue;
+    const path = join(record.location.dir, "comments.jsonl");
+    const stats = statSync(path, { bigint: true, throwIfNoEntry: false });
+    const previous = prior?.comments.get(path);
+    const entry = revalidateComments(record.id, path, stats, previous, scan.scannedAtMs);
+    comments.set(path, entry);
+    if (entry.problems !== previous?.problems) changed = true;
+    problems.push(...entry.problems);
+  }
+  if (prior && comments.size !== prior.comments.size) changed = true;
+  commentCache = {
+    ...scan,
+    snapshot: cache.snapshot,
+    comments,
+    problems: prior && !changed ? prior.problems : deepFreeze(problems),
+  };
+  return commentCache.problems;
 }

@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import type { DerivedWorktree } from "@server/schemas";
 import { ShellInlineFault } from "@/app/shell-state";
-import { Button, type ButtonProps } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/errors";
 import { cn } from "@/lib/utils/cn";
 import { usePushStory } from "../api/mutations";
@@ -17,7 +17,6 @@ export type StoryPushState =
   | {
       visible: true;
       unpushedCommitCount: number;
-      blockedByStoryId?: string;
       disabledReason?: string;
     };
 
@@ -33,12 +32,7 @@ export function storyPushState(
   return {
     visible: true,
     unpushedCommitCount: count,
-    ...(blockedByStoryId
-      ? {
-          blockedByStoryId,
-          disabledReason: `Push ${blockedByStoryId} first`,
-        }
-      : {}),
+    ...(blockedByStoryId ? { disabledReason: `Push ${blockedByStoryId} first` } : {}),
   };
 }
 
@@ -130,46 +124,33 @@ export function StoryPushButton({
   push,
   label = "Push changes",
   quiet = false,
-  variant = "default",
-  size = "sm",
   className,
-  testId,
-  reasonTestId,
-  showReasonInline = true,
 }: {
   storyId: string;
   push: StoryPushController;
   label?: string;
   /** Matches quiet link-styled row actions (Effort work root Story rows). */
   quiet?: boolean;
-  variant?: ButtonProps["variant"];
-  size?: ButtonProps["size"];
   className?: string;
-  testId?: string;
-  reasonTestId?: string;
-  /** Render the ancestor-disabled reason beside the button when blocked. */
-  showReasonInline?: boolean;
 }) {
   if (!push.visible) return null;
 
   const blockedReason = push.isPending ? undefined : push.disabledReason;
-  const resolvedTestId = testId ?? `story-push-${storyId}`;
-  const resolvedReasonTestId = reasonTestId ?? `story-push-reason-${storyId}`;
-  const inlineReason = showReasonInline ? blockedReason : undefined;
-  const reasonId = inlineReason ? resolvedReasonTestId : undefined;
+  const reasonTestId = `story-push-reason-${storyId}`;
+  const reasonId = blockedReason ? reasonTestId : undefined;
 
   return (
     <ActionWithDisabledReason
-      reason={inlineReason}
+      reason={blockedReason}
       reasonId={reasonId}
-      reasonTestId={resolvedReasonTestId}
+      reasonTestId={reasonTestId}
     >
       <Button
         type="button"
-        variant={quiet ? "link" : variant}
-        size={quiet ? "sm" : size}
+        variant={quiet ? "link" : "default"}
+        size="sm"
         className={cn(quiet && QUIET_LINK, className)}
-        data-testid={resolvedTestId}
+        data-testid={`story-push-${storyId}`}
         aria-busy={push.isPending || undefined}
         aria-describedby={reasonId}
         title={blockedReason}
@@ -187,20 +168,15 @@ export function StoryPushError({
   storyId,
   error,
   className,
-  testId,
 }: {
   storyId: string;
   error: Error | null;
   className?: string;
-  testId?: string;
 }) {
   if (!error) return null;
   const fault = pushStoryFaultCopy(error);
   return (
-    <div
-      data-testid={testId ?? `story-push-error-${storyId}`}
-      className={className}
-    >
+    <div data-testid={`story-push-error-${storyId}`} className={className}>
       <ShellInlineFault message={fault.message} hint={fault.hint} />
     </div>
   );

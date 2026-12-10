@@ -1,7 +1,7 @@
 import { readFileSync } from "fs";
 import { format } from "util";
 import { Command, CommanderError, Option } from "commander";
-import { list, readAll, update } from "./server/services/issues.js";
+import { list, readAll, update, withInvocationSnapshots } from "./server/services/issues.js";
 import { KINDS } from "./server/issue-constants.js";
 import {
   type DerivedState,
@@ -903,7 +903,7 @@ export async function runIssueCli(
     try {
       const program = createIssueProgram(run);
       command = invokedCommandName(program, args);
-      await program.parseAsync(args, { from: "user" });
+      await withInvocationSnapshots(() => program.parseAsync(args, { from: "user" }));
     } catch (err) {
       if (err instanceof CommanderError) {
         status = err.exitCode;

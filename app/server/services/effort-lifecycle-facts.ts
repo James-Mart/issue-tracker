@@ -1,7 +1,6 @@
 import type { EffortPulse } from "../../src/features/issues/lib/effort-asks.js";
 import { pulseOf, type EffortLifecycle } from "../../src/features/issues/lib/effort-lifecycle.js";
 import { outlineSessionRoleLabel } from "../../src/features/issues/lib/outline-session-role.js";
-import { pullRequestSummary } from "../../src/features/issues/lib/pull-request-summary.js";
 import type { ConversationChannel, ConversationMeta } from "../schemas.js";
 import type { Effort } from "../schemas/effort.js";
 import type { BusyLookup } from "./conversations.js";
@@ -20,7 +19,6 @@ import {
 } from "./effort-board.js";
 import { readEffort } from "./effort-store.js";
 import { readAuthorRunState } from "./outline-mockup-store.js";
-import { readPrFactsCache } from "./pr-facts-cache.js";
 import { readRootShapeFacts } from "./proposal-slot-store.js";
 import { readLiveRun } from "./run-live.js";
 import { busyInAnyProcess, sourceCoordinatorIsBusy } from "./source-supersession.js";
@@ -94,7 +92,6 @@ function lifecycleFacts(
   contents: EffortContents,
   sessions?: BusyLookup,
 ): LifecycleFacts {
-  const prFacts = readPrFactsCache(effort.partOf);
   const busy = busyInAnyProcess(sessions);
   return {
     ...contents,
@@ -106,11 +103,6 @@ function lifecycleFacts(
     sessions: lifecycleSessions(effort, board.metas, contents),
     mockupDraftOpen: readAuthorRunState(effort.id) === "running",
     shapeOf: readRootShapeFacts,
-    storyMerge: (story) => {
-      const facts = prFacts[story.id];
-      if (facts === undefined || "reason" in facts) return undefined;
-      return pullRequestSummary(facts, story.merged).merge;
-    },
     sourceHasLiveCoordinator: (sourceId) => sourceCoordinatorIsBusy(sourceId, busy),
   };
 }

@@ -6,7 +6,7 @@
 import { rmSync } from "node:fs";
 import { createServer, request } from "node:http";
 import { createRequire } from "node:module";
-import { workerData } from "node:worker_threads";
+import { parentPort, workerData } from "node:worker_threads";
 import { bundlePaths, isBundleFresh } from "./cli-bundle.mjs";
 import { handoverSocketPath, manifestKey } from "./cli-handover.mjs";
 
@@ -66,7 +66,7 @@ const cli = createRequire(import.meta.url)(paths.bundlePath);
 // Another server for this checkout and store already serves it.
 if (await socketAnswers(socketPath)) process.exit(UNAVAILABLE);
 rmSync(socketPath, { force: true });
-cli.startHandoverService();
+cli.startHandoverService(parentPort);
 
 let pending = Promise.resolve();
 let reloading = false;

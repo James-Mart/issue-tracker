@@ -1,14 +1,16 @@
 import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import {
   closeSync,
   existsSync,
   mkdirSync,
   openSync,
+  readdirSync,
   renameSync,
   unlinkSync,
   writeSync,
 } from "fs";
-import { dirname } from "path";
+import { basename, dirname, join } from "path";
 import {
   KIND_LABEL,
   hasWorktree,
@@ -332,9 +334,60 @@ export async function removeWorktreeCheckout(issueId: string): Promise<string> {
     await update(issueId, { worktreePath: null });
     return path;
   }
-  await runGitWrite(["worktree", "remove", "--force", path], workspace);
+  await removeCheckoutDirectory(workspace, path);
   await update(issueId, { worktreePath: null });
   return path;
+}
+
+// Checkouts renamed aside for deletion. A deletion that fails or is cut short
+// leaves one behind, for the next removal beside it to delete.
+const REMOVING_PREFIX = ".issue-tracker-removing-";
+
+/**
+ * `git worktree remove --force`, except that a large checkout's files are
+ * deleted after this returns: the checkout is renamed aside, Git drops the
+ * registration of the now-missing path, and a detached `rm` deletes it. A
+ * locked or unlisted checkout, or one that cannot be renamed, goes to Git as
+ * is, so Git's own refusals still apply.
+ */
+async function removeCheckoutDirectory(workspace: string, path: string): Promise<void> {
+  const porcelain = await runGitWrite(["worktree", "list", "--porcelain"], workspace);
+  const entry = listedWorktrees(porcelain).find((item) => item.path === path);
+  const aside = entry && !entry.locked ? renameAside(path) : undefined;
+  if (!aside) {
+    await runGitWrite(["worktree", "remove", "--force", path], workspace);
+    return;
+  }
+  try {
+    await runGitWrite(["worktree", "remove", "--force", path], workspace);
+  } catch (err) {
+    renameSync(aside, path);
+    throw err;
+  }
+  deleteRemovedCheckouts(dirname(path));
+}
+
+function renameAside(path: string): string | undefined {
+  const aside = join(
+    dirname(path),
+    `${REMOVING_PREFIX}${basename(path)}-${randomBytes(4).toString("hex")}`,
+  );
+  try {
+    renameSync(path, aside);
+    return aside;
+  } catch {
+    return undefined;
+  }
+}
+
+function deleteRemovedCheckouts(dir: string): void {
+  const removed = readdirSync(dir)
+    .filter((name) => name.startsWith(REMOVING_PREFIX))
+    .map((name) => join(dir, name));
+  if (removed.length === 0) return;
+  const child = spawn("rm", ["-rf", "--", ...removed], { detached: true, stdio: "ignore" });
+  child.on("error", (err) => console.error(`deleting removed checkouts in ${dir} failed:`, err));
+  child.unref();
 }
 
 /** Re-run the Project setup command in the issue's checkout. */

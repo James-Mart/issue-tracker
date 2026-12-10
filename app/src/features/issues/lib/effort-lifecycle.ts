@@ -45,24 +45,15 @@ export type LifecycleAction = {
     | { kind: "dialog"; dialog: LifecycleDialog }
     /** `focusComposer` opens it ready to type, as Refine does. */
     | { kind: "slide-over"; sessionId: string; focusComposer?: true }
-    | { kind: "story"; issueId: string }
-    | { kind: "review"; issueId: string }
     /** Opens the shape gate on work root `issueId`'s proposal. */
     | { kind: "shape-gate"; issueId: string }
     /** Acts at once. A Retry or Resume continues the run `sessionId` names. */
     | { kind: "immediate"; effect: "continue-run"; sessionId: string }
-    /** Acts on one issue: opening a pull request, merge confirmation, stacked Story kick-off, or discarding shape proposals. */
+    /** Discards work root `issueId`'s shape proposals. */
+    | { kind: "immediate"; effect: "discard-proposals"; issueId: string }
     | {
         kind: "immediate";
-        effect: "open-pull-request" | "merge-story" | "start-story" | "discard-proposals";
-        issueId: string;
-      }
-    | {
-        kind: "immediate";
-        effect: Exclude<
-          LifecycleImmediateEffect,
-          "open-pull-request" | "merge-story" | "start-story" | "discard-proposals"
-        >;
+        effect: Exclude<LifecycleImmediateEffect, "discard-proposals">;
       };
 };
 
@@ -71,9 +62,6 @@ export type LifecycleImmediateEffect =
   | "queue-root"
   | "pause-root"
   | "resume-root"
-  | "open-pull-request"
-  | "merge-story"
-  | "start-story"
   | "discard-proposals";
 
 /**

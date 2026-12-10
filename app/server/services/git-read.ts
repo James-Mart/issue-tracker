@@ -18,6 +18,7 @@ const READ_ONLY_GIT_SUBCOMMANDS = new Set([
   "ls-files",
   "ls-tree",
   "worktree",
+  "config",
 ]);
 
 // Disabled helpers and fixed flags prevent Git config or attributes from
@@ -78,6 +79,17 @@ export function setGitSpawnerForTests(next: GitSpawner | null): void {
   gitSpawner = next ?? defaultGitSpawner;
 }
 
+/**
+ * Launch git with this thread's spawner for another thread's `runGit` or
+ * `spawnReadOnlyGit`, which checked the subcommand before relaying `argv`.
+ */
+export function launchRelayedGit(
+  argv: string[],
+  options: { cwd: string; env: NodeJS.ProcessEnv; stdio: GitSpawnStdio },
+): SpawnedProcess {
+  return gitSpawner("git", argv, options);
+}
+
 function assertReadOnlyGitSubcommand(args: string[]): void {
   const subcommand = args[0];
   if (!subcommand || !READ_ONLY_GIT_SUBCOMMANDS.has(subcommand)) {
@@ -96,6 +108,12 @@ function assertReadOnlyGitSubcommand(args: string[]): void {
     throw new IssueError(
       "validation",
       `git subcommand "worktree ${args[1] ?? ""}" is not allowed; only worktree list is permitted`,
+    );
+  }
+  if (subcommand === "config" && args[1] !== "--get") {
+    throw new IssueError(
+      "validation",
+      `git subcommand "config ${args[1] ?? ""}" is not allowed; only config --get is permitted`,
     );
   }
 }
@@ -270,6 +288,19 @@ export async function refSha(
 /** True when `ref` resolves in the repository rooted at `workspace`. */
 export async function refExists(workspace: string, ref: string): Promise<boolean> {
   return (await refSha(workspace, ref)) !== null;
+}
+
+/** The workspace's value for config `key`, or null when it is unset. */
+export async function gitConfigValue(
+  workspace: string,
+  key: string,
+): Promise<string | null> {
+  try {
+    const value = (await runGit(["config", "--get", key], workspace)).trim();
+    return value.length > 0 ? value : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Return the workspace's `origin` URL, or null when it has no origin. */

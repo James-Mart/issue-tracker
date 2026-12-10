@@ -24,7 +24,6 @@ import {
   type StageState,
 } from "../../src/features/issues/lib/effort-lifecycle.js";
 import { effortChannelDecompose } from "../../src/features/issues/lib/effort-work.js";
-import type { PullRequestMerge } from "../../src/features/issues/lib/pull-request-summary.js";
 import type { DecomposerSlot } from "../decomposer-slots.js";
 import { isHumanLandMergePolicy } from "../fields.js";
 import type {
@@ -80,8 +79,6 @@ export type LifecycleFacts = EffortContents & {
   mockupDraftOpen: boolean;
   /** Stored proposal slots and fill session of this work root. */
   shapeOf: (root: Root) => RootShapeFacts;
-  /** The merge button the Story page shows for this Story's pull request, if any. */
-  storyMerge: (story: Story) => PullRequestMerge | undefined;
   /** Whether a source work root currently has a live or starting coordinator run. */
   sourceHasLiveCoordinator: (sourceId: string) => boolean;
 };
@@ -138,14 +135,19 @@ type Context = LifecycleFacts & {
   phase: EffortPhase;
 };
 
-type WaitCandidate = { wait: LifecycleWait; ask?: EffortAsk };
+/**
+ * Something on a stage that waits on the human. A Story's own step has no
+ * `wait`: its Story rail row carries the action, and several Stories can wait
+ * at once.
+ */
+type WaitCandidate = { wait?: LifecycleWait; ask?: EffortAsk };
 
 /** What a stage's state is chosen from, in STAGE_STATES precedence. */
 type StageFacts = {
   owned: LifecycleSession[];
   /** The failed session that makes this stage read `failed`, when any. */
   failed?: LifecycleSession;
-  /** Agent waits, then next steps, then flags. The first is the wait the stage shows. */
+  /** Agent waits, then next steps, then flags. The first with a `wait` is the wait the stage shows. */
   candidates: WaitCandidate[];
   running: boolean;
   paused?: boolean;
@@ -642,16 +644,8 @@ function refine(ctx: Context): LifecycleAction[] {
   ];
 }
 
-function storyReviewWait(story: Story): WaitCandidate {
-  return {
-    wait: {
-      stage: "workRoot",
-      kind: "answer",
-      issueId: story.id,
-      action: { label: "Open Story", tone: "warn", destination: { kind: "story", issueId: story.id } },
-    },
-    ask: effortAsk("attention", story.id, "Story review is waiting on you"),
-  };
+function storyStep(ask?: EffortAsk): WaitCandidate {
+  return ask ? { ask } : {};
 }
 
 /**
@@ -668,7 +662,9 @@ function workRootAgentWaits(ctx: Context, owned: LifecycleSession[]): WaitCandid
     candidates.push(agentWait("workRoot", decomposer, effort.id));
   }
   for (const story of storiesOf(ctx, openRoot)) {
-    if (!story.merged && story.review === "awaiting-human") candidates.push(storyReviewWait(story));
+    if (!story.merged && story.review === "awaiting-human") {
+      candidates.push(storyStep(effortAsk("attention", story.id, "Story review is waiting on you")));
+    }
   }
   if (rootState === "implementing" && waitsOnHuman(coordinator)) {
     candidates.push(agentWait("workRoot", coordinator, openRoot.id));
@@ -692,11 +688,11 @@ function workRootSteps(ctx: Context): WaitCandidate[] {
   return steps;
 }
 
-/** The open root, then each unmerged Story and its open Tasks, in tree order. */
+/** The open root, then each of its unmerged Stories and their open Tasks, in tree order. */
 function workRootFlags(ctx: Context): WaitCandidate[] {
   if (!ctx.openRoot) return [];
   const flags = flagWait("workRoot", ctx.openRoot);
-  for (const story of ctx.stories) {
+  for (const story of storiesOf(ctx, ctx.openRoot)) {
     if (story.merged) continue;
     flags.push(...flagWait("workRoot", story));
     if (!storyIsOpen(story)) continue;
@@ -717,67 +713,38 @@ function workRootSettings(ctx: Context): LifecycleStage["settings"] {
   return { dialog: "decompose", disabled: ctx.openRoot ? ["Target branch", "Merge policy"] : [] };
 }
 
-/** Open pull request before a PR exists, else the Story page's merge button or the Story itself. */
-function landAction(ctx: Context, story: Story): LifecycleAction {
-  if (!story.prUrl) {
-    return {
-      label: "Open pull request",
-      tone: "primary",
-      destination: { kind: "immediate", effect: "open-pull-request", issueId: story.id },
-    };
-  }
-  const merge = ctx.storyMerge(story);
-  if (merge === undefined) {
-    return { label: "Open Story", tone: "primary", destination: { kind: "story", issueId: story.id } };
-  }
-  return {
-    label: merge === "auto" ? "Enable auto-merge" : "Merge",
-    tone: "primary",
-    destination: { kind: "immediate", effect: "merge-story", issueId: story.id },
-  };
-}
-
 /**
- * Reviews whose standards assessment is ready, then the current root's
- * Stories that need a human merge and are ready to land.
+ * Reviews of the current root's Stories whose standards assessment is ready,
+ * then the current root's Stories that need a human merge and are ready to land.
  */
 function reviewAndLandSteps(ctx: Context): WaitCandidate[] {
-  const unmerged = new Set(ctx.stories.filter((story) => !story.merged).map((story) => story.id));
+  const unmerged = new Set(
+    storiesOf(ctx, ctx.currentRoot)
+      .filter((story) => !story.merged)
+      .map((story) => story.id),
+  );
   const candidates: WaitCandidate[] = [];
   for (const review of ctx.reviews) {
     if (!unmerged.has(review.story)) continue;
     if (!review.submissions.some((submission) => submission.standards?.status === "ready")) {
       continue;
     }
-    const open: LifecycleAction = {
-      label: "Open review",
-      tone: "primary",
-      destination: { kind: "review", issueId: review.story },
-    };
-    candidates.push(nextStep("workRoot", review.id, open, effortAsk("review", review.id)));
+    candidates.push(storyStep(effortAsk("review", review.id)));
   }
   // A Story ready to land is a next step, not an ask.
   for (const story of storiesOf(ctx, ctx.currentRoot)) {
     if (!isHumanLandMergePolicy(ctx.derived[story.id]?.mergePolicy)) continue;
     if (story.merged || !isReadyToLandStory(story, ctx.derived[story.id], ctx.issues)) continue;
-    candidates.push(nextStep("workRoot", story.id, landAction(ctx, story)));
+    candidates.push(storyStep());
   }
   return candidates;
 }
 
 function startStorySteps(ctx: Context): WaitCandidate[] {
   // A Story awaiting start is a next step, not an ask.
-  const candidates: WaitCandidate[] = [];
-  for (const story of storiesOf(ctx, ctx.currentRoot)) {
-    if (!ctx.derived[story.id]?.awaitingStart) continue;
-    const start: LifecycleAction = {
-      label: "Start",
-      tone: "primary",
-      destination: { kind: "immediate", effect: "start-story", issueId: story.id },
-    };
-    candidates.push(nextStep("workRoot", story.id, start));
-  }
-  return candidates;
+  return storiesOf(ctx, ctx.currentRoot)
+    .filter((story) => ctx.derived[story.id]?.awaitingStart)
+    .map(() => storyStep());
 }
 
 function workRootStageFailed(
@@ -965,7 +932,10 @@ export function deriveEffortLifecycle(facts: LifecycleFacts): EffortLifecycle {
     superseded: ctx.supersededRoots,
     history: ctx.history,
     archived: ctx.archivedRoots,
-    waits: Object.values(parts).flatMap((part) => part.candidates.slice(0, 1).map((c) => c.wait)),
+    waits: Object.values(parts).flatMap((part) => {
+      const wait = part.candidates.find((candidate) => candidate.wait)?.wait;
+      return wait ? [wait] : [];
+    }),
     asks,
     activity: asks.length > 0 ? "needsYou" : stages.some((s) => s.state === "running") ? "running" : "idle",
     merged:

@@ -8,13 +8,22 @@
 // so compile errors surface directly, or if another invocation is building it.
 // Read-only commands go to the running server's CLI thread first, when one
 // serves this checkout and store with the same bundle (see cli-handover.mjs).
-import { createRequire } from "node:module";
+import { createRequire, enableCompileCache } from "node:module";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { bundlePaths, ensureCliBundle } from "./cli-bundle.mjs";
 import { handOver } from "./cli-handover.mjs";
 
 const appDir = resolve(fileURLToPath(new URL("..", import.meta.url)));
+
+// Agent shells export NODE_DISABLE_COMPILE_CACHE; this process opts back in
+// for its own modules and leaves the variable as it was for its children.
+function enableCliCompileCache() {
+  const disabled = process.env.NODE_DISABLE_COMPILE_CACHE;
+  delete process.env.NODE_DISABLE_COMPILE_CACHE;
+  enableCompileCache(join(bundlePaths(appDir).bundleDir, "compile-cache"));
+  if (disabled !== undefined) process.env.NODE_DISABLE_COMPILE_CACHE = disabled;
+}
 
 async function loadCliModule(entry) {
   if (entry.runtime === "bundle") {
@@ -47,5 +56,6 @@ if (entry.runtime === "bundle") {
     process.exit(handedOver.status);
   }
 }
+enableCliCompileCache();
 const mod = await loadCliModule(entry);
 await mod.runCliMain();
