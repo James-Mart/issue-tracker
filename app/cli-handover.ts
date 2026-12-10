@@ -1,9 +1,11 @@
 import childProcess from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
 import { resolve } from "node:path";
+import type { MessagePort } from "node:worker_threads";
 import { runIssueCli } from "./cli-program.js";
 import { recordInvocationTrace } from "./cli-span.js";
 import { issuesDir, issuesDirFor } from "./server/config.js";
+import { relayGitThrough } from "./server/services/git-relay.js";
 import { startIssueEventsWatcher } from "./server/services/issue-events.js";
 import { readStoreWithoutLock } from "./server/services/issues-store-lock.js";
 import {
@@ -38,16 +40,18 @@ function runLocally(reason: string): never {
 
 /**
  * Prepare this thread to run handed-over invocations: it never writes the
- * store or launches a subprocess (an invocation that tries is declined, for
- * the invoking process to run itself), and it watches the store so reads
+ * store or launches a subprocess other than read-only git, which runs on the
+ * thread at the other end of `gitPort` (an invocation that tries is declined,
+ * for the invoking process to run itself), and it watches the store so reads
  * reuse the warm snapshot.
  */
-export function startHandoverService(): void {
+export function startHandoverService(gitPort: MessagePort): void {
   installOperationCounters();
   for (const launcher of LAUNCHERS) {
     Reflect.set(childProcess, launcher, () => runLocally("launches a subprocess"));
   }
   syncBuiltinESMExports();
+  relayGitThrough(gitPort);
   readStoreWithoutLock(() => runLocally("writes the store"));
   startIssueEventsWatcher();
 }
