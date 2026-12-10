@@ -3745,8 +3745,8 @@ button **Review shape**, which opens the gate on the [Effort
 page](#effort-page). It replaces the idle decomposer's wait, and it applies while a
 placement chain is stored, so Work root reads waiting. Work root's other
 next steps are the decompose, update, and queue steps,
-then **Open review** for each unmerged Story whose review has a ready
-standards assessment, then **Open pull request** (when it has no pull
+then **Open review** for each unmerged Story on the current root whose
+review has a ready standards assessment, then **Open pull request** (when it has no pull
 request), **Merge**, **Enable auto-merge**, or **Open Story** (when its
 pull request cannot be merged yet or cannot be read) for each Story on the
 current root that is ready to land and whose effective merge policy is

@@ -692,11 +692,11 @@ function workRootSteps(ctx: Context): WaitCandidate[] {
   return steps;
 }
 
-/** The open root, then each unmerged Story and its open Tasks, in tree order. */
+/** The open root, then each of its unmerged Stories and their open Tasks, in tree order. */
 function workRootFlags(ctx: Context): WaitCandidate[] {
   if (!ctx.openRoot) return [];
   const flags = flagWait("workRoot", ctx.openRoot);
-  for (const story of ctx.stories) {
+  for (const story of storiesOf(ctx, ctx.openRoot)) {
     if (story.merged) continue;
     flags.push(...flagWait("workRoot", story));
     if (!storyIsOpen(story)) continue;
@@ -738,11 +738,15 @@ function landAction(ctx: Context, story: Story): LifecycleAction {
 }
 
 /**
- * Reviews whose standards assessment is ready, then the current root's
- * Stories that need a human merge and are ready to land.
+ * Reviews of the current root's Stories whose standards assessment is ready,
+ * then the current root's Stories that need a human merge and are ready to land.
  */
 function reviewAndLandSteps(ctx: Context): WaitCandidate[] {
-  const unmerged = new Set(ctx.stories.filter((story) => !story.merged).map((story) => story.id));
+  const unmerged = new Set(
+    storiesOf(ctx, ctx.currentRoot)
+      .filter((story) => !story.merged)
+      .map((story) => story.id),
+  );
   const candidates: WaitCandidate[] = [];
   for (const review of ctx.reviews) {
     if (!unmerged.has(review.story)) continue;
