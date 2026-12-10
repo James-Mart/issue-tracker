@@ -15,6 +15,12 @@ installAbortErrorGuard();
 const { ensureChildReaper } = await import("./services/child-reaper.js");
 ensureChildReaper();
 
+const { trackerGuest } = await import("./config.js");
+if (!trackerGuest) {
+  const { ensureGithubSshConnectionReuse } = await import("./services/ssh-connection-reuse.js");
+  ensureGithubSshConnectionReuse();
+}
+
 // Before any boot step launches git, and while the process is still small:
 // forking blocks the main thread in proportion to process memory.
 const { installBrokerSpawners } = await import("./services/spawn-broker.js");

@@ -1,15 +1,11 @@
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
 import { IssueError } from "./errors.js";
 import { gitConfigValue } from "./git-read.js";
 import type { SpawnedProcess } from "./spawned-process.js";
+import { SSH_CONTROL_DIR } from "./ssh-connection-reuse.js";
 
 const NETWORK_GIT_SUBCOMMANDS = new Set(["fetch", "push", "ls-remote"]);
-
-// The same directory a user's own ssh config can name, so both share connections.
-const SSH_CONTROL_DIR = join(homedir(), ".ssh", "cm");
 
 const WRITE_GIT_SUBCOMMANDS = new Set([
   "init",
