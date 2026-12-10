@@ -201,6 +201,7 @@ function build(
  */
 export function readSnapshot(): IssueSnapshot {
   return timePhase("storeRead", () => {
+    ensurePullRequestMergePolicyRewritten();
     const snapshot = trustedSnapshot() ?? revalidateSnapshot();
     noteStoreSize(snapshot.issues.length);
     return snapshot;
@@ -223,7 +224,6 @@ function trustedSnapshot(): IssueSnapshot | undefined {
 }
 
 function revalidateSnapshot(): IssueSnapshot {
-  ensurePullRequestMergePolicyRewritten();
   // Both captured before any stat: a write racing this scan reads as recent,
   // and the change it makes forces the next read to scan again.
   const changesAtScan = storeChangeCount();
