@@ -89,7 +89,7 @@ import { readDescription, toIssueDetail } from "./issues-detail.js";
 import { assertIssueNotEffort, idsOccupyingStore } from "./effort-store.js";
 import { attachmentsDir } from "./attachment-paths.js";
 import { issueDir, locateIssue, readIssueFile, recordPathForWrite } from "./issues-file.js";
-import { readSnapshot, type IssueSnapshot } from "./issues-snapshot.js";
+import { readCommentProblems, readSnapshot, type IssueSnapshot } from "./issues-snapshot.js";
 import { workRootRecordText } from "./work-root-record.js";
 import type { BusyLookup } from "./conversations.js";
 import {
@@ -100,7 +100,12 @@ import {
 
 export { commentsJsonPath as commentsPathOf } from "./issues-file.js";
 export { onDiskHasUnknownKeys, readDescription, versionOf } from "./issues-detail.js";
-export { readSnapshot, type IssueSnapshot } from "./issues-snapshot.js";
+export {
+  readCommentProblems,
+  readSnapshot,
+  withInvocationSnapshots,
+  type IssueSnapshot,
+} from "./issues-snapshot.js";
 export {
   appendComment,
   appendCommentLogRecords,
@@ -142,16 +147,11 @@ function requireIssueLocated(id: string): void {
 
 // Fresh arrays so callers keep owning what they sort or push; the issues inside
 // are the snapshot's shared, frozen objects.
-export function readAll(): {
-  issues: Issue[];
-  problems: Problem[];
-  commentProblems: Problem[];
-} {
+export function readAll(): { issues: Issue[]; problems: Problem[] } {
   const snapshot = readSnapshot();
   return {
     issues: [...snapshot.issues],
     problems: [...snapshot.problems],
-    commentProblems: [...snapshot.commentProblems],
   };
 }
 
@@ -182,13 +182,13 @@ export function list(overlay: OverlayFacts = implementingOverlayFacts()): Issues
   const issues = [...snapshot.issues];
   const derived = derive(issues);
   mergeImplementingOverlay(issues, derived.byId, overlay);
-  // Malformed comments.jsonl lines stay on the list. The snapshot revalidates
-  // each file's stats and re-parses only files that changed, so an append from
+  // Malformed comments.jsonl lines stay on the list. Each file's stats are
+  // revalidated and only files that changed are re-parsed, so an append from
   // any process shows up on the next list.
   const { implement } = readDiscriminator();
   return {
     issues: issues.map((issue) => toIssueRecord(issue, implement)),
-    problems: [...snapshot.problems, ...snapshot.commentProblems, ...derived.problems],
+    problems: [...snapshot.problems, ...readCommentProblems(), ...derived.problems],
     derived: derived.byId,
   };
 }

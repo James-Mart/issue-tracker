@@ -4,7 +4,7 @@ import { readDiscriminator } from "../discriminator.js";
 import type { Problem } from "../schemas.js";
 import type { ArchivedListQuery } from "./archived-list.js";
 import type { OverlayFacts } from "./implementing-status.js";
-import { readMigratedSnapshot } from "./issues.js";
+import { readCommentProblems, readMigratedSnapshot } from "./issues.js";
 import { storeChangeCount, watchedStoreDir } from "./store-changes.js";
 
 // Change counts and snapshot versions restart with the process.
@@ -12,7 +12,7 @@ const processTag = randomUUID();
 const commentProblemsIds = new WeakMap<readonly Problem[], number>();
 let nextCommentProblemsId = 1;
 
-// The snapshot republishes comment problems without bumping its version.
+// Comment problems change without bumping the snapshot version.
 function commentProblemsId(problems: readonly Problem[]): number {
   let id = commentProblemsIds.get(problems);
   if (id === undefined) {
@@ -48,7 +48,7 @@ export function listTag(
         processTag,
         storeChangeCount(),
         snapshot.version,
-        commentProblemsId(snapshot.commentProblems),
+        commentProblemsId(readCommentProblems()),
         archived ?? "",
       ].join("\0"),
     )
