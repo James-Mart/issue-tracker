@@ -9,7 +9,12 @@ export const appDir = join(serverDir, "..");
 export const pluginDir = join(appDir, "..");
 const defaultIssuesDir = join(pluginDir, "issues");
 
-export let issuesDir = process.env.ISSUES_DIR ?? defaultIssuesDir;
+/** The issues store a process with `env` opens. */
+export function issuesDirFor(env: NodeJS.ProcessEnv): string {
+  return env.ISSUES_DIR ?? defaultIssuesDir;
+}
+
+export let issuesDir = issuesDirFor(process.env);
 export let storeReadOnly = process.env.ISSUE_TRACKER_STORE_READ_ONLY === "1";
 export let trackerGuest = process.env.ISSUE_TRACKER_GUEST === "1";
 /** Peer of `issuesDir` — never nested under or written through the issues store. */
@@ -39,7 +44,7 @@ export let outlineMockupsDir = join(dirname(issuesDir), "outline-mockups");
 export let tracesDir = join(dirname(issuesDir), "traces");
 
 export function refreshStorePathsFromEnv(): void {
-  issuesDir = process.env.ISSUES_DIR ?? defaultIssuesDir;
+  issuesDir = issuesDirFor(process.env);
   storeReadOnly = process.env.ISSUE_TRACKER_STORE_READ_ONLY === "1";
   trackerGuest = process.env.ISSUE_TRACKER_GUEST === "1";
   conversationsDir = join(dirname(issuesDir), "conversations");

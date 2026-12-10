@@ -5,6 +5,7 @@ import { assertGuestBoot } from "./server/services/guest-boot.js";
 
 // Esbuild drops an unused module from the bundle unless the entry re-exports it.
 export { cliRuntime, type CliRuntime } from "./cli-runtime.js";
+export { runHandedOverInvocation, startHandoverService } from "./cli-handover.js";
 
 function handleStreamError(err: NodeJS.ErrnoException): void {
   if (err.code === "EPIPE") {
