@@ -717,8 +717,15 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
   version with a summary comment on the Story, and prints or returns the
   updated record. `--description-updated` (the body field on HTTP) sets
   `descriptionUpdated: true` after the agent has rewritten the Story
-  description; omitted, the field stays absent. Refuses any status the action
-  does not accept, naming both. See [Outline check](#outline-check).
+  description; omitted, the field stays absent.
+  `issue story outline-check proposed <storyId>` moves `checking` or
+  `waiting` to `waiting` once the Story's check has written the pending
+  draft. `issue story outline-check not-now <storyId>` discards that draft
+  and settles `waiting` at the latest outline version with
+  `verdict: "not-now"`. Their HTTP actions (`proposed`, `not-now`) take an
+  empty body. Each prints or returns the updated record and refuses any
+  status the action does not accept, naming both. See
+  [Outline check](#outline-check).
 - **`human-done`** (story only) —
   `issue story human-done <storyId> [--note <text>]` posts a comment (`role`
   `human`, `type` `human-response`) with `replyTo` set to the latest
@@ -760,8 +767,9 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
 - **`effort outline set`** — `issue effort outline set <effortId> --file
   <path|->` saves the next outline version when the text differs from the
   latest, and keeps every prior version. The same text does not add a
-  version. While a review-owned draft is open, the save is refused with `409`
-  `conflict`, and the error names the review that owns the draft. A planner
+  version. While a draft is open, the save is refused with `409` `conflict`,
+  and the error names the draft's owner: the review (`review` on the error
+  body) or the Story (`story`). A planner
   session on the Effort uses this save for each revision and does not start
   reconciliation; a context question leaves the saved body unchanged.
 - **`effort outline versions`** — prints each saved version number, oldest
@@ -772,33 +780,39 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
   and exit 0. A version out of range, or a non-integer, is an error.
 - **`effort outline draft set`** — `issue effort outline draft set <effortId>
   <file>`. The outline-check gate's write. The file (`-` reads stdin) is the
-  body. When a draft is already open, this replaces its text and keeps
-  `{ review, submission }`. When none is open, this opens one owned by the
-  single outline check in `checking` for this Effort, stored as
-  `{ body, review, submission }`. It does not add a version. No open draft
-  and no such check, or more than one such check, is an error.
-- **`effort outline draft approve`** — settles that draft's outline-check
-  gate as `yes`, the same path as `issue review outline-check yes`. Prints
-  `settled <version>`.
+  body. When a draft is already open, this replaces its text and keeps its
+  owner. When none is open, this opens one owned by the single outline check
+  in `checking` for this Effort, across review submissions and Story
+  commit-sync checks: stored as `{ body, review, submission }` for a review
+  submission, or `{ body, story }` for a Story. It does not add a version.
+  No open draft and no such check, or more than one such check, is an error.
+- **`effort outline draft approve`** — settles a review-owned draft's
+  outline-check gate as `yes`, the same path as
+  `issue review outline-check yes`. Prints `settled <version>`. A
+  Story-owned draft is refused.
 - **`effort outline draft discard`** — settles that draft's outline-check
-  gate as `not-now`, the same path as `issue review outline-check not-now`.
-  Prints `settled <version>`. An Effort with no pending draft is an error.
+  gate as `not-now`, the same path as `issue review outline-check not-now`
+  for a review-owned draft and `issue story outline-check not-now` for a
+  Story-owned one. Prints `settled <version>`. An Effort with no pending
+  draft is an error.
 - **HTTP** (outline body) — `GET /api/issues/:effortId/outline/body?version=<n>`
   returns `{ version, body }`. `GET /api/issues/:effortId/outline/diff?from=<n>&to=<m>`
   returns `{ from, to, diff }` where `diff` is the same unified diff as
   `issue effort outline diff`. A missing or non-integer version, or a version
   past the latest, is an error.
 - **HTTP** (outline draft) — `PUT /api/issues/:effortId/outline-draft` with
-  `{ body }` rewrites the open draft's text and returns
-  `{ body, review, submission }`. It does not add a version and does not
-  open a draft. `POST /api/issues/:effortId/outline-draft/approve` with `{}`
-  settles the gate as `yes` and returns the settled outline check.
+  `{ body }` rewrites the open draft's text, whichever check owns it, and
+  returns the draft (`{ body, review, submission }` or `{ body, story }`).
+  It does not add a version and does not open a draft.
+  `POST /api/issues/:effortId/outline-draft/approve` with `{}` settles a
+  review-owned draft's gate as `yes` and returns the settled outline check;
+  a Story-owned draft is refused.
   `DELETE /api/issues/:effortId/outline-draft` settles the gate as `not-now`
-  and returns 204. Unknown fields are refused. While a review-owned draft
-  exists, `GET /api/issues/:effortId` includes `pendingDraft`
-  `{ body, review, submission }`. A missing draft, a gate that is not
-  `waiting`, or a draft that matches the saved body on approve is an error.
-  Approve's refusal happens before the version is saved.
+  for either owner and returns 204. Unknown fields are refused. While a
+  draft exists, `GET /api/issues/:effortId` includes it as `pendingDraft`.
+  A missing draft, a gate that is not `waiting`, or a draft that matches the
+  saved body on approve is an error. Approve's refusal happens before the
+  version is saved.
 
 ### Global ops
 
@@ -1038,7 +1052,7 @@ files as a top-level issue directory.
 issues/<effortId>/
   effort.json                 # the Effort record
   idea.md, idea/              # idea text and idea files
-  outline/<n>.md              # outline version n (n starts at 1); also the review-owned draft and mockup bundles
+  outline/<n>.md              # outline version n (n starts at 1); also the pending draft and mockup bundles
   roots/<rootId>/root.json    # one work root
   roots/<rootId>/proposals/<slot>.json  # that work root's shape proposal slot (primary, secondary)
   roots/<rootId>/proposals/fill.json    # decomposer conversation filling that work root after a proposal is applied
@@ -2572,8 +2586,11 @@ before any tasker as role `issue-tracker-outline-check` (`outlineRole`
 ([Outline channels](#outline-channels)). Its first prompt states `Effort`,
 `Review`, `Submission`, `Story`, and `Threads`. A new check session is
 refused while the Effort has a pending draft. An outline save is refused
-while that draft is open, and the error names the review stored on the
-draft. The outline check amends the outline
+while that draft is open, and the error names the draft's owner. The
+pending draft is owned by one check: `{ body, review, submission }` for a
+review submission, or `{ body, story }` for a Story's commit-sync check
+(below). Drafts stored before Story ownership existed read as
+review-owned. The outline check amends the outline
 only for threads that change what the outline states, and reports with
 `issue review outline-check <verdict> <reviewId> <submissionId>`:
 
@@ -2594,7 +2611,8 @@ only for threads that change what the outline states, and reports with
 and submission stored on the pending draft. `issue effort outline draft
 discard <effortId>` and `DELETE /api/issues/:effortId/outline-draft` record
 `not-now`. Both go through the same verdict write as
-`issue review outline-check`.
+`issue review outline-check`. On a Story-owned draft, discard is
+`issue story outline-check not-now` for that Story, and approve is refused.
 
 When the check session's run ends with the check `settled`, the server
 starts the tasker. Its prompt adds `Effort` and `Version` (the settled
@@ -2650,7 +2668,13 @@ the commits contradict the Story description and the outline is still accurate
 `issue story set <storyId> description --file <path>`, then runs
 `issue story outline-check unchanged <storyId> --description-updated` (HTTP
 body `{ "descriptionUpdated": true }`). A commit that changes what the outline
-states is the third outcome.
+states is the third outcome: the agent writes the full amended body with
+`issue effort outline draft set <effortId> <file>`, which opens a draft owned
+by the Story, runs `issue story outline-check proposed <storyId>`, posts the
+amended body in the Outline check session naming the commits that changed
+it, and asks one gate question: **Yes**, **Not now**, or **Amend**. Amend
+revises the draft, re-runs `proposed`, and asks again. A commit-sync check
+always asks the human; no Effort gate auto-applies it.
 
 `unchanged` requires `checking` (refusing other statuses, naming both) and no
 pending draft. It moves the record to `settled` at the Effort's latest outline
@@ -2659,9 +2683,21 @@ are. `--description-updated` sets `descriptionUpdated: true`; omitted, that
 field stays absent. It appends a concise summary comment on the Story naming
 the verdict, outline version, commits checked, and whether the Story
 description was updated, and prints or returns the updated record. The
-description-updated outcome ends when that command returns. A check run that ends while the record is
-still `checking`, or ends other than `finished`, moves the record to `failed`
-with `failure: { phase: "check", reason }`. `issue story view` and the Story API
+description-updated outcome ends when that command returns.
+
+`proposed` requires `checking` or `waiting` and a pending draft owned by this
+Story, and moves the record to `waiting`. `not-now` requires `waiting` and
+that draft. It discards the draft and moves the record to `settled` at the
+latest outline version with `verdict: "not-now"`, leaving the outline and
+every Story description unchanged, and appends the same summary comment.
+`issue effort outline draft discard` and `DELETE .../outline-draft` on the
+Story-owned draft are the same write. Each refuses a status it does not
+accept, naming both.
+
+A check run that ends `finished` while the record is `waiting` holds for the
+human's answer. A check run that ends while the record is still `checking`,
+or ends other than `finished`, moves the record to `failed` with
+`failure: { phase: "check", reason }`. `issue story view` and the Story API
 show the record (`status`, `verdict`, `version`, `commits`, `conversationId`,
 `descriptionUpdated`, `failure`).
 

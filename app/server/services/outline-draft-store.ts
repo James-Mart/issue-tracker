@@ -9,14 +9,15 @@ import { replaceFileAtomically } from "./issues-store-lock.js";
 import { outlineDraftFilesDir } from "./outline-artifact-paths.js";
 import { removeDraftPredatedDirectionIds } from "./outline-draft-predated.js";
 
-/** A review-owned pending draft. Absent when the outline has none. */
+/** The outline's pending draft. Absent when the outline has none. */
 export function outlineDraftPath(id: string): string {
   return join(outlineDraftFilesDir(id), "draft.json");
 }
 
 /**
  * Pending draft at `path`, or `undefined` when that file is absent.
- * A present file that is not `{ body, review, submission }` is an error.
+ * A present file that is not `{ body, review, submission }` or
+ * `{ body, story }` is an error.
  */
 export function readPendingOutlineDraft(path: string): OutlinePendingDraft | undefined {
   if (!existsSync(path)) return undefined;
@@ -42,14 +43,23 @@ export function readOutlineDraft(id: string): OutlinePendingDraft | undefined {
   return readPendingOutlineDraft(outlineDraftPath(id));
 }
 
-/** Refuse a body save while a review-owned draft is pending at `path`. */
+/** The draft's owner as prose: `review "<id>"` or `story "<id>"`. */
+export function describeOutlineDraftOwner(draft: OutlinePendingDraft): string {
+  return "story" in draft ? `story "${draft.story}"` : `review "${draft.review}"`;
+}
+
+/**
+ * Refuse a body save while a draft is pending at `path`. The error carries
+ * the owner's id as `review` or `story`.
+ */
 export function assertNoPendingOutlineDraft(
   path: string,
   message: (draft: OutlinePendingDraft) => string,
 ): void {
   const draft = readPendingOutlineDraft(path);
   if (draft === undefined) return;
-  throw new IssueError("conflict", message(draft), { review: draft.review });
+  const owner = "story" in draft ? { story: draft.story } : { review: draft.review };
+  throw new IssueError("conflict", message(draft), owner);
 }
 
 /** Refusal for publishing a draft whose body is already the latest saved one. */

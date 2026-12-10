@@ -1,7 +1,7 @@
 import { join } from "path";
 import { effortOutlineDir } from "./effort-store.js";
 
-/** Directory holding an Effort's review-owned draft and its predated record. */
+/** Directory holding an Effort's pending draft and its predated record. */
 export function outlineDraftFilesDir(effortId: string): string {
   return effortOutlineDir(effortId);
 }

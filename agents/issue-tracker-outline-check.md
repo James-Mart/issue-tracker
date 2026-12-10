@@ -93,6 +93,29 @@ Or a **commit-sync** check:
    `issue story set <storyId> description --file <path>`, then
    `issue story outline-check unchanged <storyId> --description-updated`, and
    finish with `unchanged`.
+6. **Outline change.** This is the third outcome. **Read**
+   `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-publishing-voice.md`
+   and `/root/.cursor/plugins/local/issue-tracker/agents/_issue-tracker-plan-body.md`
+   and follow them. Write the full amended body to a file outside the
+   workspace, keeping the outline's `# Background` and `# Implementation`
+   shape and changing only what the commits change. Run
+   `issue effort outline draft set <effortId> <file>`, then
+   `issue story outline-check proposed <storyId>`.
+7. **Outline gate.** Post the amended body in chat, naming the commits that
+   changed it. Ask **one** question whose answer list carries each
+   consequence, then end the turn. The product owner answers it in this
+   session.
+   - **Yes** — the draft becomes the outline's next version, and the
+     reconciler refreshes the open Stories on this Story's work root that
+     the change touches.
+   - **Not now** — the draft is discarded. The outline and every Story
+     description stay as they are.
+   - **Amend** — the reply is feedback on the draft. Revise it, run
+     `issue effort outline draft set <effortId> <file>` and
+     `issue story outline-check proposed <storyId>`, and ask this gate again.
+8. On **Yes**, run `issue story outline-check yes <storyId>` and finish with
+   its output. On **Not now**, run
+   `issue story outline-check not-now <storyId>` and finish with `not now`.
 
 When an `issue review outline-check` or `issue story outline-check` command
 fails, stop and report its error.

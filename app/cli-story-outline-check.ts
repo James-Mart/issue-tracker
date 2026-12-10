@@ -2,7 +2,16 @@ import type { Command } from "commander";
 
 type Run = (action: () => unknown) => Promise<void>;
 
-/** `issue story outline-check unchanged <storyId> [--description-updated]`. */
+const BODYLESS_ACTION_DESCRIPTIONS = {
+  proposed:
+    "this Story's pending draft holds the amended outline (to waiting at the outline gate)",
+  "not-now": "discard this Story's pending draft (waiting to settled at the current version)",
+} as const;
+
+/**
+ * `issue story outline-check unchanged|proposed|not-now <storyId>`. Each takes
+ * the same write as its HTTP action and prints the updated record.
+ */
 export function registerStoryOutlineCheckCommands(kindCmd: Command, run: Run): void {
   const outlineCheck = kindCmd
     .command("outline-check")
@@ -21,14 +30,23 @@ export function registerStoryOutlineCheckCommands(kindCmd: Command, run: Run): v
     .action((storyId: string, opts: { descriptionUpdated?: boolean }) =>
       run(async () => {
         const { descriptionUpdatedField } = await import("./server/schemas/commit-sync-check.js");
-        const { recordCommitSyncOutlineCheckUnchanged } = await import(
-          "./server/services/story-commit-sync-check.js"
-        );
-        const check = await recordCommitSyncOutlineCheckUnchanged(
-          storyId,
-          descriptionUpdatedField(opts.descriptionUpdated),
-        );
-        console.log(JSON.stringify(check, null, 2));
+        await recordAndPrint(storyId, "unchanged", descriptionUpdatedField(opts.descriptionUpdated));
       }),
     );
+
+  for (const [action, description] of Object.entries(BODYLESS_ACTION_DESCRIPTIONS)) {
+    outlineCheck
+      .command(action)
+      .argument("<storyId>", "story id")
+      .description(description)
+      .action((storyId: string) => run(() => recordAndPrint(storyId, action, {})));
+  }
+}
+
+async function recordAndPrint(storyId: string, action: string, body: object): Promise<void> {
+  const { recordCommitSyncOutlineCheckAction } = await import(
+    "./server/services/story-commit-sync-check.js"
+  );
+  const check = await recordCommitSyncOutlineCheckAction(storyId, action, body);
+  console.log(JSON.stringify(check, null, 2));
 }

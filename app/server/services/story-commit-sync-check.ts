@@ -12,6 +12,7 @@ import { appendCommentLogRecords, buildStoredComment } from "./comment-append.js
 import type { ConversationMessageSessions } from "./conversation-message.js";
 import { readConversationMeta, type BusyLookup } from "./conversations.js";
 import { latestOutlineVersion } from "./effort-outline.js";
+import { assertEmptyRequestBody } from "./empty-request-body.js";
 import { IssueError } from "./errors.js";
 import {
   assertWritesKeepIntegrity,
@@ -26,7 +27,8 @@ import {
   runOutcomeFailureReason,
   type RunOutcome,
 } from "./outline-check-session.js";
-import { readOutlineDraft } from "./outline-draft-store.js";
+import { removePendingDraftForNotNow } from "./outline-draft.js";
+import { describeOutlineDraftOwner, readOutlineDraft } from "./outline-draft-store.js";
 import { busyInAnyProcess } from "./source-supersession.js";
 
 type Story = Extract<Issue, { kind: "story" }>;
@@ -273,7 +275,7 @@ export function formatCommitSyncCheckSummaryComment(check: CommitSyncCheck): str
 }
 
 /** Body for `POST /api/issues/:storyId/outline-check/unchanged`. */
-export function parseUnchangedOutlineCheckBody(body: unknown): UnchangedOutlineCheckBody {
+function parseUnchangedOutlineCheckBody(body: unknown): UnchangedOutlineCheckBody {
   const parsed = unchangedOutlineCheckBodySchema.safeParse(body ?? {});
   if (!parsed.success) {
     throw new IssueError(
@@ -284,56 +286,56 @@ export function parseUnchangedOutlineCheckBody(body: unknown): UnchangedOutlineC
   return parsed.data;
 }
 
-/**
- * Record an `unchanged` verdict on a Story's commit-sync outline check,
- * settling it at the Effort's latest outline version and adding a concise
- * summary comment on the Story. `descriptionUpdated` records that the agent
- * rewrote the Story description before this verdict; the outline version
- * stays the latest saved one.
- */
-export async function recordCommitSyncOutlineCheckUnchanged(
+/** The Story's commit-sync check, refused unless its status is one of `allowed`. */
+function requireCheckForAction(
   storyId: string,
-  options: UnchangedOutlineCheckBody = {},
-): Promise<CommitSyncCheck> {
-  const story = readStoryOrThrow(storyId);
-  const check = story.commitSyncCheck;
+  action: string,
+  allowed: readonly CommitSyncCheck["status"][],
+): CommitSyncCheck {
+  const check = readStoryOrThrow(storyId).commitSyncCheck;
   if (!check) {
     throw new IssueError(
       "validation",
       `story "${storyId}" has no commit-sync outline check`,
     );
   }
-  if (check.status !== "checking") {
+  if (!allowed.includes(check.status)) {
     throw new IssueError(
       "validation",
-      `commit-sync outline check on story "${storyId}" is ${check.status}; "unchanged" needs checking`,
+      `commit-sync outline check on story "${storyId}" is ${check.status}; "${action}" needs ${allowed.join(" or ")}`,
     );
   }
-  if (readOutlineDraft(check.outline) !== undefined) {
+  return check;
+}
+
+/** Refuse unless the outline's pending draft is the one this Story's check opened. */
+function requireStoryOwnedDraft(storyId: string, outlineId: string): void {
+  const draft = readOutlineDraft(outlineId);
+  if (draft === undefined) {
+    throw new IssueError("validation", `outline "${outlineId}" has no pending draft`);
+  }
+  if (!("story" in draft) || draft.story !== storyId) {
     throw new IssueError(
       "validation",
-      `outline "${check.outline}" has a pending draft — approve or discard it first`,
+      `outline "${outlineId}" draft is owned by ${describeOutlineDraftOwner(draft)}, not story "${storyId}"`,
     );
   }
-  const version = latestOutlineVersion(check.outline);
-  const { failure: _cleared, descriptionUpdated: _prior, ...base } = check;
-  const next: CommitSyncCheck = {
-    ...base,
-    status: "settled",
-    version,
-    verdict: "unchanged",
-    ...options,
-  };
+}
+
+/**
+ * Write `next` over `check` when the stored status has not moved since it
+ * was read. `afterCommit` runs under the same store lock.
+ */
+async function transitionCommitSyncCheck(
+  storyId: string,
+  check: CommitSyncCheck,
+  next: CommitSyncCheck,
+  afterCommit?: (committed: CommitSyncCheck) => void,
+): Promise<CommitSyncCheck> {
   const updated = await patchCommitSyncCheck(
     storyId,
     (current) => (current.status === check.status ? next : undefined),
-    (committed) => {
-      const comment = buildStoredComment(storyId, {
-        role: "outline-check",
-        body: formatCommitSyncCheckSummaryComment(committed),
-      });
-      appendCommentLogRecords(storyId, [comment]);
-    },
+    afterCommit,
   );
   if (!updated) {
     throw new IssueError(
@@ -342,6 +344,103 @@ export async function recordCommitSyncOutlineCheckUnchanged(
     );
   }
   return updated;
+}
+
+/** Settle the check as `next` and add the summary comment on the Story. */
+function settleCommitSyncCheck(
+  storyId: string,
+  check: CommitSyncCheck,
+  next: CommitSyncCheck,
+): Promise<CommitSyncCheck> {
+  return transitionCommitSyncCheck(storyId, check, next, (committed) => {
+    const comment = buildStoredComment(storyId, {
+      role: "outline-check",
+      body: formatCommitSyncCheckSummaryComment(committed),
+    });
+    appendCommentLogRecords(storyId, [comment]);
+  });
+}
+
+/**
+ * Record an `unchanged` verdict on a Story's commit-sync outline check,
+ * settling it at the Effort's latest outline version and adding a concise
+ * summary comment on the Story. `descriptionUpdated` records that the agent
+ * rewrote the Story description before this verdict; the outline version
+ * stays the latest saved one.
+ */
+async function recordCommitSyncOutlineCheckUnchanged(
+  storyId: string,
+  options: UnchangedOutlineCheckBody = {},
+): Promise<CommitSyncCheck> {
+  const check = requireCheckForAction(storyId, "unchanged", ["checking"]);
+  if (readOutlineDraft(check.outline) !== undefined) {
+    throw new IssueError(
+      "validation",
+      `outline "${check.outline}" has a pending draft — approve or discard it first`,
+    );
+  }
+  const { failure: _cleared, descriptionUpdated: _prior, ...base } = check;
+  return settleCommitSyncCheck(storyId, check, {
+    ...base,
+    status: "settled",
+    version: latestOutlineVersion(check.outline),
+    verdict: "unchanged",
+    ...options,
+  });
+}
+
+/**
+ * Record that this Story's check has written the pending draft: `checking` or
+ * `waiting` moves to `waiting`, where the check asks the human the outline
+ * gate.
+ */
+async function recordCommitSyncOutlineCheckProposed(
+  storyId: string,
+): Promise<CommitSyncCheck> {
+  const check = requireCheckForAction(storyId, "proposed", ["checking", "waiting"]);
+  requireStoryOwnedDraft(storyId, check.outline);
+  return transitionCommitSyncCheck(storyId, check, { ...check, status: "waiting" });
+}
+
+/**
+ * Answer the outline gate with Not now: discard this Story's pending draft and
+ * settle at the latest outline version with `verdict: "not-now"`. The outline
+ * and every Story description stay as they are.
+ */
+export async function recordCommitSyncOutlineCheckNotNow(
+  storyId: string,
+): Promise<CommitSyncCheck> {
+  const check = requireCheckForAction(storyId, "not-now", ["waiting"]);
+  requireStoryOwnedDraft(storyId, check.outline);
+  await removePendingDraftForNotNow(check.outline);
+  return settleCommitSyncCheck(storyId, check, {
+    ...check,
+    status: "settled",
+    version: latestOutlineVersion(check.outline),
+    verdict: "not-now",
+  });
+}
+
+/**
+ * `POST /api/issues/:storyId/outline-check/:action`. `unchanged` takes an
+ * optional `{ descriptionUpdated: true }`; the other actions take an empty
+ * body.
+ */
+export async function recordCommitSyncOutlineCheckAction(
+  storyId: string,
+  action: string,
+  body: unknown,
+): Promise<CommitSyncCheck> {
+  if (action === "unchanged") {
+    return recordCommitSyncOutlineCheckUnchanged(storyId, parseUnchangedOutlineCheckBody(body));
+  }
+  if (action === "proposed" || action === "not-now") {
+    assertEmptyRequestBody(body, "invalid outline-check body");
+    return action === "proposed"
+      ? recordCommitSyncOutlineCheckProposed(storyId)
+      : recordCommitSyncOutlineCheckNotNow(storyId);
+  }
+  throw new IssueError("validation", `unknown outline-check action "${action}"`);
 }
 
 /** The Story whose commit-sync outline check runs in `conversationId`. */

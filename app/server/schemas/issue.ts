@@ -732,16 +732,30 @@ export type TaskRecord = Extract<Issue, { kind: "task" }> & {
 
 export type IssueRecord = Exclude<Issue, { kind: "task" }> | TaskRecord;
 
-/** A pending outline draft owned by one review submission's outline check. */
-export const outlinePendingDraftSchema = z
-  .object({
-    body: z.string(),
-    review: z.string().min(1),
-    submission: z.string().min(1),
-  })
-  .strict();
+const reviewDraftOwnerSchema = z.object({
+  review: z.string().min(1),
+  submission: z.string().min(1),
+});
+
+const storyDraftOwnerSchema = z.object({
+  story: z.string().min(1),
+});
+
+/**
+ * A pending outline draft owned by one outline check: a review submission's
+ * (`review`, `submission`) or a Story's commit-sync check (`story`).
+ */
+export const outlinePendingDraftSchema = z.union([
+  reviewDraftOwnerSchema.extend({ body: z.string() }).strict(),
+  storyDraftOwnerSchema.extend({ body: z.string() }).strict(),
+]);
 
 export type OutlinePendingDraft = z.infer<typeof outlinePendingDraftSchema>;
+
+/** The outline check a pending draft belongs to. */
+export type OutlineDraftOwner =
+  | z.infer<typeof reviewDraftOwnerSchema>
+  | z.infer<typeof storyDraftOwnerSchema>;
 
 export type IssueDetail = IssueRecord & {
   description: string;

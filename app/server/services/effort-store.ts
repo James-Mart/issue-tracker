@@ -26,7 +26,7 @@ export function ideaFilesDir(id: string): string {
 }
 
 /**
- * Saved outline bodies, the review-owned draft, and accepted mockup
+ * Saved outline bodies, the pending draft, and accepted mockup
  * directions for one Effort.
  */
 export function effortOutlineDir(id: string): string {

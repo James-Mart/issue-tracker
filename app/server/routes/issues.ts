@@ -113,8 +113,7 @@ import {
 } from "../services/story-commit-sync.js";
 import {
   launchCommitSyncCheck,
-  parseUnchangedOutlineCheckBody,
-  recordCommitSyncOutlineCheckUnchanged,
+  recordCommitSyncOutlineCheckAction,
 } from "../services/story-commit-sync-check.js";
 import { MERGED_STORY_APPEND_ERROR } from "../services/append.js";
 import { requireProjectWorkspace } from "../services/project-workspace.js";
@@ -138,7 +137,7 @@ import {
   parseOutlineDraftBody,
   replaceOutlineDraft,
 } from "../services/outline-draft.js";
-import { settleOutlineDraft } from "../services/review-outline-check.js";
+import { settleOutlineDraft } from "../services/outline-draft-gate.js";
 import {
   applyArchivedListQuery,
   parseArchivedListQuery,
@@ -782,15 +781,8 @@ export function createIssuesRouter(
   router.post(
     "/:id/outline-check/:action",
     asyncRoute(async (req, res) => {
-      const action = req.params.action;
-      if (action === "unchanged") {
-        const body = parseUnchangedOutlineCheckBody(req.body);
-        res.json(await recordCommitSyncOutlineCheckUnchanged(req.params.id, body));
-        return;
-      }
-      throw new IssueError(
-        "validation",
-        `unknown outline-check action "${action}"`,
+      res.json(
+        await recordCommitSyncOutlineCheckAction(req.params.id, req.params.action, req.body),
       );
     }),
   );
