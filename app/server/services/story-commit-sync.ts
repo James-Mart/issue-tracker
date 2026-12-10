@@ -14,6 +14,7 @@ import {
   listFirstParentCommits,
   type BranchCommit,
 } from "./change.js";
+import type { BusyLookup } from "./conversation-meta-index.js";
 import { latestOutlineVersionIfAny } from "./effort-outline.js";
 import { idsOccupyingStore } from "./effort-store.js";
 import { IssueError } from "./errors.js";
@@ -26,8 +27,10 @@ import {
   serialize,
   type IssueWrite,
 } from "./issues.js";
+import { newCommitSyncCheckStatus } from "./outline-check-queue.js";
 import { resolveMergeBaseRef } from "./resolve-merge-base-ref.js";
 import { uniqueSlug } from "./slug.js";
+import { busyInAnyProcess } from "./source-supersession.js";
 import { buildStoryWithCommitSyncCheck } from "./story-commit-sync-check.js";
 
 type Story = Extract<Issue, { kind: "story" }>;
@@ -118,11 +121,13 @@ export async function storyCommitSync(storyId: string): Promise<StoryCommitSync>
  * Append one done, `manual` Task per branch commit no Task records yet, oldest
  * first, each recording its commit. Refuses unless the Story's sync state is
  * `ready`. When the Story's work root belongs to an Effort with a saved outline
- * and the Story has no open `commitSyncCheck`, writes a new `checking` record
- * on the Story in the same atomic batch.
+ * and the Story has no open `commitSyncCheck`, writes a new record on the
+ * Story in the same atomic batch: `queued` behind a busy Effort, otherwise
+ * `checking`. `sessions` adds this process's starting runs to the busy test.
  */
 export async function syncTasksFromCommits(
   storyId: string,
+  sessions?: BusyLookup,
 ): Promise<{ created: string[]; commitSyncCheck?: CommitSyncCheck }> {
   const branch = await readStoryBranchCommits(storyId);
   return serialize(() => {
@@ -180,7 +185,7 @@ export async function syncTasksFromCommits(
     ) {
       commitSyncCheck = {
         outline: root.effort,
-        status: "checking",
+        ...newCommitSyncCheckStatus(root.effort, issues, busyInAnyProcess(sessions), now),
         commits: sync.untracked.map((commit) => commit.sha),
         taskIds: createdIds,
       };

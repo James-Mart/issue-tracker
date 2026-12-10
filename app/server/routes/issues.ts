@@ -115,6 +115,7 @@ import {
   launchCommitSyncCheck,
   recordCommitSyncOutlineCheckAction,
 } from "../services/story-commit-sync-check.js";
+import { drainWorkQueue } from "../services/work-queue-launcher.js";
 import { MERGED_STORY_APPEND_ERROR } from "../services/append.js";
 import { requireProjectWorkspace } from "../services/project-workspace.js";
 import { readIssueChange, readIssueChangeFile } from "../services/change.js";
@@ -347,7 +348,9 @@ export function createIssuesRouter(
     "/:id/outline-draft/approve",
     asyncRoute(async (req, res) => {
       assertEmptyOutlineDraftApprove(req.body);
-      res.json(await settleOutlineDraft(req.params.id, "yes", sessions));
+      const check = await settleOutlineDraft(req.params.id, "yes", sessions);
+      await drainWorkQueue(sessions);
+      res.json(check);
     }),
   );
 
@@ -355,6 +358,7 @@ export function createIssuesRouter(
     "/:id/outline-draft",
     asyncRoute(async (req, res) => {
       await settleOutlineDraft(req.params.id, "not-now");
+      await drainWorkQueue(sessions);
       res.status(204).end();
     }),
   );
@@ -769,8 +773,8 @@ export function createIssuesRouter(
   router.post(
     "/:id/sync-from-commits",
     asyncRoute(async (req, res) => {
-      const result = await syncTasksFromCommits(req.params.id);
-      if (result.commitSyncCheck) {
+      const result = await syncTasksFromCommits(req.params.id, sessions);
+      if (result.commitSyncCheck?.status === "checking") {
         await launchCommitSyncCheck(req.params.id, sessions);
       }
       res.status(201).json({ created: result.created });
@@ -780,14 +784,14 @@ export function createIssuesRouter(
   router.post(
     "/:id/outline-check/:action",
     asyncRoute(async (req, res) => {
-      res.json(
-        await recordCommitSyncOutlineCheckAction(
-          req.params.id,
-          req.params.action,
-          req.body,
-          sessions,
-        ),
+      const check = await recordCommitSyncOutlineCheckAction(
+        req.params.id,
+        req.params.action,
+        req.body,
+        sessions,
       );
+      await drainWorkQueue(sessions);
+      res.json(check);
     }),
   );
 

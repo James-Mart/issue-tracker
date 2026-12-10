@@ -2148,7 +2148,7 @@ Story — the work root / Story / Task needs-attention common fields plus:
 | `retro` | `"in-progress"` \| `"done"`? | absent until set; informational record that retro ran (`in-progress` while mining, `done` after terminal comment); no workflow branches on it |
 | `labels` | string[]? | assignment ids from the containing Project catalog; unique, order preserved (see [Project labels](#project-labels)) |
 | `copiedFrom` | string? | the source work root's Story this one was copied from; written once when a proposal is applied and never changed (see [Shape proposals](#shape-proposals)); get only; `apply` preserves |
-| `commitSyncCheck` | object? | `{ outline, status, commits, taskIds, conversationId?, reconcilerConversationId?, version?, verdict?, descriptionUpdated?, failure? }` where `status` is `"queued" \| "checking" \| "waiting" \| "reconciling" \| "failed" \| "settled"`, `verdict` is `"unchanged" \| "yes" \| "not-now" \| "dismissed"`, and `failure` is `{ phase: "check" \| "reconcile", reason }`; written by `sync-from-commits` and outline-check lifecycle transitions (see [Outline check](#outline-check)); get only; `apply` preserves |
+| `commitSyncCheck` | object? | `{ outline, status, queuedAt?, commits, taskIds, conversationId?, reconcilerConversationId?, version?, verdict?, descriptionUpdated?, failure? }` where `status` is `"queued" \| "checking" \| "waiting" \| "reconciling" \| "failed" \| "settled"`, `verdict` is `"unchanged" \| "yes" \| "not-now" \| "dismissed"`, and `failure` is `{ phase: "check" \| "reconcile", reason }`; written by `sync-from-commits` and outline-check lifecycle transitions (see [Outline check](#outline-check)); get only; `apply` preserves |
 
 Task — the work root / Story / Task needs-attention common fields plus:
 
@@ -2645,15 +2645,35 @@ to the Effort's Outline stage while waiting, then the tasking label.
 
 **Commit-sync outline check.** A `sync-from-commits` that creates Tasks on a
 Story whose work root belongs to an Effort with a saved outline writes
-`commitSyncCheck` (`{ outline, status: "checking", commits, taskIds }`) on the
+`commitSyncCheck` (`{ outline, status, commits, taskIds }`) on the
 Story in the same atomic batch as those Tasks, replacing any prior `settled`
-record. A Story outside an Effort work root or under an Effort with no saved
+record. `status` is `checking`, or `queued` with `queuedAt` when the Effort is
+busy or already has a queued check (Effort serialization, below). A Story
+outside an Effort work root or under an Effort with no saved
 outline gets its Tasks and no record. A sync while the Story's check is still
 open (any status other than `settled`) creates its Tasks and leaves the open
 record untouched.
 
-`POST /api/issues/:id/sync-from-commits` launches a new `checking` record right
-away, and the server's launcher (`drainCommitSyncChecks`, run at startup and on
+**Effort serialization.** An Effort runs one outline check at a time. It is
+busy while it holds a pending draft, while any Story's commit-sync check is
+`checking`, `waiting`, `reconciling`, or `failed`, while a tasking review
+submission's outline check is `checking` or `waiting`, or is settled with
+`amended: true`, or while a session on one of its outline channels
+(`planning`, `decomposition`, `mockups`) has a live or starting run, which
+covers an amended review's reconciler. A check queued on a busy Effort waits
+as `queued` with `queuedAt`. When the Effort is no longer busy, the launcher's
+pass moves the queued check with the oldest `queuedAt` on that Effort to
+`checking`, clearing `queuedAt`, and opens its Outline check session as a
+fresh check would. The pass runs after every run ends, on issue-store watcher
+frames, and after `POST .../outline-check/:action`,
+`POST .../outline-draft/approve`, and `DELETE .../outline-draft`, so check
+settlement, draft approval or discard, failed-check dismissal, and the end of
+a decomposition run each start the next queued check without a human.
+
+`POST /api/issues/:id/sync-from-commits` launches the new record right away
+when it is `checking`; a `queued` record waits for the launcher to start it
+as above. The server's launcher
+(`drainCommitSyncChecks`, run at startup and on
 issue-store watcher frames and settled runs) launches any `checking` record
 whose conversation has no live or starting run — covering sync from the UI,
 HTTP API, CLI, or an agent, as well as checks interrupted by a restart. When
@@ -2664,9 +2684,8 @@ that Effort's `decomposition` channel, titled `Check <effort title>`, on the
 planner model rule, and stores its `conversationId` on the record. Its first
 prompt carries `Effort`, `Story`, `Commits` (oldest first), and `Tasks`. A
 record whose run is already live or starting is left alone so no check launches
-twice. Starting a check while the Effort already has another active outline
-check or a pending draft — or any other start error — moves the record to
-`failed` with `failure: { phase: "check", reason }`.
+twice. A start error moves the record to `failed` with
+`failure: { phase: "check", reason }`.
 
 With commit-sync input, `issue-tracker-outline-check` reads the Effort's latest
 outline, the Story's current description, and each synced commit's message and
@@ -2714,7 +2733,7 @@ A check run that ends `finished` while the record is `waiting` holds for the
 human's answer. A check run that ends while the record is still `checking`,
 or ends other than `finished`, moves the record to `failed` with
 `failure: { phase: "check", reason }`. `issue story view` and the Story API
-show the record (`status`, `verdict`, `version`, `commits`, `conversationId`,
+show the record (`status`, `queuedAt`, `verdict`, `version`, `commits`, `conversationId`,
 `reconcilerConversationId`, `descriptionUpdated`, `failure`).
 
 After **Yes**, the server starts `issue-tracker-reconciler` (`outlineRole`

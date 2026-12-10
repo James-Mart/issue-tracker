@@ -45,6 +45,7 @@ import {
 } from "./delegation-index.js";
 import {
   archiveIdleConversation,
+  channelHasBusySession,
   channelPredecessors,
   forgetConversationMeta,
   listSortedConversationMetas,
@@ -328,8 +329,7 @@ function refuseIfPredecessorBusy(
   channel: ConversationChannel,
   sessions: BusyLookup,
 ): void {
-  const predecessors = channelPredecessors(issueId, channel);
-  if (!predecessors.some((existing) => sessions.isBusy(existing.id))) return;
+  if (!channelHasBusySession(issueId, channel, sessions)) return;
   throw new IssueError(
     "conflict",
     `issue "${issueId}" already has an active ${channel} session`,
@@ -350,6 +350,21 @@ export function sharedRunChannels(
 ): ConversationChannel[] {
   if (!isOutlineChannel(channel)) return [];
   return OUTLINE_CHANNELS.filter((shared) => shared !== channel);
+}
+
+/**
+ * Whether a session on `issueId` + `channel`, or on a channel sharing its
+ * live run, has a live or starting run: what {@link refuseIfChannelBusy}
+ * refuses a new session beside.
+ */
+export function channelRunIsBusy(
+  issueId: string,
+  channel: ConversationChannel,
+  busy: BusyLookup,
+): boolean {
+  return [channel, ...sharedRunChannels(channel)].some((shared) =>
+    channelHasBusySession(issueId, shared, busy),
+  );
 }
 
 /**

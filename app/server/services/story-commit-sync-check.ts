@@ -24,6 +24,10 @@ import {
   serialize,
 } from "./issues.js";
 import {
+  nextQueuedCommitSyncCheck,
+  startableQueuedCommitSyncChecks,
+} from "./outline-check-queue.js";
+import {
   OUTLINE_CHECK_NO_VERDICT_ERROR,
   resumeOrStartEffortOutlineCheckSession,
   runOutcomeFailureReason,
@@ -65,13 +69,14 @@ export function buildStoryWithCommitSyncCheck(
 }
 
 /**
- * Atomically read and update `story.commitSyncCheck`. Returning `undefined`
- * from `patch` leaves the record untouched; `afterCommit` runs under the same
- * store lock after the Story write succeeds.
+ * Atomically read and update `story.commitSyncCheck`. `patch` also sees every
+ * stored issue. Returning `undefined` from `patch` leaves the record
+ * untouched; `afterCommit` runs under the same store lock after the Story
+ * write succeeds.
  */
 function patchCommitSyncCheck(
   storyId: string,
-  patch: (current: CommitSyncCheck) => CommitSyncCheck | undefined,
+  patch: (current: CommitSyncCheck, issues: readonly Issue[]) => CommitSyncCheck | undefined,
   afterCommit?: (next: CommitSyncCheck) => void,
 ): Promise<CommitSyncCheck | undefined> {
   return serialize(() => {
@@ -88,7 +93,7 @@ function patchCommitSyncCheck(
         `story "${storyId}" has no commit-sync outline check`,
       );
     }
-    const next = patch(story.commitSyncCheck);
+    const next = patch(story.commitSyncCheck, issues);
     if (!next) return undefined;
     const updated = buildStoryWithCommitSyncCheck(story, next);
     assertWritesKeepIntegrity([{ issue: updated }], issues);
@@ -145,25 +150,49 @@ function awaitsLaunch(check: CommitSyncCheck, busy: BusyLookup): boolean {
 
 /**
  * Stories whose `commitSyncCheck` awaits a launch: a check session for
- * `checking`, the reconciler for `reconciling` without one.
+ * `checking`, the reconciler for `reconciling` without one, and on each
+ * Effort that is no longer busy, the `queued` check with the oldest
+ * `queuedAt`.
  */
 export function pendingCommitSyncChecks(
   issues: readonly Issue[],
   sessions: BusyLookup,
 ): Story[] {
   const busy = busyInAnyProcess(sessions);
-  return issues
+  const awaiting = issues
     .filter(
       (issue): issue is Story =>
         issue.kind === "story" &&
         issue.commitSyncCheck !== undefined &&
-        !launchingStories.has(issue.id) &&
         awaitsLaunch(issue.commitSyncCheck, busy),
     )
     .sort(
       (a, b) =>
         a.updatedAt.localeCompare(b.updatedAt) || a.id.localeCompare(b.id),
     );
+  return [...awaiting, ...startableQueuedCommitSyncChecks(issues, busy)].filter(
+    (story) => !launchingStories.has(story.id),
+  );
+}
+
+/**
+ * Move a queued check to `checking` while it is still the one its Effort
+ * starts next, then open its Outline check session as a fresh check would.
+ */
+async function startQueuedCheck(
+  storyId: string,
+  sessions: ConversationMessageSessions,
+): Promise<void> {
+  const busy = busyInAnyProcess(sessions);
+  const started = await patchCommitSyncCheck(storyId, (current, issues) => {
+    if (current.status !== "queued") return undefined;
+    if (nextQueuedCommitSyncCheck(current.outline, issues, busy)?.id !== storyId) {
+      return undefined;
+    }
+    const { queuedAt: _started, ...base } = current;
+    return { ...base, status: "checking" };
+  });
+  if (started) await launchCheckSession(storyId, started, sessions);
 }
 
 async function runPendingLaunch(
@@ -174,7 +203,12 @@ async function runPendingLaunch(
     (issue): issue is Story => issue.id === storyId && issue.kind === "story",
   );
   const check = story?.commitSyncCheck;
-  if (!story || !check || !awaitsLaunch(check, busyInAnyProcess(sessions))) return;
+  if (!story || !check) return;
+  if (check.status === "queued") {
+    await startQueuedCheck(storyId, sessions);
+    return;
+  }
+  if (!awaitsLaunch(check, busyInAnyProcess(sessions))) return;
   if (check.status === "checking") {
     await launchCheckSession(storyId, check, sessions);
   } else {

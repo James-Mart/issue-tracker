@@ -81,6 +81,15 @@ export function channelPredecessors(
   );
 }
 
+/** Whether an open session on `issueId` + `channel` has a live or starting run. */
+export function channelHasBusySession(
+  issueId: string,
+  channel: ConversationChannel,
+  busy: BusyLookup,
+): boolean {
+  return channelPredecessors(issueId, channel).some((existing) => busy.isBusy(existing.id));
+}
+
 /** Write `meta.json` and keep the in-memory index on the same object. */
 export function persistConversationMeta(meta: ConversationMeta): void {
   writeFileSync(

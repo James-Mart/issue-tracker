@@ -27,10 +27,12 @@ export const commitSyncCheckFailureSchema = z
   })
   .strict();
 
-export const commitSyncCheckSchema = z
+const commitSyncCheckFields = z
   .object({
     outline: nonEmpty,
     status: z.enum(COMMIT_SYNC_CHECK_STATUSES),
+    // When the check queued behind its Effort's active check or draft.
+    queuedAt: nonEmpty.optional(),
     commits: z.array(nonEmpty).min(1),
     taskIds: z.array(nonEmpty).min(1),
     conversationId: nonEmpty.optional(),
@@ -42,8 +44,18 @@ export const commitSyncCheckSchema = z
   })
   .strict();
 
+export const commitSyncCheckSchema = commitSyncCheckFields.superRefine((value, ctx) => {
+  if ((value.status === "queued") !== (value.queuedAt !== undefined)) {
+    ctx.addIssue({
+      code: "custom",
+      message: "queuedAt is required on, and only valid on, a queued check",
+      path: ["queuedAt"],
+    });
+  }
+});
+
 /** Body for `POST .../outline-check/unchanged`. The field matches the stored check. */
-export const unchangedOutlineCheckBodySchema = commitSyncCheckSchema
+export const unchangedOutlineCheckBodySchema = commitSyncCheckFields
   .pick({ descriptionUpdated: true })
   .strict();
 

@@ -44,7 +44,7 @@ export function runOutcomeFailureReason(
   return `${run} ${outcome.status}`;
 }
 
-const ACTIVE_COMMIT_SYNC_STATUSES = new Set<CommitSyncCheck["status"]>([
+export const ACTIVE_COMMIT_SYNC_STATUSES = new Set<CommitSyncCheck["status"]>([
   "checking",
   "waiting",
   "reconciling",
