@@ -1,4 +1,5 @@
-import { readFileSync, statSync } from "fs";
+import { readdirSync, readFileSync, statSync } from "fs";
+import { join } from "path";
 import { getOriginRemoteUrl, refExists, refSha, runGit } from "./git-read.js";
 import { runGitWrite } from "./git-write.js";
 import { IssueError } from "./errors.js";
@@ -24,31 +25,57 @@ async function localOriginRef(
   return (await refExists(cwd, ref)) ? `origin/${mergeBase}` : null;
 }
 
+/** Each checkout of the repository records its own last fetch. */
+function fetchHeadPaths(commonDir: string): string[] {
+  let worktrees: string[];
+  try {
+    worktrees = readdirSync(join(commonDir, "worktrees"));
+  } catch {
+    worktrees = [];
+  }
+  return [
+    join(commonDir, "FETCH_HEAD"),
+    ...worktrees.map((name) => join(commonDir, "worktrees", name, "FETCH_HEAD")),
+  ];
+}
+
+/** The commit a FETCH_HEAD written within RECENT_FETCH_MS records for `mergeBase`. */
+function recentlyFetchedSha(fetchHead: string, mergeBase: string): string | undefined {
+  try {
+    if (Date.now() - statSync(fetchHead).mtimeMs >= RECENT_FETCH_MS) return undefined;
+    return readFileSync(fetchHead, "utf8")
+      .split("\n")
+      .find((line) => line.includes(`\tbranch '${mergeBase}' of `))
+      ?.split("\t")[0];
+  } catch {
+    return undefined;
+  }
+}
+
 /**
- * `origin/<mergeBase>` when FETCH_HEAD records fetching that branch within
- * RECENT_FETCH_MS and the remote-tracking ref still names what was fetched.
+ * `origin/<mergeBase>` when a checkout of the repository fetched that branch
+ * within RECENT_FETCH_MS and the shared remote-tracking ref still names what
+ * was fetched.
  */
 async function recentlyFetchedOriginRef(
   cwd: string,
   mergeBase: string,
 ): Promise<string | null> {
-  let text: string;
+  let commonDir: string;
   try {
-    const fetchHead = (
-      await runGit(["rev-parse", "--path-format=absolute", "--git-path", "FETCH_HEAD"], cwd)
+    commonDir = (
+      await runGit(["rev-parse", "--path-format=absolute", "--git-common-dir"], cwd)
     ).trim();
-    if (Date.now() - statSync(fetchHead).mtimeMs >= RECENT_FETCH_MS) return null;
-    text = readFileSync(fetchHead, "utf8");
   } catch {
     return null;
   }
-  const fetchedSha = text
-    .split("\n")
-    .find((line) => line.includes(`\tbranch '${mergeBase}' of `))
-    ?.split("\t")[0];
-  if (!fetchedSha) return null;
+  const fetched = new Set(
+    fetchHeadPaths(commonDir).map((path) => recentlyFetchedSha(path, mergeBase)),
+  );
+  fetched.delete(undefined);
+  if (fetched.size === 0) return null;
   const trackingSha = await refSha(cwd, `refs/remotes/origin/${mergeBase}`);
-  return trackingSha === fetchedSha ? `origin/${mergeBase}` : null;
+  return trackingSha !== null && fetched.has(trackingSha) ? `origin/${mergeBase}` : null;
 }
 
 /**

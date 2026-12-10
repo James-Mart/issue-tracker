@@ -1,6 +1,15 @@
 import { spawn } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { IssueError } from "./errors.js";
+import { gitConfigValue } from "./git-read.js";
 import type { SpawnedProcess } from "./spawned-process.js";
+
+const NETWORK_GIT_SUBCOMMANDS = new Set(["fetch", "push", "ls-remote"]);
+
+// The same directory a user's own ssh config can name, so both share connections.
+const SSH_CONTROL_DIR = join(homedir(), ".ssh", "cm");
 
 const WRITE_GIT_SUBCOMMANDS = new Set([
   "init",
@@ -51,18 +60,40 @@ function assertWriteGitSubcommand(args: string[]): void {
   }
 }
 
+/**
+ * The environment for one git write. A fetch or push keeps its SSH connection
+ * open for later ones to reuse, on top of the workspace's own ssh command; an
+ * ssh command the environment sets is left alone.
+ */
+async function gitWriteEnv(args: string[], workspace: string): Promise<NodeJS.ProcessEnv> {
+  if (
+    !NETWORK_GIT_SUBCOMMANDS.has(args[0]!) ||
+    process.env.GIT_SSH_COMMAND !== undefined ||
+    process.env.GIT_SSH !== undefined
+  ) {
+    return process.env;
+  }
+  const sshCommand = (await gitConfigValue(workspace, "core.sshCommand")) ?? "ssh";
+  mkdirSync(SSH_CONTROL_DIR, { recursive: true, mode: 0o700 });
+  return {
+    ...process.env,
+    GIT_SSH_COMMAND: `${sshCommand} -o ControlMaster=auto -o "ControlPath=${SSH_CONTROL_DIR}/%n-%C" -o ControlPersist=5m -o ServerAliveInterval=30`,
+  };
+}
+
 export async function runGitWrite(
   args: string[],
   workspace: string,
 ): Promise<string> {
   assertWriteGitSubcommand(args);
+  const env = await gitWriteEnv(args, workspace);
 
   return new Promise((resolve, reject) => {
     let stdout = "";
     let stderr = "";
     const child = gitWriteSpawner("git", args, {
       cwd: workspace,
-      env: process.env,
+      env,
     });
 
     child.stdout.on("data", (chunk: Buffer | string) => {
