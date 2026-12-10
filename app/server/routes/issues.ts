@@ -293,9 +293,7 @@ export function createIssuesRouter(
     asyncRoute(async (req, res) => {
       const effort = readEffort(req.params.id);
       const request = parseDeriveRequest(req.body);
-      res
-        .status(201)
-        .json({ id: await deriveWorkRoot(effort.id, req.params.rootId, request, sessions) });
+      res.status(201).json(await deriveWorkRoot(effort.id, req.params.rootId, request, sessions));
     }),
   );
 

@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import type { RetainedWorktree } from "@server/services/deletion";
 import type {
   NewRootShaping,
   PlacementRequest,
@@ -8,6 +9,7 @@ import { request } from "@/lib/api/client";
 import { issuesKeys } from "./keys";
 
 type EffortPlacement = PlacementRequest & { rootId: string };
+type DeriveResponse = { id: string; retainedWorktrees: RetainedWorktree[] };
 
 /** Error toast and refetches shared by mutations on an Effort's decomposition channel. */
 export function decompositionMutationHandlers(qc: QueryClient, effortId: string) {
@@ -47,13 +49,14 @@ export function usePlaceEffortWork(effortId: string) {
 
 /**
  * Derive a work root from `rootId`, the Effort's active work root, and start
- * the decomposer shaping it. The route answers `{ id }`, the derived work root.
+ * the decomposer shaping it. The route answers `{ id, retainedWorktrees }`:
+ * the derived work root and the source worktrees left on disk.
  */
 export function useDeriveWorkRoot(effortId: string) {
   const qc = useQueryClient();
-  return useMutation<{ id: string }, Error, NewRootShaping & { rootId: string }>({
+  return useMutation<DeriveResponse, Error, NewRootShaping & { rootId: string }>({
     mutationFn: ({ rootId, ...shaping }) =>
-      request<{ id: string }>(rootPath(effortId, rootId, "derive"), {
+      request<DeriveResponse>(rootPath(effortId, rootId, "derive"), {
         method: "POST",
         body: shaping,
       }),

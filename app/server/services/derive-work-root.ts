@@ -2,6 +2,7 @@ import { outlineChannelForRole } from "../../src/features/issues/lib/outline-ses
 import type { DerivedState, Issue } from "../schemas.js";
 import type { ConversationMessageSessions } from "./conversation-message.js";
 import { refuseIfChannelBusy } from "./conversations.js";
+import type { RetainedWorktree } from "./deletion.js";
 import { derive } from "./derive.js";
 import { startShapingDecomposers } from "./effort-decomposition.js";
 import {
@@ -34,6 +35,7 @@ import { assertStoreWritable } from "./store-read-only.js";
 import { derivedShapeCoverage, finishedOpenStories } from "./work-root-coverage.js";
 import type { RootIssue } from "./work-root-record.js";
 import { decompositionRoot, requireEffortRoot } from "./work-roots.js";
+import { attemptStoryWorktreeRemoval } from "./worktree.js";
 
 type Story = Extract<Issue, { kind: "story" }>;
 
@@ -60,14 +62,15 @@ function requireDerivableSource(
 
 /**
  * Mint the derived work root and supersede its source in one write. Resolves
- * to the derived work root's id and the decomposer start that shapes it.
+ * to the derived work root's id, the decomposer start that shapes it, and the
+ * source's Stories that record a worktree.
  */
 function mintDerivedWorkRoot(
   effortId: string,
   sourceRootId: string,
   shaping: NewRootShaping,
   sessions: ConversationMessageSessions,
-): Promise<{ rootId: string; session: EffortDeriveSession }> {
+): Promise<{ rootId: string; session: EffortDeriveSession; checkouts: string[] }> {
   return serialize(() => {
     assertStoreWritable();
     ensureMigrations();
@@ -105,8 +108,32 @@ function mintDerivedWorkRoot(
     archiveSupersededCoordinators(supersession);
     commitIssueBatch(writes, []);
     writeEffort({ ...effort, workRootCount });
-    return { rootId: derivedRoot.id, session };
+    const checkouts = issues
+      .filter(
+        (issue) =>
+          issue.kind === "story" && issue.partOf === source.id && issue.worktreePath !== undefined,
+      )
+      .map((story) => story.id);
+    return { rootId: derivedRoot.id, session, checkouts };
   });
+}
+
+/**
+ * Attempt the automatic worktree removal on each of `storyIds`, keeping their
+ * branches. Resolves to the checkouts left on disk. The derive already
+ * committed, so a removal that fails is logged rather than thrown.
+ */
+async function removeSourceWorktrees(storyIds: readonly string[]): Promise<RetainedWorktree[]> {
+  const retained: RetainedWorktree[] = [];
+  for (const storyId of storyIds) {
+    try {
+      const result = await attemptStoryWorktreeRemoval(storyId);
+      if (result.outcome === "retained") retained.push({ id: storyId, path: result.path });
+    } catch (err) {
+      console.error(`source worktree removal failed for story ${storyId}:`, err);
+    }
+  }
+  return retained;
 }
 
 /**
@@ -118,8 +145,10 @@ function mintDerivedWorkRoot(
  * Effort's next work root id with the primary decomposer's model family, or
  * with no family when a second proposal leaves the shaping model to Approve.
  * The source leaves the work queue and its idle coordinator sessions are
- * archived, which gives up its implementing slot; its branches, worktrees,
- * and pull requests stay as they are.
+ * archived, which gives up its implementing slot; its branches and pull
+ * requests stay as they are. Once the primary decomposer starts, each source
+ * Story's worktree gets the automatic removal, which keeps a checkout with
+ * uncommitted changes, unpushed commits, or a lock.
  *
  * Refused, with nothing written, when the Project has no workspace, as a
  * guest, and with a `conflict` naming the reason when the source is
@@ -127,22 +156,23 @@ function mintDerivedWorkRoot(
  * live or starting coordinator run, while any of the Effort's outline
  * channels is busy, and while a placement chain is stored. A decomposer that
  * does not start leaves the derived work root archived, as
- * `startShapingDecomposers` says. Resolves to the derived work root's id.
+ * `startShapingDecomposers` says, and every source worktree in place.
+ * Resolves to the derived work root's id and the source worktrees retained.
  */
 export async function deriveWorkRoot(
   effortId: string,
   sourceRootId: string,
   shaping: NewRootShaping,
   sessions: ConversationMessageSessions,
-): Promise<string> {
+): Promise<{ id: string; retainedWorktrees: RetainedWorktree[] }> {
   requireProjectWorkspace(readEffort(effortId).partOf);
   assertGuestAllowsAgentLaunch(GUEST_REFUSED_CHANNEL_SESSION);
-  const { rootId, session } = await mintDerivedWorkRoot(
+  const { rootId, session, checkouts } = await mintDerivedWorkRoot(
     effortId,
     sourceRootId,
     shaping,
     sessions,
   );
   await startShapingDecomposers(effortId, rootId, session, sessions);
-  return rootId;
+  return { id: rootId, retainedWorktrees: await removeSourceWorktrees(checkouts) };
 }

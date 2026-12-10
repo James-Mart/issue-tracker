@@ -441,7 +441,7 @@ function createIssueProgram(run: Run): Command {
           "the secondary decomposer shapes a second proposal; needs --shape-gate on",
         )
         .description(
-          "create an empty derived work root from its Effort's active work root, supersede that source, and start the decomposer shaping it; prints the derived work root's id",
+          "create an empty derived work root from its Effort's active work root, supersede that source, start the decomposer shaping it, and remove the source's worktrees; prints the derived work root's id, then each source worktree retained",
         )
         .action(
           (sourceRootId: string, opts: { shapeGate?: ShapeGate; secondProposal?: boolean }) =>
@@ -456,9 +456,16 @@ function createIssueProgram(run: Run): Command {
                   ]),
                 );
               const shaping = parseDeriveRequest(opts);
-              console.log(
-                await deriveWorkRoot(source.effort, source.id, shaping, agentSessions),
+              const { id, retainedWorktrees } = await deriveWorkRoot(
+                source.effort,
+                source.id,
+                shaping,
+                agentSessions,
               );
+              console.log(id);
+              for (const { id: wid, path } of retainedWorktrees) {
+                console.log(`  retained worktree for ${wid} at ${path}`);
+              }
             }),
         );
       registerRootProposalCommands(kindCmd, run);
