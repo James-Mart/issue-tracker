@@ -29,8 +29,8 @@ function rootPath(effortId: string, rootId: string, action: string): string {
 }
 
 /**
- * Start Update, Reconcile only, or Redecompose on an Effort's work, with the
- * shaping choices the action takes.
+ * Start Update, Reconcile only, Polish only, or Redecompose on an Effort's
+ * work, with the shaping choices the action takes.
  * The route answers `{ sessionId }`; the decomposition channel lists the run.
  */
 export function usePlaceEffortWork(effortId: string) {

@@ -1,7 +1,7 @@
 import type { OutlineSessionRole } from "./outline-session-role";
 
 /** Per-root actions on a behind open linked root. */
-export const PLACEMENT_ACTIONS = ["update", "reconcile"] as const;
+export const PLACEMENT_ACTIONS = ["update", "reconcile", "polish"] as const;
 
 export type PlacementAction = (typeof PLACEMENT_ACTIONS)[number];
 
@@ -24,4 +24,5 @@ export type EffortPlacementAction = PlacementAction | "redecompose";
 export const PLACEMENT_FIRST_STEP = {
   update: "decomposer",
   reconcile: "reconciler",
+  polish: "polish",
 } as const satisfies Record<PlacementAction, PlacementStep>;

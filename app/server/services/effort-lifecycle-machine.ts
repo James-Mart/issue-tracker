@@ -1,4 +1,5 @@
 import type { RootState } from "../../src/features/issues/lib/effort-lifecycle.js";
+import { PLACEMENT_ACTIONS } from "../../src/features/issues/lib/placement-actions.js";
 
 /** The Effort's phase, as SPEC § Effort states draws it. */
 export type EffortPhase =
@@ -20,6 +21,7 @@ export type LifecycleActionId =
   | "redecompose"
   | "update"
   | "reconcile"
+  | "polish"
   | "derive"
   | "queue"
   | "pause"
@@ -91,8 +93,8 @@ export const EFFORT_TRANSITIONS: readonly Transition<EffortPhase>[] = [
   {
     from: "Behind",
     to: "Placing",
-    on: "Update… or Reconcile only…",
-    actions: ["update", "reconcile"],
+    on: "Update…, Reconcile only…, or Polish only…",
+    actions: PLACEMENT_ACTIONS,
   },
   {
     from: "Placing",

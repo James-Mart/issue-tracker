@@ -27,7 +27,7 @@ export const effortSchema = z
     mergePolicy: z.enum(MERGE_POLICIES).optional(),
     planQueuedAt: nonEmpty.optional(),
     concludedAt: nonEmpty.optional(),
-    // System-written while a per-root Update or Reconcile only chain is in progress.
+    // System-written while a per-root Update, Reconcile only, or Polish only chain is in progress.
     placementChain: placementChainSchema.optional(),
     // System-written: how many work roots the Effort has had, archived and
     // deleted ones included. Absent until the first numbered work root.

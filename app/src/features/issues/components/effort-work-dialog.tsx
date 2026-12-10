@@ -39,6 +39,7 @@ const WORK_DIALOG_TITLES: Record<WorkDialog, string> = {
   redecompose: "Redecompose",
   update: "Update",
   reconcile: "Reconcile only",
+  polish: "Polish only",
   derive: "Derive work root",
 };
 
@@ -47,13 +48,14 @@ type ShapingAsked = { gateStartsOn: boolean; secondProposal: boolean };
 /**
  * The shaping choices each action asks for: the shape gate and where it
  * starts, and whether a second proposal is offered. An Update has one
- * proposal; Reconcile only shapes nothing.
+ * proposal; Reconcile only and Polish only shape nothing.
  */
 const SHAPING_ASKED: Record<WorkDialog, ShapingAsked | undefined> = {
   decompose: { gateStartsOn: false, secondProposal: true },
   redecompose: { gateStartsOn: false, secondProposal: true },
   update: { gateStartsOn: false, secondProposal: false },
   reconcile: undefined,
+  polish: undefined,
   derive: { gateStartsOn: true, secondProposal: true },
 };
 
@@ -79,7 +81,7 @@ function useStartWork(effort: EffortDetail, dialog: WorkDialog) {
       await decompose.mutateAsync(shaping);
       return;
     }
-    // The lifecycle offers Update…, Reconcile only…, and Derive work root… only on an open root.
+    // The lifecycle offers Update…, Reconcile only…, Polish only…, and Derive work root… only on an open root.
     const rootId = effort.lifecycle.root!.id;
     if (dialog === "derive") {
       await derive.mutateAsync({ rootId, ...shaping });
@@ -297,7 +299,7 @@ function WorkForm({
 }
 
 /**
- * Decompose…, Redecompose…, Update…, Reconcile only…, and Derive work root…:
+ * Decompose…, Redecompose…, Update…, Reconcile only…, Polish only…, and Derive work root…:
  * stores the settings the action reads, then starts it with the shaping
  * choices it takes. Reopened from the stage's settings button it saves the
  * same fields and starts nothing.

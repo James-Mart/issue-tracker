@@ -33,9 +33,9 @@ import {
 import { requireEffortRoot } from "./work-roots.js";
 
 /**
- * The chain for Update or Reconcile only. The root must be open, not
- * superseded, without a live or starting coordinator run in any process, and
- * behind. An Update's chain carries its shape gate.
+ * The chain for Update, Reconcile only, or Polish only. The root must be
+ * open, not superseded, without a live or starting coordinator run in any
+ * process, and behind. An Update's chain carries its shape gate.
  */
 function behindRootChain(
   effortId: string,
@@ -146,10 +146,12 @@ function outlineDecomposePlan(request: NewRootShaping & { from?: number }): Deco
 
 /**
  * Place the Effort's latest outline version on its work from one work root.
- * Update and Reconcile only need that root open, not superseded, and behind,
- * refuse it with `coordinator-running` while it has a live or starting
- * coordinator run, and run the placement chain through polish and release; Update's
- * decomposer proposes the Stories it adds with `shapeGate`. Redecompose needs
+ * Update, Reconcile only, and Polish only need that root open, not
+ * superseded, and behind, refuse it with `coordinator-running` while it has a
+ * live or starting coordinator run, and run the placement chain through
+ * release with the Effort's gates. Update starts at the decomposer, Reconcile
+ * only at the reconciler, and Polish only at polish. Update's decomposer
+ * proposes the Stories it adds with `shapeGate`. Redecompose needs
  * every root merged, archived, or superseded with the outline ahead of each,
  * and creates a new root for its decomposer to shape with `shapeGate`, beside
  * the secondary decomposer when the request asks for a second proposal.
