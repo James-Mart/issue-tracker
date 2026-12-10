@@ -5,7 +5,7 @@ import { pullRequestSummary } from "../../src/features/issues/lib/pull-request-s
 import type { ConversationChannel, ConversationMeta } from "../schemas.js";
 import type { Effort } from "../schemas/effort.js";
 import type { BusyLookup } from "./conversations.js";
-import { effortArtifacts } from "./effort-artifacts.js";
+import { ideaPresent } from "./effort-artifacts.js";
 import {
   deriveEffortLifecycle,
   type LifecycleFacts,
@@ -101,7 +101,7 @@ function lifecycleFacts(
     effort,
     issues: board.issues,
     derived: board.derived,
-    hasIdea: effortArtifacts(effort.id).idea,
+    hasIdea: ideaPresent(effort.id),
     latestOutline: latestOutlineVersionIfAny(effort.id),
     sessions: lifecycleSessions(effort, board.metas, contents),
     mockupDraftOpen: readAuthorRunState(effort.id) === "running",

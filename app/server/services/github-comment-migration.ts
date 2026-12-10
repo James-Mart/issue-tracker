@@ -24,6 +24,10 @@ function flagPath(): string {
   return join(issuesDir, MIGRATION_FLAG);
 }
 
+export function githubCommentsMigrated(): boolean {
+  return existsSync(flagPath());
+}
+
 /**
  * Roots of threads that contain a mirrored comment. A local reply to that
  * root moves with it, because `replyTo` names the root.
@@ -80,6 +84,6 @@ function migrate(): void {
  */
 export function ensureGithubCommentsMigrated(): void {
   if (refusesStoreWrites()) return;
-  if (existsSync(flagPath())) return;
+  if (githubCommentsMigrated()) return;
   withIssuesStoreLock(migrate);
 }

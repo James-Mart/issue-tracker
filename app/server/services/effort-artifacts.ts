@@ -12,7 +12,7 @@ export type EffortArtifacts = {
   codeReview: boolean;
 };
 
-function ideaPresent(id: string): boolean {
+export function ideaPresent(id: string): boolean {
   const textPath = ideaTextPath(id);
   if (existsSync(textPath) && readFileSync(textPath, "utf8").trim().length > 0) {
     return true;

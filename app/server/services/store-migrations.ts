@@ -1,16 +1,28 @@
 import type { Issue } from "../schemas.js";
-import { ensureArchivedBackfilled } from "./archived.js";
-import { ensureAssigneeStripped } from "./assignee-strip.js";
-import { ensureGithubCommentsMigrated } from "./github-comment-migration.js";
-import { ensureKindRenamed } from "./kind-rename.js";
-import { ensurePullRequestMergePolicyRewritten } from "./merge-policy-pull-request.js";
-import { ensureMergeBaseStripped } from "./merge-base.js";
-import { ensureMergedAtBackfilled } from "./merge-consequences.js";
-import { ensureReleasedAtBackfilled } from "./release-work-root.js";
-import { ensureReviewThreadsMigrated } from "./review-thread-migration.js";
+import { archivedBackfillDone, ensureArchivedBackfilled } from "./archived.js";
+import { assigneeStripDone, ensureAssigneeStripped } from "./assignee-strip.js";
+import {
+  ensureGithubCommentsMigrated,
+  githubCommentsMigrated,
+} from "./github-comment-migration.js";
+import { ensureKindRenamed, kindRenameDone } from "./kind-rename.js";
+import {
+  ensurePullRequestMergePolicyRewritten,
+  pullRequestMergePolicyRewritten,
+} from "./merge-policy-pull-request.js";
+import { ensureMergeBaseStripped, mergeBaseStripDone } from "./merge-base.js";
+import { ensureMergedAtBackfilled, mergedAtBackfillDone } from "./merge-consequences.js";
+import { ensureReleasedAtBackfilled, releasedAtBackfilled } from "./release-work-root.js";
+import {
+  ensureReviewThreadsMigrated,
+  reviewThreadsMigrated,
+} from "./review-thread-migration.js";
 import { refusesStoreWrites } from "./store-read-only.js";
-import { ensureSpecReviewRenamed } from "./story-review.js";
-import { ensureWorkQueuePositionsBackfilled } from "./work-queue.js";
+import { ensureSpecReviewRenamed, specReviewRenameDone } from "./story-review.js";
+import {
+  ensureWorkQueuePositionsBackfilled,
+  workQueuePositionsBackfilled,
+} from "./work-queue.js";
 
 /**
  * Run every startup migration. Marker steps no-op once their marker exists.
@@ -32,4 +44,21 @@ export function runStoreMigrations(persistIssue: (issue: Issue) => void): void {
   ensureGithubCommentsMigrated();
   ensureWorkQueuePositionsBackfilled(persistIssue);
   ensureReleasedAtBackfilled(persistIssue);
+}
+
+/** Whether some `runStoreMigrations` step has not yet written its marker. */
+export function storeMigrationsPending(): boolean {
+  return !(
+    kindRenameDone() &&
+    pullRequestMergePolicyRewritten() &&
+    mergeBaseStripDone() &&
+    assigneeStripDone() &&
+    archivedBackfillDone() &&
+    mergedAtBackfillDone() &&
+    specReviewRenameDone() &&
+    reviewThreadsMigrated() &&
+    githubCommentsMigrated() &&
+    workQueuePositionsBackfilled() &&
+    releasedAtBackfilled()
+  );
 }

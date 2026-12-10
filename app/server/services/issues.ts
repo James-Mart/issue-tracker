@@ -30,7 +30,7 @@ import {
   planArchivedCascade,
   type ArchivedCascadePatch,
 } from "./archived.js";
-import { runStoreMigrations } from "./store-migrations.js";
+import { runStoreMigrations, storeMigrationsPending } from "./store-migrations.js";
 import { archiveReviewsOfClosingStories } from "./review-lifecycle.js";
 import { ancestorIsArchived } from "./archived-visibility.js";
 import { applyDeletionPlan, planDeletion, type DeletionResult } from "./deletion.js";
@@ -158,9 +158,13 @@ export function ensureMigrations(): void {
   });
 }
 
-/** Run pending one-shot migrations when the store is writable and exists, then read the snapshot. */
+/**
+ * Run pending one-shot migrations when the store is writable and exists, then
+ * read the snapshot. Takes the store lock only while some marker is missing:
+ * a lock held by another process blocks this thread until it is released.
+ */
 export function readMigratedSnapshot(): IssueSnapshot {
-  if (!refusesStoreWrites() && existsSync(issuesDir)) {
+  if (!refusesStoreWrites() && existsSync(issuesDir) && storeMigrationsPending()) {
     withIssuesStoreLock(() => {
       ensureMigrations();
     });
