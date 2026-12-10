@@ -183,14 +183,16 @@ export async function startRecordedSession(
 }
 
 /**
- * Resume an idle, unarchived check conversation with
- * {@link OUTLINE_CHECK_RESUME_PROMPT}, or open a new Outline check session on
- * the Effort's decomposition channel. Enforces Effort-wide active-check and
- * pending-draft exclusivity against other checks in both paths.
+ * Resume an idle, unarchived check conversation with `resumePrompt`
+ * ({@link OUTLINE_CHECK_RESUME_PROMPT} when omitted), or open a new Outline
+ * check session on the Effort's decomposition channel. Enforces Effort-wide
+ * active-check and pending-draft exclusivity against other checks in both
+ * paths.
  */
 export async function resumeOrStartEffortOutlineCheckSession(input: {
   effortId: string;
   conversationId?: string;
+  resumePrompt?: string;
   session: EffortCheckSession;
   exclude?: ActiveOutlineCheckExclude;
   recordConversation: (conversationId: string) => void | Promise<void>;
@@ -203,7 +205,7 @@ export async function resumeOrStartEffortOutlineCheckSession(input: {
   ) {
     const resumed = await startIdleConversationTurn(
       input.conversationId,
-      OUTLINE_CHECK_RESUME_PROMPT,
+      input.resumePrompt ?? OUTLINE_CHECK_RESUME_PROMPT,
       input.sessions,
     );
     if (!resumed.ok) throw new Error(resumed.message);

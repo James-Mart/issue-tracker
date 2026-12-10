@@ -118,11 +118,37 @@ export async function storyCommitSync(storyId: string): Promise<StoryCommitSync>
 }
 
 /**
+ * The Story's open check with a later sync's commits and Tasks appended, so
+ * the check covers the combined set. A `queued` check has told no run its
+ * commits, so its first prompt names them all. Any other open check owes its
+ * conversation a re-check turn naming the added commits (`recheckCommits`);
+ * `waiting` returns to `checking` for that turn and keeps its pending draft.
+ */
+function foldSyncIntoOpenCheck(
+  open: CommitSyncCheck,
+  commits: readonly string[],
+  taskIds: readonly string[],
+): CommitSyncCheck {
+  const combined = {
+    ...open,
+    commits: [...open.commits, ...commits],
+    taskIds: [...open.taskIds, ...taskIds],
+  };
+  if (open.status === "queued") return combined;
+  return {
+    ...combined,
+    status: open.status === "waiting" ? "checking" : open.status,
+    recheckCommits: [...(open.recheckCommits ?? []), ...commits],
+  };
+}
+
+/**
  * Append one done, `manual` Task per branch commit no Task records yet, oldest
  * first, each recording its commit. Refuses unless the Story's sync state is
- * `ready`. When the Story's work root belongs to an Effort with a saved outline
- * and the Story has no open `commitSyncCheck`, writes a new record on the
- * Story in the same atomic batch: `queued` behind a busy Effort, otherwise
+ * `ready`. In the same atomic batch, a Story with an open `commitSyncCheck`
+ * has the new commits and Tasks folded into that record. Otherwise, when the
+ * Story's work root belongs to an Effort with a saved outline, the batch
+ * writes a new record on the Story: `queued` behind a busy Effort, otherwise
  * `checking`. `sessions` adds this process's starting runs to the busy test.
  */
 export async function syncTasksFromCommits(
@@ -177,18 +203,19 @@ export async function syncTasksFromCommits(
       description: `# ${issue.title}\n`,
     }));
 
+    const syncedCommits = sync.untracked.map((commit) => commit.sha);
     let commitSyncCheck: CommitSyncCheck | undefined;
-    if (
-      isWorkRootKind(root) &&
-      coversOutlineVersion !== undefined &&
-      !isCommitSyncCheckOpen(story.commitSyncCheck)
-    ) {
+    if (isCommitSyncCheckOpen(story.commitSyncCheck)) {
+      commitSyncCheck = foldSyncIntoOpenCheck(story.commitSyncCheck, syncedCommits, createdIds);
+    } else if (isWorkRootKind(root) && coversOutlineVersion !== undefined) {
       commitSyncCheck = {
         outline: root.effort,
         ...newOutlineCheckStatus(root.effort, issues, busyInAnyProcess(sessions), now),
-        commits: sync.untracked.map((commit) => commit.sha),
+        commits: syncedCommits,
         taskIds: createdIds,
       };
+    }
+    if (commitSyncCheck) {
       writes.push({
         issue: buildStoryWithCommitSyncCheck(story, commitSyncCheck, now),
       });

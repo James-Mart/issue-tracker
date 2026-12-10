@@ -36,6 +36,8 @@ const commitSyncCheckFields = z
     queuedAt: nonEmpty.optional(),
     commits: z.array(nonEmpty).min(1),
     taskIds: z.array(nonEmpty).min(1),
+    // Commits a later sync folded in that the check's run has not been told about.
+    recheckCommits: z.array(nonEmpty).min(1).optional(),
     conversationId: nonEmpty.optional(),
     reconcilerConversationId: nonEmpty.optional(),
     version: z.number().int().positive().optional(),

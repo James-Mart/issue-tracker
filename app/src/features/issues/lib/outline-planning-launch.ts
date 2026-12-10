@@ -295,3 +295,18 @@ export function outlineCheckSessionMessage(
     `Threads: ${input.threadIds.map((id) => `\`${id}\``).join(", ")}.`
   );
 }
+
+/**
+ * Turn for a commit-sync check's conversation after a later sync added
+ * commits to the Story: names the commits that conversation has not seen.
+ */
+export function outlineRecheckMessage(input: {
+  storyId: string;
+  addedCommits: readonly string[];
+}): string {
+  return (
+    `More commits were synced onto Story \`${input.storyId}\` while this check was open. ` +
+    `Added commits: ${input.addedCommits.map((sha) => `\`${sha}\``).join(", ")}. ` +
+    "Check the combined set of synced commits."
+  );
+}

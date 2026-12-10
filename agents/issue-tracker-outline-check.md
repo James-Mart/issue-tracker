@@ -29,6 +29,9 @@ Or a **commit-sync** check:
 - **Commits** — the synced commit SHAs, oldest first
 - **Tasks** — the Task ids `sync-from-commits` created for those commits
 
+A later turn of a commit-sync check may state **Added commits** — commits
+synced onto the Story after the check started, oldest first.
+
 ## Procedure
 
 ### Review input
@@ -116,6 +119,17 @@ Or a **commit-sync** check:
 8. On **Yes**, run `issue story outline-check yes <storyId>` and finish with
    its output. On **Not now**, run
    `issue story outline-check not-now <storyId>` and finish with `not now`.
+
+### Added commits turn
+
+The check now covers **Commits** together with every commit an
+**Added commits** turn has named. Run the commit-sync steps from step 1 over
+that combined set.
+
+When the draft this check wrote is still pending, take step 6 as the
+outcome: revise that draft to what the combined set changes, then ask the
+gate in step 7, naming what the added commits changed. The product owner
+settles a pending draft at the gate.
 
 When an `issue review outline-check` or `issue story outline-check` command
 fails, stop and report its error.
