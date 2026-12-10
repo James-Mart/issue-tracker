@@ -113,6 +113,7 @@ import {
 } from "../services/story-commit-sync.js";
 import {
   launchCommitSyncCheck,
+  parseUnchangedOutlineCheckBody,
   recordCommitSyncOutlineCheckUnchanged,
 } from "../services/story-commit-sync-check.js";
 import { MERGED_STORY_APPEND_ERROR } from "../services/append.js";
@@ -783,7 +784,8 @@ export function createIssuesRouter(
     asyncRoute(async (req, res) => {
       const action = req.params.action;
       if (action === "unchanged") {
-        res.json(await recordCommitSyncOutlineCheckUnchanged(req.params.id));
+        const body = parseUnchangedOutlineCheckBody(req.body);
+        res.json(await recordCommitSyncOutlineCheckUnchanged(req.params.id, body));
         return;
       }
       throw new IssueError(

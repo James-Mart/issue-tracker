@@ -1,9 +1,12 @@
 import {
+  formatZodError,
   parseIssue,
+  unchangedOutlineCheckBodySchema,
   type CommitSyncCheck,
   type CommitSyncCheckFailure,
   type ConversationMeta,
   type Issue,
+  type UnchangedOutlineCheckBody,
 } from "../schemas.js";
 import { appendCommentLogRecords, buildStoredComment } from "./comment-append.js";
 import type { ConversationMessageSessions } from "./conversation-message.js";
@@ -269,13 +272,28 @@ export function formatCommitSyncCheckSummaryComment(check: CommitSyncCheck): str
   );
 }
 
+/** Body for `POST /api/issues/:storyId/outline-check/unchanged`. */
+export function parseUnchangedOutlineCheckBody(body: unknown): UnchangedOutlineCheckBody {
+  const parsed = unchangedOutlineCheckBodySchema.safeParse(body ?? {});
+  if (!parsed.success) {
+    throw new IssueError(
+      "validation",
+      formatZodError(parsed.error, "invalid outline-check body"),
+    );
+  }
+  return parsed.data;
+}
+
 /**
  * Record an `unchanged` verdict on a Story's commit-sync outline check,
  * settling it at the Effort's latest outline version and adding a concise
- * summary comment on the Story.
+ * summary comment on the Story. `descriptionUpdated` records that the agent
+ * rewrote the Story description before this verdict; the outline version
+ * stays the latest saved one.
  */
 export async function recordCommitSyncOutlineCheckUnchanged(
   storyId: string,
+  options: UnchangedOutlineCheckBody = {},
 ): Promise<CommitSyncCheck> {
   const story = readStoryOrThrow(storyId);
   const check = story.commitSyncCheck;
@@ -298,12 +316,13 @@ export async function recordCommitSyncOutlineCheckUnchanged(
     );
   }
   const version = latestOutlineVersion(check.outline);
-  const { failure: _cleared, ...base } = check;
+  const { failure: _cleared, descriptionUpdated: _prior, ...base } = check;
   const next: CommitSyncCheck = {
     ...base,
     status: "settled",
     version,
     verdict: "unchanged",
+    ...options,
   };
   const updated = await patchCommitSyncCheck(
     storyId,

@@ -42,6 +42,20 @@ export const commitSyncCheckSchema = z
   })
   .strict();
 
+/** Body for `POST .../outline-check/unchanged`. The field matches the stored check. */
+export const unchangedOutlineCheckBodySchema = commitSyncCheckSchema
+  .pick({ descriptionUpdated: true })
+  .strict();
+
+export type UnchangedOutlineCheckBody = z.infer<typeof unchangedOutlineCheckBodySchema>;
+
+/** The stored field when the Story description was rewritten; otherwise no field. */
+export function descriptionUpdatedField(
+  updated: boolean | undefined,
+): { descriptionUpdated: true } | Record<string, never> {
+  return updated ? { descriptionUpdated: true } : {};
+}
+
 export type CommitSyncCheckStatus = (typeof COMMIT_SYNC_CHECK_STATUSES)[number];
 export type CommitSyncCheckVerdict = (typeof COMMIT_SYNC_CHECK_VERDICTS)[number];
 export type CommitSyncCheckFailure = z.infer<typeof commitSyncCheckFailureSchema>;

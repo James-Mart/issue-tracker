@@ -710,12 +710,15 @@ Effort has its own `issue effort` namespace (see [Kinds](#kinds)).
   the check's new status (`waiting`, or `settled <version>`). See
   [Outline check](#outline-check).
 - **`outline-check`** (story only) —
-  `issue story outline-check unchanged <storyId>` (and
-  `POST /api/issues/:storyId/outline-check/unchanged`) records an `unchanged`
-  verdict on the Story's `commitSyncCheck`, settling it at the Effort's latest
-  outline version with a summary comment on the Story, and prints or returns
-  the updated record. Refuses any status the action does not accept, naming
-  both. See [Outline check](#outline-check).
+  `issue story outline-check unchanged <storyId> [--description-updated]` (and
+  `POST /api/issues/:storyId/outline-check/unchanged`, optional body
+  `{ descriptionUpdated: true }`) records an `unchanged` verdict on the
+  Story's `commitSyncCheck`, settling it at the Effort's latest outline
+  version with a summary comment on the Story, and prints or returns the
+  updated record. `--description-updated` (the body field on HTTP) sets
+  `descriptionUpdated: true` after the agent has rewritten the Story
+  description; omitted, the field stays absent. Refuses any status the action
+  does not accept, naming both. See [Outline check](#outline-check).
 - **`human-done`** (story only) —
   `issue story human-done <storyId> [--note <text>]` posts a comment (`role`
   `human`, `type` `human-response`) with `replyTo` set to the latest
@@ -2637,14 +2640,26 @@ check or a pending draft — or any other start error — moves the record to
 
 With commit-sync input, `issue-tracker-outline-check` reads the Effort's latest
 outline, the Story's current description, and each synced commit's message and
-diff in the Story's worktree. When nothing changes what the outline states, it
-runs `issue story outline-check unchanged <storyId>` (HTTP
-`POST /api/issues/:storyId/outline-check/unchanged`), which requires `checking`
-(refusing other statuses, naming both) and no pending draft, moves the record to
-`settled` at the Effort's latest outline version with `verdict: "unchanged"`,
-appends a concise summary comment on the Story naming the verdict, outline
-version, commits checked, and whether the Story description was updated, and
-prints or returns the updated record. A check run that ends while the record is
+diff in the Story's worktree. The check has three outcomes.
+
+When the commits leave the outline and the Story description as they state
+things, it runs `issue story outline-check unchanged <storyId>` (HTTP
+`POST /api/issues/:storyId/outline-check/unchanged` with an empty body). When
+the commits contradict the Story description and the outline is still accurate
+— the second outcome — the agent rewrites that description with
+`issue story set <storyId> description --file <path>`, then runs
+`issue story outline-check unchanged <storyId> --description-updated` (HTTP
+body `{ "descriptionUpdated": true }`). A commit that changes what the outline
+states is the third outcome.
+
+`unchanged` requires `checking` (refusing other statuses, naming both) and no
+pending draft. It moves the record to `settled` at the Effort's latest outline
+version with `verdict: "unchanged"`. The outline's saved versions stay as they
+are. `--description-updated` sets `descriptionUpdated: true`; omitted, that
+field stays absent. It appends a concise summary comment on the Story naming
+the verdict, outline version, commits checked, and whether the Story
+description was updated, and prints or returns the updated record. The
+description-updated outcome ends when that command returns. A check run that ends while the record is
 still `checking`, or ends other than `finished`, moves the record to `failed`
 with `failure: { phase: "check", reason }`. `issue story view` and the Story API
 show the record (`status`, `verdict`, `version`, `commits`, `conversationId`,

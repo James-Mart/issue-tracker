@@ -74,11 +74,24 @@ Or a **commit-sync** check:
    `issue story view <storyId>` — the Story's current description.
    `issue story get <storyId> worktree` — the Story's worktree path; inspect
    each named commit's message and diff there with `git -C <worktree> show <sha>`.
-2. **Judge.** A commit changes the outline when it changes what the outline
-   states: a behavior, contract, or product decision written there, or one
-   the outline needs written and lacks. A tweak to something the outline
-   does not state is not a change.
-3. **No change.** Run `issue story outline-check unchanged <storyId>`, then
+2. **Judge the outline.** A commit changes the outline when it changes what
+   the outline states: a behavior, contract, or product decision written
+   there, or one the outline needs written and lacks. A tweak to something
+   the outline does not state is not a change. A commit that changes the
+   outline is the third outcome.
+3. **Judge the description.** When the outline is still accurate, a commit
+   contradicts the Story description when it changes what that description
+   states about this Story. A tweak the description does not state is not a
+   contradiction.
+4. **Unchanged.** The outline is still accurate and the description still
+   matches the commits. Run `issue story outline-check unchanged <storyId>`,
+   then finish with `unchanged`.
+5. **Description updated.** The outline is still accurate and the description
+   contradicts the commits. This is the second of three outcomes. Write the
+   Story description so it agrees with the commits and the outline, to a file
+   outside the workspace. Run
+   `issue story set <storyId> description --file <path>`, then
+   `issue story outline-check unchanged <storyId> --description-updated`, and
    finish with `unchanged`.
 
 When an `issue review outline-check` or `issue story outline-check` command
