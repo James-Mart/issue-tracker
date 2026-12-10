@@ -8,6 +8,7 @@ const waitBuffer = new Int32Array(new SharedArrayBuffer(4));
 
 let holdCount = 0;
 let wroteDuringHold = false;
+let refuseLockFreeWrite: (() => never) | undefined;
 
 function lockPath(): string {
   return join(issuesDir, ".store.lock");
@@ -91,6 +92,7 @@ function releaseLock(): void {
 }
 
 export function replaceFileAtomically(filePath: string, contents: string): void {
+  refuseLockFreeWrite?.();
   const tempPath = `${filePath}.${process.pid}.issue-tmp`;
   writeFileSync(tempPath, contents);
   renameSync(tempPath, filePath);
@@ -102,6 +104,15 @@ export function holdsIssuesStoreLock(): boolean {
 }
 
 /**
+ * Read the store without its lock from now on, calling `refuse` on any write
+ * hold. For a thread that shares its pid with a writer: the lock names its
+ * holder by pid, so each would take the other's lock for its own stale one.
+ */
+export function readStoreWithoutLock(refuse: () => never): void {
+  refuseLockFreeWrite = refuse;
+}
+
+/**
  * Cross-process mutex for the issues store directory. Reentrant within one
  * process. Unless every hold is `read`, the store counts as changed when the
  * outermost hold releases: writers append, move, and delete files directly.
@@ -110,6 +121,10 @@ export function withIssuesStoreLock<T>(
   fn: () => T,
   access: "read" | "write" = "write",
 ): T {
+  if (refuseLockFreeWrite) {
+    if (access === "write") refuseLockFreeWrite();
+    return fn();
+  }
   if (access === "write") wroteDuringHold = true;
   if (holdCount > 0) {
     holdCount++;

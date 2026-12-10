@@ -134,6 +134,9 @@ const server = app.listen(listenPort, () => {
 attachMultiplexedWebSocket(server);
 attachMockupStackProxy(server);
 
+const { startCliHandoverWorker } = await import("./services/cli-handover-host.js");
+startCliHandoverWorker();
+
 // Optional warm-up: the first `send()` against a cold workspace does the work
 // itself, so this must not delay `listen()`.
 const prewarmReleases = prewarmProjectWorkspaces().catch((err: unknown) => {
