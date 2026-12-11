@@ -2676,8 +2676,9 @@ refreshes that Story's description and restamps the Story and its open
 Tasks. Plan polish does not run. The review's coordinator continues when that
 run ends. A start failure is logged, leaves the root `behind`, and the
 coordinator continues immediately. The review header shows
-`Checking outline` while checking, then `Waiting on outline update` linking
-to the Effort's Outline stage while waiting, then the tasking label.
+`Queued behind another outline check` linking to the Effort's Outline stage
+while queued, `Checking outline` while checking, then `Waiting on outline
+update` linking to that stage while waiting, then the tasking label.
 
 **Commit-sync outline check.** A `sync-from-commits` that creates Tasks on a
 Story whose work root belongs to an Effort with a saved outline writes
