@@ -325,6 +325,9 @@ async function printIssueView(
     }
     if (ctx.detail.review) lines.push(`review: ${ctx.detail.review}`);
     if (ctx.detail.needsRebase) lines.push(`needsRebase: ${ctx.detail.needsRebase}`);
+    if (deriveIssueField(ctx.snapshot, ctx.detail, "outlineCheckOpen")) {
+      lines.push("outlineCheckOpen: true");
+    }
     if (ctx.detail.commitSyncCheck) {
       lines.push(...formatCommitSyncCheckLines(ctx.detail.commitSyncCheck));
     }

@@ -16,6 +16,10 @@ import {
 import { startImplementingChannelSession } from "./implementing-session.js";
 import { ISSUES_TOPIC, startIssueEventsWatcher } from "./issue-events.js";
 import { list, readAll, update } from "./issues.js";
+import {
+  OUTLINE_CHECK_OPEN,
+  isHeldByOutlineCheck,
+} from "./outline-check-hold.js";
 import { startableQueuedOutlineChecks } from "./outline-check-queue.js";
 import { drainPlacementSteps, waitingPlacements } from "./placement-chain.js";
 import { drainPlanQueue, queuedPlans } from "./plan-queue-launcher.js";
@@ -90,6 +94,7 @@ function canStart(root: WorkRoot, snapshot: LauncherSnapshot): boolean {
   }
   const state = snapshot.derived[root.id];
   if (state === undefined || state.blocked) return false;
+  if (isHeldByOutlineCheck(root.id, snapshot.derived)) return false;
   return rootCanHoldImplementingSlot(root, snapshot.issues, snapshot.derived);
 }
 
@@ -169,6 +174,11 @@ async function attemptStart(
   } catch (err) {
     // Another start took the last slot first; the root stays queued.
     if (err instanceof IssueError && err.code === "no-free-slot") return "stop";
+    // An outline check opened after this pass read the store; the root stays
+    // queued for the pass after it settles.
+    if (err instanceof IssueError && err.details?.reason === OUTLINE_CHECK_OPEN) {
+      return "continue";
+    }
     const message = err instanceof Error ? err.message : String(err);
     const conflict = err instanceof IssueError && err.status === 409;
     await noteAutoStartFailure(root, snapshot, message, conflict);

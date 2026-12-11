@@ -1,3 +1,4 @@
+import type { OutlineCheckRefusal } from "@server/services/outline-check-hold";
 import type { EffortActivity, EffortAsk, EffortPulse } from "./effort-asks";
 
 /** The Effort page's stages, in tab order. */
@@ -55,6 +56,8 @@ export type LifecycleAction = {
         kind: "immediate";
         effect: Exclude<LifecycleImmediateEffect, "discard-proposals">;
       };
+  /** Present while the server would refuse this action; the control is disabled with it. */
+  disabled?: OutlineCheckRefusal;
 };
 
 export type LifecycleImmediateEffect =

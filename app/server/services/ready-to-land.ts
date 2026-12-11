@@ -16,6 +16,7 @@ export function isReadyToLandWithProgress(
 ): boolean {
   if (issue.kind !== "story") return false;
   if (issue.merged || state?.storyStatus === "merged") return false;
+  if (state?.outlineCheckOpen === true) return false;
   if (state?.storyStatus === "pr-open") return true;
   if (state?.mergePolicy !== "manual" || issue.prUrl) return false;
   if (state?.reviewCurrent !== true || issue.review === "awaiting-human") {
@@ -41,8 +42,8 @@ export function isActivelyImplementingWithProgress(
 }
 
 /**
- * True when an unarchived Story is actively implementing, or is `not-started`
- * and top or start-requested.
+ * True when an unarchived Story has no open outline check and is either
+ * actively implementing, or `not-started` and top or start-requested.
  */
 export function isRunnableStoryWithProgress(
   issue: IssueRecord,
@@ -50,6 +51,7 @@ export function isRunnableStoryWithProgress(
   progress: TaskProgressCounts | undefined,
 ): boolean {
   if (issue.kind !== "story" || issue.archived) return false;
+  if (state?.outlineCheckOpen === true) return false;
   if (isActivelyImplementingWithProgress(issue, state, progress)) return true;
   return (
     state?.storyStatus === "not-started" &&

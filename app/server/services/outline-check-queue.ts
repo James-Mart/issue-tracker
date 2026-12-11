@@ -3,8 +3,8 @@ import { channelRunIsBusy, type BusyLookup } from "./conversations.js";
 import { IssueError } from "./errors.js";
 import {
   ACTIVE_COMMIT_SYNC_STATUSES,
-  ACTIVE_REVIEW_OUTLINE_CHECK_STATUSES,
-} from "./outline-check-session.js";
+  isTaskingReviewOutlineCheckActive,
+} from "./outline-check-state.js";
 import { readOutlineDraft } from "./outline-draft-store.js";
 
 export type QueuedOutlineCheck =
@@ -73,10 +73,8 @@ function effortHoldsOutlineCheck(effortId: string, issues: readonly Issue[]): bo
     if (issue.kind !== "review") return false;
     return issue.submissions.some(
       (submission) =>
-        submission.status === "tasking" &&
         submission.outlineCheck?.outline === effortId &&
-        (ACTIVE_REVIEW_OUTLINE_CHECK_STATUSES.has(submission.outlineCheck.status) ||
-          submission.outlineCheck.amended === true),
+        isTaskingReviewOutlineCheckActive(submission),
     );
   });
 }

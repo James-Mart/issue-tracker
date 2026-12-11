@@ -3,7 +3,8 @@
 The Story walk ends when no runnable Story remains (see **The loop** in the
 skill). Give a short final summary, then end your turn. The summary lists
 which Stories were completed, each Story parked awaiting a human, each Story
-on this session's waiting list awaiting kick-off, and anything still open or
+on this session's waiting list (awaiting kick-off or an open outline check),
+and anything still open or
 escalated (needsAttention escalation). For per-Task review summaries and
 Story review findings, point the user at the tracker comments
 (`issue view <id> --comments`) rather than collecting them into your context. Note

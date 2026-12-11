@@ -333,6 +333,16 @@ These are computed by `derive()` and never written to disk (see
   Story in it (unmerged and not archived) is behind. Also
   `issue root|story|task get … behind`. Tree chip `behind` when true.
   `issue view` prints `behind: true` when the flag holds.
+- **outlineCheckOpen** — derived Story flag: `true` when the Story's
+  `commitSyncCheck` is open (`queued`, `checking`, `waiting`, `reconciling`,
+  `failed`) or a review submission on that Story has an active outline check
+  (`tasking` with `checking`, `waiting`, or `amended: true`, or `done` with
+  `amended: true` while its reconciler run is live); otherwise `false`.
+  Readable with `issue story get <id> outlineCheckOpen`. Tree chip
+  `outlineCheck` when true. `issue story view` prints `outlineCheckOpen: true`
+  when it holds. A work root carries derived **`outlineCheckStoryId`**: the id
+  of its first Story in sequence order with `outlineCheckOpen: true` (omitted
+  when none), readable with `issue root get <id> outlineCheckStoryId`.
 - **mergeBase** — tree chip `mergeBase=<ref>` / `mergeBase=(unset)`;
   also `issue story get … mergeBase`. Resolution:
   [stacked-PR merge model](#the-stacked-pr-merge-model). No second name
@@ -927,7 +937,7 @@ Prefer `issue <kind> get <id> <field>` for scalar reads — do not parse
   default: a Story with no reviewed Tasks prints `[]` (arrays as JSON), not
   empty stdout.
 - Readable surface is **wider than set**: any stored field for that kind plus
-  derived fields (`rootStatus`, `storyStatus`, `merged`, `behind`, `blocked`, `mergeBase`, `mergeBaseRef`, `behindMergeBase`, `mergeSettingsLock`, `worktree`, `openLinkedThreadRoots`, …).
+  derived fields (`rootStatus`, `storyStatus`, `merged`, `behind`, `blocked`, `mergeBase`, `mergeBaseRef`, `behindMergeBase`, `mergeSettingsLock`, `outlineCheckOpen`, `outlineCheckStoryId`, `worktree`, `openLinkedThreadRoots`, …).
 - Includes `description` and `attentionReason` as readable fields.
 
 #### `set`
@@ -958,7 +968,7 @@ Prefer `issue <kind> get <id> <field>` for scalar reads — do not parse
 `issue root get <id>` reads `mergeBase` (the stored override), `mergePolicy`
 (effective), `merged`, `releasedAt`, `effort`, `source`, `leftOut`,
 `createdByDecomposition`, `superseded`, `supersededBy`, `activeWorkRoot`,
-`mergeSettingsLock`, and the work-queue fields. An
+`outlineCheckStoryId`, `mergeSettingsLock`, and the work-queue fields. An
 Effort's fields are set with `issue effort set` (see
 [CLI surface](#kind-scoped-ops)).
 
@@ -1876,6 +1886,25 @@ Every Effort check that skips an archived work root skips a superseded one too: 
 
 Archiving a derived work root ends supersession; its source is active again, and nothing moves back onto the source. Unarchiving a derived work root supersedes its source again as the source stands: the source leaves the work queue (queue fields cleared and `startRequestedAt` dropped on its `not-started` Stories) and its idle coordinator sessions are archived, in the same serialized write as the unarchive. Unarchive is refused with a `409` `conflict` naming the reason when the source is archived (`reason` `archived`), merged (`merged`), superseded by another unarchived derived work root (the superseded refusal above), or has a live or starting coordinator run (`coordinator-running`, including a run held by another process via its run-live marker).
 
+<a id="outline-check-holds"></a>
+
+### Outline check holds
+
+While a work root carries derived `outlineCheckStoryId` (one of its Stories has [`outlineCheckOpen`](#derived-terms)), coordination cannot start or resume on it. Every start and resume is refused with one refusal (`refuseWhileOutlineCheckOpen` in `app/server/services/outline-check-hold.ts`): a `409` `conflict` with `reason` `outline-check-open`, `storyId` naming that Story, and the error `work root "<rootId>" is held by an open outline check on Story "<storyId>"`. The operations are:
+
+- enqueue: manual enqueue (`POST /api/issues/:id/queue`) through `queueRefusal`, which checks the hold after plan-not-final and before already-queued. [Plan release](#plan-release) leaves a held root unqueued;
+- Story start (`issue story start`, `POST /api/issues/:id/start`) and its queue stamping;
+- implementing start: `createIssueChannelSession` on the `implementing` channel;
+- [Unpark](#work-queue) (`POST /api/issues/:id/queue/resume`);
+- a new turn on an idle `implementing` conversation (`POST /api/conversations/:id/messages`), the path the paused-root `Play` takes. Steering a live coordinator run is not refused;
+- bringing in or resuming a coordinator from the server, which goes through the operations above.
+
+The [launcher](#work-queue) skips a held queued root and leaves it queued. It starts that root on the first pass after the check settles. Settling a commit-sync check never starts or resumes coordination itself. A review's coordinator resumes after tasking, or after the reviewed-Story reconciler run ends, once that review's check is no longer open. While another Story's check still holds the root, that resume is refused and logged.
+
+While coordination is already running, the coordinator (`issue-tracker-work`) reads the `outlineCheck` chip on a Story's `issue tree` line as not ready: it skips that Story when choosing the next Story and before Close a Story or story review, holds it on the waiting list, re-checks it between Stories, works ready sibling Stories, and ends the walk cleanly when no other Story is runnable.
+
+The Effort lifecycle's Queue and Resume actions on the work root, in `root.actions` and on the Queue wait, carry the refusal as `disabled` (`{ reason, storyId, message }`) while the hold applies.
+
 <a id="conclude"></a>
 
 ### Conclude
@@ -1891,7 +1920,7 @@ When the Effort's `outOfBand` is true or its `decompositionGate` is true, conclu
 `issue release <rootId>` marks a work root's plan final. Plan-polish runs it as its last step, so it runs when decompose finishes. The decomposer does not queue the root itself. One serialized write sets the root's `releasedAt`, clears its `createdByDecomposition`, and reads `executionGate` and `codeApprovalRequired` from the root's Effort:
 
 - When `codeApprovalRequired` is true, the root and any Story whose effective merge policy ranks above `manual` are lowered to `manual` (see [Code-gate lowering](#code-gate-lowering)). This holds whatever the execution gate says.
-- When the execution gate says start (`false`, or `auto` with `codeApprovalRequired` not true), the root joins the back of its Project's [work queue](#work-queue). A root that manual enqueue would still refuse once the plan is final (archived, finished, already queued or parked, or holding a slot) is released and left unqueued, with no `needsAttention`. `true`, or `auto` with `codeApprovalRequired` true, leaves the root unqueued for a human start.
+- When the execution gate says start (`false`, or `auto` with `codeApprovalRequired` not true), the root joins the back of its Project's [work queue](#work-queue). A root that manual enqueue would still refuse once the plan is final (archived, finished, [held by an open outline check](#outline-check-holds), already queued or parked, or holding a slot) is released and left unqueued, with no `needsAttention`. `true`, or `auto` with `codeApprovalRequired` true, leaves the root unqueued for a human start.
 
 The launcher picks up a queued root on its next pass. A root that already carries `releasedAt` is left as it is: a second release changes neither the queue nor merge policy, and prints the stored `releasedAt`. Release refuses an id that is not a work root. A zero exit prints `releasedAt`.
 
@@ -1909,7 +1938,7 @@ The launcher picks up a queued root on its next pass. A root that already carrie
 
 A successful launcher start clears that root's `workQueuedAt`, `workQueuePosition`, and `workParkedAt` after the implementing prompt has started. Creating an implementing session through the channel route clears them when the session is created.
 
-**Manual enqueue.** `POST /api/issues/:id/queue` queues an unarchived, unsuperseded, unfinished work root whose plan is final, that is not already queued and does not hold a slot, and returns that root. A root whose plan is not final (`releasedAt` unset) is refused with `409` and reason `plan-not-final`. The cockpit **Ready for implementation** group lists a root only when its plan is final, it is not flagged, and it is either ready to queue or implementing without a slot. That group, the implementing channel, and issue-detail overview enqueue through this route and do not create `implementing` sessions. When a slot is free, this request joins the launcher drain and waits for a pass that began after its queue write, so the start happens before the response. A root that holds a slot is resumed or messaged on its existing coordinator; that message is not appended to a new start.
+**Manual enqueue.** `POST /api/issues/:id/queue` queues an unarchived, unsuperseded, unfinished work root whose plan is final, that is not already queued and does not hold a slot, and returns that root. A root whose plan is not final (`releasedAt` unset) is refused with `409` and reason `plan-not-final`. A root [held by an open outline check](#outline-check-holds) is refused with `409` and reason `outline-check-open`. The cockpit **Ready for implementation** group lists a root only when its plan is final, it is not flagged, and it is either ready to queue or implementing without a slot. That group, the implementing channel, and issue-detail overview enqueue through this route and do not create `implementing` sessions. When a slot is free, this request joins the launcher drain and waits for a pass that began after its queue write, so the start happens before the response. A root that holds a slot is resumed or messaged on its existing coordinator; that message is not appended to a new start.
 
 **Manual dequeue.** `DELETE /api/issues/:id/queue` removes a waiting or parked work root from its Project queue (clears `workQueuedAt`, `workQueuePosition`, and `workParkedAt`) and returns that root. Roots that hold a slot — running, paused, or queued with `needsAttention` after a failed start — are refused with `409`. The cockpit Queue view dequeues waiting rows and parked rows through this route with no confirmation.
 
@@ -1917,13 +1946,13 @@ A successful launcher start clears that root's `workQueuedAt`, `workQueuePositio
 
 **Pause.** The cockpit Queue view shows a `Pause` icon on each running root. It cancels that root's live implementing turn; the root keeps its slot. The implementing composer's control that cancels the live turn is that same `Pause`.
 
-**Resume.** A `Play` icon on a paused root sends `Resume coordination to complete any unfinished tasks.` into that root's non-archived implementing session. When that session is awaiting a human, or the root has `needsAttention`, `Play` opens the root's detail page instead of sending.
+**Resume.** A `Play` icon on a paused root sends `Resume coordination to complete any unfinished tasks.` into that root's non-archived implementing session. When that session is awaiting a human, or the root has `needsAttention`, `Play` opens the root's detail page instead of sending. A root [held by an open outline check](#outline-check-holds) refuses the message with `409` and reason `outline-check-open`.
 
 **Park.** `POST /api/issues/:id/queue/park` sets `workParkedAt` on a paused work root — a slot holder with no live implementing turn — and returns that root. The implementing session stays, and the root leaves the slot count. A running root, a root that does not hold a slot, and a root that is already parked are `409`. The cockpit Queue view shows a `SquareParking` icon on each paused row. Parked rows sit above running rows. The row and its title are dimmed.
 
-**Unpark.** `POST /api/issues/:id/queue/resume` clears `workParkedAt` and `needsAttention`, archives that root's non-archived implementing sessions, and places the root first among the Project's waiting roots. `workQueuedAt` stays when already set and is otherwise stamped with the current time. The route returns that root. A root that is not parked is `409`. A parked root has no live turn, so a busy implementing session there refuses the unpark with `409`. `Play` on a parked row and on that root's issue detail overview both call this route. The paused-root resume message is not sent; the root waits for a new implementing start.
+**Unpark.** `POST /api/issues/:id/queue/resume` clears `workParkedAt` and `needsAttention`, archives that root's non-archived implementing sessions, and places the root first among the Project's waiting roots. `workQueuedAt` stays when already set and is otherwise stamped with the current time. The route returns that root. A root that is not parked is `409`. A parked root has no live turn, so a busy implementing session there refuses the unpark with `409`. A root [held by an open outline check](#outline-check-holds) refuses it with `409` and reason `outline-check-open`. `Play` on a parked row and on that root's issue detail overview both call this route. The paused-root resume message is not sent; the root waits for a new implementing start.
 
-**Launcher.** The server process drains the queue on boot, on each issues watcher frame, and on each manual enqueue. Launcher passes are single-flight: a drain requested while a pass runs adds one more pass after it, and passes never overlap. For each Project, while its slot-holding roots number fewer than `maxImplementingRuns`, it starts the queued work root with the lowest `workQueuePosition`. The start goes through `createIssueChannelSession` with channel `implementing`, role `issue-tracker-implementing-coordinator`, title `Implement <title>`, model `composer-2.5`, and a first prompt stating `Work root` (plus `Message from the human` when a resume note is stored). A `no-free-slot` refusal (another start took the last slot) leaves the root queued. Any other `409` (that work root already has an active implementing run) only clears `workQueuedAt`, `workQueuePosition`, and `workParkedAt`. Any other failure leaves `workQueuedAt`, `workQueuePosition`, and `workParkedAt` in place and sets `needsAttention` with reason `Auto-start failed: <message>`. The root holds its slot. The launcher does not retry that start until `needsAttention` is cleared; the next pass then starts it again.
+**Launcher.** The server process drains the queue on boot, on each issues watcher frame, and on each manual enqueue. Launcher passes are single-flight: a drain requested while a pass runs adds one more pass after it, and passes never overlap. For each Project, while its slot-holding roots number fewer than `maxImplementingRuns`, it starts the queued work root with the lowest `workQueuePosition`, skipping a root [held by an open outline check](#outline-check-holds), which stays queued. The start goes through `createIssueChannelSession` with channel `implementing`, role `issue-tracker-implementing-coordinator`, title `Implement <title>`, model `composer-2.5`, and a first prompt stating `Work root` (plus `Message from the human` when a resume note is stored). A `no-free-slot` refusal (another start took the last slot) leaves the root queued, as does an `outline-check-open` refusal. Any other `409` (that work root already has an active implementing run) only clears `workQueuedAt`, `workQueuePosition`, and `workParkedAt`. Any other failure leaves `workQueuedAt`, `workQueuePosition`, and `workParkedAt` in place and sets `needsAttention` with reason `Auto-start failed: <message>`. The root holds its slot. The launcher does not retry that start until `needsAttention` is cleared; the next pass then starts it again.
 
 ### Project trunk
 
@@ -3758,6 +3787,21 @@ so cannot drift:
   true. A work root is behind when any open Story in it (unmerged and not
   archived) is behind. `issue view` prints `behind: true` when it holds; the
   tree chip is `behind`.
+- **Story `outlineCheckOpen` and work root `outlineCheckStoryId`** —
+  `outlineCheckOpen` is `true` when the Story's `commitSyncCheck` is open
+  (`queued`, `checking`, `waiting`, `reconciling`, `failed`), or when a review
+  submission on that Story has an active outline check (`status: "tasking"`
+  with `outlineCheck.status` in `checking` / `waiting` or `amended: true`, or
+  `status: "done"` with `amended: true` while its `reconcilerConversationId`
+  run is live); otherwise `false`. A Story with `outlineCheckOpen` true is
+  neither runnable nor ready to land, so the work root's `hasRunnableStory`
+  excludes it and the work root does not read finished while it holds. The
+  work root carries `outlineCheckStoryId` with the id of its first Story in
+  sequence order where `outlineCheckOpen` is `true` (omitted when none). Read
+  surfaces: `issue story get <id> outlineCheckOpen`,
+  `issue root get <id> outlineCheckStoryId`, `outlineCheckOpen: true` in
+  `issue story view` when it holds, the `outlineCheck` chip on the Story's
+  `issue tree` line, and both keys in the `issue list` derived map.
 - **problems** — the integrity checks `derive()` runs over the parsed issues:
   dependency cycles over `stackedOn`; dangling `partOf`/`stackedOn` ids; a
   Story whose `stackedOn` entry is not a Story, or is in a different work

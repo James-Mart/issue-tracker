@@ -19,6 +19,7 @@ import {
   serialize,
   type IssueWrite,
 } from "./issues.js";
+import { refuseWhileOutlineCheckOpen } from "./outline-check-hold.js";
 import { projectContaining } from "./subtree.js";
 import { refuseSupersededWorkRoot } from "./superseded-work-root.js";
 import {
@@ -131,6 +132,7 @@ function resolveStartTarget(storyId: string, issues: Issue[]): StartTarget {
     refuseWorkQueueConflict("archived", `work root "${root.title}" is archived`);
   }
   refuseSupersededWorkRoot(root.id, derived.byId);
+  refuseWhileOutlineCheckOpen(root.id, derived.byId);
 
   const projectId = projectContaining(root, byId);
   if (!projectId) {

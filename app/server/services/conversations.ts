@@ -70,6 +70,7 @@ import { list, readIssueOrThrow, update } from "./issues.js";
 import { queueDeparturePatch } from "./work-queue.js";
 import { uniqueSlug } from "./slug.js";
 import { refuseSupersededWorkRoot } from "./superseded-work-root.js";
+import { refuseWhileOutlineCheckOpen } from "./outline-check-hold.js";
 import { refuseIfNoFreeSlot } from "./work-slots.js";
 import { isWorkRootKind } from "../kind.js";
 
@@ -416,7 +417,8 @@ export async function clearWorkQueueFields(issueId: string): Promise<void> {
  * A busy predecessor refuses the creation, as does a busy session on an
  * outline channel sharing this one's live run; `input.beside` names the one
  * predecessor exempt from both. An implementing session is
- * refused on a superseded work root, and needs a free slot in its Project
+ * refused on a superseded work root and on one held by an open outline check,
+ * and needs a free slot in its Project
  * unless the root already holds one. Queue fields
  * stay until the caller clears them: the launcher does that only after the
  * prompt has started, and the channel route does it once the start has been
@@ -447,6 +449,7 @@ export async function createIssueChannelSession(
     if (input.channel === "implementing") {
       const snapshot = list();
       refuseSupersededWorkRoot(issueId, snapshot.derived);
+      refuseWhileOutlineCheckOpen(issueId, snapshot.derived);
       refuseIfNoFreeSlot(projectId, issueId, snapshot);
     }
     for (const existing of channelPredecessors(issueId, input.channel)) {

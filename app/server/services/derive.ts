@@ -6,12 +6,17 @@ import type {
   MergePolicy,
   Problem,
 } from "../schemas.js";
-import { bySequence } from "../order.js";
+import { bySequence, bySequenceThenId } from "../order.js";
 import { resolveMergeBase } from "../resolve-merge-base.js";
 import type { IssueSnapshot } from "./issues-snapshot.js";
 import { checkIntegrity } from "./integrity.js";
 import { effectiveMergePolicy, isMergePolicyNode } from "./merge-policy.js";
 import { mergeSettingsLockFor } from "./merge-settings-lock.js";
+import {
+  storiesWithActiveReviewOutlineCheck,
+  storyHasOpenOutlineCheck,
+  storyOutlineCheckOpen,
+} from "./outline-check-state.js";
 import {
   isReadyToLandWithProgress,
   isRunnableStoryWithProgress,
@@ -39,7 +44,8 @@ export type RootDerivedField =
   | "supersededBy"
   | "activeWorkRoot"
   | "behind"
-  | "hasRunnableStory";
+  | "hasRunnableStory"
+  | "outlineCheckStoryId";
 
 export type StoryDerivedField =
   | "mergeBase"
@@ -51,7 +57,8 @@ export type StoryDerivedField =
   | "behind"
   | "top"
   | "awaitingStart"
-  | "startRequested";
+  | "startRequested"
+  | "outlineCheckOpen";
 
 export type TaskDerivedField = "blocked" | "behind";
 
@@ -99,6 +106,7 @@ function indexChildren(issues: readonly Issue[]): {
     }
   }
   for (const bucket of tasksOf.values()) bucket.sort(bySequence);
+  for (const bucket of storiesOf.values()) bucket.sort(bySequenceThenId);
   return { tasksOf, storiesOf };
 }
 
@@ -240,18 +248,34 @@ function rootIsDone(stories: readonly Story[]): boolean {
   return stories.length > 0 && stories.every((s) => s.merged);
 }
 
+function firstOutlineCheckStoryId(
+  stories: readonly Story[],
+  activeReviewStories: ReadonlySet<string>,
+): string | undefined {
+  return stories.find((story) =>
+    storyOutlineCheckOpen(story, activeReviewStories),
+  )?.id;
+}
+
 function rootHasRunnableStory(
   stories: readonly Story[],
   tasksOf: ReadonlyMap<string, readonly Task[]>,
   byId: ReadonlyMap<string, Issue>,
   policyCache: Map<string, MergePolicy>,
+  activeReviewStories: ReadonlySet<string>,
   stateById?: Readonly<Record<string, DerivedState>>,
 ): boolean {
   return stories.some((story) => {
     const tasks = tasksOf.get(story.id) ?? [];
     const storyState =
       stateById?.[story.id] ??
-      readinessStateForStory(story, tasks, byId, policyCache);
+      readinessStateForStory(
+        story,
+        tasks,
+        byId,
+        policyCache,
+        storyOutlineCheckOpen(story, activeReviewStories),
+      );
     return isRunnableStoryWithProgress(story, storyState, taskProgressOf(tasks));
   });
 }
@@ -278,6 +302,7 @@ function readinessStateForStory(
   tasks: readonly Task[],
   byId: ReadonlyMap<string, Issue>,
   policyCache: Map<string, MergePolicy>,
+  outlineCheckOpen: boolean,
 ): DerivedState {
   const storyStatus = storyStatusOf(story, tasks);
   return {
@@ -287,6 +312,7 @@ function readinessStateForStory(
     mergePolicy: effectiveMergePolicy(story.id, byId, policyCache),
     top: topOf(story, byId),
     startRequested: startRequestedOf(story, storyStatus),
+    outlineCheckOpen,
   };
 }
 
@@ -306,6 +332,8 @@ function deriveStoryField(
       return storyBehindOf(story, snapshot.byId, latestOutlineVersionLookup());
     case "top":
       return topOf(story, snapshot.byId);
+    case "outlineCheckOpen":
+      return storyHasOpenOutlineCheck(story, snapshot.issues);
     case "storyStatus":
     case "reviewCurrent":
     case "blocked":
@@ -329,6 +357,7 @@ function deriveStoryField(
         parentTasks,
         snapshot.byId,
         new Map(),
+        storyHasOpenOutlineCheck(parent, snapshot.issues),
       );
       return awaitingStartOf(story, status, parent, parentState, parentTasks);
     }
@@ -394,6 +423,12 @@ function deriveRootField(
         tasksOf,
         snapshot.byId,
         new Map<string, MergePolicy>(),
+        storiesWithActiveReviewOutlineCheck(snapshot.issues),
+      );
+    case "outlineCheckStoryId":
+      return firstOutlineCheckStoryId(
+        stories,
+        storiesWithActiveReviewOutlineCheck(snapshot.issues),
       );
     default:
       throw new Error(`unknown derived field "${String(field)}" for root`);
@@ -481,6 +516,7 @@ function deriveAll(issues: Issue[]): DeriveResult {
   };
 
   const effectivePolicyCache = new Map<string, MergePolicy>();
+  const activeReviewStories = storiesWithActiveReviewOutlineCheck(issues);
 
   for (const story of storiesById.values()) {
     const tasks = tasksFor(story.id);
@@ -495,6 +531,7 @@ function deriveAll(issues: Issue[]): DeriveResult {
       mergePolicy: effectiveMergePolicy(story.id, byId, effectivePolicyCache),
       top: topOf(story, byId),
       startRequested: startRequestedOf(story, storyStatus),
+      outlineCheckOpen: storyOutlineCheckOpen(story, activeReviewStories),
       ...(mergeBase !== undefined ? { mergeBase } : {}),
       ...(mergeSettingsLock ? { mergeSettingsLock } : {}),
     };
@@ -534,6 +571,10 @@ function deriveAll(issues: Issue[]): DeriveResult {
         : "todo";
     const mergeSettingsLock = mergeSettingsLockFor(root, issues, byId, stories);
     const supersededBy = supersededByFor(root, stories, unarchivedDerivedRootOf);
+    const outlineCheckStoryId = firstOutlineCheckStoryId(
+      stories,
+      activeReviewStories,
+    );
     state[root.id] = {
       blocked: false,
       rootStatus,
@@ -546,8 +587,10 @@ function deriveAll(issues: Issue[]): DeriveResult {
         tasksOf,
         byId,
         effectivePolicyCache,
+        activeReviewStories,
         state,
       ),
+      ...(outlineCheckStoryId !== undefined ? { outlineCheckStoryId } : {}),
       ...(mergeSettingsLock ? { mergeSettingsLock } : {}),
     };
   }
