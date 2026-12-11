@@ -333,6 +333,16 @@ These are computed by `derive()` and never written to disk (see
   Story in it (unmerged and not archived) is behind. Also
   `issue root|story|task get … behind`. Tree chip `behind` when true.
   `issue view` prints `behind: true` when the flag holds.
+- **outlineCheckOpen** — derived Story flag: `true` when the Story's
+  `commitSyncCheck` is open (`queued`, `checking`, `waiting`, `reconciling`,
+  `failed`) or a review submission on that Story has an active outline check
+  (`tasking` with `checking`, `waiting`, or `amended: true`, or `done` with
+  `amended: true` while its reconciler run is live); otherwise `false`.
+  Readable with `issue story get <id> outlineCheckOpen`. Tree chip
+  `outlineCheck` when true. `issue story view` prints `outlineCheckOpen: true`
+  when it holds. A work root carries derived **`outlineCheckStoryId`**: the id
+  of its first Story in sequence order with `outlineCheckOpen: true` (omitted
+  when none), readable with `issue root get <id> outlineCheckStoryId`.
 - **mergeBase** — tree chip `mergeBase=<ref>` / `mergeBase=(unset)`;
   also `issue story get … mergeBase`. Resolution:
   [stacked-PR merge model](#the-stacked-pr-merge-model). No second name
@@ -927,7 +937,7 @@ Prefer `issue <kind> get <id> <field>` for scalar reads — do not parse
   default: a Story with no reviewed Tasks prints `[]` (arrays as JSON), not
   empty stdout.
 - Readable surface is **wider than set**: any stored field for that kind plus
-  derived fields (`rootStatus`, `storyStatus`, `merged`, `behind`, `blocked`, `mergeBase`, `mergeBaseRef`, `behindMergeBase`, `mergeSettingsLock`, `worktree`, `openLinkedThreadRoots`, …).
+  derived fields (`rootStatus`, `storyStatus`, `merged`, `behind`, `blocked`, `mergeBase`, `mergeBaseRef`, `behindMergeBase`, `mergeSettingsLock`, `outlineCheckOpen`, `outlineCheckStoryId`, `worktree`, `openLinkedThreadRoots`, …).
 - Includes `description` and `attentionReason` as readable fields.
 
 #### `set`
@@ -958,7 +968,7 @@ Prefer `issue <kind> get <id> <field>` for scalar reads — do not parse
 `issue root get <id>` reads `mergeBase` (the stored override), `mergePolicy`
 (effective), `merged`, `releasedAt`, `effort`, `source`, `leftOut`,
 `createdByDecomposition`, `superseded`, `supersededBy`, `activeWorkRoot`,
-`mergeSettingsLock`, and the work-queue fields. An
+`outlineCheckStoryId`, `mergeSettingsLock`, and the work-queue fields. An
 Effort's fields are set with `issue effort set` (see
 [CLI surface](#kind-scoped-ops)).
 
@@ -3758,6 +3768,21 @@ so cannot drift:
   true. A work root is behind when any open Story in it (unmerged and not
   archived) is behind. `issue view` prints `behind: true` when it holds; the
   tree chip is `behind`.
+- **Story `outlineCheckOpen` and work root `outlineCheckStoryId`** —
+  `outlineCheckOpen` is `true` when the Story's `commitSyncCheck` is open
+  (`queued`, `checking`, `waiting`, `reconciling`, `failed`), or when a review
+  submission on that Story has an active outline check (`status: "tasking"`
+  with `outlineCheck.status` in `checking` / `waiting` or `amended: true`, or
+  `status: "done"` with `amended: true` while its `reconcilerConversationId`
+  run is live); otherwise `false`. A Story with `outlineCheckOpen` true is
+  neither runnable nor ready to land, so the work root's `hasRunnableStory`
+  excludes it and the work root does not read finished while it holds. The
+  work root carries `outlineCheckStoryId` with the id of its first Story in
+  sequence order where `outlineCheckOpen` is `true` (omitted when none). Read
+  surfaces: `issue story get <id> outlineCheckOpen`,
+  `issue root get <id> outlineCheckStoryId`, `outlineCheckOpen: true` in
+  `issue story view` when it holds, the `outlineCheck` chip on the Story's
+  `issue tree` line, and both keys in the `issue list` derived map.
 - **problems** — the integrity checks `derive()` runs over the parsed issues:
   dependency cycles over `stackedOn`; dangling `partOf`/`stackedOn` ids; a
   Story whose `stackedOn` entry is not a Story, or is in a different work

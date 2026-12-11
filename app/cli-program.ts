@@ -153,6 +153,7 @@ function storyChips(story: StoryRecord, derived: Record<string, DerivedState>): 
   if (story.merged) chips.push("merged");
   if (d?.blocked) chips.push("blocked");
   if (d?.behind) chips.push("behind");
+  if (d?.outlineCheckOpen) chips.push("outlineCheck");
   if (d?.storyStatus === "not-started") {
     if (d.top) chips.push("top");
     if (d.startRequested) chips.push("startRequested");
@@ -712,7 +713,7 @@ function createIssueProgram(run: Run): Command {
       `
 Output shape:
   issues    array of stored issue records (each carries kind)
-  derived   object keyed by issue id (not an array); values hold blocked, storyStatus, rootStatus, merged, superseded, supersededBy, activeWorkRoot, reviewCurrent, mergeBase, mergePolicy, behind, top, awaitingStart, startRequested, hasRunnableStory
+  derived   object keyed by issue id (not an array); values hold blocked, storyStatus, rootStatus, merged, superseded, supersededBy, activeWorkRoot, reviewCurrent, mergeBase, mergePolicy, behind, top, awaitingStart, startRequested, hasRunnableStory, outlineCheckOpen, outlineCheckStoryId
   problems  array of { id, message }
 `,
     )

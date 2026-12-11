@@ -1,8 +1,6 @@
 import type {
-  CommitSyncCheck,
   ConversationMeta,
   Issue,
-  OutlineCheck,
   OutlinePendingDraft,
 } from "../schemas.js";
 import type { AgentRunStatus } from "./agent-sdk.js";
@@ -23,10 +21,17 @@ import {
 import { IssueError } from "./errors.js";
 import { readAll } from "./issues.js";
 import {
+  ACTIVE_COMMIT_SYNC_STATUSES,
+  ACTIVE_REVIEW_OUTLINE_CHECK_STATUSES,
+  isTaskingReviewOutlineCheckActive,
+} from "./outline-check-state.js";
+import {
   isOutlineDraftOwnedByReviewSubmission,
   isOutlineDraftOwnedByStory,
   readOutlineDraft,
 } from "./outline-draft-store.js";
+
+export { ACTIVE_COMMIT_SYNC_STATUSES, ACTIVE_REVIEW_OUTLINE_CHECK_STATUSES };
 
 export const OUTLINE_CHECK_NO_VERDICT_ERROR =
   "outline check ended without a verdict";
@@ -48,17 +53,6 @@ export function runOutcomeFailureReason(
   if (message) return message;
   return `${run} ${outcome.status}`;
 }
-
-export const ACTIVE_COMMIT_SYNC_STATUSES = new Set<CommitSyncCheck["status"]>([
-  "checking",
-  "waiting",
-  "reconciling",
-]);
-
-export const ACTIVE_REVIEW_OUTLINE_CHECK_STATUSES = new Set<OutlineCheck["status"]>([
-  "checking",
-  "waiting",
-]);
 
 export type ActiveOutlineCheckExclude = {
   storyId?: string;
@@ -98,10 +92,8 @@ export function activeOutlineCheckOnEffort(
         continue;
       }
       if (
-        submission.status === "tasking" &&
         submission.outlineCheck?.outline === effortId &&
-        (ACTIVE_REVIEW_OUTLINE_CHECK_STATUSES.has(submission.outlineCheck.status) ||
-          submission.outlineCheck.amended === true)
+        isTaskingReviewOutlineCheckActive(submission)
       ) {
         return `outline "${effortId}" already has an active outline check on review "${issue.id}"`;
       }

@@ -102,9 +102,20 @@ export interface DerivedState {
   /**
    * Work root only. True when some unarchived Story is an unfinished
    * `in-progress` Story (not ready to land), or is `not-started` with `top`
-   * or `startRequested`.
+   * or `startRequested`, and has no open outline check.
    */
   hasRunnableStory?: boolean;
+  /**
+   * Story only. True when a commit-sync outline check is open (`queued`,
+   * `checking`, `waiting`, `reconciling`, `failed`) or a review submission on
+   * this Story has an active outline check.
+   */
+  outlineCheckOpen?: boolean;
+  /**
+   * Work root only. First Story in sequence order with `outlineCheckOpen` true;
+   * omitted when none has an open outline check.
+   */
+  outlineCheckStoryId?: string;
 }
 
 export interface IssuesResponse {
