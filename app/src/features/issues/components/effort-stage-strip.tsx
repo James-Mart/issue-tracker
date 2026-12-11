@@ -1,9 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import type {
-  LifecycleAction,
-  LifecycleStage,
-  LifecycleWait,
+import { cn } from "@/lib/utils/cn";
+import {
+  isDismissOutlineCheckAction,
+  isOutlineCheckRecoveryAction,
+  type LifecycleAction,
+  type LifecycleStage,
+  type LifecycleWait,
 } from "../lib/effort-lifecycle";
 import { formatElapsedCompact } from "../lib/format-relative-updated-at";
 import { IssueLink } from "./issue-link";
@@ -14,15 +17,20 @@ const ACTION_VARIANTS = {
   quiet: "outline",
 } as const satisfies Record<LifecycleAction["tone"], string>;
 
+const FAILED_CHECK_DISMISS_COPY =
+  "Dismiss keeps the current outline, discards any pending draft that check owns, and lets coordination continue.";
+
 /** One lifecycle action as a button in its tone. */
 export function LifecycleActionButton({
   action,
   pending,
+  disabled,
   onAction,
   className,
 }: {
   action: LifecycleAction;
   pending?: boolean;
+  disabled?: boolean;
   onAction: (action: LifecycleAction) => void;
   className?: string;
 }) {
@@ -32,7 +40,7 @@ export function LifecycleActionButton({
       size="sm"
       variant={ACTION_VARIANTS[action.tone]}
       className={className}
-      disabled={pending}
+      disabled={pending || disabled}
       aria-busy={pending || undefined}
       data-testid="lifecycle-action"
       data-action={action.label}
@@ -46,18 +54,26 @@ export function LifecycleActionButton({
 function Strip({
   label,
   testId,
+  role,
+  className,
   children,
 }: {
   label: string;
   testId: string;
+  role?: "status";
+  className?: string;
   children: ReactNode;
 }) {
   return (
     <div
-      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-card px-3 py-2.5"
+      role={role}
+      className={cn(
+        "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-card px-3 py-2.5",
+        className,
+      )}
       data-testid={testId}
     >
-      <span className="font-mono text-[11px] text-muted-foreground">{label}</span>
+      <span className="shrink-0 font-mono text-[11px] text-muted-foreground">{label}</span>
       {children}
     </div>
   );
@@ -115,29 +131,103 @@ function WaitSubject({ wait, ownerId }: { wait: LifecycleWait; ownerId: string }
   );
 }
 
-/** The button the stage strip carries, so the panel below does not repeat it. */
-export function stripActionOf(
+function isSessionRetryAction(action: LifecycleAction): boolean {
+  return (
+    action.destination.kind === "immediate" &&
+    action.destination.effect === "continue-run" &&
+    action.label === "Retry"
+  );
+}
+
+/** The buttons the stage strip carries, so the panel below does not repeat them. */
+export function stripActionsOf(
   stage: LifecycleStage,
   wait: LifecycleWait | undefined,
-): LifecycleAction | undefined {
-  if (stage.state === "failed") return stage.actions.find((action) => action.label === "Retry");
-  if (stage.state === "waiting") return wait?.action;
-  return undefined;
+): LifecycleAction[] {
+  if (stage.state === "failed") {
+    return stage.actions.filter(
+      stage.failedOutlineCheck ? isOutlineCheckRecoveryAction : isSessionRetryAction,
+    );
+  }
+  if (stage.state === "waiting") return wait?.action ? [wait.action] : [];
+  return [];
+}
+
+function FailedStageStrip({
+  stage,
+  actions,
+  renderAction,
+}: {
+  stage: LifecycleStage;
+  actions: readonly LifecycleAction[];
+  renderAction: (action: LifecycleAction) => ReactNode;
+}) {
+  const failedCheck = stage.failedOutlineCheck;
+  const hasDismiss = actions.some(isDismissOutlineCheckAction);
+  return (
+    <Strip
+      label="Stage failed"
+      testId="stage-failed"
+      role="status"
+      className={
+        failedCheck
+          ? "flex-col items-start gap-2.5 shell:flex-row shell:items-center shell:gap-x-3"
+          : undefined
+      }
+    >
+      {failedCheck ? (
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <p className="text-xs text-muted-foreground" data-testid="stage-failed-story">
+            Outline check for{" "}
+            <IssueLink
+              id={failedCheck.storyId}
+              className="font-medium text-primary underline-offset-4 hover:underline"
+            >
+              {failedCheck.storyTitle}
+            </IssueLink>
+          </p>
+          {stage.reason ? (
+            <p className="text-sm text-foreground" data-testid="stage-failed-reason">
+              {stage.reason}
+            </p>
+          ) : null}
+          {hasDismiss ? (
+            <p className="text-xs text-muted-foreground">{FAILED_CHECK_DISMISS_COPY}</p>
+          ) : null}
+        </div>
+      ) : stage.reason ? (
+        <span className="min-w-0 text-sm text-foreground">{stage.reason}</span>
+      ) : null}
+      {actions.length > 0 ? (
+        failedCheck ? (
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {actions.map(renderAction)}
+          </div>
+        ) : (
+          actions.map(renderAction)
+        )
+      ) : null}
+    </Strip>
+  );
 }
 
 /**
  * The one strip that opens a stage panel: "Stage failed" with its reason and
- * Retry, "Waiting on you" with the wait's subject and button, or the running card.
+ * recovery actions, "Waiting on you" with the wait's subject and button, or
+ * the running card.
  */
 export function StageStrip({
   stage,
   wait,
+  stripActions,
   ownerId,
   waitActionOpen,
   renderAction,
 }: {
   stage: LifecycleStage;
   wait: LifecycleWait | undefined;
+  /** Actions already resolved by `stripActionsOf(stage, wait)`. */
+  stripActions: readonly LifecycleAction[];
   /** The Effort; a flag on it needs no link to itself. */
   ownerId: string;
   /** The page shows what the wait's button opens, so the strip shows the wait's reason in its place. */
@@ -145,12 +235,12 @@ export function StageStrip({
   renderAction: (action: LifecycleAction) => ReactNode;
 }) {
   if (stage.state === "failed") {
-    const retry = stripActionOf(stage, wait);
     return (
-      <Strip label="Stage failed" testId="stage-failed">
-        {stage.reason ? <span className="min-w-0 text-sm text-foreground">{stage.reason}</span> : null}
-        {retry ? renderAction(retry) : null}
-      </Strip>
+      <FailedStageStrip
+        stage={stage}
+        actions={stripActions}
+        renderAction={renderAction}
+      />
     );
   }
   if (stage.state === "waiting" && wait) {

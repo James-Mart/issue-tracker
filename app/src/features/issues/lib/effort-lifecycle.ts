@@ -52,9 +52,18 @@ export type LifecycleAction = {
     | { kind: "immediate"; effect: "continue-run"; sessionId: string }
     /** Discards work root `issueId`'s shape proposals. */
     | { kind: "immediate"; effect: "discard-proposals"; issueId: string }
+    /** Retries or dismisses Story `storyId`'s failed commit-sync outline check. */
     | {
         kind: "immediate";
-        effect: Exclude<LifecycleImmediateEffect, "discard-proposals">;
+        effect: "retry-outline-check" | "dismiss-outline-check";
+        storyId: string;
+      }
+    | {
+        kind: "immediate";
+        effect: Exclude<
+          LifecycleImmediateEffect,
+          "discard-proposals" | "retry-outline-check" | "dismiss-outline-check"
+        >;
       };
   /** Present while the server would refuse this action; the control is disabled with it. */
   disabled?: OutlineCheckRefusal;
@@ -65,7 +74,24 @@ export type LifecycleImmediateEffect =
   | "queue-root"
   | "pause-root"
   | "resume-root"
-  | "discard-proposals";
+  | "discard-proposals"
+  | "retry-outline-check"
+  | "dismiss-outline-check";
+
+export function isOutlineCheckRecoveryAction(action: LifecycleAction): boolean {
+  return (
+    action.destination.kind === "immediate" &&
+    (action.destination.effect === "retry-outline-check" ||
+      action.destination.effect === "dismiss-outline-check")
+  );
+}
+
+export function isDismissOutlineCheckAction(action: LifecycleAction): boolean {
+  return (
+    action.destination.kind === "immediate" &&
+    action.destination.effect === "dismiss-outline-check"
+  );
+}
 
 /**
  * One thing only the human can move on a stage. `answer` is an agent waiting
@@ -87,10 +113,17 @@ export type LifecycleSettingsField =
   | "Target branch"
   | "Merge policy";
 
+export type LifecycleFailedOutlineCheck = {
+  storyId: string;
+  storyTitle: string;
+};
+
 export type LifecycleStage = {
   stage: StageId;
   state: StageState;
   reason?: string;
+  /** Present on the Outline stage when a Story's failed commit-sync check failed the stage. */
+  failedOutlineCheck?: LifecycleFailedOutlineCheck;
   actions: LifecycleAction[];
   /** Present while the work of the action that reads these settings is under way. */
   settings?: {
