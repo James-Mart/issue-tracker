@@ -50,6 +50,7 @@ import { IssueDetailHeader } from "./issue-detail-header";
 import { IssueDetailTabs } from "./issue-detail-tabs";
 import { ProjectHome } from "./project-home";
 import { StoryHumanRequestCard } from "./story-human-request-card";
+import { StoryOutlineCheckBanner } from "./story-outline-check-banner";
 import { StoryTaskRail } from "./story-task-rail";
 import { IssueAttachmentsSection } from "./attachments-panel";
 import { IssueValidationSection } from "./validation-captures-panel";
@@ -90,7 +91,12 @@ function IssueOverviewPanel({
     <div className="flex flex-col gap-4">
       <IssueMetaPanel issue={issue} catalog={catalog} />
       <OverviewIconToolbar issue={issue} />
-      {issue.kind === "story" ? <StoryHumanRequestCard issue={issue} /> : null}
+      {issue.kind === "story" ? (
+        <>
+          <StoryOutlineCheckBanner issue={issue} />
+          <StoryHumanRequestCard issue={issue} />
+        </>
+      ) : null}
       <OwnFlowSlot issue={issue} />
       <IssueAttachmentsSection issue={issue} upload={upload} />
       <IssueValidationSection issue={issue} />
