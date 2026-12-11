@@ -34,7 +34,7 @@ import { EffortStageRuns } from "./effort-stage-runs";
 import { EffortPlanDialog } from "./effort-plan-dialog";
 import { RootEffectButton, rootEffectOf } from "./effort-root-actions";
 import { EffortShapeGate, useShapeGateReview } from "./effort-shape-gate";
-import { LifecycleActionButton, StageStrip, stripActionOf } from "./effort-stage-strip";
+import { LifecycleActionButton, StageStrip, stripActionsOf } from "./effort-stage-strip";
 import { EffortStageTabs } from "./effort-stage-tabs";
 import { EffortWorkDialog, type WorkDialog } from "./effort-work-dialog";
 import { EffortWorkRootPanel } from "./effort-work-root-panel";
@@ -164,6 +164,7 @@ export function EffortPage({
         key={item.label}
         action={item}
         pending={action.pendingLabel === item.label}
+        disabled={action.isDisabled(item)}
         onAction={action.run}
       />
     );
@@ -181,9 +182,10 @@ export function EffortPage({
   );
   const runId = readStageRunParam(searchParams);
   const rootMerged = lifecycle.root?.state === "merged";
-  const stripAction = stripActionOf(stage, wait);
+  const stripActions = stripActionsOf(stage, wait);
+  const onStrip = new Set(stripActions.map((item) => item.label));
   const offStrip = (items: LifecycleAction[]) =>
-    items.filter((item) => item.label !== stripAction?.label).map(renderAction);
+    items.filter((item) => !onStrip.has(item.label)).map(renderAction);
   const body = { stage, actions: offStrip(stage.actions) };
   const openConversations = () => setConversations({ stage: selected });
 
@@ -203,6 +205,7 @@ export function EffortPage({
         <StageStrip
           stage={stage}
           wait={wait}
+          stripActions={stripActions}
           ownerId={effort.id}
           waitActionOpen={shapeGate.openRootId !== undefined}
           renderAction={renderAction}

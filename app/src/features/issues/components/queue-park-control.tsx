@@ -1,6 +1,11 @@
 import { Loader2, Play, SquareParking } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useParkWorkRoot, useResumeParkedWorkRoot } from "../api/mutations";
+import type { OutlineCheckBlock } from "../lib/outline-check-blocked";
+import {
+  OutlineCheckGuardedAction,
+  useOutlineCheckGuard,
+} from "./outline-check-blocked-reason";
 
 /** Icon-only park for a paused queue row. Frees the slot. */
 export function QueueParkControl({ issueId }: { issueId: string }) {
@@ -35,33 +40,45 @@ export function QueueParkControl({ issueId }: { issueId: string }) {
 export function ParkedResumeControl({
   issueId,
   testId,
+  outlineCheckBlocked,
 }: {
   issueId: string;
   testId: string;
+  outlineCheckBlocked?: OutlineCheckBlock;
 }) {
   const resume = useResumeParkedWorkRoot(issueId);
   const busy = resume.isPending;
+  const label = busy ? "Resuming" : "Resume";
+  const guard = useOutlineCheckGuard(outlineCheckBlocked, {
+    pending: busy,
+    defaultTitle: label,
+  });
 
   return (
-    <Button
-      type="button"
-      variant="default"
-      size="icon-sm"
-      title={busy ? "Resuming" : "Resume"}
-      aria-label={busy ? "Resuming" : "Resume"}
-      aria-busy={busy || undefined}
-      data-testid={busy ? `${testId}-pending` : testId}
-      disabled={busy}
-      onClick={() => {
-        if (busy) return;
-        resume.mutate();
-      }}
+    <OutlineCheckGuardedAction
+      block={outlineCheckBlocked}
+      reasonId={guard.reasonId}
+      reasonTestId={`${testId}-disabled-reason`}
+      align="center"
     >
-      {busy ? (
-        <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" />
-      ) : (
-        <Play className="h-3.5 w-3.5" />
-      )}
-    </Button>
+      <Button
+        type="button"
+        variant="default"
+        size="icon-sm"
+        title={guard.title}
+        aria-label={label}
+        aria-describedby={guard.ariaDescribedBy}
+        aria-busy={guard.ariaBusy}
+        data-testid={busy ? `${testId}-pending` : testId}
+        disabled={guard.disabled}
+        onClick={() => resume.mutate()}
+      >
+        {busy ? (
+          <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" />
+        ) : (
+          <Play className="h-3.5 w-3.5" />
+        )}
+      </Button>
+    </OutlineCheckGuardedAction>
   );
 }

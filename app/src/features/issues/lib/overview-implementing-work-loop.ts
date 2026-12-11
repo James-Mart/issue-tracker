@@ -5,6 +5,7 @@ import type {
 } from "@server/schemas";
 import type { ImplementingWorkRoot } from "@server/services/implementing-launch";
 import { leafTasksOf, workRootPlanIsFinal } from "./derived";
+import type { OutlineCheckBlock } from "./outline-check-blocked";
 import {
   overviewWorkLoopAction,
   type OverviewWorkLoopAction,
@@ -32,6 +33,7 @@ export type WorkRootLaunchFactsForOverview = {
   queued: boolean;
   parked: boolean;
   liveRun: boolean;
+  outlineCheckBlocked?: OutlineCheckBlock;
 };
 
 export function resolveImplementingOverviewWorkLoop(

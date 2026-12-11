@@ -19,6 +19,10 @@ import {
 import { usePollUnknownMergeable } from "../hooks/use-poll-unknown-mergeable";
 import { issuesById, storiesOnRoot } from "../lib/build-tree";
 import { storyMergeGuard } from "../lib/merge-guard";
+import {
+  outlineCheckBlockForRoot,
+  type OutlineCheckBlock,
+} from "../lib/outline-check-blocked";
 import { isUnknownMergeable } from "../lib/pr-facts";
 import { waitedStoryId } from "../lib/waited-story";
 import type {
@@ -204,6 +208,7 @@ function StoryRailRow({
   state,
   indexes,
   neededOn,
+  outlineCheckBlocked,
   projectId,
   prs,
   worktree,
@@ -216,6 +221,7 @@ function StoryRailRow({
   state: DerivedState | undefined;
   indexes: TreeRowIndexes;
   neededOn: string | undefined;
+  outlineCheckBlocked: OutlineCheckBlock | undefined;
   projectId: string;
   prs: StoryPullRequests;
   worktree: ProjectStoryWorktree | undefined;
@@ -249,7 +255,12 @@ function StoryRailRow({
           className="flex flex-wrap items-center gap-x-3 gap-y-1"
           data-testid={`effort-story-actions-${story.id}`}
         >
-          <StackedStoryStartAction story={story} state={state} quiet />
+          <StackedStoryStartAction
+            story={story}
+            state={state}
+            quiet
+            outlineCheckBlocked={outlineCheckBlocked}
+          />
           <StoryLandingActions
             storyId={story.id}
             projectId={projectId}
@@ -273,6 +284,7 @@ function StoryRail({
   derived,
   indexes,
   neededOn,
+  outlineCheckBlocked,
   projectId,
   reviews,
   onOpenPullRequest,
@@ -284,6 +296,7 @@ function StoryRail({
   indexes: TreeRowIndexes;
   /** The Story the human is needed on, which carries the amber dot. */
   neededOn: string | undefined;
+  outlineCheckBlocked: OutlineCheckBlock | undefined;
   projectId: string;
   reviews: StoryReviewActions;
   onOpenPullRequest: (storyId: string) => void;
@@ -306,6 +319,7 @@ function StoryRail({
           state={derived[story.id]}
           indexes={indexes}
           neededOn={neededOn}
+          outlineCheckBlocked={outlineCheckBlocked}
           projectId={projectId}
           prs={prs}
           worktree={worktrees.data?.worktrees[story.id]}
@@ -601,6 +615,10 @@ export function EffortWorkRootPanel({
     () => (root && issues ? storiesOnRoot(issues, root.id) : []),
     [issues, root],
   );
+  const outlineCheckBlocked =
+    root && list.data
+      ? outlineCheckBlockForRoot(root.id, list.data.derived, (id) => byId.get(id)?.title)
+      : undefined;
   const unarchiveDerived = useUnarchiveDerivedRootConfirm(effort.id);
 
   const settingsDialog = stage.settings?.dialog;
@@ -634,6 +652,7 @@ export function EffortWorkRootPanel({
               derived={list.data.derived}
               indexes={indexes}
               neededOn={waitedStoryId(wait, byId)}
+              outlineCheckBlocked={outlineCheckBlocked}
               projectId={effort.partOf}
               reviews={reviews}
               onOpenPullRequest={onOpenPullRequest}

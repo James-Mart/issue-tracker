@@ -1,7 +1,12 @@
 import { useState } from "react";
 import { useSendConversationMessage } from "@/features/agents/api/mutations";
 import { useStartDescriber } from "../api/effort-placement";
-import type { LifecycleAction, LifecycleDialog } from "../lib/effort-lifecycle";
+import { useOutlineCheckRecovery } from "../api/outline-check-actions";
+import {
+  isOutlineCheckRecoveryAction,
+  type LifecycleAction,
+  type LifecycleDialog,
+} from "../lib/effort-lifecycle";
 import { CONTINUE_RUN_PROMPT } from "../lib/effort-stage";
 
 export type LifecycleActionHandlers = {
@@ -18,6 +23,7 @@ export function useLifecycleAction(
 ) {
   const send = useSendConversationMessage();
   const describe = useStartDescriber(effort.id);
+  const outlineCheck = useOutlineCheckRecovery();
   const [pendingLabel, setPendingLabel] = useState<string | undefined>();
   const settle = { onSettled: () => setPendingLabel(undefined) };
 
@@ -45,6 +51,17 @@ export function useLifecycleAction(
           setPendingLabel(action.label);
           describe.mutate(undefined, settle);
           break;
+        case "retry-outline-check":
+        case "dismiss-outline-check":
+          setPendingLabel(action.label);
+          outlineCheck.mutate(
+            {
+              storyId: destination.storyId,
+              action: destination.effect === "retry-outline-check" ? "retry" : "dismiss",
+            },
+            settle,
+          );
+          break;
         default:
           throw new Error(`No handler for the lifecycle action "${action.label}" on this page`);
       }
@@ -53,5 +70,8 @@ export function useLifecycleAction(
     }
   };
 
-  return { run, pendingLabel };
+  const isDisabled = (action: LifecycleAction) =>
+    outlineCheck.isPending && isOutlineCheckRecoveryAction(action);
+
+  return { run, pendingLabel, isDisabled };
 }

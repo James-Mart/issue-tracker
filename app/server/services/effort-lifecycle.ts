@@ -15,6 +15,7 @@ import {
   type LandedRoot,
   type LifecycleAction,
   type LifecycleArchivedRoot,
+  type LifecycleFailedOutlineCheck,
   type LifecycleSettingsField,
   type LifecycleStage,
   type LifecycleSupersededRoot,
@@ -24,15 +25,8 @@ import {
   type StageState,
 } from "../../src/features/issues/lib/effort-lifecycle.js";
 import { effortChannelDecompose } from "../../src/features/issues/lib/effort-work.js";
-import type { DecomposerSlot } from "../decomposer-slots.js";
 import { isHumanLandMergePolicy } from "../fields.js";
-import type {
-  ConversationChannel,
-  DerivedState,
-  Issue,
-  LastTurn,
-  OutlineSessionRole,
-} from "../schemas.js";
+import type { DerivedState, Issue } from "../schemas.js";
 import type { Effort } from "../schemas/effort.js";
 import {
   actionsOutOf,
@@ -43,29 +37,43 @@ import {
 } from "./effort-lifecycle-machine.js";
 import type { EffortContents } from "./effort-board.js";
 import {
+  failedCommitSyncCheck,
+  OUTLINE_CHECK_WAIT_REASON,
+  outlineCheckRecoveryActions,
+  waitingOutlineCheckSessions,
+} from "./effort-lifecycle-outline-check.js";
+import {
+  endedAs,
+  lastRunOf,
+  newestLiveRun,
+  newestOpen,
+  openSession,
+  ownerOf,
+  runEndingActions,
+  waitsOnHuman,
+  workRootOwnedSessions,
+  type LifecycleSession,
+} from "./effort-lifecycle-sessions.js";
+import {
+  NO_SHAPING,
+  shapingStatusOf,
+  type ShapingStatus,
+} from "./effort-lifecycle-shaping.js";
+import {
   partitionEffortWorkRoots,
   projectArchivedWorkRoots,
 } from "./effort-work-root-groups.js";
-import { outlineCheckRefusal } from "./outline-check-hold.js";
+import {
+  isHeldByOutlineCheck,
+  outlineCheckBlockForRoot,
+} from "./outline-check-hold.js";
 import type { RootShapeFacts } from "./proposal-slot-store.js";
 import { finishedOpenStories, storyIsOpen } from "./work-root-coverage.js";
 
+export type { LifecycleSession };
+
 type Root = EffortContents["roots"][number];
 type Story = EffortContents["stories"][number];
-
-/** One conversation the Effort's stages may own. */
-export type LifecycleSession = {
-  id: string;
-  /** Role label the session switcher and wait asks name it by. */
-  role: string;
-  channel: ConversationChannel;
-  outlineRole?: OutlineSessionRole;
-  issueId: string;
-  archived: boolean;
-  createdAt: string;
-  lastTurn?: LastTurn;
-  live?: { startedAt: string; activity: string };
-};
 
 /** Stored facts and live runs the lifecycle is derived from. */
 export type LifecycleFacts = EffortContents & {
@@ -82,33 +90,6 @@ export type LifecycleFacts = EffortContents & {
   shapeOf: (root: Root) => RootShapeFacts;
   /** Whether a source work root currently has a live or starting coordinator run. */
   sourceHasLiveCoordinator: (sourceId: string) => boolean;
-};
-
-type ShapingStatus = {
-  /** At least one proposal slot holds a proposal waiting for Approve. */
-  ready: boolean;
-  /** A decomposer tied to a proposal slot or post-apply fill is live. */
-  running: boolean;
-  /**
-   * Shaping (shape or fill) stopped without a ready proposal or live shaping
-   * run. It is `failed` only when every shaping decomposer ended failed, and
-   * `cancelled` otherwise; `session` is the decomposer that stopped last.
-   */
-  stopped?: { outcome: "failed" | "cancelled"; session: LifecycleSession };
-  /**
-   * A Retry for each decomposer that stopped without a ready proposal. Each
-   * continues that decomposer alone.
-   */
-  retries: LifecycleAction[];
-  /** True while active proposal slots have at least one ready or live slot. */
-  suppressesStageFailure: boolean;
-};
-
-const NO_SHAPING: ShapingStatus = {
-  ready: false,
-  running: false,
-  retries: [],
-  suppressesStageFailure: false,
 };
 
 type Context = LifecycleFacts & {
@@ -148,6 +129,10 @@ type StageFacts = {
   owned: LifecycleSession[];
   /** The failed session that makes this stage read `failed`, when any. */
   failed?: LifecycleSession;
+  /** A Story's failed commit-sync check that makes Outline read `failed`, when any. */
+  failedOutlineCheck?: LifecycleFailedOutlineCheck;
+  /** Failure reason when `failedOutlineCheck` failed the stage. */
+  failedReason?: string;
   /** Agent waits, then next steps, then flags. The first with a `wait` is the wait the stage shows. */
   candidates: WaitCandidate[];
   running: boolean;
@@ -210,10 +195,14 @@ const COORDINATION_ACTIONS: ReadonlySet<LifecycleActionId> = new Set(["queue", "
 
 /** `ACTIONS[id]`, disabled while an open outline check holds coordination on `root`. */
 function rootAction(ctx: Context, root: Root, id: LifecycleActionId): LifecycleAction {
-  const refusal = COORDINATION_ACTIONS.has(id)
-    ? outlineCheckRefusal(root.id, ctx.derived)
+  const disabled = COORDINATION_ACTIONS.has(id)
+    ? outlineCheckBlockForRoot(
+        root.id,
+        ctx.derived,
+        (storyId) => ctx.stories.find((story) => story.id === storyId)?.title,
+      )
     : undefined;
-  return refusal ? { ...ACTIONS[id], disabled: refusal } : ACTIONS[id];
+  return disabled ? { ...ACTIONS[id], disabled } : ACTIONS[id];
 }
 
 const WRITE_OUTLINE_FROM_CODE: LifecycleAction = {
@@ -221,78 +210,6 @@ const WRITE_OUTLINE_FROM_CODE: LifecycleAction = {
   tone: "quiet",
   destination: { kind: "immediate", effect: "write-outline-from-code" },
 };
-
-const PLACEMENT_ROLES: ReadonlySet<OutlineSessionRole | undefined> = new Set([
-  "decomposer",
-  "reconcile",
-  "reconciler",
-  "polish",
-]);
-
-/** Outline owns planning, mockups, the describer, and the outline check; Work root the rest. */
-function ownerOf(session: LifecycleSession): "outline" | "workRoot" {
-  if (session.channel === "implementing") return "workRoot";
-  return PLACEMENT_ROLES.has(session.outlineRole) ? "workRoot" : "outline";
-}
-
-/** Idle and unarchived, with its last turn the agent's. */
-function waitsOnHuman(session: LifecycleSession | undefined): session is LifecycleSession {
-  return (
-    session !== undefined &&
-    !session.archived &&
-    session.live === undefined &&
-    session.lastTurn?.end === "agent"
-  );
-}
-
-function newestOpen(
-  sessions: readonly LifecycleSession[],
-  matches: (session: LifecycleSession) => boolean,
-): LifecycleSession | undefined {
-  for (let i = sessions.length - 1; i >= 0; i--) {
-    if (!sessions[i].archived && matches(sessions[i])) return sessions[i];
-  }
-  return undefined;
-}
-
-/** The unarchived session whose run started or ended most recently. */
-function lastRunOf(sessions: readonly LifecycleSession[]): LifecycleSession | undefined {
-  const runAt = (session: LifecycleSession) =>
-    session.live?.startedAt ?? session.lastTurn?.at ?? session.createdAt;
-  let last: LifecycleSession | undefined;
-  for (const session of sessions) {
-    if (session.archived) continue;
-    if (last === undefined || runAt(session) >= runAt(last)) last = session;
-  }
-  return last;
-}
-
-function endedAs(
-  session: LifecycleSession | undefined,
-  end: LastTurn["end"],
-): session is LifecycleSession {
-  return session !== undefined && session.live === undefined && session.lastTurn?.end === end;
-}
-
-function openSession(session: LifecycleSession): LifecycleAction {
-  return {
-    label: `Open ${session.role.toLowerCase()}`,
-    tone: "warn",
-    destination: { kind: "slide-over", sessionId: session.id },
-  };
-}
-
-function continueRun(
-  label: "Retry" | "Resume" | `Retry ${DecomposerSlot}`,
-  session: LifecycleSession,
-  tone: LifecycleAction["tone"] = "primary",
-): LifecycleAction {
-  return {
-    label,
-    tone,
-    destination: { kind: "immediate", effect: "continue-run", sessionId: session.id },
-  };
-}
 
 function discardProposalsAction(rootId: string): LifecycleAction {
   return {
@@ -307,8 +224,18 @@ function agentWait(
   session: LifecycleSession,
   issueId: string,
   ask = effortAsk("attention", issueId, `${session.role} is waiting on you`),
+  reason?: string,
 ): WaitCandidate {
-  return { wait: { stage, kind: "answer", issueId, action: openSession(session) }, ask };
+  return {
+    wait: {
+      stage,
+      kind: "answer",
+      issueId,
+      action: openSession(session),
+      ...(reason ? { reason } : {}),
+    },
+    ask,
+  };
 }
 
 function nextStep(
@@ -360,106 +287,15 @@ function isMerged(ctx: LifecycleFacts, root: Root): boolean {
 }
 
 function isWaitingOnKickOff(ctx: LifecycleFacts, root: Root): boolean {
+  if (ctx.derived[root.id]?.hasRunnableStory !== false) return false;
+  const stories = storiesOf(ctx, root);
+  if (!stories.some((story) => ctx.derived[story.id]?.storyStatus === "not-started")) {
+    return false;
+  }
   return (
-    ctx.derived[root.id]?.hasRunnableStory === false &&
-    storiesOf(ctx, root).some((story) => ctx.derived[story.id]?.storyStatus === "not-started")
+    !isHeldByOutlineCheck(root.id, ctx.derived) ||
+    stories.some((story) => ctx.derived[story.id]?.awaitingStart)
   );
-}
-
-function workRootOwnedSessions(
-  sessions: readonly LifecycleSession[],
-  currentRoot: Root | undefined,
-): LifecycleSession[] {
-  return sessions.filter(
-    (s) =>
-      ownerOf(s) === "workRoot" && (s.channel !== "implementing" || s.issueId === currentRoot?.id),
-  );
-}
-
-function openDecomposer(
-  sessions: readonly LifecycleSession[],
-  conversationId: string | undefined,
-): LifecycleSession | undefined {
-  if (conversationId === undefined) return undefined;
-  return sessions.find(
-    (s) => s.id === conversationId && !s.archived && s.outlineRole === "decomposer",
-  );
-}
-
-function stoppedShaping(
-  outcome: "failed" | "cancelled",
-  session: LifecycleSession,
-  retries: LifecycleAction[] = [continueRun("Retry", session)],
-): ShapingStatus {
-  return {
-    ready: false,
-    running: false,
-    stopped: { outcome, session },
-    retries,
-    suppressesStageFailure: false,
-  };
-}
-
-function shapingStatusFromSlots(
-  slots: readonly RootShapeFacts["slots"][number][],
-  sessions: readonly LifecycleSession[],
-): ShapingStatus {
-  const ready = slots.some((slot) => slot.ready);
-  const running = slots.some(
-    (slot) => openDecomposer(sessions, slot.conversationId)?.live !== undefined,
-  );
-  // A ready slot's proposal stands however its decomposer's last run ended.
-  const unready = slots.flatMap((slot) => {
-    const session = slot.ready ? undefined : openDecomposer(sessions, slot.conversationId);
-    return session ? [{ slot: slot.slot, session }] : [];
-  });
-  const stopped = unready.filter(
-    ({ session }) => endedAs(session, "failed") || endedAs(session, "cancelled"),
-  );
-  // With two proposals, each Retry names the slot whose decomposer it continues.
-  // One Retry is the stage's emphasised action, and only once shaping has
-  // stopped: a ready or running slot leaves every Retry quiet.
-  const retries = stopped.map(({ slot, session }, index) =>
-    continueRun(
-      slots.length > 1 ? `Retry ${slot}` : "Retry",
-      session,
-      ready || running || index > 0 ? "quiet" : "primary",
-    ),
-  );
-  if (ready || running) {
-    return { ready, running, retries, suppressesStageFailure: true };
-  }
-  const last = lastRunOf(stopped.map(({ session }) => session));
-  if (!last) return NO_SHAPING;
-  const everyFailed = unready.every(({ session }) => endedAs(session, "failed"));
-  return stoppedShaping(everyFailed ? "failed" : "cancelled", last, retries);
-}
-
-function shapingStatusFromFill(
-  fillConversationId: string | undefined,
-  sessions: readonly LifecycleSession[],
-  workRootOwned: readonly LifecycleSession[],
-): ShapingStatus {
-  const fill = openDecomposer(sessions, fillConversationId);
-  if (!fill) return NO_SHAPING;
-  if (fill.live !== undefined) {
-    return { ready: false, running: true, retries: [], suppressesStageFailure: false };
-  }
-  if (lastRunOf(workRootOwned) !== fill) return NO_SHAPING;
-  if (endedAs(fill, "failed")) return stoppedShaping("failed", fill);
-  if (endedAs(fill, "cancelled")) return stoppedShaping("cancelled", fill);
-  return NO_SHAPING;
-}
-
-function shapingStatusOf(
-  facts: LifecycleFacts,
-  openRoot: Root | undefined,
-  workRootOwned: readonly LifecycleSession[],
-): ShapingStatus {
-  if (!openRoot) return NO_SHAPING;
-  const shape = facts.shapeOf(openRoot);
-  if (shape.slots.length > 0) return shapingStatusFromSlots(shape.slots, facts.sessions);
-  return shapingStatusFromFill(shape.fillConversationId, facts.sessions, workRootOwned);
 }
 
 function rootStateOf(
@@ -524,8 +360,8 @@ function contextOf(facts: LifecycleFacts): Context {
     facts.derived,
     facts.sourceHasLiveCoordinator,
   );
-  const workRootOwned = workRootOwnedSessions(facts.sessions, currentRoot);
-  const shaping = shapingStatusOf(facts, openRoot, workRootOwned);
+  const workRootOwned = workRootOwnedSessions(facts.sessions, currentRoot?.id);
+  const shaping = shapingStatusOf(openRoot, facts.shapeOf, facts.sessions, workRootOwned);
   const coordinator =
     currentRoot &&
     newestOpen(facts.sessions, (s) => s.channel === "implementing" && s.issueId === currentRoot.id);
@@ -570,17 +406,6 @@ function storiesOf(ctx: LifecycleFacts, root: Root | undefined): Story[] {
   return root ? ctx.stories.filter((story) => story.partOf === root.id && !story.archived) : [];
 }
 
-/** Retry after a failed run; Resume after a cancelled one, when `resumable`. */
-function runEndingActions(
-  last: LifecycleSession | undefined,
-  resumable: (session: LifecycleSession) => boolean,
-): { retry: LifecycleAction[]; resume: LifecycleAction[] } {
-  return {
-    retry: endedAs(last, "failed") ? [continueRun("Retry", last)] : [],
-    resume: endedAs(last, "cancelled") && resumable(last) ? [continueRun("Resume", last)] : [],
-  };
-}
-
 function outlineWaits(ctx: Context, owned: LifecycleSession[]): WaitCandidate[] {
   const { effort } = ctx;
   const candidates: WaitCandidate[] = [];
@@ -594,15 +419,16 @@ function outlineWaits(ctx: Context, owned: LifecycleSession[]): WaitCandidate[] 
   if (ctx.mockupDraftOpen && waitsOnHuman(author)) {
     candidates.push(agentWait("outline", author, effort.id));
   }
-  for (const review of ctx.reviews) {
-    for (const submission of review.submissions) {
-      const check = submission.outlineCheck;
-      if (check?.status !== "waiting") continue;
-      const session = owned.find((s) => s.id === check.conversationId);
-      if (waitsOnHuman(session)) {
-        candidates.push(agentWait("outline", session, effort.id, effortAsk("review", effort.id)));
-      }
-    }
+  for (const session of waitingOutlineCheckSessions(effort.id, ctx.reviews, ctx.stories, owned)) {
+    candidates.push(
+      agentWait(
+        "outline",
+        session,
+        effort.id,
+        effortAsk("review", effort.id),
+        OUTLINE_CHECK_WAIT_REASON,
+      ),
+    );
   }
   const describer = newestOpen(owned, (s) => s.outlineRole === "describer");
   if (ctx.latestOutline === undefined && waitsOnHuman(describer)) {
@@ -611,13 +437,34 @@ function outlineWaits(ctx: Context, owned: LifecycleSession[]): WaitCandidate[] 
   return [...candidates, ...flagWait("outline", effort)];
 }
 
+function outlineStageFailure(
+  failedCheck: ReturnType<typeof failedCommitSyncCheck>,
+  last: LifecycleSession | undefined,
+): Pick<StageFacts, "failed" | "failedOutlineCheck" | "failedReason"> {
+  if (failedCheck) {
+    const reason = failedCheck.check.failure?.reason;
+    return {
+      failedOutlineCheck: {
+        storyId: failedCheck.story.id,
+        storyTitle: failedCheck.story.title,
+      },
+      ...(reason ? { failedReason: reason } : {}),
+    };
+  }
+  return endedAs(last, "failed") ? { failed: last } : {};
+}
+
 function outlineStage(ctx: Context): StageFacts {
   const { effort, sessions } = ctx;
   const owned = sessions.filter((s) => ownerOf(s) === "outline");
   const last = lastRunOf(owned);
   const anyLive = owned.some((s) => s.live !== undefined);
   const planner = newestOpen(owned, (s) => s.channel === "planning");
+  const failedCheck = failedCommitSyncCheck(effort.id, effort.archived, ctx.stories);
   const ending = runEndingActions(last, () => true);
+  const failedActions = failedCheck
+    ? outlineCheckRecoveryActions(failedCheck.story.id)
+    : ending.retry;
   const writeFromCode =
     ctx.latestOutline === undefined && ctx.countedRoots.length > 0 && !anyLive;
   const done = ctx.latestOutline !== undefined;
@@ -627,12 +474,12 @@ function outlineStage(ctx: Context): StageFacts {
     : ["Planner model"];
   return {
     owned,
-    ...(endedAs(last, "failed") ? { failed: last } : {}),
+    ...outlineStageFailure(failedCheck, last),
     candidates: outlineWaits(ctx, owned),
     running: anyLive || planQueued(effort),
     done,
     actions: [
-      ...ending.retry,
+      ...failedActions,
       ...(machineActions(ctx, "effort").includes("plan") ? [ACTIONS.plan] : []),
       ...(writeFromCode ? [WRITE_OUTLINE_FROM_CODE] : []),
       ...ending.resume,
@@ -835,7 +682,9 @@ function ideaStage(ctx: Context): StageFacts {
 }
 
 function stageReason(state: StageState, facts: StageFacts) {
-  if (state === "failed") return facts.failed?.lastTurn?.reason;
+  if (state === "failed") {
+    return facts.failedOutlineCheck ? facts.failedReason : facts.failed?.lastTurn?.reason;
+  }
   if (state === "skipped") return facts.skipped;
   if (state === "empty") return facts.emptyReason;
   return undefined;
@@ -843,7 +692,7 @@ function stageReason(state: StageState, facts: StageFacts) {
 
 function stageOf(stage: StageId, facts: StageFacts): LifecycleStage {
   const holds: Record<StageState, boolean> = {
-    failed: facts.failed !== undefined,
+    failed: facts.failed !== undefined || facts.failedOutlineCheck !== undefined,
     waiting: facts.candidates.length > 0,
     running: facts.running,
     paused: facts.paused === true,
@@ -858,24 +707,14 @@ function stageOf(stage: StageId, facts: StageFacts): LifecycleStage {
     stage,
     state,
     ...(reason ? { reason } : {}),
+    ...(state === "failed" && facts.failedOutlineCheck
+      ? { failedOutlineCheck: facts.failedOutlineCheck }
+      : {}),
     actions: facts.actions,
     ...(facts.settings ? { settings: facts.settings } : {}),
     sessions: facts.owned.map((s) => ({ conversationId: s.id, role: s.role, archived: s.archived })),
     ...(newestLive ? { running: { role: newestLive.role, ...newestLive.live } } : {}),
   };
-}
-
-type LiveSession = LifecycleSession & { live: NonNullable<LifecycleSession["live"]> };
-
-/** The owned live run that started most recently. */
-function newestLiveRun(owned: readonly LifecycleSession[]): LiveSession | undefined {
-  return owned
-    .filter((session): session is LiveSession => session.live !== undefined)
-    .reduce<LiveSession | undefined>(
-      (newest, session) =>
-        newest === undefined || session.live.startedAt >= newest.live.startedAt ? session : newest,
-      undefined,
-    );
 }
 
 function rootOf(ctx: Context): EffortLifecycle["root"] {

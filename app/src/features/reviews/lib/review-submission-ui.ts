@@ -33,12 +33,16 @@ export type ReviewOpenRound = {
 };
 
 /**
- * The phase a tasking submission is in. `gateOutlineId` is set while the
- * outline check waits at the outline gate on that Effort's Outline stage.
+ * The phase a tasking submission is in. `outlineStage` is set while the
+ * badge links to that Effort's Outline stage: `gate` waits on the human,
+ * `queued` waits for another outline check on the Effort to settle.
  */
 export type ReviewTaskingStatus = {
   label: string;
-  gateOutlineId?: string;
+  outlineStage?: {
+    effortId: string;
+    hold: "gate" | "queued";
+  };
 };
 
 /** Submit, Retry, tasking, failures, and open rounds can all show together. */
@@ -82,15 +86,29 @@ export const CHECKING_OUTLINE_LABEL = "Checking outline";
 
 export const WAITING_ON_OUTLINE_LABEL = "Waiting on outline update";
 
-/** A check waiting at the outline gate shows first, then a running check, then tasking. */
+export const QUEUED_BEHIND_OUTLINE_LABEL = "Queued behind another outline check";
+
+/** Gate wait first, then a running check, then one queued behind another check, then tasking. */
 function taskingStatus(tasking: readonly HeaderSubmission[]): ReviewTaskingStatus {
   const checks = tasking.flatMap((submission) =>
     !isPendingSubmit(submission) && submission.outlineCheck ? [submission.outlineCheck] : [],
   );
-  const waiting = checks.find((check) => check.status === "waiting");
-  if (waiting) return { label: WAITING_ON_OUTLINE_LABEL, gateOutlineId: waiting.outline };
-  if (checks.some((check) => check.status === "checking")) {
-    return { label: CHECKING_OUTLINE_LABEL };
+  const first = (status: "waiting" | "checking" | "queued") =>
+    checks.find((check) => check.status === status);
+  const waiting = first("waiting");
+  if (waiting) {
+    return {
+      label: WAITING_ON_OUTLINE_LABEL,
+      outlineStage: { effortId: waiting.outline, hold: "gate" },
+    };
+  }
+  if (first("checking")) return { label: CHECKING_OUTLINE_LABEL };
+  const queued = first("queued");
+  if (queued) {
+    return {
+      label: QUEUED_BEHIND_OUTLINE_LABEL,
+      outlineStage: { effortId: queued.outline, hold: "queued" },
+    };
   }
   const threadCount = tasking.reduce((sum, submission) => sum + submission.threadIds.length, 0);
   return { label: taskingLabel(threadCount) };

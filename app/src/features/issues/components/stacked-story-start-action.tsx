@@ -3,6 +3,11 @@ import type { DerivedState, IssueRecord } from "@server/schemas";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useStartStackedStory } from "../api/mutations";
+import type { OutlineCheckBlock } from "../lib/outline-check-blocked";
+import {
+  OutlineCheckGuardedAction,
+  useOutlineCheckGuard,
+} from "./outline-check-blocked-reason";
 import { QUIET_LINK } from "./quiet-row-action";
 
 type StoryIdentity = Pick<Extract<IssueRecord, { kind: "story" }>, "id">;
@@ -22,6 +27,7 @@ function StartStoryButton({
   className,
   testId,
   iconOnly = false,
+  outlineCheckBlocked,
 }: {
   storyId: string;
   variant: "default" | "link";
@@ -29,29 +35,33 @@ function StartStoryButton({
   className?: string;
   testId?: string;
   iconOnly?: boolean;
+  outlineCheckBlocked?: OutlineCheckBlock;
 }) {
   const startStory = useStartStackedStory();
   const busy = startStory.isPending;
   const resolvedTestId = testId ?? `stacked-story-start-${storyId}`;
   const label = busy ? "Starting" : "Start";
+  const guard = useOutlineCheckGuard(outlineCheckBlocked, {
+    pending: busy,
+    defaultTitle: iconOnly ? label : undefined,
+    describeInline: !iconOnly,
+  });
 
-  return (
+  const button = (
     <Button
       type="button"
       variant={variant}
       size={size}
       className={className}
-      title={iconOnly ? label : undefined}
+      title={guard.title}
       aria-label={iconOnly ? label : undefined}
-      aria-busy={busy || undefined}
+      aria-describedby={guard.ariaDescribedBy}
+      aria-busy={guard.ariaBusy}
       data-testid={
         iconOnly && busy ? `${resolvedTestId}-pending` : resolvedTestId
       }
-      disabled={busy}
-      onClick={() => {
-        if (busy) return;
-        startStory.mutate(storyId);
-      }}
+      disabled={guard.disabled}
+      onClick={() => startStory.mutate(storyId)}
     >
       {iconOnly ? (
         busy ? (
@@ -63,6 +73,18 @@ function StartStoryButton({
         "Start"
       )}
     </Button>
+  );
+
+  if (iconOnly) return button;
+  return (
+    <OutlineCheckGuardedAction
+      block={outlineCheckBlocked}
+      reasonId={guard.reasonId}
+      reasonTestId={`${resolvedTestId}-disabled-reason`}
+      align={variant === "link" ? "baseline" : "center"}
+    >
+      {button}
+    </OutlineCheckGuardedAction>
   );
 }
 
@@ -92,6 +114,7 @@ export function StackedStoryStartAction({
   quiet = false,
   testId,
   queuedTestId,
+  outlineCheckBlocked,
 }: {
   story: StoryIdentity;
   state: StartState | undefined;
@@ -99,6 +122,7 @@ export function StackedStoryStartAction({
   quiet?: boolean;
   testId?: string;
   queuedTestId?: string;
+  outlineCheckBlocked?: OutlineCheckBlock;
 }) {
   if (!stackedStoryStartVisible(state)) {
     return null;
@@ -112,6 +136,7 @@ export function StackedStoryStartAction({
         size="sm"
         className={quiet ? QUIET_LINK : undefined}
         testId={testId}
+        outlineCheckBlocked={outlineCheckBlocked}
       />
     );
   }

@@ -1,10 +1,9 @@
 import { ListEnd, Loader2, Play } from "lucide-react";
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { ChannelSessionListItem, IssueRecord } from "@server/schemas";
 import { ShellState } from "@/app/shell-state";
 import { Button } from "@/components/ui/button";
 import { useSendConversationMessage } from "@/features/agents/api/mutations";
-import { useMemo } from "react";
 import { ApiError } from "@/lib/api/errors";
 import { useEnqueueWorkRoot } from "../api/mutations";
 import { useChannelSessionsQuery } from "../api/queries";
@@ -22,7 +21,15 @@ import {
   isWorkRootSuperseded,
   workRootPlanIsFinal,
 } from "../lib/derived";
+import {
+  outlineCheckBlockForRoot,
+  type OutlineCheckBlock,
+} from "../lib/outline-check-blocked";
 import { IssueLink } from "./issue-link";
+import {
+  OutlineCheckGuardedAction,
+  useOutlineCheckGuard,
+} from "./outline-check-blocked-reason";
 import {
   resolveImplementingOverviewWorkLoop,
   type WorkRootLaunchFactsForOverview,
@@ -43,10 +50,12 @@ export function QueueWorkButton({
   issue,
   optimistic,
   testId,
+  outlineCheckBlocked,
 }: {
   issue: ImplementingWorkRootRecord;
   optimistic?: boolean;
   testId: string;
+  outlineCheckBlocked?: OutlineCheckBlock;
 }) {
   const failLaunch = useCockpitLaunchStore((s) => s.failLaunch);
   const beginLaunch = useCockpitLaunchStore((s) => s.beginLaunch);
@@ -70,33 +79,43 @@ export function QueueWorkButton({
   });
   const launching = Boolean(optimistic) && pending?.issueId === issue.id;
   const busy = enqueue.isPending || launching;
+  const queueLabel = busy ? "Queuing" : "Queue";
+  const guard = useOutlineCheckGuard(outlineCheckBlocked, {
+    pending: busy,
+    defaultTitle: queueLabel,
+  });
 
   const queue = () => {
-    if (busy) return;
     if (optimistic) beginLaunch(issue.id, "work");
     enqueue.mutate();
   };
 
-  const queueLabel = busy ? "Queuing" : "Queue";
-
   return (
-    <Button
-      type="button"
-      variant="default"
-      size="icon-sm"
-      title={queueLabel}
-      aria-label={queueLabel}
-      aria-busy={busy || undefined}
-      data-testid={busy ? `${testId}-pending` : testId}
-      disabled={busy}
-      onClick={queue}
+    <OutlineCheckGuardedAction
+      block={outlineCheckBlocked}
+      reasonId={guard.reasonId}
+      reasonTestId={`${testId}-disabled-reason`}
+      align="center"
     >
-      {busy ? (
-        <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" />
-      ) : (
-        <ListEnd className="h-3.5 w-3.5" />
-      )}
-    </Button>
+      <Button
+        type="button"
+        variant="default"
+        size="icon-sm"
+        title={guard.title}
+        aria-label={queueLabel}
+        aria-describedby={guard.ariaDescribedBy}
+        aria-busy={guard.ariaBusy}
+        data-testid={busy ? `${testId}-pending` : testId}
+        disabled={guard.disabled}
+        onClick={queue}
+      >
+        {busy ? (
+          <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" />
+        ) : (
+          <ListEnd className="h-3.5 w-3.5" />
+        )}
+      </Button>
+    </OutlineCheckGuardedAction>
   );
 }
 
@@ -104,10 +123,12 @@ export function ResumeWorkLoopIconButton({
   issue,
   resumeSession,
   testId,
+  outlineCheckBlocked,
 }: {
   issue: ImplementingWorkRoot;
   resumeSession: ChannelSessionListItem;
   testId: string;
+  outlineCheckBlocked?: OutlineCheckBlock;
 }) {
   const sendMessage = useSendConversationMessage();
   const failLaunch = useCockpitLaunchStore((s) => s.failLaunch);
@@ -120,9 +141,12 @@ export function ResumeWorkLoopIconButton({
   const idleLabel = `Resume work loop — ${sessionRef}`;
   const busyLabel = "Resuming work loop…";
   const resumeAccessibilityLabel = resumePending ? busyLabel : idleLabel;
+  const guard = useOutlineCheckGuard(outlineCheckBlocked, {
+    pending: resumePending,
+    defaultTitle: resumeAccessibilityLabel,
+  });
 
   const resumeWorkLoop = () => {
-    if (sendMessage.isPending || launching) return;
     beginLaunch(issue.id, "work", { resumeSession });
     sendMessage.mutate(
       {
@@ -145,23 +169,31 @@ export function ResumeWorkLoopIconButton({
   };
 
   return (
-    <Button
-      type="button"
-      variant="default"
-      size="icon-sm"
-      title={resumeAccessibilityLabel}
-      aria-label={resumeAccessibilityLabel}
-      aria-busy={resumePending || undefined}
-      data-testid={resumePending ? `${testId}-pending` : testId}
-      disabled={resumePending}
-      onClick={resumeWorkLoop}
+    <OutlineCheckGuardedAction
+      block={outlineCheckBlocked}
+      reasonId={guard.reasonId}
+      reasonTestId={`${testId}-disabled-reason`}
+      align="center"
     >
-      {resumePending ? (
-        <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" />
-      ) : (
-        <Play className="h-3.5 w-3.5" />
-      )}
-    </Button>
+      <Button
+        type="button"
+        variant="default"
+        size="icon-sm"
+        title={guard.title}
+        aria-label={resumeAccessibilityLabel}
+        aria-describedby={guard.ariaDescribedBy}
+        aria-busy={guard.ariaBusy}
+        data-testid={resumePending ? `${testId}-pending` : testId}
+        disabled={guard.disabled}
+        onClick={resumeWorkLoop}
+      >
+        {resumePending ? (
+          <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" />
+        ) : (
+          <Play className="h-3.5 w-3.5" />
+        )}
+      </Button>
+    </OutlineCheckGuardedAction>
   );
 }
 
@@ -191,6 +223,11 @@ export function useWorkRootLaunchFacts(issueId: string): WorkRootLaunchFactsForO
       currentSession !== undefined;
     const queued = Boolean(record?.workQueuedAt);
     const parked = Boolean(record?.workParkedAt);
+    const outlineCheckBlocked = outlineCheckBlockForRoot(
+      issueId,
+      derived,
+      (id) => byId.get(id)?.title,
+    );
     return {
       list,
       record,
@@ -203,6 +240,7 @@ export function useWorkRootLaunchFacts(issueId: string): WorkRootLaunchFactsForO
       queued,
       parked,
       liveRun: rootDerived?.liveRun ?? false,
+      outlineCheckBlocked,
     };
   }, [issueId, list, sessions]);
 }
@@ -212,6 +250,7 @@ export function useImplementingOverviewWorkLoop(
 ): {
   sessionsLoading: boolean;
   workLoopAction: OverviewWorkLoopAction;
+  outlineCheckBlocked: OutlineCheckBlock | undefined;
 } {
   const facts = useWorkRootLaunchFacts(issue.id);
   const workLoopAction = useMemo(
@@ -219,7 +258,11 @@ export function useImplementingOverviewWorkLoop(
       resolveImplementingOverviewWorkLoop(issue, facts),
     [facts, issue],
   );
-  return { sessionsLoading: facts.sessionsLoading, workLoopAction };
+  return {
+    sessionsLoading: facts.sessionsLoading,
+    workLoopAction,
+    outlineCheckBlocked: facts.outlineCheckBlocked,
+  };
 }
 
 /** Icon-only queue control for a Ready cockpit row. */
@@ -319,6 +362,7 @@ export function ImplementingChannelEmptyState({
             issue={issue}
             optimistic
             testId="implementing-queue"
+            outlineCheckBlocked={facts.outlineCheckBlocked}
           />
         ) : undefined
       }
@@ -338,6 +382,11 @@ export function ImplementingNewRunControl({
   const facts = useWorkRootLaunchFacts(issue.id);
   if (queueControlHidden(facts, issue)) return null;
   return (
-    <QueueWorkButton issue={issue} optimistic testId="implementing-queue" />
+    <QueueWorkButton
+      issue={issue}
+      optimistic
+      testId="implementing-queue"
+      outlineCheckBlocked={facts.outlineCheckBlocked}
+    />
   );
 }

@@ -125,7 +125,42 @@ function RunCodeReviewerAction({
   );
 }
 
-/** In-flight phases spin. The outline gate waits on the human, so it links there instead. */
+/**
+ * Links the outline-check badge to the Effort's Outline stage. The gate wait
+ * is attention; a queued check is held, not asking the human.
+ */
+function OutlineStageStatus({
+  projectId,
+  effortId,
+  label,
+  variant,
+}: {
+  projectId: string;
+  effortId: string;
+  label: string;
+  variant: "warn" | "todo";
+}) {
+  return (
+    <Link
+      to={effortStagePath(projectId, effortId, "outline")}
+      className="rounded-md hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      aria-label={`${label}: open the Effort's Outline stage`}
+      data-testid="review-outline-stage-link"
+    >
+      <Badge
+        variant={variant}
+        className={`${TASKING_STATUS_CLASS} hover:border-[hsl(var(--rail-lit))]`}
+        data-testid="review-tasking-status"
+        role="status"
+        aria-live="polite"
+      >
+        {label}
+      </Badge>
+    </Link>
+  );
+}
+
+/** In-flight phases spin. A check held on the Effort's Outline stage links there. */
 function TaskingStatus({
   projectId,
   status,
@@ -133,24 +168,15 @@ function TaskingStatus({
   projectId: string;
   status: ReviewTaskingStatus;
 }) {
-  if (status.gateOutlineId) {
+  const stage = status.outlineStage;
+  if (stage) {
     return (
-      <Link
-        to={effortStagePath(projectId, status.gateOutlineId, "outline")}
-        className="rounded-md hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        aria-label={`${status.label}: open the Effort's Outline stage`}
-        data-testid="review-outline-gate-link"
-      >
-        <Badge
-          variant="warn"
-          className={`${TASKING_STATUS_CLASS} hover:border-[hsl(var(--rail-lit))]`}
-          data-testid="review-tasking-status"
-          role="status"
-          aria-live="polite"
-        >
-          {status.label}
-        </Badge>
-      </Link>
+      <OutlineStageStatus
+        projectId={projectId}
+        effortId={stage.effortId}
+        label={status.label}
+        variant={stage.hold === "gate" ? "warn" : "todo"}
+      />
     );
   }
   return <InProgressStatusBadge label={status.label} testId="review-tasking-status" />;

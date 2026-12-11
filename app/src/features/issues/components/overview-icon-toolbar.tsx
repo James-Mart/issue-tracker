@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { GitBranchPlus, GitCommitVertical, MessageSquarePlus } from "lucide-react";
 import type { IssueDetail } from "@server/schemas";
@@ -7,7 +7,12 @@ import type { ImplementingWorkRoot } from "@server/services/implementing-launch"
 import type { StoryCommitSync } from "@server/services/story-commit-sync";
 import { useSyncFromCommits, useUpdateFromMergeBase } from "../api/mutations";
 import { useIssuesQuery, useStoryCommitSyncQuery } from "../api/queries";
+import { issuesById } from "../lib/build-tree";
 import { isStoryOnSupersededWorkRoot } from "../lib/derived";
+import {
+  outlineCheckBlockForRoot,
+  type OutlineCheckBlock,
+} from "../lib/outline-check-blocked";
 import { useCreateFollowUpEffort } from "../lib/use-create-follow-up-effort";
 import {
   followUpEffortTitle,
@@ -48,11 +53,13 @@ function OverviewQueueToolbarButtons({
   issue,
   sessionsLoading,
   workLoopAction,
+  outlineCheckBlocked,
   assumeVisible,
 }: {
   issue: ImplementingWorkRoot;
   sessionsLoading: boolean;
   workLoopAction: OverviewWorkLoopAction;
+  outlineCheckBlocked?: OutlineCheckBlock;
   /** Parent already ensured sessions are loaded and the action is not hidden. */
   assumeVisible?: boolean;
 }) {
@@ -68,6 +75,7 @@ function OverviewQueueToolbarButtons({
       <ParkedResumeControl
         issueId={issue.id}
         testId="overview-icon-toolbar-parked-resume"
+        outlineCheckBlocked={outlineCheckBlocked}
       />
     );
   }
@@ -78,6 +86,7 @@ function OverviewQueueToolbarButtons({
         issue={issue}
         optimistic
         testId="overview-icon-toolbar-queue"
+        outlineCheckBlocked={outlineCheckBlocked}
       />
     );
   }
@@ -88,6 +97,7 @@ function OverviewQueueToolbarButtons({
         issue={issue}
         resumeSession={workLoopAction.resumeSession}
         testId="overview-icon-toolbar-resume-work-loop"
+        outlineCheckBlocked={outlineCheckBlocked}
       />
     );
   }
@@ -96,7 +106,8 @@ function OverviewQueueToolbarButtons({
 }
 
 function RootOverviewIconToolbar({ issue }: { issue: ImplementingWorkRoot }) {
-  const { sessionsLoading, workLoopAction } = useImplementingOverviewWorkLoop(issue);
+  const { sessionsLoading, workLoopAction, outlineCheckBlocked } =
+    useImplementingOverviewWorkLoop(issue);
 
   if (overviewQueueToolbarSkipped(sessionsLoading, workLoopAction)) {
     return null;
@@ -108,6 +119,7 @@ function RootOverviewIconToolbar({ issue }: { issue: ImplementingWorkRoot }) {
         issue={issue}
         sessionsLoading={sessionsLoading}
         workLoopAction={workLoopAction}
+        outlineCheckBlocked={outlineCheckBlocked}
         assumeVisible
       />
     </OverviewActionsToolbarShell>
@@ -165,6 +177,12 @@ function StoryOverviewIconToolbar({ issue }: { issue: StoryDetail }) {
     ),
   });
   const storyState = data?.derived[issue.id];
+  const byId = useMemo(() => issuesById(data?.issues ?? []), [data?.issues]);
+  const outlineCheckBlocked = outlineCheckBlockForRoot(
+    issue.partOf,
+    data?.derived,
+    (id) => byId.get(id)?.title,
+  );
   const superseded = isStoryOnSupersededWorkRoot(issue, data?.derived);
   const showStart = !superseded && stackedStoryStartVisible(storyState);
   const mergeBase = storyState?.mergeBase;
@@ -221,6 +239,7 @@ function StoryOverviewIconToolbar({ issue }: { issue: StoryDetail }) {
           state={storyState}
           testId="overview-icon-toolbar-start"
           queuedTestId="overview-icon-toolbar-start-queued"
+          outlineCheckBlocked={outlineCheckBlocked}
         />
       ) : null}
       {append.addEffort ? (
