@@ -302,13 +302,26 @@ function discardProposalsAction(rootId: string): LifecycleAction {
   };
 }
 
+const OUTLINE_CHECK_WAIT_REASON =
+  "Answer Yes, Not now, or Amend on the outline draft.";
+
 function agentWait(
   stage: LifecycleWait["stage"],
   session: LifecycleSession,
   issueId: string,
   ask = effortAsk("attention", issueId, `${session.role} is waiting on you`),
+  reason?: string,
 ): WaitCandidate {
-  return { wait: { stage, kind: "answer", issueId, action: openSession(session) }, ask };
+  return {
+    wait: {
+      stage,
+      kind: "answer",
+      issueId,
+      action: openSession(session),
+      ...(reason ? { reason } : {}),
+    },
+    ask,
+  };
 }
 
 function nextStep(
@@ -581,6 +594,29 @@ function runEndingActions(
   };
 }
 
+function waitingOutlineCheckSessions(
+  ctx: Context,
+  owned: readonly LifecycleSession[],
+): LifecycleSession[] {
+  const ids = new Set<string>();
+  const collect = (
+    check: { outline: string; status: string; conversationId?: string } | undefined,
+  ) => {
+    if (
+      check?.outline === ctx.effort.id &&
+      check.status === "waiting" &&
+      check.conversationId !== undefined
+    ) {
+      ids.add(check.conversationId);
+    }
+  };
+  for (const review of ctx.reviews) {
+    for (const submission of review.submissions) collect(submission.outlineCheck);
+  }
+  for (const story of ctx.stories) collect(story.commitSyncCheck);
+  return owned.filter((session) => ids.has(session.id) && waitsOnHuman(session));
+}
+
 function outlineWaits(ctx: Context, owned: LifecycleSession[]): WaitCandidate[] {
   const { effort } = ctx;
   const candidates: WaitCandidate[] = [];
@@ -594,15 +630,16 @@ function outlineWaits(ctx: Context, owned: LifecycleSession[]): WaitCandidate[] 
   if (ctx.mockupDraftOpen && waitsOnHuman(author)) {
     candidates.push(agentWait("outline", author, effort.id));
   }
-  for (const review of ctx.reviews) {
-    for (const submission of review.submissions) {
-      const check = submission.outlineCheck;
-      if (check?.status !== "waiting") continue;
-      const session = owned.find((s) => s.id === check.conversationId);
-      if (waitsOnHuman(session)) {
-        candidates.push(agentWait("outline", session, effort.id, effortAsk("review", effort.id)));
-      }
-    }
+  for (const session of waitingOutlineCheckSessions(ctx, owned)) {
+    candidates.push(
+      agentWait(
+        "outline",
+        session,
+        effort.id,
+        effortAsk("review", effort.id),
+        OUTLINE_CHECK_WAIT_REASON,
+      ),
+    );
   }
   const describer = newestOpen(owned, (s) => s.outlineRole === "describer");
   if (ctx.latestOutline === undefined && waitsOnHuman(describer)) {

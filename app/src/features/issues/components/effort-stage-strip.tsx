@@ -127,7 +127,7 @@ export function stripActionOf(
 
 /**
  * The one strip that opens a stage panel: "Stage failed" with its reason and
- * Retry, "Waiting on you" with one button, or the running card.
+ * Retry, "Waiting on you" with the wait's subject and button, or the running card.
  */
 export function StageStrip({
   stage,
@@ -154,15 +154,22 @@ export function StageStrip({
     );
   }
   if (stage.state === "waiting" && wait) {
+    if (!waitActionOpen && !wait.action) {
+      return (
+        <Strip label="Waiting on you" testId="stage-waiting">
+          <WaitSubject wait={wait} ownerId={ownerId} />
+        </Strip>
+      );
+    }
+    const showReason = wait.reason !== undefined && (waitActionOpen || wait.kind === "answer");
     return (
       <Strip label="Waiting on you" testId="stage-waiting">
-        {waitActionOpen ? (
+        {showReason ? (
           <span className="min-w-0 text-sm text-foreground" data-testid="stage-wait-subject">
             {wait.reason}
           </span>
-        ) : (
-          (wait.action && renderAction(wait.action)) ?? <WaitSubject wait={wait} ownerId={ownerId} />
-        )}
+        ) : null}
+        {!waitActionOpen && wait.action ? renderAction(wait.action) : null}
       </Strip>
     );
   }
