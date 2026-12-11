@@ -12,7 +12,8 @@ import {
   assertGuestAllowsAgentLaunch,
   GUEST_REFUSED_CONVERSATION_MESSAGE,
 } from "./guest-agent-launch.js";
-import { readIssueOrThrow } from "./issues.js";
+import { list, readIssueOrThrow } from "./issues.js";
+import { refuseWhileOutlineCheckOpen } from "./outline-check-hold.js";
 import { refuseWorkQueueConflict } from "./work-queue.js";
 import { isWorkRootKind } from "../kind.js";
 
@@ -30,25 +31,30 @@ export type ConversationMessageDelivery =
   | { status: "failed"; message: string };
 
 /**
- * A parked root holds no implementing slot, so a new turn on its coordinator
- * must wait in the queue: resume the root with the message as its note.
+ * A new turn on an idle coordinator resumes coordination on its work root.
+ * A parked root holds no implementing slot, so the turn must wait in the
+ * queue: resume the root with the message as its note. A root held by an
+ * open outline check refuses the turn until that check settles.
  */
-function refuseTurnOnParkedRoot(conversationId: string): void {
+function refuseIdleCoordinatorTurn(conversationId: string): void {
   const meta = readConversationMeta(conversationId);
   if (meta.channel !== "implementing" || !meta.issueId) return;
   const root = readIssueOrThrow(meta.issueId);
   if (!isWorkRootKind(root)) return;
-  if (!root.workParkedAt) return;
-  refuseWorkQueueConflict(
-    MESSAGE_ROOT_PARKED,
-    `work root "${root.title}" is parked; resume it to queue a message for its coordinator`,
-  );
+  if (root.workParkedAt) {
+    refuseWorkQueueConflict(
+      MESSAGE_ROOT_PARKED,
+      `work root "${root.title}" is parked; resume it to queue a message for its coordinator`,
+    );
+  }
+  refuseWhileOutlineCheckOpen(root.id, list().derived);
 }
 
 /**
  * Deliver a user message the way `POST /api/conversations/:id/messages` does:
  * steer a live run, queue it when steer does not accept it, or start a turn
- * when the conversation is idle and its work root is not parked.
+ * when the conversation is idle and its work root is neither parked nor held
+ * by an open outline check.
  */
 export async function postConversationMessage(
   conversationId: string,
@@ -72,7 +78,7 @@ export async function postConversationMessage(
     };
   }
 
-  refuseTurnOnParkedRoot(conversationId);
+  refuseIdleCoordinatorTurn(conversationId);
   const result = await startIdleConversationTurn(conversationId, prompt, sessions, {
     attachments,
   });

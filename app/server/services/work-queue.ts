@@ -13,6 +13,7 @@ import { mergeIssue } from "./merge.js";
 import { forEachOnDiskIssue } from "./scan-disk.js";
 import { projectContaining } from "./subtree.js";
 import { IssueError, refuseConflict } from "./errors.js";
+import { outlineCheckRefusal, type OutlineCheckRefusal } from "./outline-check-hold.js";
 import { supersededRefusal } from "./superseded-work-root.js";
 import { storiesInWorkRoot } from "./work-root-coverage.js";
 import { slotHoldingRootIds, type SlotSnapshot, type WorkRoot } from "./work-slots.js";
@@ -100,12 +101,13 @@ export const ENQUEUE_HOLDS_SLOT = "holds-slot";
 export const ENQUEUE_PLAN_NOT_FINAL = "plan-not-final";
 export const ENQUEUE_NO_RUNNABLE_STORY = "no-runnable-story";
 
-type QueueRefusal = { reason: string; message: string };
+type QueueRefusal = { reason: string; message: string } | OutlineCheckRefusal;
 
 /**
  * Why `root` cannot join its Project's queue now: archived, superseded,
- * finished, plan not final, already queued or parked, holding a slot, or
- * having no runnable Story. Undefined when it can join.
+ * finished, plan not final, held by an open outline check, already queued or
+ * parked, holding a slot, or having no runnable Story. Undefined when it can
+ * join.
  */
 export function queueRefusal(
   root: WorkRoot,
@@ -127,6 +129,8 @@ export function queueRefusal(
       message: `work root "${root.title}" plan is not final`,
     };
   }
+  const outlineCheck = outlineCheckRefusal(root.id, derivedById);
+  if (outlineCheck) return outlineCheck;
   if (root.workQueuedAt || root.workParkedAt) {
     return {
       reason: ENQUEUE_ALREADY_QUEUED,
@@ -199,7 +203,10 @@ export function stampWorkRootForQueue(
   derivedById?: Record<string, DerivedState>,
 ): WorkRoot {
   const refusal = queueRefusal(root, issues, byId, derivedById);
-  if (refusal) refuseWorkQueueConflict(refusal.reason, refusal.message);
+  if (refusal) {
+    const { reason, message, ...details } = refusal;
+    refuseConflict(reason, message, details);
+  }
   return withQueueStamp(root, issues, byId, now);
 }
 

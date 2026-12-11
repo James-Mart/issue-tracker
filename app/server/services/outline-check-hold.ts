@@ -1,0 +1,42 @@
+import type { DerivedState } from "../schemas.js";
+import { refuseConflict } from "./errors.js";
+
+export const OUTLINE_CHECK_OPEN = "outline-check-open";
+
+/** Why coordination cannot start or resume on a work root, naming the Story whose outline check holds it. */
+export type OutlineCheckRefusal = {
+  reason: typeof OUTLINE_CHECK_OPEN;
+  storyId: string;
+  message: string;
+};
+
+/**
+ * The refusal for starting or resuming coordination on work root `rootId`
+ * while one of its Stories has an open outline check (derived
+ * `outlineCheckStoryId`). Undefined when none does.
+ */
+export function outlineCheckRefusal(
+  rootId: string,
+  derivedById: Readonly<Record<string, DerivedState>>,
+): OutlineCheckRefusal | undefined {
+  const storyId = derivedById[rootId].outlineCheckStoryId;
+  if (storyId === undefined) return undefined;
+  return {
+    reason: OUTLINE_CHECK_OPEN,
+    storyId,
+    message: `work root "${rootId}" is held by an open outline check on Story "${storyId}"`,
+  };
+}
+
+/**
+ * Refuse starting or resuming coordination on work root `rootId` while one of
+ * its Stories has an open outline check: a `409` `conflict` with reason
+ * `outline-check-open` and that Story's `storyId`.
+ */
+export function refuseWhileOutlineCheckOpen(
+  rootId: string,
+  derivedById: Readonly<Record<string, DerivedState>>,
+): void {
+  const refusal = outlineCheckRefusal(rootId, derivedById);
+  if (refusal) refuseConflict(refusal.reason, refusal.message, { storyId: refusal.storyId });
+}

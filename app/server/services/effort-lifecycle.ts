@@ -46,6 +46,7 @@ import {
   partitionEffortWorkRoots,
   projectArchivedWorkRoots,
 } from "./effort-work-root-groups.js";
+import { outlineCheckRefusal } from "./outline-check-hold.js";
 import type { RootShapeFacts } from "./proposal-slot-store.js";
 import { finishedOpenStories, storyIsOpen } from "./work-root-coverage.js";
 
@@ -203,6 +204,17 @@ const ACTIONS: Record<LifecycleActionId, LifecycleAction> = {
     destination: { kind: "immediate", effect: "resume-root" },
   },
 };
+
+/** Actions that start or resume coordination on the work root. */
+const COORDINATION_ACTIONS: ReadonlySet<LifecycleActionId> = new Set(["queue", "resume"]);
+
+/** `ACTIONS[id]`, disabled while an open outline check holds coordination on `root`. */
+function rootAction(ctx: Context, root: Root, id: LifecycleActionId): LifecycleAction {
+  const refusal = COORDINATION_ACTIONS.has(id)
+    ? outlineCheckRefusal(root.id, ctx.derived)
+    : undefined;
+  return refusal ? { ...ACTIONS[id], disabled: refusal } : ACTIONS[id];
+}
 
 const WRITE_OUTLINE_FROM_CODE: LifecycleAction = {
   label: "Write outline from code",
@@ -683,7 +695,9 @@ function workRootSteps(ctx: Context): WaitCandidate[] {
     steps.push(nextStep("workRoot", openRoot.id, ACTIONS.update, effortAsk("work", openRoot.id)));
   }
   if (ctx.rootState === "ready" && !ctx.shaping.stopped) {
-    steps.push(nextStep("workRoot", openRoot.id, ACTIONS.queue, effortAsk("gate", openRoot.id)));
+    steps.push(
+      nextStep("workRoot", openRoot.id, rootAction(ctx, openRoot, "queue"), effortAsk("gate", openRoot.id)),
+    );
   }
   return steps;
 }
@@ -880,7 +894,7 @@ function rootOf(ctx: Context): EffortLifecycle["root"] {
     ...(currentRoot.leftOut !== undefined ? { leftOut: currentRoot.leftOut } : {}),
     ...(derivable ? { reshaped } : {}),
     actions: [
-      ...machineActions(ctx, "root").map((id) => ACTIONS[id]),
+      ...machineActions(ctx, "root").map((id) => rootAction(ctx, currentRoot, id)),
       ...(ctx.phase === "Behind"
         ? machineActions(ctx, "effort").map((id) => ACTIONS[id])
         : []),

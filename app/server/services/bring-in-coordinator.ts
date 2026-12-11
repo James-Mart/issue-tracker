@@ -59,7 +59,9 @@ export async function resumeCoordinator(
  * Bring the work root's coordinator in with a message.
  * A parked root is resumed with the message as its note. A root that holds a
  * slot is messaged on its existing session. Any other root is queued; a queued
- * start carries only the work-loop start message.
+ * start carries only the work-loop start message. Unless the coordinator's run
+ * is live, a root held by an open outline check refuses with
+ * `outline-check-open`.
  */
 export async function bringInCoordinator(
   workRootId: string,

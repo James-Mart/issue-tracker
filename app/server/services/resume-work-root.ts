@@ -9,6 +9,7 @@ import { isWorkRootFinished } from "../../src/features/issues/lib/derived.js";
 import { derive } from "./derive.js";
 import { IssueError } from "./errors.js";
 import { checkIntegrity } from "./integrity.js";
+import { refuseWhileOutlineCheckOpen } from "./outline-check-hold.js";
 import {
   commitIssueBatch,
   ensureMigrations,
@@ -70,6 +71,7 @@ export async function resumeParkedWorkRoot(
     if (isWorkRootFinished(root, issues, derived.byId)) {
       refuseWorkQueueConflict("finished", `work root "${root.title}" is finished`);
     }
+    refuseWhileOutlineCheckOpen(root.id, derived.byId);
     const projectId = projectContaining(root, byId);
     if (!projectId) {
       throw new IssueError("validation", `work root "${root.id}" has no project`);
