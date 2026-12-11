@@ -63,7 +63,10 @@ import {
   partitionEffortWorkRoots,
   projectArchivedWorkRoots,
 } from "./effort-work-root-groups.js";
-import { outlineCheckRefusal } from "./outline-check-hold.js";
+import {
+  isHeldByOutlineCheck,
+  outlineCheckBlockForRoot,
+} from "./outline-check-hold.js";
 import type { RootShapeFacts } from "./proposal-slot-store.js";
 import { finishedOpenStories, storyIsOpen } from "./work-root-coverage.js";
 
@@ -192,10 +195,14 @@ const COORDINATION_ACTIONS: ReadonlySet<LifecycleActionId> = new Set(["queue", "
 
 /** `ACTIONS[id]`, disabled while an open outline check holds coordination on `root`. */
 function rootAction(ctx: Context, root: Root, id: LifecycleActionId): LifecycleAction {
-  const refusal = COORDINATION_ACTIONS.has(id)
-    ? outlineCheckRefusal(root.id, ctx.derived)
+  const disabled = COORDINATION_ACTIONS.has(id)
+    ? outlineCheckBlockForRoot(
+        root.id,
+        ctx.derived,
+        (storyId) => ctx.stories.find((story) => story.id === storyId)?.title,
+      )
     : undefined;
-  return refusal ? { ...ACTIONS[id], disabled: refusal } : ACTIONS[id];
+  return disabled ? { ...ACTIONS[id], disabled } : ACTIONS[id];
 }
 
 const WRITE_OUTLINE_FROM_CODE: LifecycleAction = {
@@ -280,9 +287,14 @@ function isMerged(ctx: LifecycleFacts, root: Root): boolean {
 }
 
 function isWaitingOnKickOff(ctx: LifecycleFacts, root: Root): boolean {
+  if (ctx.derived[root.id]?.hasRunnableStory !== false) return false;
+  const stories = storiesOf(ctx, root);
+  if (!stories.some((story) => ctx.derived[story.id]?.storyStatus === "not-started")) {
+    return false;
+  }
   return (
-    ctx.derived[root.id]?.hasRunnableStory === false &&
-    storiesOf(ctx, root).some((story) => ctx.derived[story.id]?.storyStatus === "not-started")
+    !isHeldByOutlineCheck(root.id, ctx.derived) ||
+    stories.some((story) => ctx.derived[story.id]?.awaitingStart)
   );
 }
 

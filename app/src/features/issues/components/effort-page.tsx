@@ -183,9 +183,9 @@ export function EffortPage({
   const runId = readStageRunParam(searchParams);
   const rootMerged = lifecycle.root?.state === "merged";
   const stripActions = stripActionsOf(stage, wait);
-  const onStrip = new Set(stripActions);
+  const onStrip = new Set(stripActions.map((item) => item.label));
   const offStrip = (items: LifecycleAction[]) =>
-    items.filter((item) => !onStrip.has(item)).map(renderAction);
+    items.filter((item) => !onStrip.has(item.label)).map(renderAction);
   const body = { stage, actions: offStrip(stage.actions) };
   const openConversations = () => setConversations({ stage: selected });
 

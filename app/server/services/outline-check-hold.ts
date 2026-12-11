@@ -10,6 +10,11 @@ export type OutlineCheckRefusal = {
   message: string;
 };
 
+/** Display-ready hold payload naming the Story whose open outline check holds coordination. */
+export type OutlineCheckBlock = OutlineCheckRefusal & {
+  storyTitle: string;
+};
+
 /**
  * True when work root `rootId` is held by an open outline check on one of its
  * Stories (derived `outlineCheckStoryId`).
@@ -50,4 +55,24 @@ export function refuseWhileOutlineCheckOpen(
 ): void {
   const refusal = outlineCheckRefusal(rootId, derivedById);
   if (refusal) refuseConflict(refusal.reason, refusal.message, { storyId: refusal.storyId });
+}
+
+/**
+ * Resolve the display-ready outline-check hold for `rootId` when one of its
+ * Stories has an open outline check, or `undefined` when coordination is free.
+ */
+export function outlineCheckBlockForRoot(
+  rootId: string | undefined,
+  derivedById: Readonly<Record<string, DerivedState>> | undefined,
+  titleOf: (storyId: string) => string | undefined,
+): OutlineCheckBlock | undefined {
+  if (!rootId || !derivedById || !(rootId in derivedById)) return undefined;
+  const refusal = outlineCheckRefusal(rootId, derivedById);
+  if (!refusal) return undefined;
+  // Fall back to the Story id if the blocking Story is absent from a filtered
+  // client list; never hide an active hold.
+  return {
+    ...refusal,
+    storyTitle: titleOf(refusal.storyId) ?? refusal.storyId,
+  };
 }

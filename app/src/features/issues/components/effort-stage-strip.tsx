@@ -10,6 +10,10 @@ import {
 } from "../lib/effort-lifecycle";
 import { formatElapsedCompact } from "../lib/format-relative-updated-at";
 import { IssueLink } from "./issue-link";
+import {
+  OutlineCheckGuardedAction,
+  useOutlineCheckGuard,
+} from "./outline-check-blocked-reason";
 
 const ACTION_VARIANTS = {
   primary: "primary",
@@ -34,20 +38,30 @@ export function LifecycleActionButton({
   onAction: (action: LifecycleAction) => void;
   className?: string;
 }) {
+  const guard = useOutlineCheckGuard(action.disabled, { pending, disabled });
   return (
-    <Button
-      type="button"
-      size="sm"
-      variant={ACTION_VARIANTS[action.tone]}
-      className={className}
-      disabled={pending || disabled}
-      aria-busy={pending || undefined}
-      data-testid="lifecycle-action"
-      data-action={action.label}
-      onClick={() => onAction(action)}
+    <OutlineCheckGuardedAction
+      block={action.disabled}
+      reasonId={guard.reasonId}
+      reasonTestId="lifecycle-action-disabled-reason"
+      align="center"
     >
-      {action.label}
-    </Button>
+      <Button
+        type="button"
+        size="sm"
+        variant={ACTION_VARIANTS[action.tone]}
+        className={className}
+        disabled={guard.disabled}
+        title={guard.title}
+        aria-describedby={guard.ariaDescribedBy}
+        aria-busy={guard.ariaBusy}
+        data-testid="lifecycle-action"
+        data-action={action.label}
+        onClick={() => onAction(action)}
+      >
+        {action.label}
+      </Button>
+    </OutlineCheckGuardedAction>
   );
 }
 

@@ -1,5 +1,7 @@
-import type { OutlineCheckRefusal } from "@server/services/outline-check-hold";
 import type { EffortActivity, EffortAsk, EffortPulse } from "./effort-asks";
+import type { OutlineCheckBlock } from "./outline-check-blocked";
+
+export type { OutlineCheckBlock };
 
 /** The Effort page's stages, in tab order. */
 export const STAGE_IDS = ["idea", "outline", "workRoot"] as const;
@@ -66,7 +68,7 @@ export type LifecycleAction = {
         >;
       };
   /** Present while the server would refuse this action; the control is disabled with it. */
-  disabled?: OutlineCheckRefusal;
+  disabled?: OutlineCheckBlock;
 };
 
 export type LifecycleImmediateEffect =
