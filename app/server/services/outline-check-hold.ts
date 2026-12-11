@@ -11,6 +11,17 @@ export type OutlineCheckRefusal = {
 };
 
 /**
+ * True when work root `rootId` is held by an open outline check on one of its
+ * Stories (derived `outlineCheckStoryId`).
+ */
+export function isHeldByOutlineCheck(
+  rootId: string,
+  derivedById: Readonly<Record<string, DerivedState>>,
+): boolean {
+  return derivedById[rootId].outlineCheckStoryId !== undefined;
+}
+
+/**
  * The refusal for starting or resuming coordination on work root `rootId`
  * while one of its Stories has an open outline check (derived
  * `outlineCheckStoryId`). Undefined when none does.

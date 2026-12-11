@@ -100,11 +100,8 @@ export function storyHasOpenOutlineCheck(
   issues: readonly Issue[],
   isLive: (conversationId: string) => boolean = isRunLive,
 ): boolean {
-  if (isCommitSyncCheckOpen(story.commitSyncCheck)) return true;
-  return issues.some(
-    (issue) =>
-      issue.kind === "review" &&
-      issue.story === story.id &&
-      reviewHasActiveOutlineCheck(issue, isLive),
+  return storyOutlineCheckOpen(
+    story,
+    storiesWithActiveReviewOutlineCheck(issues, isLive),
   );
 }

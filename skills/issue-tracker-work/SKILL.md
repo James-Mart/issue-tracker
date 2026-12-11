@@ -100,6 +100,9 @@ Run these commands in order (use `<rootId>` throughout):
      the Story off. `awaitingStart`: its parent is ready to land and it waits
      for a human kick-off. `top` or `startRequested` lets the Story start (see
      **The loop**).
+   - `outlineCheck` — an outline check is open on the Story; it is not ready
+     and waits even when `top` or `startRequested` is also present (see
+     **The loop**, **Close a Story**, and **Between Stories**).
    - `pr=`, `merged`, `blocked` — progress signals only; ignore for spawn
      *inputs*.
 2. `issue summary <rootId>` — read `Project:` and `Workspace:`.
@@ -180,13 +183,13 @@ comments / machine-readable fields.
 Walk the Stories in the order `issue tree` printed them (top-to-bottom). For
 each Story, first match wins:
 
-- Its line carries `status=not-started` with neither `top` nor
-  `startRequested` → **Wait for kick-off**.
+- Its line matches **Wait on a Story** → **Wait on a Story**.
 - Otherwise → **Start a Story**, work its not-`done` Tasks in the sequence
   `issue tree` lists them, then **Close a Story** (review gate +
   finish-branch) before moving to Stories nested under it. Close a Story
   parks the Story when its `review` is `awaiting-human` (see **Park a
-  Story**).
+  Story**) and waits on it when its line carries `outlineCheck` (see **Wait
+  on a Story**).
 
 The walk ends when no runnable Story remains: every Story is finished,
 parked, escalated, waiting, or nested under a parked or waiting Story. Then
@@ -259,9 +262,11 @@ lease in the Delegation include enforces this.
 
 ### Close a Story
 
-Repeat until finish-branch or park:
+Repeat until finish-branch, park, or wait:
 
-1. **Re-sync.** Re-read `issue tree <id>` and re-sync your todo list.
+1. **Re-sync.** Re-read `issue tree <rootId>` and re-sync your todo list. If
+   the Story's line carries `outlineCheck`, wait on it per **Wait on a
+   Story** and leave Close a Story.
 2. **Not-done Tasks.** If any Task on the Story is not `done` (including a
    remediation Task Story review appended), **run** the full Per-Task cycle
    for each in tree order (entry gate + steps there). Then continue from
@@ -280,11 +285,12 @@ Repeat until finish-branch or park:
      `issue story get <storyId> needsAttention`. When it is `true`, stop
      (Escalation). When it is `false`, **Delegate**
      `issue-tracker-story-review` with the story-review spawn stub and wait
-     until that run finishes. Then re-read `needsAttention`,
-     `behindMergeBase` (`issue story get <storyId> behindMergeBase`),
-     `reviewCurrent`, and
+     until that run finishes. Then re-read `issue tree <rootId>`,
+     `needsAttention`, `behindMergeBase`
+     (`issue story get <storyId> behindMergeBase`), `reviewCurrent`, and
      `issue list task --in <storyId> --show-archived`. Record that this
-     return did not set `review` to `failed`. Finish (step 5) when
+     return did not set `review` to `failed`. Finish (step 5) when the
+     Story's `issue tree` line does not carry `outlineCheck`,
      `behindMergeBase` is `false`, `reviewCurrent` is `true`,
      `needsAttention` is `false`, and that list's `issues` include no Task
      titled `Update from merge base` whose `status` is not `done`.
@@ -333,10 +339,14 @@ Close a Story parks a Story whose `review` is `awaiting-human`: Story review
 has asked a human for something, and the human's Done clears `review`.
 Then **Between Stories**.
 
-### Wait for kick-off
+### Wait on a Story
 
-A `not-started` Story whose line carries neither `top` nor `startRequested`
-waits: a Story it stacks on is unmerged and no human has kicked it off.
+A Story waits when its `issue tree` line matches either rule:
+
+- carries `outlineCheck` (an outline check is open on the Story);
+- carries `status=not-started` with neither `top` nor `startRequested` (a
+  Story it stacks on is unmerged and no human has kicked it off).
+
 Then **Between Stories**.
 
 ### Between Stories
@@ -348,8 +358,8 @@ a Story finishes, parks, or waits, add it to that list, then:
 2. For each parked Story, read `issue story get <storyId> review`. Remove
    each one whose `review` is no longer `awaiting-human` from the parked
    list and run Close a Story for it from step 1.
-3. Remove from the waiting list each Story whose line now carries `top` or
-   `startRequested`.
+3. Remove from the waiting list each Story whose line no longer matches
+   **Wait on a Story**.
 4. Continue the walk at the first Story in `issue tree` order that is on
    none of the three lists and is not nested under a parked or waiting
    Story.

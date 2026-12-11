@@ -1901,6 +1901,8 @@ While a work root carries derived `outlineCheckStoryId` (one of its Stories has 
 
 The [launcher](#work-queue) skips a held queued root and leaves it queued. It starts that root on the first pass after the check settles. Settling a commit-sync check never starts or resumes coordination itself. A review's coordinator resumes after tasking, or after the reviewed-Story reconciler run ends, once that review's check is no longer open. While another Story's check still holds the root, that resume is refused and logged.
 
+While coordination is already running, the coordinator (`issue-tracker-work`) reads the `outlineCheck` chip on a Story's `issue tree` line as not ready: it skips that Story when choosing the next Story and before Close a Story or story review, holds it on the waiting list, re-checks it between Stories, works ready sibling Stories, and ends the walk cleanly when no other Story is runnable.
+
 The Effort lifecycle's Queue and Resume actions on the work root, in `root.actions` and on the Queue wait, carry the refusal as `disabled` (`{ reason, storyId, message }`) while the hold applies.
 
 <a id="conclude"></a>

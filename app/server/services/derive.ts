@@ -248,6 +248,15 @@ function rootIsDone(stories: readonly Story[]): boolean {
   return stories.length > 0 && stories.every((s) => s.merged);
 }
 
+function firstOutlineCheckStoryId(
+  stories: readonly Story[],
+  activeReviewStories: ReadonlySet<string>,
+): string | undefined {
+  return stories.find((story) =>
+    storyOutlineCheckOpen(story, activeReviewStories),
+  )?.id;
+}
+
 function rootHasRunnableStory(
   stories: readonly Story[],
   tasksOf: ReadonlyMap<string, readonly Task[]>,
@@ -416,10 +425,11 @@ function deriveRootField(
         new Map<string, MergePolicy>(),
         storiesWithActiveReviewOutlineCheck(snapshot.issues),
       );
-    case "outlineCheckStoryId": {
-      const activeReviewStories = storiesWithActiveReviewOutlineCheck(snapshot.issues);
-      return stories.find((story) => storyOutlineCheckOpen(story, activeReviewStories))?.id;
-    }
+    case "outlineCheckStoryId":
+      return firstOutlineCheckStoryId(
+        stories,
+        storiesWithActiveReviewOutlineCheck(snapshot.issues),
+      );
     default:
       throw new Error(`unknown derived field "${String(field)}" for root`);
   }
@@ -561,9 +571,10 @@ function deriveAll(issues: Issue[]): DeriveResult {
         : "todo";
     const mergeSettingsLock = mergeSettingsLockFor(root, issues, byId, stories);
     const supersededBy = supersededByFor(root, stories, unarchivedDerivedRootOf);
-    const outlineCheckStoryId = stories.find(
-      (story) => state[story.id]?.outlineCheckOpen === true,
-    )?.id;
+    const outlineCheckStoryId = firstOutlineCheckStoryId(
+      stories,
+      activeReviewStories,
+    );
     state[root.id] = {
       blocked: false,
       rootStatus,

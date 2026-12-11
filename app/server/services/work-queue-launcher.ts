@@ -16,7 +16,10 @@ import {
 import { startImplementingChannelSession } from "./implementing-session.js";
 import { ISSUES_TOPIC, startIssueEventsWatcher } from "./issue-events.js";
 import { list, readAll, update } from "./issues.js";
-import { OUTLINE_CHECK_OPEN } from "./outline-check-hold.js";
+import {
+  OUTLINE_CHECK_OPEN,
+  isHeldByOutlineCheck,
+} from "./outline-check-hold.js";
 import { startableQueuedOutlineChecks } from "./outline-check-queue.js";
 import { drainPlacementSteps, waitingPlacements } from "./placement-chain.js";
 import { drainPlanQueue, queuedPlans } from "./plan-queue-launcher.js";
@@ -91,7 +94,7 @@ function canStart(root: WorkRoot, snapshot: LauncherSnapshot): boolean {
   }
   const state = snapshot.derived[root.id];
   if (state === undefined || state.blocked) return false;
-  if (state.outlineCheckStoryId !== undefined) return false;
+  if (isHeldByOutlineCheck(root.id, snapshot.derived)) return false;
   return rootCanHoldImplementingSlot(root, snapshot.issues, snapshot.derived);
 }
 
