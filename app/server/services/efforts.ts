@@ -30,8 +30,10 @@ import {
   idsOccupyingStore,
   readEffort,
   readIdeaText,
+  readNotesText,
   writeEffort,
   writeIdeaText,
+  writeNotesText,
 } from "./effort-store.js";
 import { IssueError } from "./errors.js";
 import { ensureMigrations, readAll, serialize } from "./issues.js";
@@ -58,6 +60,7 @@ export type CreateEffortInput = {
 export type EffortDetail = Effort & {
   kind: "effort";
   ideaText: string;
+  notesText: string;
   artifacts: EffortArtifacts;
   /** Latest saved outline. Absent until version 1 exists. */
   outline?: EffortOutline;
@@ -79,6 +82,7 @@ function detailOf(effort: Effort, sessions?: BusyLookup): EffortDetail {
     ...effort,
     kind: "effort",
     ideaText: readIdeaText(effort.id),
+    notesText: readNotesText(effort.id),
     artifacts: effortArtifacts(effort.id),
     ...(outline !== undefined ? { outline } : {}),
     ...(pendingDraft !== undefined ? { pendingDraft } : {}),
@@ -137,7 +141,7 @@ export function createEffort(input: CreateEffortInput): Promise<{ id: string }> 
   });
 }
 
-type EffortStoredPatch = Omit<EffortPatchBody, "archived" | "ideaText">;
+type EffortStoredPatch = Omit<EffortPatchBody, "archived" | "ideaText" | "notesText">;
 
 function applyNullableField(
   next: Record<string, unknown>,
@@ -211,12 +215,13 @@ export function patchEffort(id: string, body: unknown): Promise<EffortDetail> {
   if (!parsed.success) {
     throw new IssueError("validation", formatZodError(parsed.error, "invalid effort patch"));
   }
-  const { archived, ideaText, ...stored } = parsed.data;
+  const { archived, ideaText, notesText, ...stored } = parsed.data;
   const writesStored = Object.values(stored).some((value) => value !== undefined);
   assertEffortStakeholderPatch(stored);
   return serialize(() => {
     let effort = readEffort(id);
     if (ideaText !== undefined) writeEditableIdea(id, ideaText);
+    if (notesText !== undefined) writeNotesText(id, notesText);
     if (writesStored) effort = effortWithStoredPatch(effort, stored);
     if (archived !== undefined) {
       effort = commitArchived(effort, archived);

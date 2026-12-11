@@ -88,6 +88,7 @@ export const effortPatchBodySchema = effortPlanPatchSchema
     needsAttention: z.boolean().optional(),
     attentionReason: z.string().nullable().optional(),
     ideaText: z.string().optional(),
+    notesText: z.string().optional(),
   })
   .strict();
 

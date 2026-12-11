@@ -20,6 +20,7 @@ import {
 } from "./effort-conversations";
 import { EffortHeaderLabelRow } from "./effort-header-labels";
 import { EffortIdeaPanel } from "./effort-idea-panel";
+import { EffortNotesEditor } from "./effort-notes-editor";
 import {
   useStoryMergeConfirm,
   useStoryOpenPullRequestDialog,
@@ -111,7 +112,7 @@ function EffortHeader({
 type PlanDialogState = { open: boolean; reopened: boolean };
 type WorkDialogState = PlanDialogState & { dialog: WorkDialog };
 
-/** Effort detail: header, settings, the three stage tabs, and one stage panel. */
+/** Effort detail: header, settings, the three stage tabs, one stage panel, and notes. */
 export function EffortPage({
   effort,
   catalog,
@@ -258,6 +259,7 @@ export function EffortPage({
           </>
         ) : null}
       </div>
+      <EffortNotesEditor effort={effort} />
       {conversations ? (
         <EffortConversationsSheet
           effort={effort}

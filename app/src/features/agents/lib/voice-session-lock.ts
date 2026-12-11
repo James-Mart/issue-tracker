@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 
-export type VoiceSessionOwner = "composer" | "description" | `review:${string}`;
+export type VoiceSessionOwner =
+  | "composer"
+  | "description"
+  | "effort-notes"
+  | `review:${string}`;
 
 /** One lock per review composer, keyed by its draft so peers stay quiet. */
 export function reviewVoiceOwner(draftKey: string): `review:${string}` {

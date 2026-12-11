@@ -23,6 +23,7 @@ import {
   release,
   tryAcquire,
   useVoiceSessionActiveOwner,
+  type VoiceSessionOwner,
 } from "@/features/agents/lib/voice-session-lock";
 import { useDescriptionEditorUpload } from "../hooks/use-description-editor-upload";
 import type { UploadAttachmentMutation } from "../hooks/use-issue-detail-file-upload";
@@ -50,6 +51,7 @@ export function MarkdownEditorField({
   renderValue,
   emptyText,
   leading,
+  voiceOwner = "description",
 }: {
   title: string;
   /** Owner id for the unsaved draft in local storage. */
@@ -64,6 +66,8 @@ export function MarkdownEditorField({
   emptyText: string;
   /** Sits in the card between the title and the editor body. */
   leading?: ReactNode;
+  /** Dictation lock owner; distinct per editor that can share a page. */
+  voiceOwner?: VoiceSessionOwner;
 }) {
   const [draft, setDraft] = useState(value);
   const [editing, setEditing] = useState(false);
@@ -111,7 +115,7 @@ export function MarkdownEditorField({
 
   const remoteVoiceOwner = useVoiceSessionActiveOwner();
   const peerHoldsVoiceSession =
-    remoteVoiceOwner !== null && remoteVoiceOwner !== "description";
+    remoteVoiceOwner !== null && remoteVoiceOwner !== voiceOwner;
 
   const voiceState = voice.state;
   const showRecordingBar =
@@ -129,14 +133,14 @@ export function MarkdownEditorField({
     transcriptionUnavailable || voiceSessionActive || peerHoldsVoiceSession;
 
   const saveCaretAndStart = useCallback(() => {
-    if (!tryAcquire("description")) return;
+    if (!tryAcquire(voiceOwner)) return;
     const el = textareaRef.current;
     caretPositionRef.current =
       el && typeof el.selectionStart === "number"
         ? el.selectionStart
         : draftRef.current.length;
     voice.start();
-  }, [textareaRef, voice]);
+  }, [textareaRef, voice, voiceOwner]);
 
   const handleVoiceStart = useCallback(() => {
     if (micDisabled) return;
@@ -159,25 +163,25 @@ export function MarkdownEditorField({
         el.focus();
         el.setSelectionRange(end, end);
       }
-      if (!tryAcquire("description")) return;
+      if (!tryAcquire(voiceOwner)) return;
       voice.start();
     });
-  }, [editing, textareaRef, voice]);
+  }, [editing, textareaRef, voice, voiceOwner]);
 
   const prevVoiceStateRef = useRef(voiceState);
   useEffect(() => {
     const prev = prevVoiceStateRef.current;
     prevVoiceStateRef.current = voiceState;
     if (prev !== "idle" && voiceState === "idle") {
-      release("description");
+      release(voiceOwner);
     }
-  }, [voiceState]);
+  }, [voiceState, voiceOwner]);
 
   useEffect(() => {
     return () => {
-      release("description");
+      release(voiceOwner);
     };
-  }, []);
+  }, [voiceOwner]);
 
   const resolveEditDraft = useCallback(
     (saved: string) => {

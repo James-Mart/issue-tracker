@@ -20,6 +20,10 @@ export function ideaTextPath(id: string): string {
   return join(effortDir(id), "idea.md");
 }
 
+export function notesTextPath(id: string): string {
+  return join(effortDir(id), "notes.md");
+}
+
 /** Idea attachments, images included, for one Effort. Not `attachments/`. */
 export function ideaFilesDir(id: string): string {
   return join(effortDir(id), "idea");
@@ -141,4 +145,16 @@ export function writeIdeaText(id: string, ideaText: string): void {
   assertStoreWritable();
   requireEffortDirectory(id);
   replaceFileAtomically(ideaTextPath(id), ideaText);
+}
+
+/** The human's freeform notes on an Effort; an Effort without notes.md has none. */
+export function readNotesText(id: string): string {
+  const path = notesTextPath(id);
+  return existsSync(path) ? readFileSync(path, "utf8") : "";
+}
+
+export function writeNotesText(id: string, notesText: string): void {
+  assertStoreWritable();
+  requireEffortDirectory(id);
+  replaceFileAtomically(notesTextPath(id), notesText);
 }

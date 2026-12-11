@@ -49,7 +49,9 @@ Every issue has a `kind`, one of:
   idea files are what
   agents and humans mine into work; its outline is a versioned feature
   description (each saved body whose text differs from the latest creates the
-  next integer version, starting at 1, and every prior body is kept). An
+  next integer version, starting at 1, and every prior body is kept). Its
+  notes are the human's freeform Markdown, stored as `notes.md` beside
+  `effort.json` (absent reads as empty); no agent reads them. An
   Effort is the seed for `issue-tracker-plan` and `issue-tracker-auto-plan`; a
   planner session on an Effort also runs `issue-tracker-plan` to amend its
   outline or to grill a new planning session from a brief. Re-shaping an
@@ -1074,6 +1076,7 @@ files as a top-level issue directory.
 issues/<effortId>/
   effort.json                 # the Effort record
   idea.md, idea/              # idea text and idea files
+  notes.md                    # the human's freeform notes; absent until first saved
   outline/<n>.md              # outline version n (n starts at 1); also the pending draft and mockup bundles
   roots/<rootId>/root.json    # one work root
   roots/<rootId>/proposals/<slot>.json  # that work root's shape proposal slot (primary, secondary)
@@ -3128,7 +3131,7 @@ set"):**
 - **Work root** — removes the root, every Story `partOf` it, and every Task
   `partOf` those Stories (transitive).
 - **Effort** (`issue effort delete`) — removes the Effort directory: its idea,
-  outline versions, drafts and mockup bundles, and every work root, Story,
+  notes, outline versions, drafts and mockup bundles, and every work root, Story,
   Task, and Review it contains.
 - **Project** — removes the Project and its entire subtree: every Effort and
   work root `partOf` it, every Story in those roots, and every Task `partOf`
@@ -4148,6 +4151,13 @@ the panel.
   **Discard** stays visible on
   every side and asks for the Discard confirmation. On a phone the three
   stay pinned while the stack scrolls.
+
+Below the stage panel, on every stage, **Notes** is an inline Markdown
+editor over the Effort's `notes.md`, with dictation and a local draft like
+the idea editor. It saves through `PATCH /api/issues/:effortId` with
+`{ notesText }`; unlike the idea, it is editable before and after outline
+version 1. Saving it empty clears the notes. The CLI neither reads nor
+writes notes.
 
 The Project Structure tab's **New** menu offers New effort, New story, and
 New code review. **New code review** opens a picker that loads a GitHub pull
