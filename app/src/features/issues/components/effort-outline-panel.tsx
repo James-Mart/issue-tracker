@@ -109,6 +109,32 @@ function EffortOutlineDiff({
   );
 }
 
+const PUBLISHED_BODY_UNCHANGED =
+  " — the published body below is unchanged until the draft lands or is discarded.";
+
+const STORY_SYNC_DRAFT_CLAUSE = "'s synced commits drafted the change";
+
+const REVIEW_OWNS_DRAFT_CLAUSE = " owns an open outline draft";
+
+function draftNoteLink(
+  projectId: string,
+  owner: OutlineDraftOwner,
+  title: string,
+): { to: string; label: string; clause: string } {
+  if ("story" in owner) {
+    return {
+      to: issuePath(projectId, owner.story),
+      label: title,
+      clause: STORY_SYNC_DRAFT_CLAUSE,
+    };
+  }
+  return {
+    to: reviewIssuePath(projectId, owner.review),
+    label: "Review",
+    clause: REVIEW_OWNS_DRAFT_CLAUSE,
+  };
+}
+
 function EffortOutlineDraftNote({
   projectId,
   owner,
@@ -116,11 +142,8 @@ function EffortOutlineDraftNote({
   projectId: string;
   owner: OutlineDraftOwner;
 }) {
-  const link =
-    "story" in owner
-      ? { id: owner.story, label: "Story", to: issuePath(projectId, owner.story) }
-      : { id: owner.review, label: "Review", to: reviewIssuePath(projectId, owner.review) };
-  const title = useIssueTitle(link.id);
+  const title = useIssueTitle("story" in owner ? owner.story : owner.review);
+  const link = draftNoteLink(projectId, owner, title);
   return (
     <p
       className="rounded-md border border-[hsl(var(--current)/0.4)] bg-card px-3 py-2 text-sm text-muted-foreground"
@@ -129,7 +152,8 @@ function EffortOutlineDraftNote({
       <Link to={link.to} title={title} className="text-primary hover:underline">
         {link.label}
       </Link>
-      {" owns an open outline draft — the published body below is unchanged until the draft lands or is discarded."}
+      {link.clause}
+      {PUBLISHED_BODY_UNCHANGED}
     </p>
   );
 }
